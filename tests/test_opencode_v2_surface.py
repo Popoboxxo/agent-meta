@@ -3994,14 +3994,15 @@ def test_ac_d1_builder_ignores_deny_list():
 
 
 def test_ac_c6_v1_mapper_unchanged():
-    """AC-C6 / decision 8: the v1 permission map stays frozen.
+    """AC-C6 / decision 8: the v1 permission map keeps its vocabulary.
 
-    The v1 mapper keeps its own vocabulary (``bash``/``read``/``edit``/...)
-    and its allow-then-deny semantics; the v2 builder must not touch it.
+    Issue #1697 removes ``Read -> read: allow``: OpenCode's v1 default already
+    allows reads and keeps the built-in ``ask`` for ``*.env``; a blanket
+    ``read: allow`` in the agent cancels both the isolation deny and the ask.
+    All other mappings and allow-then-deny semantics stay unchanged.
     """
     full_reference = {
         "bash": "allow",
-        "read": "allow",
         "edit": "allow",
         "glob": "allow",
         "grep": "allow",
@@ -4020,10 +4021,10 @@ def test_ac_c6_v1_mapper_unchanged():
          "WebSearch", "Agent", "TodoWrite"],
         deny_list=["Bash", "Write", "Edit"],
     ) == full_reference
-    # Deny only applies to tools the template did not allow.
+    # Deny only applies to tools the template did not allow; Read emits no key.
     assert provider_transform._map_claude_tools_to_opencode_permissions(
         ["Read"], deny_list=["Bash", "Write", "Edit"],
-    ) == {"read": "allow", "bash": "deny", "edit": "deny"}
+    ) == {"bash": "deny", "edit": "deny"}
 
 
 # ===========================================================================
@@ -4216,7 +4217,6 @@ def test_ac_d4_v1_artifacts_byte_identical_to_pre_change_output(tmp_path):
         "generated-from: 1-generic/developer.md@2.0.0\n"
         "model: opencode-go/deepseek-v4-flash\n"
         "permission:\n"
-        "  read: allow\n"
         "  edit: allow\n"
         "  bash: allow\n"
         "  task: allow\n"
@@ -5909,8 +5909,12 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # 3d3aea9c.. (20 of 1385 hashes moved, 0 added/removed); slimming-golden
 # re-pinned 9ae72874.. -> 660c1250.. (manager golden, see its README);
 # compact-golden unchanged.
+# Issue #1697 (OpenCode v1 no longer emits blanket `read: allow`): ac01-baseline
+# re-pinned -- 146 per-provider agent renders moved (73 Opencode + 73 Mammouth;
+# 0 added/removed), including the exception-covered meta-doctor/meta-optimizer
+# paths; no other artifact changed. slimming-golden/compact-golden unchanged.
 _FIXTURE_TREES = {
-    "ac01-baseline": "3d3aea9cde6d55e4015de35ab475e5a9c56bf53e0be808c0d71b52d5738fb594",
+    "ac01-baseline": "851239616f35ba13ff5cea868084e369517d10bc88ce5ac7f00cf7dba55d5565",
     "slimming-golden": "660c125046a8a480cdf40b293cf0574ea9ef9e034c5ac9075547db6c2232fef8",
     "compact-golden": "4e5096422ef03823ec3acee2bb19123d99294502daba589e9bdba6798099512b",
 }

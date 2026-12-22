@@ -454,9 +454,14 @@ Codex reserviert lediglich `.codex/hooks/`, spiegelt aber keine Hooks (kein `hoo
 
 Bei mehr als einem aktiven Provider sperrt `sync.py` jeden Provider gegen die
 Verzeichnisse der anderen ab (`isolation-dirs` je Provider-Eintrag): Claude über
-`permissions.deny`, Opencode über `permission` (v1) bzw. `permissions[]`-Tripel
-(v2), Gemini über eine TOML-Policy, Continue über eine Soft-Rule. Die Isolation
-ist **standardmäßig aktiv**; `provider-isolation: disabled` ist der explizite
+`permissions.deny` in `Tool(specifier)`-Form (`Read(<glob>)`/`Edit(<glob>)`;
+nackte Globs matchen in Claude Code nur Tool-Namen), Opencode über `permission`
+(v1) bzw. `permissions[]`-Tripel (v2), Gemini über eine TOML-Policy, Continue
+über eine Soft-Rule. Opencode wendet Agent-Regeln nach der globalen Config an
+(last match wins), daher wiederholen generierte Agenten die Isolations-Denys in
+ihrem eigenen Frontmatter und emittieren auf v1 kein pauschales `read: allow`
+(OpenCode-Default; erhält den eingebauten `*.env`-Ask). Die Isolation ist
+**standardmäßig aktiv**; `provider-isolation: disabled` ist der explizite
 Opt-out.
 
 Rollen mit Fremd-Analyse-Bedarf (z.B. `claude-expert`) behalten lesenden Zugriff

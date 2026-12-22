@@ -5,8 +5,9 @@ foreign provider configuration without being able to CHANGE it. The exception
 is declared per role in project.yaml (``provider-isolation-exceptions``) and
 turns a foreign isolation-dir into a READ-ONLY isolation:
 
-* Claude   -- ``Edit(<glob>)`` + ``Write(<glob>)`` instead of the bare deny glob
-* Opencode -- v1: ``read: allow`` (before the deny globs) + ``edit: deny``;
+* Claude   -- ``Read(<glob>)`` + ``Edit(<glob>)`` / ``Edit(<glob>)`` instead of the
+              invalid bare glob (issue #1698)
+* Opencode -- v1: analysis ``read: allow`` (before the deny globs) + ``edit: deny``;
               v2: only an ``edit`` deny triple
 * Gemini   -- TOML rule with the write tools only
 * Continue -- soft "read-only" section
@@ -152,10 +153,10 @@ def test_no_exceptions_is_byte_identical_to_empty_exceptions(tmp_path: Path, v2:
 
 
 # ---------------------------------------------------------------------------
-# 2. Claude: exception dir -> Edit+Write, no bare deny; hard dir keeps its glob
+# 2. Claude: exception dir -> Edit, no bare deny/Write; hard dir gets Read+Edit
 # ---------------------------------------------------------------------------
 
-def test_claude_exception_is_read_only_and_hard_dir_keeps_bare_glob(tmp_path: Path):
+def test_claude_exception_is_read_only_and_hard_dir_uses_tool_form(tmp_path: Path):
     registry = {
         "Claude": _claude_entry(private=False),
         "Opencode": _opencode_entry(private=False),
@@ -167,15 +168,19 @@ def test_claude_exception_is_read_only_and_hard_dir_keeps_bare_glob(tmp_path: Pa
 
     deny = _deny(tmp_path / ".claude" / "settings.json")
     assert "Edit(.opencode/**)" in deny
-    assert "Write(.opencode/**)" in deny
+    assert not any(entry.startswith("Write(") for entry in deny), (
+        "Write(<glob>) is accepted but never matched by Claude Code (#1698)"
+    )
     assert ".opencode/**" not in deny, "an exception must not keep the full read+write deny"
-    # Non-exempt foreign dirs keep the full deny.
-    assert "**/opencode.json" in deny
-    assert "**/AGENTS.md" in deny
+    # Non-exempt foreign dirs keep the full deny in Tool(glob) form.
+    for glob in ("**/opencode.json", "**/AGENTS.md"):
+        assert f"Read({glob})" in deny
+        assert f"Edit({glob})" in deny
+        assert glob not in deny, "bare globs match tool names and nothing else"
 
 
 # ---------------------------------------------------------------------------
-# 3. Claude: private path below an exempt dir -> Read + Edit + Write
+# 3. Claude: private path below an exempt dir -> Read + Edit
 # ---------------------------------------------------------------------------
 
 def test_claude_private_path_below_exception_is_fully_denied(tmp_path: Path):
@@ -194,7 +199,7 @@ def test_claude_private_path_below_exception_is_fully_denied(tmp_path: Path):
         glob = f"**/{private}"
         assert f"Read({glob})" in deny
         assert f"Edit({glob})" in deny
-        assert f"Write({glob})" in deny
+        assert f"Write({glob})" not in deny
 
 
 # ---------------------------------------------------------------------------
@@ -411,7 +416,7 @@ def test_unknown_exception_dir_warns_and_is_ignored(tmp_path: Path):
         for warning in log.warnings
     ), log.warnings
     # Ignored means ignored: the foreign dirs keep their full deny.
-    assert "**/opencode.json" in _deny(tmp_path / ".claude" / "settings.json")
+    assert "Edit(**/opencode.json)" in _deny(tmp_path / ".claude" / "settings.json")
 
 
 def test_non_mapping_exceptions_argument_does_not_crash(tmp_path: Path):

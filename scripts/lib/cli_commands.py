@@ -2553,6 +2553,19 @@ def _handle_validate(ctx: _SyncContext, *, source_checks: bool = True) -> None:
                 Severity.WARNING, "mcp-deny.missing-rule", Path(config_path).name,
                 _message,
             ))
+    # #1698: every managed Claude provider-isolation deny entry must match
+    # Tool/Tool(specifier); bare globs match tool names and nothing else.
+    from lib.isolation import validate_managed_claude_deny
+    for _provider in _provider_config:
+        if not is_provider_active(config, _provider):
+            continue
+        for _message in validate_managed_claude_deny(
+            project_root, _provider, _provider_config,
+        ):
+            _strict_findings.append(Finding(
+                Severity.ERROR, "provider-isolation.invalid-deny",
+                Path(config_path).name, _message,
+            ))
     # #1262 (C1): syntactic MCP URL/secret-reference checks — no network.
     # ERROR findings fail --validate via print_report()'s rc-from-ERROR rule;
     # WARNING findings (unset env refs) leave the exit code unchanged.
