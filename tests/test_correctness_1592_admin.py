@@ -207,6 +207,13 @@ def _run_two_writers(
     route: str,
 ) -> tuple[list[BaseException], dict]:
     manager = _BlockingConfigManager(root)
+    schema_dst = root / "config" / "project-config.schema.json"
+    if not schema_dst.exists():
+        schema_dst.parent.mkdir(parents=True, exist_ok=True)
+        schema_dst.write_bytes(
+            (Path(__file__).resolve().parent.parent
+             / "config" / "project-config.schema.json").read_bytes()
+        )
     admin_server.AdminRequestHandler.root = root
     admin_server.AdminRequestHandler.config_manager = manager
     errors: list[BaseException] = []
@@ -242,11 +249,11 @@ def test_put_config_concurrent_project_writes_keep_both_updates(
     (tmp_path / ".meta-config").mkdir()
     errors, persisted = _run_two_writers(
         tmp_path,
-        [{"viz": {"a": 1}}, {"backup": {"b": 2}}],
+        [{"viz": {"enabled": True}}, {"backup": {"b": 2}}],
         "put_config",
     )
     assert errors == []
-    assert persisted.get("viz") == {"a": 1}, persisted
+    assert persisted.get("viz") == {"enabled": True}, persisted
     assert persisted.get("backup") == {"b": 2}, persisted
 
 
@@ -257,13 +264,13 @@ def test_write_project_section_concurrent_writes_keep_both_updates(
     errors, persisted = _run_two_writers(
         tmp_path,
         [
-            {"section": "viz", "data": {"a": 1}},
+            {"section": "viz", "data": {"enabled": True}},
             {"section": "backup", "data": {"b": 2}},
         ],
         "write_section",
     )
     assert errors == []
-    assert persisted.get("viz") == {"a": 1}, persisted
+    assert persisted.get("viz") == {"enabled": True}, persisted
     assert persisted.get("backup") == {"b": 2}, persisted
 
 

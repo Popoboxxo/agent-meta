@@ -54,6 +54,21 @@ def _load_admin_server():
 admin_server = _load_admin_server()
 
 
+def _ensure_project_schema(root: Path) -> None:
+    """Seed the framework project schema into throwaway test roots.
+
+    ``_validate_project_section_schema`` fails closed when the schema cannot be
+    loaded (issue #1681 review M3), so synthetic project roots need the real
+    ``config/project-config.schema.json`` present.
+    """
+    dst = root / "config" / "project-config.schema.json"
+    if dst.exists():
+        return
+    src = _PROJECT_ROOT / "config" / "project-config.schema.json"
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    dst.write_bytes(src.read_bytes())
+
+
 # --------------------------------------------------------------------------- #
 # Mode detection                                                              #
 # --------------------------------------------------------------------------- #
@@ -268,6 +283,7 @@ class TestTemplatePathSecurity(unittest.TestCase):
         """Build a bare handler instance without actually serving a request."""
         handler = admin_server.AdminRequestHandler.__new__(admin_server.AdminRequestHandler)
         admin_server.AdminRequestHandler.root = root
+        _ensure_project_schema(root)
         return handler
 
     def test_rejects_empty_role_name(self) -> None:
@@ -376,6 +392,7 @@ class TestApplyPricingOverlay(unittest.TestCase):
         (root / "config" / "pricing-overlay.yaml").write_text(pricing_yaml, encoding="utf-8")
         handler = admin_server.AdminRequestHandler.__new__(admin_server.AdminRequestHandler)
         admin_server.AdminRequestHandler.root = root
+        _ensure_project_schema(root)
         return handler
 
     def test_prefixed_overlay_key_matches_bare_models_dev_id(self) -> None:
@@ -481,6 +498,7 @@ class TestReflectionPairsSectionEditorProducesValidYaml(unittest.TestCase):
         )
         handler = admin_server.AdminRequestHandler.__new__(admin_server.AdminRequestHandler)
         admin_server.AdminRequestHandler.root = root
+        _ensure_project_schema(root)
         admin_server.AdminRequestHandler.mode = "super_admin"
         admin_server.AdminRequestHandler.config_manager = admin_server.ConfigManager(
             root, "super_admin"
@@ -961,6 +979,7 @@ class TestHandlerErrorResponsesDoNotLeakExceptionText(unittest.TestCase):
             root = Path(tmp)
             handler = admin_server.AdminRequestHandler.__new__(admin_server.AdminRequestHandler)
             admin_server.AdminRequestHandler.root = root
+            _ensure_project_schema(root)
             admin_server.AdminRequestHandler.config_manager = mock.Mock(
                 read=mock.Mock(return_value={})
             )
@@ -1146,6 +1165,7 @@ class TestSubprocessStdinHardening(unittest.TestCase):
             (root / "scripts" / "consistency-check.py").write_text("# stub", encoding="utf-8")
             handler = admin_server.AdminRequestHandler.__new__(admin_server.AdminRequestHandler)
             admin_server.AdminRequestHandler.root = root
+            _ensure_project_schema(root)
 
             fake_result = mock.Mock(stdout='{"findings": [], "summary": {}}', stderr="")
             with mock.patch.object(admin_server.subprocess, "run", return_value=fake_result) as run_mock:
@@ -1167,6 +1187,7 @@ class TestRunConsistencyCheckPathResolution(unittest.TestCase):
     def _make_handler(self, root: Path) -> Any:
         handler = admin_server.AdminRequestHandler.__new__(admin_server.AdminRequestHandler)
         admin_server.AdminRequestHandler.root = root
+        _ensure_project_schema(root)
         return handler
 
     def test_super_admin_layout_resolves_top_level_script(self) -> None:
@@ -1242,6 +1263,7 @@ class TestWriteSubmoduleProtection(unittest.TestCase):
         (root / ".meta-config").mkdir(parents=True, exist_ok=True)
         handler = admin_server.AdminRequestHandler.__new__(admin_server.AdminRequestHandler)
         admin_server.AdminRequestHandler.root = root
+        _ensure_project_schema(root)
         admin_server.AdminRequestHandler.config_manager = admin_server.ConfigManager(
             root, mode="project_admin"
         )
@@ -1285,6 +1307,7 @@ class TestComputeInjectionDrift(unittest.TestCase):
     def _make_handler(self, root: Path) -> Any:
         handler = admin_server.AdminRequestHandler.__new__(admin_server.AdminRequestHandler)
         admin_server.AdminRequestHandler.root = root
+        _ensure_project_schema(root)
         admin_server.AdminRequestHandler.config_manager = admin_server.ConfigManager(
             root, mode="project_admin"
         )
@@ -1381,6 +1404,7 @@ def _make_models_handler(root: Path,
 
     handler = admin_server.AdminRequestHandler.__new__(admin_server.AdminRequestHandler)
     admin_server.AdminRequestHandler.root = root
+    _ensure_project_schema(root)
     admin_server.AdminRequestHandler.config_manager = admin_server.ConfigManager(
         root, mode="project_admin"
     )
@@ -2009,6 +2033,7 @@ class TestWriteProjectSectionPlugins(unittest.TestCase):
     def _make_handler(self, root: Path):
         handler = admin_server.AdminRequestHandler.__new__(admin_server.AdminRequestHandler)
         admin_server.AdminRequestHandler.root = root
+        _ensure_project_schema(root)
         admin_server.AdminRequestHandler.config_manager = admin_server.ConfigManager(
             root, mode="project_admin")
         return handler
@@ -2053,6 +2078,7 @@ class TestContextProfileWriteGuard(unittest.TestCase):
         (root / ".meta-config").mkdir(exist_ok=True)
         handler = admin_server.AdminRequestHandler.__new__(admin_server.AdminRequestHandler)
         admin_server.AdminRequestHandler.root = root
+        _ensure_project_schema(root)
         admin_server.AdminRequestHandler.config_manager = admin_server.ConfigManager(
             root, mode="project_admin")
         handler._send_json = lambda result: None
@@ -2130,6 +2156,7 @@ class TestPluginCatalogInjectionValidation(unittest.TestCase):
     def _make_handler(self, root: Path):
         handler = admin_server.AdminRequestHandler.__new__(admin_server.AdminRequestHandler)
         admin_server.AdminRequestHandler.root = root
+        _ensure_project_schema(root)
         admin_server.AdminRequestHandler.config_manager = admin_server.ConfigManager(
             root, mode="project_admin")
         return handler
@@ -2173,6 +2200,7 @@ class TestWriteProjectSectionWp3Sections(unittest.TestCase):
         (root / ".meta-config").mkdir(exist_ok=True)
         handler = admin_server.AdminRequestHandler.__new__(admin_server.AdminRequestHandler)
         admin_server.AdminRequestHandler.root = root
+        _ensure_project_schema(root)
         admin_server.AdminRequestHandler.config_manager = admin_server.ConfigManager(
             root, mode="project_admin")
         handler._send_json = lambda result: None
@@ -2219,6 +2247,7 @@ class TestWriteProjectSectionFeatureBSections(unittest.TestCase):
         (root / ".meta-config").mkdir(exist_ok=True)
         handler = admin_server.AdminRequestHandler.__new__(admin_server.AdminRequestHandler)
         admin_server.AdminRequestHandler.root = root
+        _ensure_project_schema(root)
         admin_server.AdminRequestHandler.config_manager = admin_server.ConfigManager(
             root, mode="project_admin")
         handler._send_json = lambda result: None
@@ -2307,6 +2336,7 @@ class TestArtifactLocationsWhitelist(unittest.TestCase):
             handler = admin_server.AdminRequestHandler.__new__(
                 admin_server.AdminRequestHandler)
             admin_server.AdminRequestHandler.root = root
+            _ensure_project_schema(root)
             admin_server.AdminRequestHandler.config_manager = (
                 admin_server.ConfigManager(root, mode="project_admin"))
             handler._send_json = lambda result: None
@@ -2357,6 +2387,7 @@ class TestProjectFullPutGuardWp3(unittest.TestCase):
         (root / ".meta-config").mkdir(exist_ok=True)
         handler = admin_server.AdminRequestHandler.__new__(admin_server.AdminRequestHandler)
         admin_server.AdminRequestHandler.root = root
+        _ensure_project_schema(root)
         admin_server.AdminRequestHandler.config_manager = admin_server.ConfigManager(
             root, mode="project_admin")
         handler._send_json = lambda result: None
@@ -2387,13 +2418,13 @@ class TestProjectFullPutGuardWp3(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             handler = self._make_handler(Path(tmp))
             handler.config_manager.write(
-                "project", {"variables": {"A": "1"}, "roles": ["old"]})
+                "project", {"variables": {"A": "1"}, "roles": ["developer"]})
             handler._read_body = lambda: {
-                "variables": {"A": "1"}, "roles": ["new"]}
+                "variables": {"A": "1"}, "roles": ["tester"]}
             handler._route_put_config("project")
             persisted = handler.config_manager.read("project")
             self.assertEqual(persisted["variables"], {"A": "1"})
-            self.assertEqual(persisted["roles"], ["new"])
+            self.assertEqual(persisted["roles"], ["tester"])
 
     def test_non_object_body_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -2444,6 +2475,7 @@ class TestProjectWriteKeepsComments(unittest.TestCase):
         handler = admin_server.AdminRequestHandler.__new__(
             admin_server.AdminRequestHandler)
         admin_server.AdminRequestHandler.root = root
+        _ensure_project_schema(root)
         admin_server.AdminRequestHandler.config_manager = admin_server.ConfigManager(
             root, mode="project_admin")
         handler._send_json = lambda result: None
@@ -2566,6 +2598,7 @@ class TestWriteProjectSectionContextFile(unittest.TestCase):
         (root / ".meta-config").mkdir(exist_ok=True)
         handler = admin_server.AdminRequestHandler.__new__(admin_server.AdminRequestHandler)
         admin_server.AdminRequestHandler.root = root
+        _ensure_project_schema(root)
         admin_server.AdminRequestHandler.config_manager = admin_server.ConfigManager(
             root, mode="project_admin")
         handler._send_json = lambda result: None
@@ -2592,6 +2625,7 @@ class TestWriteProjectSectionContextProfile(unittest.TestCase):
         (root / ".meta-config").mkdir(exist_ok=True)
         handler = admin_server.AdminRequestHandler.__new__(admin_server.AdminRequestHandler)
         admin_server.AdminRequestHandler.root = root
+        _ensure_project_schema(root)
         admin_server.AdminRequestHandler.config_manager = admin_server.ConfigManager(
             root, mode="project_admin")
         handler._send_json = lambda result: None
@@ -2697,6 +2731,7 @@ class TestAiProvidersSurfaceValidation(unittest.TestCase):
         handler = admin_server.AdminRequestHandler.__new__(
             admin_server.AdminRequestHandler)
         admin_server.AdminRequestHandler.root = root
+        _ensure_project_schema(root)
         admin_server.AdminRequestHandler.config_manager = (
             admin_server.ConfigManager(root, mode=mode))
         return handler
@@ -2851,6 +2886,7 @@ class TestProjectProviderOptionsSurfaceValidation(unittest.TestCase):
         handler = admin_server.AdminRequestHandler.__new__(
             admin_server.AdminRequestHandler)
         admin_server.AdminRequestHandler.root = root
+        _ensure_project_schema(root)
         admin_server.AdminRequestHandler.config_manager = (
             admin_server.ConfigManager(root, mode="project_admin"))
         return handler
@@ -2946,6 +2982,7 @@ class TestGetAiProvidersActiveSurface(unittest.TestCase):
         handler = admin_server.AdminRequestHandler.__new__(
             admin_server.AdminRequestHandler)
         admin_server.AdminRequestHandler.root = root
+        _ensure_project_schema(root)
         admin_server.AdminRequestHandler.config_manager = (
             admin_server.ConfigManager(root, mode="project_admin"))
         return handler

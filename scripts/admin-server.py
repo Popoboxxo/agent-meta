@@ -371,6 +371,212 @@ def resolve_asset(root: Path, *parts: str) -> Path:
 
 
 # --------------------------------------------------------------------------- #
+# Project-config schema validation (issue #1681)                              #
+# --------------------------------------------------------------------------- #
+
+# Root types for writable runtime-only sections that predate / reach beyond
+# ``config/project-config.schema.json``. Keeps the admin write path fail-closed
+# even where the schema has no property entry.
+_RUNTIME_SECTION_TYPES: dict[str, tuple[str, ...]] = {
+    "agent-prompts": ("object",),
+    "backup": ("object",),
+    "environments": ("object",),
+    "rules-preset": ("string",),
+    "skills-registry": ("object",),
+    "steps-overrides": ("object",),
+    "submodule-protection": ("boolean", "string"),
+}
+
+_SCHEMA_TYPE_CHECKS = {
+    "object": lambda value: isinstance(value, dict),
+    "array": lambda value: isinstance(value, list),
+    "string": lambda value: isinstance(value, str),
+    "boolean": lambda value: isinstance(value, bool),
+    "integer": lambda value: isinstance(value, int) and not isinstance(value, bool),
+    "number": lambda value: isinstance(value, (int, float)) and not isinstance(value, bool),
+    "null": lambda value: value is None,
+}
+
+
+def _schema_type_ok(value: Any, expected: Any) -> bool:
+    """True when *value* matches a JSON-schema ``type`` (string or list)."""
+    names = [expected] if isinstance(expected, str) else list(expected or [])
+    return any(_SCHEMA_TYPE_CHECKS.get(name, lambda _v: True)(value) for name in names)
+
+
+def _resolve_schema_ref(schema: dict, root_schema: dict) -> dict:
+    """Follow a local ``#/...`` ``$ref`` (identity for non-refs/unknown refs)."""
+    seen: set[str] = set()
+    while isinstance(schema, dict):
+        ref = schema.get("$ref")
+        if not isinstance(ref, str) or not ref.startswith("#/") or ref in seen:
+            return schema
+        seen.add(ref)
+        target: Any = root_schema
+        for part in ref[2:].split("/"):
+            if isinstance(target, dict) and part in target:
+                target = target[part]
+            else:
+                return schema
+        if not isinstance(target, dict):
+            return schema
+        schema = target
+    return schema
+
+
+_SCHEMA_MAP_KEYS = ("properties", "patternProperties", "$defs", "definitions")
+_SCHEMA_LIST_KEYS = ("allOf", "oneOf", "anyOf")
+_SCHEMA_NODE_KEYS = (
+    "items", "additionalProperties", "not", "if", "then", "else",
+    "contains", "propertyNames",
+)
+
+
+def _dereference_schema(schema: Any, root_schema: dict, *, subset: bool = False) -> Any:
+    """Return a copy with local ``$ref``s inlined recursively.
+
+    ``validate_schema_subset`` does not follow ``$ref`` and rejects keys matched
+    by ``patternProperties`` when ``additionalProperties`` is false. Inlining
+    refs (and dropping the false flag on pattern-bearing nodes for the subset
+    pass only — :func:`_validate_schema_extra` still enforces it) closes both
+    gaps while keeping the shared validator as the type/required/enum layer.
+    """
+    resolved = (
+        _resolve_schema_ref(schema, root_schema)
+        if isinstance(schema, dict) else schema
+    )
+    if isinstance(resolved, dict):
+        out: dict = {}
+        for key, value in resolved.items():
+            if key in _SCHEMA_MAP_KEYS and isinstance(value, dict):
+                out[key] = {
+                    name: _dereference_schema(sub, root_schema, subset=subset)
+                    for name, sub in value.items()
+                }
+            elif key in _SCHEMA_LIST_KEYS and isinstance(value, list):
+                out[key] = [
+                    _dereference_schema(sub, root_schema, subset=subset)
+                    for sub in value
+                ]
+            elif key in _SCHEMA_NODE_KEYS and isinstance(value, dict):
+                out[key] = _dereference_schema(value, root_schema, subset=subset)
+            else:
+                out[key] = value
+        if (
+            subset
+            and "patternProperties" in out
+            and out.get("additionalProperties") is False
+        ):
+            out.pop("additionalProperties", None)
+        return out
+    if isinstance(resolved, list):
+        return [
+            _dereference_schema(item, root_schema, subset=subset)
+            for item in resolved
+        ]
+    return resolved
+
+
+def _validate_schema_extra(
+    value: Any, schema: dict, root_schema: dict, path: str
+) -> list[str]:
+    """Validate schema keywords ``validate_schema_subset`` does not cover.
+
+    Adds local ``$ref``, ``allOf``/``oneOf``, dynamic ``additionalProperties``
+    schemas, ``patternProperties``, ``propertyNames.pattern`` and ``items`` so
+    dynamic sections (hooks, provider-options, rules, plugins, ...) are checked
+    too. Type/required/enum/properties/additionalProperties:false stay in the
+    shared :func:`lib.doctor_formats.validate_schema_subset`.
+    """
+    errors: list[str] = []
+    if not isinstance(schema, dict):
+        return errors
+    schema = _resolve_schema_ref(schema, root_schema)
+
+    for sub in schema.get("allOf") or []:
+        if isinstance(sub, dict):
+            errors.extend(_validate_schema_node(value, sub, root_schema, path))
+
+    branches = schema.get("oneOf")
+    if isinstance(branches, list):
+        branch_errors: list[str] = []
+        matches = 0
+        for sub in branches:
+            if not isinstance(sub, dict):
+                continue
+            sub_errors = _validate_schema_node(value, sub, root_schema, path)
+            if sub_errors:
+                branch_errors.extend(sub_errors)
+            else:
+                matches += 1
+        if matches == 0:
+            detail = f" ({branch_errors[0]})" if branch_errors else ""
+            errors.append(f"{path}: does not match any allowed shape{detail}")
+        elif matches > 1:
+            errors.append(f"{path}: matches multiple allowed shapes")
+
+    if isinstance(value, dict):
+        properties = schema.get("properties") or {}
+        patterns = schema.get("patternProperties") or {}
+        additional = schema.get("additionalProperties", True)
+        for key, item in value.items():
+            key_str = str(key)
+            child_path = f"{path}.{key_str}" if path else key_str
+            matched_pattern = False
+            if key in properties and isinstance(properties[key], dict):
+                errors.extend(_validate_schema_node(
+                    item, properties[key], root_schema, child_path))
+            for pattern, sub in patterns.items():
+                try:
+                    hit = re.search(pattern, key_str) is not None
+                except re.error:
+                    hit = False
+                if hit:
+                    matched_pattern = True
+                    if isinstance(sub, dict):
+                        errors.extend(_validate_schema_node(
+                            item, sub, root_schema, child_path))
+            if key not in properties and not matched_pattern:
+                if additional is False:
+                    errors.append(f"{path}: unexpected property {key_str}")
+                elif isinstance(additional, dict):
+                    errors.extend(_validate_schema_node(
+                        item, additional, root_schema, child_path))
+        prop_names = schema.get("propertyNames")
+        if isinstance(prop_names, dict) and isinstance(prop_names.get("pattern"), str):
+            try:
+                pattern_re = re.compile(prop_names["pattern"])
+            except re.error:
+                pattern_re = None
+            if pattern_re is not None:
+                for key in value:
+                    if pattern_re.search(str(key)) is None:
+                        errors.append(f"{path}: invalid property name {key}")
+    elif isinstance(value, list):
+        items_schema = schema.get("items")
+        if isinstance(items_schema, dict):
+            for index, item in enumerate(value):
+                errors.extend(_validate_schema_node(
+                    item, items_schema, root_schema, f"{path}.{index}"))
+
+    return errors
+
+
+def _validate_schema_node(
+    value: Any, schema: dict, root_schema: dict, path: str
+) -> list[str]:
+    """Validate *value* against one schema node (subset + dynamic extension)."""
+    from lib.doctor_formats import validate_schema_subset
+
+    resolved = _resolve_schema_ref(schema, root_schema)
+    subset_schema = _dereference_schema(resolved, root_schema, subset=True)
+    errors = validate_schema_subset(value, subset_schema, path)
+    if errors:
+        return errors
+    return _validate_schema_extra(value, resolved, root_schema, path)
+
+
+# --------------------------------------------------------------------------- #
 # Routing overlap helpers (PR 5.4 / P27, decision 3)                          #
 # --------------------------------------------------------------------------- #
 
@@ -3270,6 +3476,30 @@ class RoleDefaultsEditor:
     def __init__(self, ctx: ServiceContext) -> None:
         self._ctx = ctx
 
+    def _assert_writable(self, path: Path) -> None:
+        """Refuse framework-config writes outside super_admin / the project root."""
+        if self._ctx.mode != "super_admin":
+            raise SecurityError(
+                "role-defaults.yaml is framework config and read-only in "
+                "project_admin mode"
+            )
+        root = self._ctx.root.resolve()
+        resolved = path.resolve()
+        try:
+            resolved.relative_to(root)
+        except ValueError as exc:
+            raise SecurityError(
+                "role-defaults.yaml path escapes the project root"
+            ) from exc
+        try:
+            _, used_fallback = self._ctx.config_manager._resolve_path_with_flag(
+                "role-defaults"
+            )
+        except Exception:  # noqa: BLE001 - resolver refusal is handled above
+            used_fallback = False
+        if used_fallback:
+            raise SecurityError("framework config is read-only via Admin UI")
+
     def load(self) -> dict:
         """Return the parsed role-defaults document, or ``{}`` if missing/blank."""
         path = self._ctx.role_defaults_path()
@@ -3649,8 +3879,14 @@ class RoleDefaultsEditor:
         changed children are re-serialised with PyYAML. Falls back to a full
         block dump when the section is missing or its structure is unexpected.
         Backup + atomic-replace rules mirror :class:`ConfigManager`.
+
+        Issue #1685: ``role-defaults.yaml`` is framework config. Writes are
+        refused (``SecurityError`` -> HTTP 403) in ``project_admin`` mode and
+        whenever the resolved target escapes the project root or comes from the
+        framework fallback (same guard semantics as :meth:`ConfigManager.write`).
         """
         path = self._ctx.role_defaults_path()
+        self._assert_writable(path)
         original_text = path.read_text(encoding="utf-8") if path.exists() else ""
         text = original_text.replace("\r\n", "\n")
 
@@ -3713,6 +3949,14 @@ class PipelineService:
         self._ctx = ctx
         self._editor = RoleDefaultsEditor(ctx)
 
+    def _assert_writable(self) -> None:
+        """Refuse pipeline mutations in project_admin (issue #1685, HTTP 403)."""
+        if self._ctx.mode != "super_admin":
+            raise SecurityError(
+                "quality pipelines are read-only in project_admin mode; "
+                "role-defaults.yaml is framework config"
+            )
+
     def read_pipelines(self) -> dict:
         """Return the ``quality_pipelines`` block in a stable envelope shape."""
         pipelines = self._editor.load().get("quality_pipelines") or {}
@@ -3729,10 +3973,12 @@ class PipelineService:
 
     def write_pipelines(self, pipelines: dict) -> dict:
         """Replace ONLY the ``quality_pipelines`` key in ``role-defaults.yaml``."""
+        self._assert_writable()
         return self._editor.update_section("quality_pipelines", pipelines)
 
     def write_single_pipeline(self, name: str, pipeline: dict) -> dict:
         """Create or update a single pipeline by name."""
+        self._assert_writable()
         all_pipelines = self.read_pipelines().get("pipelines", {})
         all_pipelines[name] = pipeline
         result = self.write_pipelines(all_pipelines)
@@ -3742,6 +3988,7 @@ class PipelineService:
 
     def delete_pipeline(self, name: str) -> dict:
         """Delete a single pipeline by name."""
+        self._assert_writable()
         all_pipelines = self.read_pipelines().get("pipelines", {})
         if name not in all_pipelines:
             raise FileNotFoundError(f"pipeline not found: {name}")
@@ -6935,7 +7182,10 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         write.
         """
         if not isinstance(provider_options, dict):
-            return
+            raise ValueError(
+                "invalid 'provider-options': expected an object, "
+                f"got {type(provider_options).__name__}"
+            )
         registry = self._load_providers_registry()
         candidates: dict = {}
         for provider, options in provider_options.items():
@@ -7390,7 +7640,8 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             self._validate_plugin_overlay_guards(body)
             # REV-R4: the project provider-options surface channel is
             # validated server-side before any disk write.
-            self._validate_project_provider_options(body.get("provider-options"))
+            if "provider-options" in body:
+                self._validate_project_provider_options(body.get("provider-options"))
             # IC-01 (2a review fix): reject out-of-enum context-profile
             # values before the merge so a bad full-document save 400s
             # without persisting anything.
@@ -7412,6 +7663,74 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
                 merged = self._deep_merge(existing, body)
                 self._guard_orchestrator_model_routing_write(
                     "orchestrator", merged.get("orchestrator"), merged)
+            # Issue #1681: validate changed writable sections against the
+            # project-config schema before any write.
+            self._validate_project_document_schema(body, existing)
+
+    def _validate_project_section_schema(self, section: str, data: Any) -> None:
+        """Validate a project.yaml section payload against the JSON schema.
+
+        Issue #1681: wrong-typed values (e.g. ``dod-preset: {x: 1}``) must be
+        rejected with ``ValueError`` (HTTP 400) *before* any backup or disk
+        write. Runtime-only sections absent from the schema get a root type
+        check via :data:`_RUNTIME_SECTION_TYPES`. An explicit YAML ``null`` is
+        the documented "unset" value (issue #741) and stays allowed.
+        """
+        if data is None:
+            return
+        schema_path = resolve_asset(
+            self.__class__.root, "config", "project-config.schema.json"
+        )
+        if not schema_path.exists():
+            raise ValueError(
+                "project-config schema unavailable: config/project-config.schema.json"
+            )
+        try:
+            schema = json.loads(schema_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise ValueError(
+                "project-config schema unreadable: config/project-config.schema.json"
+            ) from exc
+        properties = schema.get("properties") if isinstance(schema, dict) else None
+        if not isinstance(properties, dict):
+            raise ValueError(
+                "project-config schema invalid: missing properties"
+            )
+        section_schema = properties.get(section)
+        if not isinstance(section_schema, dict):
+            runtime_types = _RUNTIME_SECTION_TYPES.get(section)
+            if runtime_types is not None and not _schema_type_ok(data, runtime_types):
+                raise ValueError(
+                    f"invalid '{section}': expected "
+                    + " or ".join(runtime_types)
+                )
+            return
+        errors = _validate_schema_node(data, section_schema, schema, section)
+        if errors:
+            raise ValueError(
+                f"invalid '{section}': " + "; ".join(errors)
+            )
+
+    def _validate_project_document_schema(
+        self, body: dict, existing: dict
+    ) -> None:
+        """Validate merged writable sections of a full-document save (#1681).
+
+        The persisted document is ``_deep_merge(existing, body)``, so nested
+        partial updates (e.g. ``{"hooks": {"stop": {}}}`` while the existing
+        file holds ``enabled: true``) must be checked after the merge, not as
+        the raw body. Unchanged sections (including unchanged read-only ones)
+        stay exempt so legacy files can still round-trip.
+        """
+        if not isinstance(body, dict):
+            return
+        for section, value in body.items():
+            if section not in PROJECT_WRITABLE_SECTIONS:
+                continue
+            merged_section = self._deep_merge(existing.get(section), value)
+            if existing.get(section) == merged_section:
+                continue
+            self._validate_project_section_schema(section, merged_section)
 
     def _write_project_section(self) -> None:
         """Partial update of one top-level section of ``project.yaml``."""
@@ -7461,6 +7780,9 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             # in the ``git`` section before the disk write so project.yaml
             # stays byte-unchanged on HTTP 400.
             self._guard_merge_policy_write(section, data, existing)
+            # Issue #1681: schema-validate the final candidate section before
+            # any backup or disk write (runs after guards that normalize data).
+            self._validate_project_section_schema(section, data)
             existing[section] = data
             result = self.__class__.config_manager.write(
                 "project", existing, allow_lossy=allow_lossy)

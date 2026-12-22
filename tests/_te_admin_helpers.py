@@ -41,6 +41,12 @@ admin_server = _load_admin_server()
 
 def _handler(root: Path):
     """Return a bare handler bound to ``root`` (class attrs as in production)."""
+    schema_dst = root / "config" / "project-config.schema.json"
+    if not schema_dst.exists():
+        schema_dst.parent.mkdir(parents=True, exist_ok=True)
+        schema_dst.write_bytes(
+            (REPO_ROOT / "config" / "project-config.schema.json").read_bytes()
+        )
     admin_server.AdminRequestHandler.root = root
     admin_server.AdminRequestHandler.config_manager = admin_server.ConfigManager(
         root, mode="project_admin"

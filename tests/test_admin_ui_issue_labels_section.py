@@ -50,7 +50,11 @@ def _make_handler(root: Path):
     (root / ".meta-config").mkdir(parents=True, exist_ok=True)
     (root / "agents" / "1-generic").mkdir(parents=True, exist_ok=True)
     (root / "config").mkdir(exist_ok=True)
-    for name in ("issue-conventions-presets.yaml", "issue-adapters.yaml"):
+    for name in (
+        "issue-conventions-presets.yaml",
+        "issue-adapters.yaml",
+        "project-config.schema.json",
+    ):
         shutil.copy(REPO_ROOT / "config" / name, root / "config" / name)
     handler = admin_server.AdminRequestHandler.__new__(admin_server.AdminRequestHandler)
     admin_server.AdminRequestHandler.root = root

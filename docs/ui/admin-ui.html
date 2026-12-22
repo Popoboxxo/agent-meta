@@ -5437,12 +5437,23 @@ async function viewPipelines() {
     : [];
 
   const status = el("div", { class: "muted" }, [`${Object.keys(pipelines).length} pipelines loaded.`]);
+  const mode = (typeof state !== "undefined" && state && state.state && state.state.mode) || "super_admin";
+  const isSuperAdmin = mode === "super_admin";
+  wrap.appendChild(el("p", { class: "help-text" }, [
+    isSuperAdmin
+      ? "Write target: framework config config/role-defaults.yaml (super_admin mode)."
+      : "Write target: framework config config/role-defaults.yaml — read-only in project_admin mode.",
+  ]));
   wrap.appendChild(status);
 
   const savePipelines = async () => {
+    if (!isSuperAdmin) {
+      toast("Pipelines are read-only in project_admin mode", "error");
+      return;
+    }
     try {
       await api.put("/api/pipelines", { pipelines });
-      toast("Pipelines saved to role-defaults.yaml", "success");
+      toast("Pipelines saved to config/role-defaults.yaml", "success");
       status.textContent = `${Object.keys(pipelines).length} pipelines (saved).`;
       status.style.color = "var(--accent-green)";
     } catch (err) {
@@ -5452,6 +5463,7 @@ async function viewPipelines() {
     }
   };
   const addPipelinePrompt = () => {
+    if (!isSuperAdmin) return;
     const name = prompt("Pipeline name:", "new-pipeline");
     if (!name) return;
     if (pipelines[name]) {
@@ -5467,8 +5479,8 @@ async function viewPipelines() {
   };
 
   const toolbar = el("div", { class: "btn-row" }, [
-    el("button", { class: "btn btn-primary", onclick: savePipelines }, ["Save pipelines"]),
-    el("button", { class: "btn", onclick: addPipelinePrompt }, ["Add pipeline"]),
+    el("button", { class: "btn btn-primary", disabled: !isSuperAdmin, onclick: savePipelines }, ["Save pipelines"]),
+    el("button", { class: "btn", disabled: !isSuperAdmin, onclick: addPipelinePrompt }, ["Add pipeline"]),
     el("button", { class: "btn", onclick: () => runDryRun() }, ["Dry-run"]),
     el("button", { class: "btn btn-ghost", title: "Pipelines help", onclick: () => showPipelineHelp() }, ["?"]),
   ]);
@@ -5514,7 +5526,9 @@ async function viewPipelines() {
       el("h2", { style: "margin:0;" }, [name]),
       el("button", {
         class: "btn btn-danger",
+        disabled: !isSuperAdmin,
         onclick: () => {
+          if (!isSuperAdmin) return;
           confirmDestructive(`Delete pipeline "${name}"?`, () => {
             delete pipelines[name];
             render();
@@ -6088,6 +6102,8 @@ async function viewSync() {
 /* =========================================================================
  * Views — Reflection Pairs
  * CRUD editor for the reflection_pairs list in role-defaults.yaml.
+ * Write target: framework config config/role-defaults.yaml (super_admin);
+ * read-only in project_admin mode (server returns HTTP 403).
  * ========================================================================= */
 async function viewReflectionPairs() {
   const wrap = el("div");
@@ -6109,14 +6125,26 @@ async function viewReflectionPairs() {
   const pairs = Array.isArray(envelope.reflection_pairs) ? envelope.reflection_pairs : [];
   const agentNames = (hierarchy.roles || []).map(r => r.name).sort();
   const onBlockedOptions = ["escalate_to_orchestrator", "skip", "abort", "retry"];
+  const mode = (typeof state !== "undefined" && state && state.state && state.state.mode) || "super_admin";
+  const isSuperAdmin = mode === "super_admin";
+
+  wrap.appendChild(el("p", { class: "help-text" }, [
+    isSuperAdmin
+      ? "Write target: framework config config/role-defaults.yaml (super_admin mode)."
+      : "Write target: framework config config/role-defaults.yaml — read-only in project_admin mode.",
+  ]));
 
   const status = el("div", { class: "muted" }, [`${pairs.length} reflection pair(s).`]);
   wrap.appendChild(status);
 
   const savePairs = async () => {
+    if (!isSuperAdmin) {
+      toast("Reflection pairs are read-only in project_admin mode", "error");
+      return;
+    }
     try {
       await api.put("/api/reflection-pairs", { reflection_pairs: pairs });
-      toast("Reflection pairs saved", "success");
+      toast("Reflection pairs saved to config/role-defaults.yaml", "success");
       status.textContent = `${pairs.length} reflection pair(s) (saved).`;
       status.style.color = "var(--accent-green)";
     } catch (err) {
@@ -6125,6 +6153,7 @@ async function viewReflectionPairs() {
   };
 
   const addPair = () => {
+    if (!isSuperAdmin) return;
     pairs.push({
       id: `pair-${pairs.length + 1}`,
       generator: agentNames[0] || "developer",
@@ -6136,8 +6165,8 @@ async function viewReflectionPairs() {
   };
 
   const toolbar = el("div", { class: "btn-row" }, [
-    el("button", { class: "btn btn-primary", onclick: savePairs }, ["Save pairs"]),
-    el("button", { class: "btn", onclick: addPair }, ["Add pair"]),
+    el("button", { class: "btn btn-primary", disabled: !isSuperAdmin, onclick: savePairs }, ["Save pairs"]),
+    el("button", { class: "btn", disabled: !isSuperAdmin, onclick: addPair }, ["Add pair"]),
     el("button", { class: "btn", onclick: () => runDryRun() }, ["Dry-run"]),
   ]);
   wrap.appendChild(toolbar);
@@ -6148,7 +6177,11 @@ async function viewReflectionPairs() {
   function render() {
     container.replaceChildren();
     if (!pairs.length) {
-      container.appendChild(el("div", { class: "empty" }, ['No reflection pairs defined — click "Add pair".']));
+      container.appendChild(el("div", { class: "empty" }, [
+        isSuperAdmin
+          ? 'No reflection pairs defined — click "Add pair".'
+          : "No reflection pairs defined.",
+      ]));
       return;
     }
     pairs.forEach((pair, idx) => {
@@ -6157,7 +6190,9 @@ async function viewReflectionPairs() {
         el("h2", { style: "margin:0;" }, [pair.id || `(pair ${idx + 1})`]),
         el("button", {
           class: "btn btn-danger",
+          disabled: !isSuperAdmin,
           onclick: () => {
+            if (!isSuperAdmin) return;
             confirmDestructive(`Delete reflection pair "${pair.id || idx + 1}"?`, () => {
               pairs.splice(idx, 1);
               render();
@@ -6169,14 +6204,14 @@ async function viewReflectionPairs() {
 
       const idField = el("div", { class: "field" });
       idField.appendChild(el("label", { class: "field-label" }, ["ID"]));
-      const idInp = el("input", { type: "text", value: pair.id || "" });
+      const idInp = el("input", { type: "text", value: pair.id || "", disabled: !isSuperAdmin });
       idInp.addEventListener("input", () => { pair.id = idInp.value; });
       idField.appendChild(idInp);
       block.appendChild(idField);
 
       const genField = el("div", { class: "field" });
       genField.appendChild(el("label", { class: "field-label" }, ["Generator"]));
-      const genSel = el("select");
+      const genSel = el("select", { disabled: !isSuperAdmin });
       for (const name of agentNames) {
         const o = el("option", { value: name }, [name]);
         if (name === pair.generator) o.selected = true;
@@ -6188,7 +6223,7 @@ async function viewReflectionPairs() {
 
       const critField = el("div", { class: "field" });
       critField.appendChild(el("label", { class: "field-label" }, ["Critic"]));
-      const critSel = el("select");
+      const critSel = el("select", { disabled: !isSuperAdmin });
       for (const name of agentNames) {
         const o = el("option", { value: name }, [name]);
         if (name === pair.critic) o.selected = true;
@@ -6200,14 +6235,14 @@ async function viewReflectionPairs() {
 
       const iterField = el("div", { class: "field" });
       iterField.appendChild(el("label", { class: "field-label" }, ["Max iterations"]));
-      const iterInp = el("input", { type: "number", min: 1, value: pair.max_iterations || 3 });
+      const iterInp = el("input", { type: "number", min: 1, value: pair.max_iterations || 3, disabled: !isSuperAdmin });
       iterInp.addEventListener("input", () => { pair.max_iterations = parseInt(iterInp.value, 10) || 1; });
       iterField.appendChild(iterInp);
       block.appendChild(iterField);
 
       const blockField = el("div", { class: "field" });
       blockField.appendChild(el("label", { class: "field-label" }, ["On blocked"]));
-      const blockSel = el("select");
+      const blockSel = el("select", { disabled: !isSuperAdmin });
       for (const opt of onBlockedOptions) {
         const o = el("option", { value: opt }, [opt]);
         if ((pair.on_blocked || "escalate_to_orchestrator") === opt) o.selected = true;

@@ -232,6 +232,12 @@ class _RootCase(unittest.TestCase):
             text = _NON_PATCHABLE_TEXT
         self.project_path.write_text(text, encoding="utf-8")
         os.chmod(self.project_path, 0o600)
+        schema_dst = self.root / "config" / "project-config.schema.json"
+        if not schema_dst.exists():
+            schema_dst.parent.mkdir(parents=True, exist_ok=True)
+            schema_dst.write_bytes(
+                (_PROJECT_ROOT / "config" / "project-config.schema.json").read_bytes()
+            )
         admin = _load_admin_server()
         cls = admin.AdminRequestHandler
         for name in ("root", "config_manager"):
