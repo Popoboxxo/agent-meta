@@ -2,7 +2,24 @@
 
 ## [Unreleased]
 
+## [2.0.0-beta.18] - 2026-12-22
+
 ### Added
+- **Hermes as an opt-in tenth provider target, with a managed thin plugin (#1671, #800).** The
+  provider matrix gains `Hermes` (`config/ai-providers.yaml`: `agents_dir: .hermes/agents`,
+  `plugin_dir: .hermes/plugins`), and `config/provider-capabilities.yaml` adds five strictly
+  boolean flags (`hermes-plugin-export`, `-skills`, `-routes`, `-rules`, `-hooks`), all default
+  `false`, so a sync without the opt-in writes no Hermes file and stays byte-identical. With the
+  master flag on, the sync writes the managed project plugin
+  `<project_root>/.hermes/plugins/agent-meta/` (`.agent-meta-managed` index, prune, rollback,
+  dry-run, reviewable in the git diff); the profile copy into `$HERMES_HOME/plugins/agent-meta` is
+  a separate, explicit command (`scripts/hermes_plugin_install.py`) — `sync.py`,
+  `sync_pipeline.py` and `hermes_plugin.py` never import it and never write to `~/.hermes`
+  (O2 boundary, AC-13). The plugin writer is isolated from foreign plugin directories
+  (`tests/test_hermes_w0b_writer_isolation.py`), the tenth provider is pinned in the topology and
+  matrix suites, and `docs/howto/hermes-plugin.md` plus `docs/howto/hermes-skill-pack.md` document
+  the two responsibilities. The legacy skill pack (`scripts/hermes_export.py`) is unchanged. See
+  ADR 0016–0020.
 - **Plugin-lifecycle schema and project-overlay allowlist (#1523 P0a).** New stdlib module
   `scripts/lib/plugin_lifecycle.py` defines the framework `lifecycle:` schema (mode/trust/scope/
   adapter enums, install/init/update/verify/health blocks, `stack` components, allowed-key and type
@@ -300,6 +317,12 @@
   `tests/test_antigravity_capability_flags.py`.
 
 ### Changed
+- **Hermes W0a decision records and Antigravity runbook finalized (#1668, #1667, #1432).**
+  `docs/adr/0016-hermes-provider-target.md` … `0020-hermes-plugin-install-contract.md` record the
+  provider target, thin-plugin, fleet-speaker, model-range-routing and plugin-install decisions;
+  `docs/analysis/runbooks/hermes-o19-runtime-probe.md` gains the O19 runtime probe, and
+  `docs/analysis/runbooks/antigravity-runtime-probe.md` is finalized for Hermes hosts. Documentation
+  only — no template, script or render change.
 - **Fleet tokens travel only in an HTTP header or a `0600` file.** The fleet admin token is read
   from `--admin-token-file` or `<state-dir>/admin.token` (created on first `serve`), and the
   instance client reads `fleet.token-file` only; `AGENT_META_FLEET_ADMIN_TOKEN` and

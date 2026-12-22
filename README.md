@@ -1,6 +1,6 @@
 # agent-meta
 
-[![agent-meta v2.0.0-beta.17](https://img.shields.io/badge/agent--meta-v2.0.0--beta.17-blue.svg)](https://github.com/Popoboxxo/agent-meta/releases/tag/v2.0.0-beta.17)
+[![agent-meta v2.0.0-beta.18](https://img.shields.io/badge/agent--meta-v2.0.0--beta.17-blue.svg)](https://github.com/Popoboxxo/agent-meta/releases/tag/v2.0.0-beta.18)
 [![Version](https://img.shields.io/badge/version-2.0.0--beta.17-blue.svg)](CHANGELOG.md)
 [![Code health](https://api.repowise.dev/badge/health/popoboxxo/agent-meta.svg)](https://repowise.dev/repo/popoboxxo/agent-meta)
 [![Python](https://img.shields.io/badge/python-3.9%2B-green.svg)]()
@@ -38,7 +38,7 @@ configuration, into provider-specific agent, rule, hook and command files for yo
 
 ## Key facts
 
-- **Version:** 2.0.0-beta.17 (see `VERSION`, [CHANGELOG.md](CHANGELOG.md)).
+- **Version:** 2.0.0-beta.18 (see `VERSION`, [CHANGELOG.md](CHANGELOG.md)).
 - **Runtime:** Python 3.9+. The only runtime dependency is PyYAML (`requirements.txt`, see
   [ADR 0001](docs/adr/0001-pyyaml-runtime-ausnahme.md)). Everything else is standard library.
   Optional: `questionary` enables arrow-key navigation in `--setup`.
