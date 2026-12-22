@@ -5897,8 +5897,11 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # of 1385 baseline keys) and the tree digest was re-derived from the merged
 # fixture bytes (`_fixture_tree_sha256`: 2336b802.. -> 8f22242f..). The two
 # goldens are unchanged. Log: tests/test_ac01_render_identity.py.
+# 2.0.0-beta.18 release sync (72b4e059): ac01-baseline re-pinned from
+# 8f22242f.. to 48563430.. after the generated-artifact sync moved the
+# hashes.json fixture bytes; the two goldens are unchanged.
 _FIXTURE_TREES = {
-    "ac01-baseline": "8f22242fc44019a1255dc94e77634248c93394a9e907353cd06c56b4f6665836",
+    "ac01-baseline": "485634307e44b5a74911aaa74d8c21708c45b3d324f0d85737a211b94d0260cc",
     "slimming-golden": "9ae72874392a4f4049c6b9302ac6a282e940ff4c3acf91c1496f0a23a00188d1",
     "compact-golden": "37bf515119014f43f85a32900c49615a8a6cb04de115c56b3315b893db483808",
 }
