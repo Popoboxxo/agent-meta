@@ -2,9 +2,10 @@
 
 * profile ``antigravity``: the primary role gets ``invoke_subagent`` in
   ``tools:`` (UNVERIFIED / [LIVE-OFFEN] until #860); other roles do not;
-* profile ``gemini-cli`` and the default profile: NO dispatch tool injected;
-  ``--validate`` prints the informational hint "Main-Session dispatcht" for the
-  selected ``gemini-cli`` profile only (no finding, exit code unchanged);
+* profile ``gemini-cli`` and a fresh ``--init`` default (which materializes
+  ``surface-profile: gemini-cli``, #1680): NO dispatch tool injected;
+  ``--validate`` prints the informational hint "Main-Session dispatcht" (no
+  finding, exit code unchanged);
 * the injection is data-driven (``agent-transform.native-dispatch-tool: inject``
   + resolved ``dispatch_tool``), never a provider-name branch.
 
@@ -114,19 +115,18 @@ def test_default_and_gemini_cli_orchestrator_have_no_dispatch_tool(projects):
         assert tool not in _tools(projects["gemini-cli"], ".gemini/agents", "orchestrator")
 
 
-def test_gemini_cli_orchestrator_tools_use_the_cli_vocabulary(projects):
-    """#1416 9e supersedes the former default == gemini-cli identity pin: the
-    `gemini-cli` tools are the default tools translated to the CLI vocabulary,
-    minus the documented unmappable names, and still without a dispatch tool."""
-    default_map = load_providers_config(_REPO_ROOT)[_PROVIDER]["agent-transform"]["tool-name-map"]
+def test_fresh_default_materializes_gemini_cli_and_uses_cli_vocabulary(projects):
+    """#1680: ``--init`` materializes ``surface-profile: gemini-cli`` for a
+    fresh Gemini project, so the default render uses the CLI tool vocabulary
+    (same as the explicit profile) and still has no dispatch tool."""
+    config = yaml.safe_load(
+        (projects["default"] / ".meta-config" / "project.yaml").read_text(encoding="utf-8"))
+    assert config["provider-options"]["Gemini"]["surface-profile"] == "gemini-cli"
     cli = load_providers_config(_REPO_ROOT, _select("gemini-cli"))[_PROVIDER]["agent-transform"]
-    to_claude = {value: key for key, value in default_map.items()}
-    default = _tools(projects["default"], ".gemini/agents", "orchestrator")
-    mapped = [cli["tool-name-map"].get(to_claude.get(t, t), to_claude.get(t, t)) for t in default]
     allow = set(cli["tool-allowlist"])
-    assert {t for t in mapped if t not in allow} == {"send_message"}  # Antigravity-only
-    assert _tools(projects["gemini-cli"], ".gemini/agents", "orchestrator") == [
-        t for t in mapped if t in allow]
+    default_tools = _tools(projects["default"], ".gemini/agents", "orchestrator")
+    assert set(default_tools) <= allow
+    assert default_tools == _tools(projects["gemini-cli"], ".gemini/agents", "orchestrator")
 
 
 # --- hint "Main-Session dispatcht" (spec rev 3.6, AC-1395-6) ----------------
@@ -170,20 +170,20 @@ def test_whitelist_contains_dispatch_tool_and_default_registry_is_unchanged():
     assert "native-dispatch-tool" not in (load_providers_config(_REPO_ROOT)[_PROVIDER]["agent-transform"])
 
 
-def test_validate_prints_hint_for_gemini_cli_only(projects):
+def test_validate_prints_hint_for_materialized_gemini_cli(projects):
     cli = matrix._run_sync(projects["gemini-cli"], "--validate")
     default = matrix._run_sync(projects["default"], "--validate")
     cli_out, default_out = cli.stdout + cli.stderr, default.stdout + default.stderr
     assert _HINT in cli_out
-    assert _HINT not in default_out
-    # #1430 PR C: both surfaces pin the hook-target severity behaviour. The
-    # selected gemini-cli profile is now consistent (it reads the hooks it
-    # registers), so no ERROR appears and --validate keeps exit 0. The default
-    # surface (no profile selection) still inherits the Antigravity protocol
-    # while naming the gemini-cli product -> WARNING, which never changes the
-    # exit code.
+    # #1680: the fresh --init default materializes gemini-cli, so both
+    # surfaces print the hint and report the enforced status line.
+    assert _HINT in default_out
     assert "[ERR] [hook-target]" not in cli_out, cli_out[-1500:]
+    assert "[ERR] [hook-target]" not in default_out, default_out[-1500:]
+    assert "does not read them" not in cli_out + default_out
+    assert "not enforced" not in cli_out + default_out
+    assert "Gemini: hook (enforced)" in cli_out
+    assert "Gemini: hook (enforced)" in default_out
     assert cli.returncode == 0
-    assert "[WRN] [hook-target]" in default_out, default_out[-1500:]
     assert default.returncode == 0
     assert "fanout.dispatch-tool-missing" not in cli_out + default_out

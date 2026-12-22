@@ -243,7 +243,7 @@ Status is the maintainer's own assessment, as stated in the project.
 |----------|--------|--------------|------------------|------------------|
 | Claude Code | Tested | `CLAUDE.md` | `.claude/agents/` | yes |
 | Opencode | Tested | `AGENTS.md` | `.opencode/agents/` | no |
-| Gemini | Experimental | `AGENTS.md` | `.gemini/agents/` | yes |
+| Gemini | Experimental | `AGENTS.md` | `.gemini/agents/` | yes (`surface-profile: gemini-cli`/`antigravity`; default flip #1432) |
 | Continue | Experimental | `.continue/rules/project-context.md` | `.continue/agents/` | no |
 | Copilot | Experimental | `.github/copilot-instructions.md` | `.github/agents/` | no |
 | Mammouth Code | Experimental | `AGENTS.md` | `.mammouth/agents/` | yes |
@@ -256,6 +256,12 @@ Source of truth: [`config/ai-providers.yaml`](config/ai-providers.yaml). Provide
 
 Hook enforcement applies only where the provider has hook support (`has_hooks`). On other providers,
 settings such as `orchestrator.mode` are rules to the model, not enforced restrictions.
+
+`--init`/`--fill-defaults` materialize `provider-options.<Provider>.surface-profile` for providers
+with declared surface profiles (`Gemini` -> `gemini-cli`) unless a profile is already set; explicitly
+selecting `antigravity` also resolves the `hook-target` mismatch. Only existing unprofiled legacy
+configs that still write Antigravity's `.agents/hooks.json` while `hook_product` is Gemini CLI get
+the `hook-target` warning and the non-enforced status line (the default flip is tracked in #1432).
 
 Continue and Copilot have no per-agent model tiers; they are managed centrally.
 

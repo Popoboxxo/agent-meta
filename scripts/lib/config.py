@@ -3200,6 +3200,61 @@ def fill_defaults(
             added.append((field, desc))
             changed = True
 
+    # --- Materialize deterministic default surface profiles (#1680) ---
+    # Only --init/--fill-defaults (materialize_presets=True): a plain sync
+    # auto-fill keeps the surface-profile key virtual (byte-identical output
+    # for existing projects). Materializes only when `provider-options` is
+    # absent or a mapping; an explicit value (including null) or malformed
+    # non-mapping provider-options is skipped untouched.
+    if materialize_presets:
+        from .providers import load_providers_config
+        from .surface_view import declared_surface_profiles, default_surface_profile
+
+        active_providers = config.get("ai-providers", [])
+        if isinstance(active_providers, list):
+            registry = load_providers_config(agent_meta_root)
+            options_by_provider: dict | None = None
+            # Materialize only when the key is absent or is a mapping. A key
+            # present with a non-dict value (including explicit null) is
+            # skipped untouched, never overwritten with a fresh map.
+            if "provider-options" in config:
+                raw_options = config.get("provider-options")
+                usable_options = isinstance(raw_options, dict)
+                if usable_options:
+                    options_by_provider = raw_options
+            else:
+                usable_options = True
+            if usable_options:
+                for provider in active_providers:
+                    if not isinstance(provider, str) or not isinstance(registry, dict):
+                        continue
+                    entry = registry.get(provider)
+                    if not isinstance(entry, dict) or not declared_surface_profiles(entry):
+                        continue
+                    if options_by_provider is not None and provider in options_by_provider:
+                        provider_entry = options_by_provider[provider]
+                        if not isinstance(provider_entry, dict):
+                            continue  # malformed entry -> skip, do not clobber
+                        if "surface-profile" in provider_entry:
+                            continue  # explicit value stays authoritative
+                    else:
+                        provider_entry = None
+                    default_profile = default_surface_profile(entry)
+                    if default_profile is None:
+                        continue
+                    if options_by_provider is None:
+                        options_by_provider = {}
+                        config["provider-options"] = options_by_provider
+                    if provider_entry is None:
+                        provider_entry = {}
+                        options_by_provider[provider] = provider_entry
+                    provider_entry["surface-profile"] = default_profile
+                    added.append((
+                        f"provider-options.{provider}.surface-profile",
+                        f"Default surface profile for {provider} (#1680)",
+                    ))
+                    changed = True
+
     # --- Fill schema-required project.short (issue #737) ---
     # project.short is marked `required` in project-config.schema.json but has
     # no schema `default`, so --fill-defaults could never clear the permanent

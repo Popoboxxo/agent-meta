@@ -79,7 +79,8 @@ def test_build_matches_wizard_minimal(tmp_path):
 def test_build_matches_wizard_full(tmp_path):
     inputs = [
         "demo", "dm", "Demo App",            # identity
-        "1, 2",                              # providers
+        "1, 2",                              # providers (Claude, Gemini)
+        "",                                  # Gemini surface profile (default gemini-cli)
         "GitLab", "https://x.example/o/r", "develop",
         "no",                                # secrets
         "yes",                               # optional
@@ -101,6 +102,7 @@ def test_build_matches_wizard_full(tmp_path):
         "code_language": "English", "agent_meta_repo": "o/r",
         "project_context": "Ctx", "project_languages": "Python",
         "dev_commands": "make", "test_commands": "pytest",
+        "provider_options": {"Gemini": {"surface-profile": "gemini-cli"}},
     }
     assert setup_mod.build_setup_config(answers, _REPO_ROOT) == wizard_cfg
     assert "gitignore" not in wizard_cfg
