@@ -5904,9 +5904,14 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # 4e509642..) because the compact gate-card header carries the version line;
 # ac01-baseline and slimming-golden are unchanged. Recomputed from the fixture
 # bytes with `_fixture_tree_sha256`. Log: tests/test_gate_card_compact.py.
+# fix/project-yaml-and-open-issues (#1690 manager topic index, tmp-sink `path`
+# dropped from the example config): ac01-baseline re-pinned 48563430.. ->
+# 3d3aea9c.. (20 of 1385 hashes moved, 0 added/removed); slimming-golden
+# re-pinned 9ae72874.. -> 660c1250.. (manager golden, see its README);
+# compact-golden unchanged.
 _FIXTURE_TREES = {
-    "ac01-baseline": "485634307e44b5a74911aaa74d8c21708c45b3d324f0d85737a211b94d0260cc",
-    "slimming-golden": "9ae72874392a4f4049c6b9302ac6a282e940ff4c3acf91c1496f0a23a00188d1",
+    "ac01-baseline": "3d3aea9cde6d55e4015de35ab475e5a9c56bf53e0be808c0d71b52d5738fb594",
+    "slimming-golden": "660c125046a8a480cdf40b293cf0574ea9ef9e034c5ac9075547db6c2232fef8",
     "compact-golden": "4e5096422ef03823ec3acee2bb19123d99294502daba589e9bdba6798099512b",
 }
 

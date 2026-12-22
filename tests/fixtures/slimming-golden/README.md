@@ -615,3 +615,14 @@ embedded install resolves it). The template line now uses the placeholder, so
 (`_wf-orchestrator-reference.md` -> `.agent-meta/agents/1-generic/_wf-orchestrator-reference.md`).
 No other golden, `_GOLDEN_ROLE_COUNT` (58) or normalization table entry changed.
 The fixture-tree digests and `_GOLDEN_CORPUS_SHA256` were re-pinned accordingly.
+
+## Diff manifest — #1690 manager topic index (2026-12-22)
+
+**Reason:** intended template change, not a test fix. `agent-meta-manager.md`
+`2.1.0 -> 2.2.0` adds the `## 19. Where is what — topic index (#1690)`
+section before `</workflow>`; the two frontmatter pins move with the version.
+The section was patched in from the template with the render-env
+substitutions (`{{AGENT_META_REL_PATH}}` -> `.agent-meta/`, `{{SKILLS_DIR}}`
+-> `.claude/skills`). The other 57 goldens, `_GOLDEN_ROLE_COUNT` (58) and the
+normalization table are unchanged. The AC-T4 digest and
+`_GOLDEN_CORPUS_SHA256` were re-pinned accordingly.
