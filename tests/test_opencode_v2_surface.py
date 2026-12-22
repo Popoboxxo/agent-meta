@@ -5900,10 +5900,14 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # 2.0.0-beta.18 release sync (72b4e059): ac01-baseline re-pinned from
 # 8f22242f.. to 48563430.. after the generated-artifact sync moved the
 # hashes.json fixture bytes; the two goldens are unchanged.
+# 2.0.0-beta.18 compact-golden re-pin: compact-golden re-pinned (37bf5151.. ->
+# 4e509642..) because the compact gate-card header carries the version line;
+# ac01-baseline and slimming-golden are unchanged. Recomputed from the fixture
+# bytes with `_fixture_tree_sha256`. Log: tests/test_gate_card_compact.py.
 _FIXTURE_TREES = {
     "ac01-baseline": "485634307e44b5a74911aaa74d8c21708c45b3d324f0d85737a211b94d0260cc",
     "slimming-golden": "9ae72874392a4f4049c6b9302ac6a282e940ff4c3acf91c1496f0a23a00188d1",
-    "compact-golden": "37bf515119014f43f85a32900c49615a8a6cb04de115c56b3315b893db483808",
+    "compact-golden": "4e5096422ef03823ec3acee2bb19123d99294502daba589e9bdba6798099512b",
 }
 
 
