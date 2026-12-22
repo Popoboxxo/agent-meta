@@ -71,6 +71,7 @@ from lib.cli_commands import (
     _handle_audit_config,
     _handle_backup,
     _handle_check_commit_msg,
+    _handle_check_managed_blocks,
     _handle_context_report,
     _handle_create_command,
     _handle_create_ext,
@@ -90,6 +91,7 @@ from lib.cli_commands import (
     _handle_pr_template_diff,
     _handle_pr_template_status,
     _handle_prune_backups,
+    _handle_regenerate_managed_blocks,
     _handle_restore,
     _handle_status_artifacts,
     _handle_sync,
@@ -172,6 +174,52 @@ def _validate_doctor_flags(parser, args) -> None:
         ("--out", args.out is not None and not out_allowed)) if used]
     if stray:
         parser.error(f"{', '.join(stray)} can only be used together with --doctor")
+
+
+def _handler_flag_name(handler) -> str:
+    """CLI spelling of a mode handler (used for conflict diagnostics)."""
+    name = handler.__name__
+    if name == "handle_update_plan_ledger":
+        return "--update-plan-ledger"
+    stem = name[len("_handle_"):] if name.startswith("_handle_") else name
+    return "--" + stem.replace("_", "-")
+
+
+def _validate_managed_block_flags(parser, args) -> None:
+    """``--regenerate-managed-blocks`` / ``--check-managed-blocks`` are exclusive modes."""
+    regen = getattr(args, "regenerate_managed_blocks", False)
+    check = getattr(args, "check_managed_blocks", False)
+    if regen and check:
+        parser.error(
+            "--regenerate-managed-blocks and --check-managed-blocks are separate "
+            "modes; pick one")
+    if not (regen or check):
+        return
+    own_handlers = {_handle_regenerate_managed_blocks, _handle_check_managed_blocks}
+    conflicts = [
+        _handler_flag_name(handler)
+        for predicate, handler in _MODE_HANDLERS
+        if handler not in own_handlers and predicate(args)
+    ]
+    for flag, used in (
+        ("--check", getattr(args, "check", False)),
+        ("--init", getattr(args, "init", False)),
+        ("--setup", getattr(args, "setup", False)),
+        ("--add-skill", getattr(args, "add_skill", None) is not None),
+        ("--render-standalone", getattr(args, "render_standalone", False)),
+        ("--clear-cache", getattr(args, "clear_cache", False)),
+        ("--admin-only", getattr(args, "admin_only", False)),
+        ("--admin", getattr(args, "admin", False)),
+        ("--update-models", getattr(args, "update_models", False)),
+        ("--test-plugin", getattr(args, "test_plugin", None) is not None),
+        ("--scan-staged", getattr(args, "scan_staged", False)),
+    ):
+        if used and flag not in conflicts:
+            conflicts.append(flag)
+    if conflicts:
+        parser.error(
+            f"{', '.join(conflicts)} cannot be combined with "
+            "--regenerate-managed-blocks/--check-managed-blocks")
 
 
 def _validate_hash_report_flags(parser, args) -> None:
@@ -581,6 +629,20 @@ def _build_arg_parser() -> argparse.ArgumentParser:
                         help="Also generate CLAUDE.md from template (only if not present)")
     parser.add_argument("--only-variables", action="store_true",
                         help="Only substitute {{VARIABLE}} in existing CLAUDE.md")
+    parser.add_argument("--regenerate-managed-blocks", action="store_true",
+                        help="Narrow sanctioned refresh (issue #1695): rewrite ONLY "
+                             "the agent-meta managed block inside existing generated "
+                             "context files (CLAUDE.md, AGENTS.md, …) from the current "
+                             "config/templates/variables. Preserves all bytes outside "
+                             "the markers and leaves unrelated files untouched; never "
+                             "creates files or inserts missing markers. Takes no path "
+                             "or content arguments; honours --dry-run.")
+    parser.add_argument("--check-managed-blocks", action="store_true",
+                        help="Read-only drift gate (issue #1695): exit 1 and report "
+                             "findings when a managed block in an existing generated "
+                             "context file differs from the freshly rendered "
+                             "source-derived block. Writes nothing; fix with "
+                             "--regenerate-managed-blocks.")
     parser.add_argument("--cleanup-preview", action="store_true",
                         help="Planning-only, side-effect-free JSON preview of the stale "
                              "agent files a sync would remove. Emits exactly "
@@ -1339,6 +1401,8 @@ _MODE_HANDLERS = [
     (lambda a: a.audit_config, _handle_audit_config),
     (lambda a: a.labels, _handle_labels),
     (lambda a: a.only_variables, _handle_only_variables),
+    (lambda a: a.regenerate_managed_blocks, _handle_regenerate_managed_blocks),
+    (lambda a: a.check_managed_blocks, _handle_check_managed_blocks),
     (lambda a: a.cleanup_preview, _handle_cleanup_preview),
     (lambda a: a.status_artifacts, _handle_status_artifacts),
     (lambda a: a.migrate_artifact_aliases, _handle_migrate_artifact_aliases),
@@ -1427,6 +1491,7 @@ def main() -> None:
     _validate_doctor_flags(parser, args)
     _validate_optimize_flags(parser, args)
     _validate_apply_flags(parser, args)
+    _validate_managed_block_flags(parser, args)
     _validate_progress_flags(parser, args)
     _normalize_check_dry_run(args)
     _validate_hash_report_flags(parser, args)

@@ -58,6 +58,10 @@ _STATE_ISOLATION_KEY = "isolation-deny"
 # in ``isolation-v2`` (same shape as the runtime-gate namespace).
 _STATE_ISOLATION_READ_ALLOW_KEY = "isolation-read-allow"
 _STATE_ISOLATION_V2_KEY = "isolation-v2"
+# Claude managed-allow namespace (issue #1695): exact Bash entries auto-approving
+# only the narrow managed-block regeneration command. Separate from the deny
+# namespace (``isolation-deny``) so the two lists roll back independently.
+_STATE_CLAUDE_ALLOW_KEY = "claude-allow"
 _STATE_RUNTIME_GATE_KEY = "runtime-gate-deny"
 # Entry-point namespace (#1006/IC-5): value ``{"value": <role>,
 # "prior": <str | None>}`` where ``value`` is the ``default_agent`` the merge
@@ -549,8 +553,8 @@ def _prune_state_file_if_empty(state_path: Path, dry_run: bool = False) -> bool:
     in the repository. Conservative by construction: the file is deleted ONLY
     when the provenance marker identifies it as agent-meta's product **and** no
     namespace (isolation-deny, isolation-read-allow, isolation-v2,
-    runtime-gate-deny, default-agent, opencode-v2-*) is left. An
-    unparseable/foreign file has no marker and is never touched.
+    claude-allow, runtime-gate-deny, default-agent, opencode-v2-*) is left.
+    An unparseable/foreign file has no marker and is never touched.
     """
     data = _load_state_data(state_path)
     if data.get(_STATE_PROVENANCE_KEY) != _STATE_PROVENANCE_VALUE:
@@ -666,6 +670,16 @@ def _permission_mapping(value) -> dict:
 _CLAUDE_DENY_ENTRY_RE = re.compile(r"^[A-Za-z_*][\w*]*(\(.+\))?$")
 _CLAUDE_DENY_MECHANISM = "claude-settings-deny"
 _OPENCODE_ISOLATION_MECHANISM = "opencode-permissions"
+# Exact Bash commands of the sanctioned #1695 managed-block refresh. Kept
+# literal and wildcard-free: each allow entry is the complete rule and can
+# never match arbitrary shell commands or file edits.
+_CLAUDE_SANCTIONED_REGEN_FLAG = "--regenerate-managed-blocks"
+_CLAUDE_SANCTIONED_REGEN_COMMANDS = (
+    f"python scripts/sync.py {_CLAUDE_SANCTIONED_REGEN_FLAG}",
+    f"python3 scripts/sync.py {_CLAUDE_SANCTIONED_REGEN_FLAG}",
+    f"python .agent-meta/scripts/sync.py {_CLAUDE_SANCTIONED_REGEN_FLAG}",
+    f"python3 .agent-meta/scripts/sync.py {_CLAUDE_SANCTIONED_REGEN_FLAG}",
+)
 
 
 def validate_claude_deny_entries(entries: object) -> list[str]:
@@ -718,6 +732,56 @@ def validate_managed_claude_deny(
     ]
 
 
+def claude_sanctioned_allow_entries() -> list[str]:
+    """Exact Claude ``permissions.allow`` entries for #1695 regeneration.
+
+    Only the narrow managed-block refresh command is allow-listed, in the four
+    supported invocation variants (``python``/``python3`` × ``scripts/sync.py``
+    and the ``.agent-meta/scripts/sync.py`` submodule path). No wildcards and
+    no Edit/Read allow on ``AGENTS.md``.
+    """
+    return [f"Bash({command})" for command in _CLAUDE_SANCTIONED_REGEN_COMMANDS]
+
+
+def _merge_claude_managed_allow(
+    permissions: dict,
+    state_path: Path,
+    log: SyncLog,
+) -> list[str] | None:
+    """Merge the narrow #1695 allow entries into ``permissions.allow``.
+
+    Previously managed entries are removed first; existing user entries keep
+    their relative order and are never claimed. A desired entry that already
+    exists as a user entry is therefore preserved without duplication. A
+    non-list ``allow`` value is left untouched (data-loss guard) and yields
+    ``None`` (no managed state update). Returns the entries to record as
+    managed.
+    """
+    previous = [
+        entry for entry in _read_state(state_path, _STATE_CLAUDE_ALLOW_KEY)
+        if isinstance(entry, str)
+    ]
+    desired = claude_sanctioned_allow_entries()
+    raw = permissions.get("allow")
+    if raw is None:
+        current: list = []
+    elif isinstance(raw, list):
+        current = raw
+    else:
+        log.warning(
+            ".claude/settings.json: permissions.allow is not a list — "
+            "leaving managed allow entries untouched"
+        )
+        return None
+    user_entries = [
+        entry for entry in current
+        if not (isinstance(entry, str) and entry in previous)
+    ]
+    managed = [entry for entry in desired if entry not in user_entries]
+    permissions["allow"] = managed + user_entries
+    return managed
+
+
 def _claude_isolation_deny_entries(
     hard_dirs: list[str],
     analysis_dirs: list[str],
@@ -765,6 +829,9 @@ def _sync_claude_isolation(
     - Read existing settings.json; skip on parse error (data-loss guard).
     - Remove old managed deny entries from permissions.deny.
     - Append new managed entries; write settings.json + state file.
+    - Merge the exact narrow #1695 ``permissions.allow`` entries for the
+      managed-block refresh command into ``permissions.allow`` (user entries
+      preserved, tracked in the ``claude-allow`` state namespace).
 
     Deny forms: a hard foreign dir becomes ``Read(<glob>)`` + ``Edit(<glob>)``
     (read+write denied), an analysis-exception dir becomes ``Edit(<glob>)``
@@ -803,6 +870,7 @@ def _sync_claude_isolation(
     # here would make the two writers reorder each other on every run and
     # `--check` would never be clean. A deny list has no order semantics.
     permissions["deny"] = new_managed + user_deny
+    managed_allow = _merge_claude_managed_allow(permissions, state_path, log)
 
     settings_content = json.dumps(existing, indent=2, ensure_ascii=False) + "\n"
     rel_settings = ".claude/settings.json"
@@ -818,6 +886,8 @@ def _sync_claude_isolation(
     else:
         log.note_unchanged(rel_settings)
     _write_state(state_path, new_managed, dry_run)
+    if managed_allow is not None:
+        _write_state(state_path, managed_allow, dry_run, _STATE_CLAUDE_ALLOW_KEY)
 
 
 # ---------------------------------------------------------------------------

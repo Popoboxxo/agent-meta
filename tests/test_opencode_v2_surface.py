@@ -5913,8 +5913,12 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # re-pinned -- 146 per-provider agent renders moved (73 Opencode + 73 Mammouth;
 # 0 added/removed), including the exception-covered meta-doctor/meta-optimizer
 # paths; no other artifact changed. slimming-golden/compact-golden unchanged.
+# Issue #1695 (sanctioned managed-block regeneration allow entries in the
+# Claude settings template): ac01-baseline re-pinned -- 1 hash moved
+# (`Claude/.claude/settings.json`); no other artifact changed. slimming-golden/
+# compact-golden unchanged.
 _FIXTURE_TREES = {
-    "ac01-baseline": "851239616f35ba13ff5cea868084e369517d10bc88ce5ac7f00cf7dba55d5565",
+    "ac01-baseline": "d2ca582d0e27dd7806c07a114f43cab0449209232a6bc616c2090f8bbbe34b03",
     "slimming-golden": "660c125046a8a480cdf40b293cf0574ea9ef9e034c5ac9075547db6c2232fef8",
     "compact-golden": "4e5096422ef03823ec3acee2bb19123d99294502daba589e9bdba6798099512b",
 }
