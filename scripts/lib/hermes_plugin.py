@@ -1127,9 +1127,10 @@ def load_plugin_manifest(plugin_root: Path, *, verify_files: bool = True) -> dic
 
 PLUGIN_SHELL_TEMPLATE = '''"""agent-meta Hermes plugin shell (managed; generated for agent-meta v__AGENT_META_VERSION__).
 
-Thin registration shell: it reads ONLY ``hermes-plugin-manifest.json`` next to
-this file and registers the source-proven Hermes seams. It renders nothing,
-reads no template or project config, writes no file and opens no socket.
+Thin registration shell: it reads only ``hermes-plugin-manifest.json`` and the
+exported persona files it names, then registers the source-proven Hermes seams.
+It renders nothing, reads no template or project config, writes no file and
+opens no socket.
 
 Guard order (all guards run BEFORE the first registration):
 
@@ -1157,6 +1158,7 @@ import hashlib
 import json
 import re
 import sys
+from collections.abc import Mapping
 from pathlib import Path
 
 PLUGIN_NAME = "agent-meta"
@@ -1169,6 +1171,18 @@ MIN_HERMES = (0, 23, 6)
 
 _VERSION_RE = re.compile(r"^v?(\\d+)\\.(\\d+)\\.(\\d+)$")
 _SKILL_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+
+#: Hermes route vocabulary (agent/delegation_provider.py ROUTE_KEYS). A route
+#: answer may only carry these keys; Hermes silently drops anything else.
+_ROUTE_KEYS = frozenset({
+    "model", "provider", "base_url", "api_key", "api_mode", "request_overrides",
+    "reasoning_effort", "service_tier", "fallback_providers", "profile", "label",
+    "instructions", "toolsets",
+})
+#: Delegation-config keys that belong to named routes only (mirrors Hermes'
+#: DefaultDelegationProvider so a stray delegation-section key never briefs or
+#: caps every role).
+_NAMED_ROUTE_ONLY = frozenset({"service_tier", "instructions", "toolsets"})
 
 try:  # source-proven base class and exception of the delegation seam
     from agent.delegation_provider import (  # type: ignore[import-not-found]
@@ -1421,11 +1435,57 @@ def _check_install_marker(plugin_root, manifest):
         )
 
 
+def _default_route(config):
+    """The delegation default route: ``dict(config)`` restricted to route keys."""
+    if not isinstance(config, Mapping):
+        return {}
+    return {key: value for key, value in dict(config).items() if key in _ROUTE_KEYS}
+
+
+def _config_default_route(config):
+    """Default route for a role task: no named-route-only keys from config."""
+    if not isinstance(config, Mapping):
+        return {}
+    return {
+        key: value for key, value in dict(config).items()
+        if key in _ROUTE_KEYS and key not in _NAMED_ROUTE_ONLY
+    }
+
+
+def _tier_settings_entry(settings, tier):
+    """Find ``tier`` in ``delegation.backends.agent-meta.tiers``."""
+    if not isinstance(settings, Mapping):
+        return None
+    tiers = settings.get("tiers")
+    if not isinstance(tiers, Mapping):
+        return None
+    return tiers.get(tier)
+
+
+def _route_for_tier(settings, tier):
+    """Resolve an abstract tier to a route-key subset from backend settings."""
+    value = _tier_settings_entry(settings, tier)
+    if value is None:
+        return {}
+    if isinstance(value, str):
+        text = value.strip()
+        return {"model": text} if text else {}
+    if not isinstance(value, Mapping):
+        return {}
+    route = {key: val for key, val in value.items() if key in _ROUTE_KEYS}
+    profile = route.get("profile")
+    if profile is not None:
+        if not (isinstance(profile, str) and profile.strip()):
+            return {}
+        route["profile"] = profile.strip()
+    return route
+
+
 def _role_of_task(task, config):
     if isinstance(task, str):
         return task.strip()
-    if isinstance(task, dict):
-        for key in ("role", "subagent_type", "agent", "route"):
+    if isinstance(task, Mapping):
+        for key in ("agent_role", "role", "subagent_type", "agent", "route"):
             value = task.get(key)
             if isinstance(value, str) and value.strip():
                 return value.strip()
@@ -1433,7 +1493,7 @@ def _role_of_task(task, config):
         if isinstance(nested, str):
             return nested.strip()
         return ""
-    for attribute in ("role", "subagent_type", "agent", "route"):
+    for attribute in ("agent_role", "role", "subagent_type", "agent", "route"):
         value = getattr(task, attribute, None)
         if isinstance(value, str) and value.strip():
             return value.strip()
@@ -1445,22 +1505,111 @@ class AgentMetaDelegationProvider(_DelegationProviderBase):
 
     name = "agent-meta"
 
-    def __init__(self, routes):
+    def __init__(self, routes, plugin_root=None):
         self._routes = {route["role"]: dict(route) for route in routes}
+        self._plugin_root = Path(plugin_root) if plugin_root is not None else None
+        self._personas = {}
+
+    def _backend_settings(self, config):
+        """``self.settings(config)`` when available, with the same shape fallback."""
+        settings_fn = getattr(self, "settings", None)
+        if callable(settings_fn):
+            try:
+                settings = settings_fn(config)
+            except Exception:
+                settings = None
+            if isinstance(settings, Mapping):
+                return settings
+        if not isinstance(config, Mapping):
+            return {}
+        backends = config.get("backends")
+        own = backends.get(self.name) if isinstance(backends, Mapping) else None
+        return own if isinstance(own, Mapping) else {}
+
+    def _persona(self, role):
+        """The role's exported persona text, or ``None`` when skills are off."""
+        if self._plugin_root is None:
+            return None
+        if role in self._personas:
+            return self._personas[role]
+        text = None
+        try:
+            path = _safe_plugin_path(
+                self._plugin_root,
+                f"roles/{PLUGIN_NAME}-{role}/references/persona.md",
+            )
+            if path.is_file():
+                content = path.read_text(encoding="utf-8").strip()
+                if content:
+                    text = content
+        except Exception:
+            text = None
+        self._personas[role] = text
+        return text
+
+    def task_parameters(self, config=None):
+        """Declare ``agent_role`` (non-reserved) as the role selector."""
+        roles = sorted(self._routes)
+        if not roles:
+            return {}
+        return {
+            "agent_role": {
+                "type": "string",
+                "enum": roles,
+                "description": (
+                    "agent-meta role to delegate to; one of: " + ", ".join(roles)
+                ),
+            }
+        }
+
+    def description(self, config=None):
+        roles = sorted(self._routes)
+        if not roles:
+            return ""
+        return (
+            "agent-meta routes delegate_task tasks by role. Set 'agent_role' to one "
+            "of: " + ", ".join(roles) + ". Omit 'agent_role' to use the delegation "
+            "default route."
+        )
 
     def route_task(self, task, config=None):
+        config = config if isinstance(config, Mapping) else {}
         role = _role_of_task(task, config)
+        if not role:
+            return _default_route(config)
         route = self._routes.get(role)
         if route is None:
             raise DelegationRouteError(
                 "agent-meta has no route for role "
                 f"{role!r} (known roles: {', '.join(sorted(self._routes))})"
             )
-        return {
-            "role": route["role"],
-            "tier": route.get("tier"),
-            "description": route.get("description"),
-        }
+        tier = route.get("tier")
+        tier_route = (
+            _route_for_tier(self._backend_settings(config), tier)
+            if isinstance(tier, str)
+            else {}
+        )
+        answer = _config_default_route(config)
+        answer.update(tier_route)
+        answer = {key: val for key, val in answer.items() if key in _ROUTE_KEYS}
+        profile = tier_route.get("profile")
+        if profile is not None:
+            answer["profile"] = profile
+        persona = self._persona(role)
+        if persona:
+            answer["instructions"] = persona
+        label = answer.get("label")
+        if not isinstance(label, str) or not label.strip():
+            answer["label"] = route["role"]
+        if "toolsets" in answer:
+            toolsets = answer["toolsets"]
+            if not (
+                isinstance(toolsets, list)
+                and toolsets
+                and all(isinstance(item, str) and item.strip() for item in toolsets)
+            ):
+                answer.pop("toolsets", None)
+        return answer
 
 
 def _register_skills(ctx, plugin_root, manifest):
@@ -1477,12 +1626,12 @@ def _register_skills(ctx, plugin_root, manifest):
     return registered
 
 
-def _register_routes(ctx, manifest):
+def _register_routes(ctx, manifest, plugin_root=None):
     routes = manifest.get("routes") or []
     if not routes:
         return 0
     try:
-        provider = AgentMetaDelegationProvider(routes)
+        provider = AgentMetaDelegationProvider(routes, plugin_root=plugin_root)
         ctx.register_delegation_provider(provider)
         return 1
     except Exception as exc:  # noqa: BLE001 - loud, never silent
@@ -1511,7 +1660,7 @@ def register(ctx) -> None:
     manifest = _load_manifest(plugin_root)
     _check_install_marker(plugin_root, manifest)
     skills = _register_skills(ctx, plugin_root, manifest)
-    routes = _register_routes(ctx, manifest)
+    routes = _register_routes(ctx, manifest, plugin_root)
     _log(f"registered {skills} skill(s) and {routes} delegation provider(s)")
 '''
 
