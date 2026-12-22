@@ -56,7 +56,7 @@ bzw. Rules-Datei) — siehe `a2a-delegation-gates`.
 {{/if}}
 {{#if ORCH_MODE_ADVISORY}}
 # Orchestrator
-Jeder Dev-Task -> `orchestrator`. Ausnahme: User Override oder 1-Step (falls erlaubt).
+Jeder Dev-Task -> `orchestrator`. Ausnahme: User Override oder 1-Step (siehe Direct-Dispatch-Ausnahmen).
 {{#if DIRECT_DISPATCH_ENABLED}}
 {{DIRECT_DISPATCH_SECTION}}
 {{/if}}
@@ -94,13 +94,21 @@ Commit ist für die per `auto_commit`-Tier freigeschaltete Rolle erlaubt (Detail
 Worker-Subagenten ohne `git`-Sentinel können auch `git init`, schreibendes `git config` und `git stash` nicht ausführen (Orchestrator-Guard-Mutationsliste).
 {{#if ORCH_MODE_MAIN_CHAT}}Ausnahme auf User-Wunsch erlaubt.{{/if}}
 
+{{#unless ORCH_MODE_MAIN_CHAT}}
+**Direct-Dispatch-Ausnahmen:** `orchestrator` ist einziger Dispatcher für Dev/Review/Commit-Loops; der Main Chat reicht den Brief ein. **1-Step** = ein lesender Tool-Call (`Read`/`Glob`/`Grep`), kein Edit/Shell/Worker-Spawn. **Direkte Subagent-Ziele:** `orchestrator` (Pflichtroute), `git` (Merge-Muster oder Einzelbefehl). **User-Override** nur `advisory`/`main-chat`, nie `strict`. Verboten: direkte Spawns: `developer`, `senior-developer`, `*-reviewer`, `tester`, `code-reviewer`.
+{{/unless}}
+
 {{#if NATIVE_EXTENSIONS_ENABLED}}
 Native Extensions (Skills/Hooks) erlaubt, ignorieren nicht Branch-Guard/DoD.
 {{#if NATIVE_EXTENSIONS_WHITELIST_ACTIVE}}
 Erlaubt:
 {{NATIVE_EXTENSIONS_WHITELIST_TABLE}}
 {{/if}}
-Skill-getriebene Sub-Agent-Loops (z.B. generische Harness-Skills wie `subagent-driven-development`) sind KEINE dritte Ausnahme von der Orchestrator-Pflicht: ein Skill darf einen bereits vom `orchestrator` gestarteten Loop ausführen, aber niemals selbst zum Einstiegspunkt für einen neuen Dev-Task werden. Einzige Ausnahmen bleiben User-Override{{#if ORCH_MODE_MAIN_CHAT}} und der aktive Main-Chat-Modus{{/if}}.
+{{#if ORCH_MODE_MAIN_CHAT}}
+Skill-getriebene Sub-Agent-Loops (z.B. generische Harness-Skills wie `subagent-driven-development`) sind KEINE dritte Ausnahme von der Orchestrator-Pflicht: ein Skill darf einen bereits vom `orchestrator` gestarteten Loop ausführen, aber niemals selbst zum Einstiegspunkt für einen neuen Dev-Task werden. Einzige Ausnahmen bleiben User-Override und der aktive Main-Chat-Modus.
+{{else}}
+Skill-getriebene Sub-Agent-Loops (z.B. generische Harness-Skills wie `subagent-driven-development`) sind KEINE dritte Ausnahme von der Orchestrator-Pflicht: ein Skill darf einen bereits vom `orchestrator` gestarteten Loop ausführen, aber niemals selbst zum Einstiegspunkt für einen neuen Dev-Task werden. Einzige Ausnahmen: Direct-Dispatch-Ausnahmen (oben).
+{{/if}}
 {{/if}}
 {{#unless NATIVE_EXTENSIONS_ENABLED}}
 Native Extensions deaktiviert.

@@ -4972,6 +4972,23 @@ _GATE_TRIPLES = [
     {"action": "edit", "resource": "**", "effect": "deny"},
     {"action": "shell", "resource": "**", "effect": "deny"},
 ]
+# Scenario 79 enables playwright: its catalog blocked_tools become native MCP
+# deny rules on both surfaces (issue #1707).
+_PLAYWRIGHT_DENY_ACTIONS = (
+    "playwright_browser_evaluate",
+    "playwright_browser_file_upload",
+    "playwright_browser_handle_dialog",
+    "playwright_browser_run_code_unsafe",
+)
+_PLAYWRIGHT_DENY_TRIPLES = [
+    {"action": action, "resource": "*", "effect": "deny"}
+    for action in _PLAYWRIGHT_DENY_ACTIONS
+]
+_V1_DENY_MAP = {
+    "edit": {"**": "deny"},
+    "bash": {"**": "deny"},
+    **{action: "deny" for action in _PLAYWRIGHT_DENY_ACTIONS},
+}
 _V2_NAMESPACES = (
     isolation._STATE_V2_KEYS,
     isolation._STATE_V2_PERMISSIONS,
@@ -5081,8 +5098,8 @@ def test_lab_diff_v1_v2(tmp_path):
     assert set(doc_v2["mcp"]) == {"servers"}, doc_v2["mcp"]
     assert "enabled" not in doc_v2["mcp"]["servers"]["playwright"]
     assert doc_v2["experimental"] == {"subagent_depth": 2, "todo": True}
-    assert doc_v1["permission"] == {"edit": {"**": "deny"}, "bash": {"**": "deny"}}
-    assert doc_v2["permissions"] == _GATE_TRIPLES
+    assert doc_v1["permission"] == _V1_DENY_MAP
+    assert doc_v2["permissions"] == _PLAYWRIGHT_DENY_TRIPLES + _GATE_TRIPLES
 
     # --- .opencode/agents/*.md: permissions format and model variant
     for role in ("developer", "orchestrator"):
@@ -5180,7 +5197,7 @@ def test_v2_to_v1_switch_rolls_back_all_namespaces(tmp_path):
     assert doc["mcp"]["playwright"]["enabled"] is True, "the v1 flat form is back"
     assert doc["theme"] == "acme-dark", "a user key survives the rollback"
     assert doc["plugin"] == ["user-plugin.js"], "a user key survives the rollback"
-    assert doc["permission"] == {"edit": {"**": "deny"}, "bash": {"**": "deny"}}, (
+    assert doc["permission"] == _V1_DENY_MAP, (
         "Spec A writes the v1 map after the v2 triples are gone"
     )
     assert not (project / "cli.json").exists(), (
@@ -5199,7 +5216,7 @@ def test_v2_to_v1_switch_rolls_back_all_namespaces(tmp_path):
     assert "permission" not in doc, (
         f"the v1 deny map must be taken back (prior restored): {doc}"
     )
-    assert doc["permissions"] == _GATE_TRIPLES, doc
+    assert doc["permissions"] == _PLAYWRIGHT_DENY_TRIPLES + _GATE_TRIPLES, doc
     assert doc["experimental"] == {"subagent_depth": 2, "todo": True}
     assert doc["theme"] == "acme-dark" and doc["plugin"] == ["user-plugin.js"]
     state = _read_state_doc(project)
@@ -5910,9 +5927,9 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # re-pinned 9ae72874.. -> 660c1250.. (manager golden, see its README);
 # compact-golden unchanged.
 _FIXTURE_TREES = {
-    "ac01-baseline": "3d3aea9cde6d55e4015de35ab475e5a9c56bf53e0be808c0d71b52d5738fb594",
-    "slimming-golden": "660c125046a8a480cdf40b293cf0574ea9ef9e034c5ac9075547db6c2232fef8",
-    "compact-golden": "4e5096422ef03823ec3acee2bb19123d99294502daba589e9bdba6798099512b",
+    "ac01-baseline": "80a43efc75a193078425bc5d59f7a83761444724fedd676a1f7a415e47a3cb58",
+    "slimming-golden": "ddff8a81cca52263be2891d6aa60b81e799b4e8b01ce7ea89b90e925424ce8a1",
+    "compact-golden": "b27138e7e4a018abfaad591d82907567a156e7dbac1aec4b7f2c996dbad5fb40",
 }
 
 

@@ -12,6 +12,7 @@ der Ausführung (`plan-ledger`). Normativ nur bei aktiviertem Spec/Plan-Workflow
 **Goal:** …            **Architecture:** …      **Tech Stack:** …
 **Spec:** <Pfad zur Spec>       # verpflichtend
 ## Global Constraints
+- **Routing:** Alle Implementierungs-/Review-/Commit-Loops laufen über den `orchestrator`; der Main Chat reicht nur den Brief ein und dispatcht keine Worker direkt.
 ## File Structure
 - Modify/Create: <Pfad> — Zweck
 ---
@@ -183,6 +184,14 @@ Datei-/String-Assertions gleichwertig.
 - Kein `TODO`, kein `TBD`, kein `...`, kein `<Platzhalter>`, keine leeren
   `Interfaces:`.
 - Jeder Task benennt exakte Pfade, Symbole, Signaturen und Commit-Messages.
+
+## Routing und Ausführung
+
+- Alle Implementierungs-, Review- und Commit-Loops (inkl. frischer Subagent pro
+  Task, Review-Stufen und Fix-Runden) gehören dem `orchestrator`.
+- Der Main Chat reicht nur den Brief/Plan-Pfad an den `orchestrator` und dispatcht
+  keine Worker direkt; `subagent-driven-development` und ähnliche Loops laufen nur
+  innerhalb eines vom `orchestrator` gestarteten Loops.
 
 ## Self-Review
 

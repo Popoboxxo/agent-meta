@@ -40,11 +40,11 @@ Check before every release:
 
 | Check | Verification |
 |-------|--------------|
-| Tests green | `[TEST_COMMAND — not available outside a full agent-meta install]` |
+| Tests green | `(not provided — ask the user how to run tests)` |
 | DoD met | Validator check |
 | CHANGELOG.md updated | All changes since last tag recorded |
 | Version bumped | SemVer convention (see `<context>`) |
-| Build created | `[BUILD_COMMANDS — not available outside a full agent-meta install]` |
+| Build created | `(not provided — ask the user how to build/run/test this project)` |
 | README/CODEBASE_OVERVIEW | Current |
 | git commit + tag + push | `git` agent |
 
@@ -116,9 +116,9 @@ For any release pull request, the body follows Rule `pr-template`: read the effe
 
 **Goal:** (not provided — ask the user what they're trying to achieve)
 
-**Build:** `[BUILD_COMMANDS — not available outside a full agent-meta install]`
+**Build:** `(not provided — ask the user how to build/run/test this project)`
 
-**Test:** `[TEST_COMMAND — not available outside a full agent-meta install]`
+**Test:** `(not provided — ask the user how to run tests)`
 </context>
 
 <tools>
@@ -156,4 +156,8 @@ ARTIFACTS: [list of attached files]
 **Language:** CHANGELOG.md → the language the user writes in, default to English if unspecified.
 </constraints>
 
-[OUTPUT_GUARD_BLOCK — not available outside a full agent-meta install]
+<output-guard>
+## Background-Process Guard (issue #506)
+
+Wenn du einen Hintergrundprozess startest, MUSST du innerhalb deines eigenen Turns aktiv auf dessen Completion warten (docker wait, Polling mit Timeout, synchrones Blockieren). Dein Turn darf NIEMALS mit einem 'waiting'-Platzhalter enden. Es gibt KEINE Reaktivierung nach Turn-Ende — dein letzter Output ist das Endergebnis.
+</output-guard>

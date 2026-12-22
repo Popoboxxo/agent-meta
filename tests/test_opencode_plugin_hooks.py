@@ -128,6 +128,11 @@ def test_writer_default_artifact_is_byte_identical(tmp_path):
         _TEMPLATE,
         runtime_gate._baked_plugin_mode(),
         runtime_gate._plugin_agent_allowlist(_REPO_ROOT),
+        dispatcher_roles=runtime_gate._plugin_dispatcher_roles(_REPO_ROOT),
+        enforce_orchestrator_routing=runtime_gate._plugin_enforce_orchestrator_routing(
+            {}, "Opencode"
+        ),
+        direct_dispatch_targets=list(runtime_gate.MAIN_CHAT_DIRECT_DISPATCH_TARGETS),
     )
     assert artifact.read_text(encoding="utf-8") == expected
 

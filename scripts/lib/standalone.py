@@ -25,6 +25,7 @@ from .config import (
     _orch_mode_flags,
     _resolve_agent_meta_date,
     _resolve_orch_mode,
+    build_variables,
     read_version,
     strip_inactive_conditional_blocks,
     substitute,
@@ -65,25 +66,111 @@ def discover_standalone_roles(agent_meta_root: Path) -> tuple[str, ...]:
 # Identity/config placeholders that need real project.yaml data to resolve
 # meaningfully. Fallback values read as instructions to the LLM, not
 # invented facts about a project that doesn't exist for this render.
+_DEV_COMMANDS_FALLBACK = "(not provided — ask the user how to build/run/test this project)"
+_TEST_COMMAND_FALLBACK = "(not provided — ask the user how to run tests)"
 _IDENTITY_FALLBACKS: dict[str, str] = {
     "PROJECT_NAME": "your project",
     "PROJECT_SHORT": "your project",
     "PREFIX": "proj",
+    "PROJECT_DESCRIPTION": "(not provided — ask the user for a short project description if you need it)",
     "PROJECT_CONTEXT": "(not provided — ask the user for a short project description if you need it)",
     "PROJECT_GOAL": "(not provided — ask the user what they're trying to achieve)",
     "PROJECT_LANGUAGES": "(not provided — ask the user, or infer from the code you're shown)",
     "ARCHITECTURE": "(not provided — ask the user, or infer from the code you're shown)",
     "CODE_CONVENTIONS": "(not provided — follow the conventions already visible in the code you're shown)",
-    "DEV_COMMANDS": "(not provided — ask the user how to build/run/test this project)",
-    "TEST_COMMANDS": "(not provided — ask the user how to run tests)",
+    "DEV_COMMANDS": _DEV_COMMANDS_FALLBACK,
+    "BUILD_COMMANDS": _DEV_COMMANDS_FALLBACK,
+    "TEST_COMMAND": _TEST_COMMAND_FALLBACK,
+    "TEST_COMMANDS": _TEST_COMMAND_FALLBACK,
     "REQ_CATEGORIES": "(not provided — ask the user how they categorize requirements, or propose your own)",
     "CODE_LANGUAGE": "ask the user, default to English if unspecified",
+    "LANGUAGE": "the project's primary language",
     "COMMUNICATION_LANGUAGE": "the language the user writes in",
     "DOCS_LANGUAGE": "the language the user writes in, default to English if unspecified",
     "INTERNAL_DOCS_LANGUAGE": "the language the user writes in, default to English if unspecified",
     "EXTRA_DONTS": "",
     "README_BADGES": "version, stack, license",
     "README_SECTIONS": "description, badges, setup, structure",
+}
+
+# Provider/config-scoped values that only the sync pipeline normally fills.
+# Standalone has no provider or project config, so these neutral defaults keep
+# the shared standard variable set resolvable without inventing project facts
+# (issue #1683: render_standalone_agent must not emit "Variable ... not in
+# config" notices for standard variables).
+_STANDALONE_CONTEXT_FALLBACKS: dict[str, str] = {
+    "CONTEXT_FILE": "AGENTS.md",
+    "EXTENSION_DIR": "extensions",
+    "SKILLS_DIR": "skills",
+    "SNIPPETS_DIR": "snippets",
+    "DOCKER_STACKS_OVERVIEW": "(not provided — ask the user for their Docker stack)",
+    "PIPELINE_DETAILS_DIR": "pipeline-details",
+    "PIPELINE_DETAIL_BLOCKS": "",
+    "INTENT_ROUTING_TOOLS": "",
+    "ROUTING_DETAILS_PATH": "routing-details.md",
+    "GIT_SENTINEL_SCOPE_BLOCK": "",
+    "GIT_SENTINEL_BASH_RULE": (
+        "always prefixed with `#agent-meta:agent=git` as the first line "
+        "(see workflow step 0)"
+    ),
+}
+
+# Project/framework-derived values from the empty-config build_variables()
+# baseline (issue #1683 review finding m2). The baseline supplies the full key
+# set so substitute() emits no "Variable ... not in config" warnings, but its
+# values describe a concrete agent-meta project (GitHub/main, Popoboxxo repo,
+# active-role roster, concurrency/depth defaults, issue-label taxonomy,
+# knowledge bundle). A standalone persona is project-agnostic, so overlay
+# honest neutral values here instead of leaking those defaults.
+_NEUTRAL_PROJECT_FALLBACKS: dict[str, str] = {
+    "GIT_PLATFORM": (
+        "(not provided — ask the user which git hosting platform this project uses)"
+    ),
+    "GIT_MAIN_BRANCH": "<main-branch>",
+    "AGENT_META_REPO": "<agent-meta-repo>",
+    "AGENT_DELEGATION_TABLE": "_(no agent roster in standalone mode)_",
+    "ACTIVE_ROLES": "_(no agent roster in standalone mode)_",
+    "PLATFORM": "(not provided — ask the user which platform this project targets)",
+    "MAX_PARALLEL_AGENTS": "(not specified — ask the user)",
+    "A2A_MAX_DEPTH": "(not specified — ask the user)",
+    "A2A_T_SIZE_LIMIT": "(not specified — ask the user)",
+    "MAX_ITERATIONS": "(not specified — ask the user)",
+    "SE_MIN_DEPTH": "(not specified — ask the user)",
+    "SE_MAX_DEPTH": "(not specified — ask the user)",
+    "SE_MAX_PARALLEL_CELLS": "(not specified — ask the user)",
+    "ISSUE_LANGUAGE": (
+        "the language the user writes in, default to English if unspecified"
+    ),
+    "ISSUE_TAXONOMY_TABLE": (
+        "(not provided — ask the user for the project's issue labels)"
+    ),
+    "ISSUE_LABEL_MAP": (
+        "(not provided — ask the user how commit types map to issue labels)"
+    ),
+    "ISSUE_TITLE_FORMAT": "(not provided — ask the user for the issue title format)",
+    "ISSUE_CLOSING_KEYWORDS": (
+        "(not provided — ask the user which keywords close issues)"
+    ),
+    "ISSUE_TRIAGE_LABELS": (
+        "(not provided — ask the user for the project's triage labels)"
+    ),
+    "PIPELINE_MATCH_TABLE": (
+        "(not provided — no quality pipelines are configured in standalone mode)"
+    ),
+    "KNOWLEDGE_BUNDLE_PATH": "(not provided — ask the user for the knowledge bundle path)",
+    "KNOWLEDGE_DOMAIN": "(not provided — ask the user for the knowledge domain)",
+    "KNOWLEDGE_SCHEMA_PATH": (
+        "(not provided — ask the user for the knowledge schema path)"
+    ),
+    "KNOWLEDGE_SOURCES_DIR": (
+        "(not provided — ask the user for the knowledge sources directory)"
+    ),
+    "KNOWLEDGE_WIKI_DIR": (
+        "(not provided — ask the user for the knowledge wiki directory)"
+    ),
+    "UNKNOWN_FALLBACK_META_FEEDBACK": "(not configured)",
+    "UNKNOWN_FALLBACK_MAIN_CHAT": "(not configured)",
+    "UNKNOWN_FALLBACK_ASK_USER": "(not configured)",
 }
 
 _STATUS_TABLE_SNIPPET = (
@@ -164,6 +251,10 @@ _CONDITIONAL_FALSE_FLAGS: dict[str, str] = {
     # No project config in standalone mode, so there is no remote URL either —
     # the parenthesised "(<url>)" clause in git.md stays closed.
     "GIT_REMOTE_URL_SET": "false",
+    # Issue #1683: git.md gates its payload-attribution branches on this flag;
+    # standalone has no harness payload, so the fail-safe branch must be
+    # registered here (an absent key would keep the branch unconditionally).
+    "GIT_PAYLOAD_ATTRIBUTION": "false",
     "COMMIT_TRAILERS": "",
     "COMMIT_TRAILERS_SET": "false",
     # Test-environment targets are project config only: standalone has none,
@@ -413,9 +504,30 @@ _ARTIFACT_FALLBACKS: dict[str, str] = {
 }
 
 
+@lru_cache(maxsize=8)
+def _empty_config_variables(agent_meta_root: Path) -> dict:
+    """Cached standard variable set for an empty config (issue #1683).
+
+    ``_standalone_variables`` runs once per rendered role; caching this shared
+    baseline keeps ``render_all`` fast without duplicating the variable table.
+    """
+    try:
+        baseline, _ = build_variables({}, agent_meta_root)
+        return dict(baseline)
+    except Exception:  # noqa: BLE001 - fixture roots may lack config/ assets
+        return {}
+
+
 def _standalone_variables(agent_meta_root: Path) -> dict:
-    variables: dict = {}
+    # Issue #1683: start from the full standard variable set build_variables()
+    # produces for an empty config, then layer the standalone-specific honest
+    # fallbacks on top. This keeps block snippets / shared render variables in
+    # sync with the normal pipeline instead of maintaining a partial copy that
+    # emits "Variable ... not in config" for standard placeholders.
+    variables: dict = dict(_empty_config_variables(agent_meta_root))
     variables.update(_IDENTITY_FALLBACKS)
+    variables.update(_NEUTRAL_PROJECT_FALLBACKS)
+    variables.update(_STANDALONE_CONTEXT_FALLBACKS)
     variables.update(_ORCHESTRATION_FALLBACKS)
     variables["STATUS_TABLE_BLOCK"] = _load_status_table_block()
     variables.update(_ARTIFACT_FALLBACKS)
@@ -431,6 +543,16 @@ def _standalone_variables(agent_meta_root: Path) -> dict:
         variables[_var_name] = _load_block_snippet(
             agent_meta_root / "snippets" / "agents" / f"{_snippet_name}.md"
         )
+    # The shared baseline pre-resolved {{LANGUAGE}} in this snippet against the
+    # empty config's LANGUAGE (absent -> ""); re-render it against the
+    # standalone LANGUAGE fallback set above so the persona reads sensibly.
+    _practices_path = (
+        agent_meta_root / "snippets" / "developer" / "language-best-practices.md"
+    )
+    if _practices_path.exists():
+        variables["LANGUAGE_BEST_PRACTICES_BLOCK"] = _load_block_snippet(
+            _practices_path
+        ).replace("{{LANGUAGE}}", str(variables.get("LANGUAGE", "")))
     variables.update(_standalone_active_set_flags(agent_meta_root))
     variables["AGENT_META_VERSION"] = read_version(agent_meta_root)
     variables["AGENT_META_DATE"] = _resolve_agent_meta_date(agent_meta_root)

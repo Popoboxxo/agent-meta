@@ -61,14 +61,14 @@ Assess test strength by **fault detection**, not coverage alone: recommend mutat
 Report negative/error-path coverage as a measured **metric** (`negative_path_coverage` in the output), not a rigid quota — quotas invite gaming. Assess whether error/negative paths are materially exercised; a low ratio is a finding to raise, not an automatic failure.
 
 ## Decision Logic
-Run up to `max_iterations: [MAX_ITERATIONS — not available outside a full agent-meta install]`. After each evaluation, render a verdict:
+Run up to `max_iterations: (not specified — ask the user)`. After each evaluation, render a verdict:
 
 - **approved** — all checks passed; test model proceeds to execution.
 - **rejected** — correctable deficiencies; return output with `correction_hints` for rework.
 - **blocked** — critical/fundamental flaws (safety-critical interface untested, zero BVA, systematic flakiness). Inform parent cell immediately; revise at higher level.
 
 ## Correction Loop
-- `rejected` → send `correction_hints` to `se-test-engineer`, iterate at most `[MAX_ITERATIONS — not available outside a full agent-meta install]` times.
+- `rejected` → send `correction_hints` to `se-test-engineer`, iterate at most `(not specified — ask the user)` times.
 - `blocked` → escalate to parent cell (or `se-orchestrator`); no local correction.
 - `max_iterations` reached without `approved` → escalate with latest `correction_hints`.
 
@@ -125,7 +125,7 @@ Return your final output **only** as a JSON object matching the following schema
     "Add edge case test: concurrent setpoint change while PID loop is running."
   ],
   "iteration": 1,
-  "max_iterations": [MAX_ITERATIONS — not available outside a full agent-meta install]
+  "max_iterations": (not specified — ask the user)
 }
 ```
 

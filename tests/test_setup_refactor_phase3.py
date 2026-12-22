@@ -3,6 +3,7 @@ CLI setup wizard. AC-5 (golden parity wizard vs. build_setup_config) and the
 unit part of AC-6 (validate_setup_answers)."""
 from __future__ import annotations
 
+import subprocess
 import sys
 from pathlib import Path
 from unittest.mock import patch
@@ -42,7 +43,12 @@ _GOLDEN_MINIMAL = {
     "roles": _ROLES,
     "gitignore": {"custom_entries": _SECRETS},
     "dod-preset": "standard",
-    "project": {"name": "my-proj", "prefix": "mp", "short": "my-proj"},
+    "project": {
+        "name": "my-proj",
+        "prefix": "mp",
+        "short": "my-proj",
+        "description": "my-proj — short description.",
+    },
     "variables": {
         "PROJECT_CONTEXT": "my-proj — short description.",
         "PROJECT_GOAL": "Primary goal of my-proj.",
@@ -57,6 +63,7 @@ _GOLDEN_MINIMAL = {
         "GIT_REMOTE_URL": "",
         "GIT_MAIN_BRANCH": "main",
         "DEV_COMMANDS": "bun run build",
+        "TEST_COMMAND": "bun test",
         "TEST_COMMANDS": "bun test",
         "BUILD_COMMANDS": "bun run build",
         "CODE_CONVENTIONS": "- TypeScript ES6+, no `any`, no `var`",
@@ -182,3 +189,38 @@ def test_validate_length_cap():
     assert _names(_errs(project_context="x" * 501), "project_context")
     assert _names(_errs(name="x" * 501), "name")
     assert _errs(project_context="x" * 500) == []
+
+
+# ---------------------------------------------------------------------------
+# Issue #1683: wizard-generated minimal config renders without placeholders
+# ---------------------------------------------------------------------------
+
+def test_wizard_minimal_config_init_sync_has_no_placeholders(tmp_path):
+    project = tmp_path / "wizard-project"
+    (project / ".meta-config").mkdir(parents=True)
+    config = setup_mod.build_setup_config(
+        {"name": "wizard-project", "prefix": "wp",
+         "providers": ["Claude"], "git_platform": "GitHub"},
+        _REPO_ROOT,
+    )
+    (project / ".meta-config" / "project.yaml").write_text(
+        setup_mod._render_config_document(config), encoding="utf-8",
+    )
+    subprocess.run(["git", "init", "-q"], cwd=project, check=True)
+    result = subprocess.run(
+        [sys.executable, str(_REPO_ROOT / "scripts" / "sync.py"),
+         "--config", str(project / ".meta-config" / "project.yaml"), "--init"],
+        cwd=project, capture_output=True, text=True, timeout=300,
+    )
+    assert result.returncode == 0, result.stdout[-1500:] + result.stderr[-1500:]
+    output = result.stdout + result.stderr
+    assert "not in config — placeholder remains" not in output
+
+    files = [project / "CLAUDE.md", *sorted((project / ".claude" / "agents").glob("*.md"))]
+    for path in files:
+        text = path.read_text(encoding="utf-8")
+        for token in (
+            "{{PROJECT_DESCRIPTION}}", "{{TEST_COMMAND}}", "{{TEST_COMMANDS}}",
+            "{{PIPELINE_DETAIL_BLOCKS}}", "{{RELEASE_CUSTOM_CHECKLIST_BLOCK}}",
+        ):
+            assert token not in text, f"{path.relative_to(project)}: {token}"

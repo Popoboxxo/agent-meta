@@ -32,6 +32,13 @@
 //     even run, and if it does the plugin abstains instead of double-blocking (P6)
 //   - the allowlist holds delegated roles only; the entry-point role is not
 //     delegated, so allowlisting it would exempt the Main Chat
+//   - issue #1713: in strict mode a non-dispatcher caller (the Main Chat) may
+//     only spawn the dispatcher role (orchestrator) or an explicitly allowed
+//     direct-dispatch target (git: #1172 merge / single explicit git request).
+//     Direct worker spawns (developer, senior-developer, *-reviewer, ...) are
+//     denied with a reason. `DISPATCHER_ROLES` is baked from the role
+//     registry (`routing.addressability: excluded`); advisory/main-chat mode
+//     renders `ENFORCE_ORCHESTRATOR_ROUTING = false`.
 //   - read-only actions (READ_ONLY_ACTIONS: read, glob, grep, list, webfetch,
 //     websearch, question, todowrite, todoread, skill, lsp) are allowed, and
 //     every other well-formed unclassified action defaults to allow too
@@ -49,9 +56,16 @@
 //   STRICT           — true (shipped since P6 passed 2026-12-16)
 //   AGENT_ALLOWLIST  — delegated role names, consulted by the #1256 decider
 //                      against `event.agent`; the entry-point role is excluded.
+//   DISPATCHER_ROLES — entry-point/dispatcher role names (addressability
+//                      excluded); only these may spawn workers.
+//   ENFORCE_ORCHESTRATOR_ROUTING — true only for orchestrator.mode: strict.
+//   DIRECT_DISPATCH_TARGETS — Main-Chat direct worker exceptions (git).
 export const MODE = "{{RUNTIME_GATE_PLUGIN_MODE}}";
 export const STRICT = {{RUNTIME_GATE_PLUGIN_STRICT}};
 export const AGENT_ALLOWLIST = {{RUNTIME_GATE_PLUGIN_AGENT_ALLOWLIST}};
+export const DISPATCHER_ROLES = {{RUNTIME_GATE_PLUGIN_DISPATCHER_ROLES}};
+export const ENFORCE_ORCHESTRATOR_ROUTING = {{RUNTIME_GATE_PLUGIN_ENFORCE_ROUTING}};
+export const DIRECT_DISPATCH_TARGETS = {{RUNTIME_GATE_PLUGIN_DIRECT_DISPATCH_TARGETS}};
 
 const MARKER = "[agent-meta runtime-gate]";
 
@@ -157,14 +171,65 @@ export function normalizeEvent(event, source = "permission") {
   };
 }
 
+/** Normalize the target agent ids of a subagent permission event. */
+function subagentTargets(norm) {
+  const raw = norm && Array.isArray(norm.resources) ? norm.resources : [];
+  return raw
+    .filter((item) => typeof item === "string" && item.trim())
+    .map((item) => item.trim());
+}
+
+/**
+ * Classify a `subagent` action (issue #1713).
+ *
+ * Strict mode only (`ENFORCE_ORCHESTRATOR_ROUTING`): a dispatcher role
+ * (orchestrator) may spawn workers but never another dispatcher (singleton);
+ * a worker may not spawn the dispatcher (anti-recursion); the Main Chat /
+ * built-in primary agent may spawn the dispatcher (required route) and the
+ * explicit direct-dispatch targets (git: #1172 merge / single explicit git
+ * request), but any direct worker spawn is denied. Without target evidence in
+ * `resources` (older runtime / synthetic event) or outside strict mode the
+ * legacy allow is kept.
+ */
+function classifySubagent(norm) {
+  if (!ENFORCE_ORCHESTRATOR_ROUTING) return "allow";
+  if (!Array.isArray(DISPATCHER_ROLES) || DISPATCHER_ROLES.length === 0) {
+    return "allow";
+  }
+  const targets = subagentTargets(norm);
+  if (targets.length === 0) return "allow";
+  const caller = norm && typeof norm.agent === "string" ? norm.agent : "";
+  const callerIsDispatcher = DISPATCHER_ROLES.includes(caller);
+  const callerIsWorker =
+    Array.isArray(AGENT_ALLOWLIST) && AGENT_ALLOWLIST.includes(caller);
+  const directTargets = Array.isArray(DIRECT_DISPATCH_TARGETS)
+    ? DIRECT_DISPATCH_TARGETS
+    : [];
+  for (const target of targets) {
+    const targetIsDispatcher = DISPATCHER_ROLES.includes(target);
+    if (callerIsDispatcher) {
+      if (targetIsDispatcher) return "deny";
+      continue;
+    }
+    if (targetIsDispatcher) {
+      if (callerIsWorker) return "deny";
+      continue;
+    }
+    if (callerIsWorker) continue;
+    if (directTargets.includes(target)) continue;
+    return "deny";
+  }
+  return "allow";
+}
+
 /**
  * Classify a normalized event: "allow" | "deny" | "abstain".
  *
  * STRICT false keeps the gate inert. STRICT true applies the policy:
  * malformed -> deny (fail-closed, P5); a static deny -> abstain (P6);
- * subagent delegation -> allow; allowlisted agent -> allow; edit/shell ->
- * deny; read-only action -> allow; every other well-formed action defaults
- * to allow (the former ask fallback is removed).
+ * subagent delegation -> orchestrator-route guard (issue #1713); allowlisted
+ * agent -> allow; edit/shell -> deny; read-only action -> allow; every other
+ * well-formed action defaults to allow (the former ask fallback is removed).
  */
 export function classify(norm) {
   if (!STRICT) return "allow";
@@ -175,7 +240,7 @@ export function classify(norm) {
   // abstain before the malformed check so it is never re-denied/overwritten.
   if (effect === "deny") return "abstain";
   if (!agent || !action) return "deny";
-  if (action === "subagent") return "allow";
+  if (action === "subagent") return classifySubagent(norm);
   if (Array.isArray(AGENT_ALLOWLIST) && AGENT_ALLOWLIST.includes(agent)) {
     return "allow";
   }
@@ -190,6 +255,10 @@ export function reasonFor(norm) {
   const action = norm && norm.action ? norm.action : "unknown";
   if (!norm || !norm.agent || !norm.action) {
     return `malformed event: agent="${agent}" action="${action}"`;
+  }
+  if (norm.action === "subagent") {
+    const targets = subagentTargets(norm).join(",") || "unknown";
+    return `orchestrator bypass: agent="${agent}" may not spawn worker subagent "${targets}" directly; delegate via orchestrator`;
   }
   if (norm.action === "edit" || norm.action === "shell") {
     return `not a delegated role: agent="${agent}" action="${action}"`;
@@ -250,18 +319,24 @@ export default {
     // permission hook below).
     await ctx.tool.hook("execute.before", async (event) => {
       const norm = normalizeEvent(event, "tool");
+      const inputTarget =
+        event && event.input && typeof event.input.agent === "string"
+          ? event.input.agent
+          : "";
       if (MODE !== "enforce") {
         console.debug(
           `${MARKER} observe tool=${norm.tool || "unknown"} agent=${
             norm.agent || "unknown"
-          }`
+          }${inputTarget ? ` target=${inputTarget}` : ""}`
         );
         return;
       }
       console.debug(
         `${MARKER} enforce tool=${norm.tool || "unknown"} agent=${
           norm.agent || "unknown"
-        } session=${norm.sessionID || "unknown"}`
+        } session=${norm.sessionID || "unknown"}${
+          inputTarget ? ` target=${inputTarget}` : ""
+        }`
       );
     });
 
@@ -275,10 +350,21 @@ export default {
         } catch {
           return; // fail-open (Q7): a broken decision never blocks
         }
+        const norm = normalizeEvent(event);
+        // Observability (#1713): record parent -> child spawn edges even when
+        // the spawn is allowed, so a bypass or a compliant route is visible.
+        if (norm.action === "subagent") {
+          const targets = subagentTargets(norm).join(",") || "unknown";
+          const outcome = verdict ? "deny" : "allow";
+          console.debug(
+            `${MARKER} subagent caller=${norm.agent || "unknown"} target=${targets} session=${
+              norm.sessionID || "unknown"
+            } verdict=${outcome}`
+          );
+        }
         if (!verdict) return; // permitted / no opinion: never mutate
         // Backward compat: a bare string verdict is a deny.
         const effect = typeof verdict === "string" ? "deny" : verdict.effect;
-        const norm = normalizeEvent(event);
         const reason =
           (typeof verdict === "string" ? verdict : verdict.reason) ||
           reasonFor(norm);

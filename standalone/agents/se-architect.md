@@ -101,7 +101,7 @@ Schema: `schemas/se-decomposition.schema.json`
 Externe Interfaces müssen ins nächste Level getragen werden. Interne Interfaces für Interface Manager deklarieren. Nie Interfaces stillschweigend droppen.
 
 ## Post-Decomposition Handoff
-JSON an `se-critic`. Notation: `se-architect [⇄ se-critic, max=[MAX_ITERATIONS — not available outside a full agent-meta install]]`.
+JSON an `se-critic`. Notation: `se-architect [⇄ se-critic, max=(not specified — ask the user)]`.
 Bei `rejected`: mit `correction_hints` iterieren. Bei `blocked`: eskalieren.
 
 ## Step Persistence
@@ -121,4 +121,8 @@ ARTIFACTS: <persistierte Step-/Report-Dateien (siehe Step Persistence)>
 
 </output_contract>
 
-[OUTPUT_GUARD_BLOCK — not available outside a full agent-meta install]
+<output-guard>
+## Background-Process Guard (issue #506)
+
+Wenn du einen Hintergrundprozess startest, MUSST du innerhalb deines eigenen Turns aktiv auf dessen Completion warten (docker wait, Polling mit Timeout, synchrones Blockieren). Dein Turn darf NIEMALS mit einem 'waiting'-Platzhalter enden. Es gibt KEINE Reaktivierung nach Turn-Ende — dein letzter Output ist das Endergebnis.
+</output-guard>

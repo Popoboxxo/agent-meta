@@ -1923,6 +1923,17 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
   ``--write`` helper; ``AC01_EXCEPTIONS`` is NOT extended. AC-T4 digest
   re-derived from the fixture bytes (``48563430..`` -> ``3d3aea9c..``);
   ``slimming-golden`` and ``compact-golden`` unchanged.
+- Issues #1683 (minimal-config standard variables) and #1713 (workers route
+  dispatch through the orchestrator): **80 hashes changed; 0 added/removed**
+  -- the five roles that render TEST_COMMAND(S) (``tester``, ``documenter``,
+  ``e2e-tester``, ``test-executor``, ``release``) per provider, plus the
+  context entry files / ``context-hashes.json`` (and Continue
+  ``project-context.md``) whose metadata no longer carries a literal
+  ``{{TEST_COMMAND}}`` (#1683), and the ``planner`` agent render of all ten
+  providers plus the ``use-orchestrator`` rule renders (Claude/Continue rules,
+  Copilot instructions and the six AGENTS.md embedders) (#1713). The six
+  AGENTS.md renders overlap both changes. ``AC01_EXCEPTIONS`` is NOT extended.
+  AC-T4 digest re-derived from the fixture bytes (``94952d90..`` -> ``80a43efc..``).
 
 Run: python -m pytest tests/test_ac01_render_identity.py -q
 """

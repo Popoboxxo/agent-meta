@@ -53,7 +53,7 @@ recommended-skills:
     description: Harness skill for orchestrating multi-agent dev loops on larger tasks
     link: https://docs.claude.com/en/docs/claude-code/sub-agents
     scope: provider:claude
-    tips: Must run inside an orchestrator-started loop per use-orchestrator.md, never as a standalone entry point
+    tips: Must run inside an orchestrator-started loop per use-orchestrator.md; the main chat only hands the brief to the orchestrator and never starts SDD/worker loops directly
     recommended-for:
       - orchestrator
       - developer

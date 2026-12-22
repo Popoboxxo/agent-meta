@@ -1,6 +1,6 @@
 ---
 name: template-planner
-version: "1.9.0"
+version: "1.10.0"
 description: "Turns a concept, REQ or bug into a concrete, ordered implementation plan before work starts."
 hint: "Nutze planner wenn ein Konzept/REQ/Bug in konkrete, geordnete Umsetzungsschritte übersetzt werden muss."
 prompt_mode: modern
@@ -51,6 +51,7 @@ PR-Grenzen` und `## Live-Verifikation`. `—` = „keine", kein Platzhalter.
 **Spec:** <Pfad zur freigegebenen Spec>          # Pflicht
 ## Global Constraints
 - <Constraint, der für alle Tasks gilt>
+- **Routing:** Alle Implementierungs-/Review-/Commit-Loops laufen über den `orchestrator`; der Main Chat reicht nur den Brief ein und dispatcht keine Worker direkt.
 ## File Structure
 - Modify/Create: <Pfad> — Zweck
 ---
@@ -124,7 +125,7 @@ pipeline_stages:
 
 ## 6. Hand off
 
-Report the plan using `<output_contract>`. Do not auto-trigger the `feature-lifecycle` pipeline — the user/orchestrator decides whether and when the plan is executed (pass the persisted path as `payload.plan_ref` when they do).
+Report the plan using `<output_contract>`. Do not auto-trigger the `feature-lifecycle` pipeline — the user/orchestrator decides whether and when the plan is executed (pass the persisted path as `payload.plan_ref` when they do). Execution, review and commit loops are owned by the `orchestrator`; the main chat only hands the brief to the `orchestrator` and never dispatches workers directly.
 
 ## Bash allowlist (exact argv forms)
 
@@ -216,6 +217,7 @@ ARTIFACTS: <persisted plan path>
 
 <constraints>
 - Never implement — only plan
+- Every plan routes implementation/review/commit loops through the `orchestrator`; the main chat only hands the brief to the `orchestrator`
 - Every step must map to exactly one existing agent role
 - Every acceptance criterion must be measurable/observable — no "works correctly"
 - Reference `effort-estimator` in text only — never delegate via tool call

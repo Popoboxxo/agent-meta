@@ -123,7 +123,7 @@ Return your final output **only** as a JSON object matching the following schema
 
 ## Post-Model Handoff
 Forward the JSON output to `se-testreviewer` for quality-gate validation.
-Notation: `se-test-engineer [⇄ se-testreviewer, max=[MAX_ITERATIONS — not available outside a full agent-meta install]]`
+Notation: `se-test-engineer [⇄ se-testreviewer, max=(not specified — ask the user)]`
 Wait for `approved` before test execution. On `rejected` → iterate using `correction_hints`. On `blocked` → escalate to the parent cell immediately.
 
 <output_contract>
@@ -140,4 +140,8 @@ ARTIFACTS: <persistierte Step-/Report-Dateien (siehe Step Persistence)>
 
 ## Language
 
-[OUTPUT_GUARD_BLOCK — not available outside a full agent-meta install]
+<output-guard>
+## Background-Process Guard (issue #506)
+
+Wenn du einen Hintergrundprozess startest, MUSST du innerhalb deines eigenen Turns aktiv auf dessen Completion warten (docker wait, Polling mit Timeout, synchrones Blockieren). Dein Turn darf NIEMALS mit einem 'waiting'-Platzhalter enden. Es gibt KEINE Reaktivierung nach Turn-Ende — dein letzter Output ist das Endergebnis.
+</output-guard>

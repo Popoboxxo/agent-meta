@@ -201,10 +201,10 @@ _SECRET_GITIGNORE_PATTERNS = [
 ]
 _MAX_FIELD_LEN = 500
 _OPTIONAL_STRING_FIELDS = (
-    "short", "git_remote", "git_branch", "communication_language",
-    "user_input_language", "docs_language", "internal_docs_language",
-    "code_language", "agent_meta_repo", "project_context",
-    "project_languages", "dev_commands", "test_commands",
+    "short", "description", "git_remote", "git_branch",
+    "communication_language", "user_input_language", "docs_language",
+    "internal_docs_language", "code_language", "agent_meta_repo",
+    "project_context", "project_languages", "dev_commands", "test_commands",
 )
 
 
@@ -270,6 +270,14 @@ def build_setup_config(answers: dict, agent_meta_root: Path) -> dict:
     """
     name = answers["name"]
     dev_commands = answers.get("dev_commands", "bun run build")
+    project_context = answers.get("project_context", f"{name} — short description.")
+    # Issue #1683: project.description seeds {{PROJECT_DESCRIPTION}} (#1037);
+    # the wizard has only its short-description answer, so reuse it unless a
+    # distinct description was supplied (Admin-UI/API caller).
+    project_description = (
+        answers.get("description") or project_context or f"{name} — short description."
+    )
+    test_commands = answers.get("test_commands", "bun test")
     config: dict = {
         "agent-meta-version": _read_version(agent_meta_root),
         "ai-providers": list(answers["providers"]),
@@ -295,9 +303,10 @@ def build_setup_config(answers: dict, agent_meta_root: Path) -> dict:
         "name": name,
         "prefix": answers["prefix"],
         "short": answers.get("short") or name,
+        "description": project_description,
     }
     config["variables"] = {
-        "PROJECT_CONTEXT": answers.get("project_context", f"{name} — short description."),
+        "PROJECT_CONTEXT": project_context,
         "PROJECT_GOAL": f"Primary goal of {name}.",
         "PROJECT_LANGUAGES": answers.get("project_languages", "TypeScript"),
         "COMMUNICATION_LANGUAGE": answers.get("communication_language", "English"),
@@ -310,7 +319,11 @@ def build_setup_config(answers: dict, agent_meta_root: Path) -> dict:
         "GIT_REMOTE_URL": answers.get("git_remote", ""),
         "GIT_MAIN_BRANCH": answers.get("git_branch", "main"),
         "DEV_COMMANDS": dev_commands,
-        "TEST_COMMANDS": answers.get("test_commands", "bun test"),
+        # Issue #1683: TEST_COMMAND (context metadata/release) and TEST_COMMANDS
+        # (tester/documenter) are the same project setting; the wizard writes
+        # both so neither generated path falls back to a placeholder.
+        "TEST_COMMAND": test_commands,
+        "TEST_COMMANDS": test_commands,
         "BUILD_COMMANDS": dev_commands,
         "CODE_CONVENTIONS": "- TypeScript ES6+, no `any`, no `var`",
         "ARCHITECTURE": "src/\\n  index.ts  # Entry-Point",

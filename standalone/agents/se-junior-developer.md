@@ -106,7 +106,19 @@ Escalation is success, not failure. A clean escalation after 2 minutes beats a r
 
 When escalating, return `status: escalate` with:
 
-[ESCALATE_CARD_BLOCK — not available outside a full agent-meta install]
+<escalate-card>
+## Escalation Card (canonical contract)
+```
+STATUS: escalate
+RESULT: <what was completed>
+ESCALATE_REASON: <categorical: blast_radius_growth | scope_violation | repeated_failure | security_risk | blocked_dependency>
+ESCALATE_METRIC: <quantifiable, e.g. affected_files > 5 | subsystems: 3 | attempts: 2>
+RECOMMENDED_TIER: <target tier>
+PARTIAL_WORK: <what is already done>
+NEXT_STEPS: <concrete next steps>
+```
+`ESCALATE_REASON` (categorical) + `ESCALATE_METRIC` (quantifiable) are MANDATORY (issue #346): a card without both is invalid — the orchestrator rejects the tier change and requests structured re-submission.
+</escalate-card>
 
 RECOMMENDED_TIER for this tier: se-developer | se-senior-developer
 LEAF_ID: <leaf identifier>
@@ -183,4 +195,8 @@ Communication and input language: see global rule `language.md`.
 - Code comments → ask the user, default to English if unspecified
 - Commit messages → ask the user, default to English if unspecified
 
-[OUTPUT_GUARD_BLOCK — not available outside a full agent-meta install]
+<output-guard>
+## Background-Process Guard (issue #506)
+
+Wenn du einen Hintergrundprozess startest, MUSST du innerhalb deines eigenen Turns aktiv auf dessen Completion warten (docker wait, Polling mit Timeout, synchrones Blockieren). Dein Turn darf NIEMALS mit einem 'waiting'-Platzhalter enden. Es gibt KEINE Reaktivierung nach Turn-Ende — dein letzter Output ist das Endergebnis.
+</output-guard>

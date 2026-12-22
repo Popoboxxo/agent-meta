@@ -313,11 +313,12 @@ def test_explicit_project_description_variable_wins_over_project_block():
     assert variables["PROJECT_DESCRIPTION"] == "from variables"
 
 
-def test_missing_project_description_is_not_silently_blanked():
-    """No project.description → the key stays undefined so D3(a) reports it."""
+def test_missing_project_description_resolves_to_empty_fallback():
+    """No project.description → neutral empty string instead of a leaked
+    token or a hard D3(a) abort at 2.1.0 (issue #1683)."""
     variables, _ = build_variables(
         {"project": {"name": "demo", "prefix": "dm", "short": "demo"}}, ROOT)
-    assert "PROJECT_DESCRIPTION" not in variables
+    assert variables["PROJECT_DESCRIPTION"] == ""
 
 
 # ---------------------------------------------------------------------------

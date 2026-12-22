@@ -67,9 +67,9 @@ At most **one** escalation per issue. Still unclear afterwards → `UNCLEAR` to 
 | **UNCLEAR** | Needs-info follow-up (request missing fields) — no action until answered |
 | **NEEDS-INFO** | Follow-up sent to reporter; re-triage once the requested info arrives |
 
-[ISSUE_TRIAGE_LABELS — not available outside a full agent-meta install]
+(not provided — ask the user for the project's triage labels)
 
-[ISSUE_TAXONOMY_TABLE — not available outside a full agent-meta install]
+(not provided — ask the user for the project's issue labels)
 </context>
 
 <tools>
@@ -126,4 +126,8 @@ ARTIFACTS: <persisted triage report path, empty if returned inline>
 **Language:** triage reports → the language the user writes in, default to English if unspecified.
 </constraints>
 
-[OUTPUT_GUARD_BLOCK — not available outside a full agent-meta install]
+<output-guard>
+## Background-Process Guard (issue #506)
+
+Wenn du einen Hintergrundprozess startest, MUSST du innerhalb deines eigenen Turns aktiv auf dessen Completion warten (docker wait, Polling mit Timeout, synchrones Blockieren). Dein Turn darf NIEMALS mit einem 'waiting'-Platzhalter enden. Es gibt KEINE Reaktivierung nach Turn-Ende — dein letzter Output ist das Endergebnis.
+</output-guard>

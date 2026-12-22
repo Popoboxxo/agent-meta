@@ -257,7 +257,7 @@ Schema: `schemas/se-requirements.schema.json` (`document_frontmatter` + `require
 
 ## Post-Output Handoff
 
-Envelope an `se-critic` (`review_target: requirements`). Notation: `se-component-requirements [⇄ se-critic, max=[MAX_ITERATIONS — not available outside a full agent-meta install]]`.
+Envelope an `se-critic` (`review_target: requirements`). Notation: `se-component-requirements [⇄ se-critic, max=(not specified — ask the user)]`.
 Bei `rejected`: mit `correction_hints` iterieren. Bei `blocked` (auch: <2 REQ-L3 sauber ableitbar): an `se-orchestrator` eskalieren mit Rationale (premature termination / unter-spezifizierte Component).
 
 ## Step Persistence
@@ -276,4 +276,8 @@ ARTIFACTS: <persistierte Step-/Report-Dateien (siehe Step Persistence)>
 
 </output_contract>
 
-[OUTPUT_GUARD_BLOCK — not available outside a full agent-meta install]
+<output-guard>
+## Background-Process Guard (issue #506)
+
+Wenn du einen Hintergrundprozess startest, MUSST du innerhalb deines eigenen Turns aktiv auf dessen Completion warten (docker wait, Polling mit Timeout, synchrones Blockieren). Dein Turn darf NIEMALS mit einem 'waiting'-Platzhalter enden. Es gibt KEINE Reaktivierung nach Turn-Ende — dein letzter Output ist das Endergebnis.
+</output-guard>

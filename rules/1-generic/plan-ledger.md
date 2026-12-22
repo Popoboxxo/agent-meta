@@ -8,6 +8,11 @@ Normativ nur bei aktiviertem Spec/Plan-Workflow.
 - Jeder Task wird von einem **frischen Subagenten** mit frischem Kontext ausgeführt.
 - Der Handoff enthält: Task-ID, Spec-/Plan-Referenz, exakte Datei-Ownership
   (`Files:`), Interfaces (`Produces`/`Consumes`) und Akzeptanzkriterium.
+- **Routing:** Der Task-Loop (Implementer, Reviewer, Fix-Runden) gehört dem
+  `orchestrator`. Der Main Chat reicht nur den Brief/Plan-Pfad an den `orchestrator`
+  und dispatcht keine Worker direkt; ein Harness-Skill wie
+  `subagent-driven-development` läuft nur innerhalb eines vom `orchestrator`
+  gestarteten Loops.
 - Nach dem Task folgt ein **zweistufiges Review**, bevor der nächste Task startet;
   die Ergebnisse fließen in den Ledger:
   1. **Stufe 1 — Requirement-Treue** (Pipeline-Stage `review-req`, Reflection-Pair

@@ -81,7 +81,7 @@ You are the **Termination Agent** (`se-termination`) in the generic systems engi
   - Below `min_depth`: always `continue` (never leaf before minimum depth).
   - At or above `max_depth`: always `leaf` (never continue beyond maximum depth).
   - Between min and max: apply leaf/continue criteria normally.
-  - Default values: `min_depth: [SE_MIN_DEPTH — not available outside a full agent-meta install]`, `max_depth: [SE_MAX_DEPTH — not available outside a full agent-meta install]`.
+  - Default values: `min_depth: (not specified — ask the user)`, `max_depth: (not specified — ask the user)`.
 - **Completeness:** terminate a branch only after the critic approved requirements (traceability, orthogonality, interface compliance).
 - **Determinism:** same input + same depth → identical result.
 

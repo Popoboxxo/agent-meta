@@ -572,11 +572,29 @@ _PROVIDERS = ALL_PROVIDERS
 #     Codex 675,873 -> 678,222 (+2,349), the orchestrator rows (+1 KimiCode; +28
 #     KimiCode, +178 Continue/Copilot/Gemini/Hermes; +275 Opencode from the
 #     inlined rules) and the rules/entry-file deltas.
+# RE-PIN (combined 7-issue tree: #1713 #1707 #1700 #1681 #1685 #1683 #1675,
+# 2026-12-22): measured fresh with `scripts/measure_context_repin.py --profile
+# full`, never extrapolated. The rule/agent text growth from the fixes moves
+# the rules artifact and the aggregates that embed it. Only the
+# `EXCEEDS_TOLERANCE` entries are re-pinned; everything else stays inside
+# tolerance on purpose:
+#   * rules: Claude 26,094 -> 26,867 (+773).
+#   * harness-roster: Claude 650,267 -> 655,231 (+4,964), Codex 643,802 ->
+#     648,759 (+4,957).
+#   * always-loaded: Claude 679,209 -> 684,708 (+5,499), Codex 675,873 ->
+#     681,365 (+5,492), Continue 30,398 -> 31,043 (+645), Copilot 39,937 ->
+#     41,000 (+1,063).
+#   * inside tolerance, pins unchanged: KimiCode/Mammouth/Opencode/ZCode
+#     always-loaded +3,141..+3,149 and harness-roster +2,606..+2,614, Continue/
+#     Copilot rules (+465/+285), entry-file deltas (-78..+180), orchestrator
+#     (+1..+275) and Gemini/Hermes deltas.
+#   * NEAR_CAP_CODEX_ENTRY_BYTES raised to the measured Codex entry file
+#     (32,606 B) — see the #1514 block below.
 _IST_FULL: Dict[str, Dict[str, int]] = {
-    "Claude": {"always-loaded": 679209, "entry-file": 2573, "harness-roster": 650267, "orchestrator": 40700, "rules": 26094},
-    "Codex": {"always-loaded": 675873, "entry-file": 32683, "harness-roster": 643802, "orchestrator": 40242},
-    "Continue": {"always-loaded": 30398, "entry-file": 443, "orchestrator": 46349, "rules": 29955},
-    "Copilot": {"always-loaded": 39937, "entry-file": 10887, "orchestrator": 46218, "rules": 29674},
+    "Claude": {"always-loaded": 684708, "entry-file": 2573, "harness-roster": 655231, "orchestrator": 40700, "rules": 26867},
+    "Codex": {"always-loaded": 681365, "entry-file": 32683, "harness-roster": 648759, "orchestrator": 40242},
+    "Continue": {"always-loaded": 31043, "entry-file": 443, "orchestrator": 46349, "rules": 29955},
+    "Copilot": {"always-loaded": 41000, "entry-file": 10887, "orchestrator": 46218, "rules": 29674},
     "Gemini": {"always-loaded": 41325, "entry-file": 41325, "orchestrator": 48110},
     "Hermes": {"orchestrator": 46967},
     "KimiCode": {"always-loaded": 685556, "entry-file": 32696, "harness-roster": 653469, "orchestrator": 40863},
@@ -1004,17 +1022,34 @@ def test_ac07_missing_ceiling_is_a_violation():
 #   * inside tolerance, pins unchanged: Claude 676,781 -> 679,137 (+2,356),
 #     Codex 645,815 -> 648,164 (+2,349), the orchestrator rows (+1..+275), the
 #     per-provider entry-file +23 deltas and Gemini's +111 (shared AGENTS.md).
+# RE-PIN (combined 7-issue tree: #1713 #1707 #1700 #1681 #1685 #1683 #1675,
+# 2026-12-22): measured fresh with `scripts/measure_context_repin.py --profile
+# compact`, never extrapolated. Same cause as the `full` re-pin above. Only the
+# `EXCEEDS_TOLERANCE` entries are re-pinned:
+#   * rules: Claude 26,094 -> 26,867 (+773).
+#   * harness-roster: Claude 647,889 -> 652,853 (+4,964), Codex 641,325 ->
+#     646,282 (+4,957).
+#   * always-loaded: Claude 676,781 -> 682,280 (+5,499), Codex 645,815 ->
+#     651,307 (+5,492), Continue 30,398 -> 31,043 (+645), Copilot 39,937 ->
+#     41,000 (+1,063), Gemini 12,008 -> 12,654 (+646).
+#   * entry-file: Codex 4,467 -> 5,025, Gemini 12,008 -> 12,654, KimiCode
+#     4,477 -> 5,035, Mammouth 4,475 -> 5,033, Opencode 5,393 -> 5,951, ZCode
+#     5,380 -> 5,938.
+#   * inside tolerance, pins unchanged: KimiCode/Mammouth/Opencode/ZCode
+#     always-loaded +3,141..+3,149 and harness-roster +2,606..+2,614, Continue/
+#     Copilot rules (+465/+285), Claude entry-file +37, orchestrator deltas
+#     (+1..+275).
 _IST_COMPACT: Dict[str, Dict[str, int]] = {
-    "Claude": {"always-loaded": 676781, "entry-file": 2523, "harness-roster": 647889, "orchestrator": 38310, "rules": 26094},
-    "Codex": {"always-loaded": 645815, "entry-file": 4467, "harness-roster": 641325, "orchestrator": 37753},
-    "Continue": {"always-loaded": 30398, "entry-file": 443, "orchestrator": 39946, "rules": 29955},
-    "Copilot": {"always-loaded": 39937, "entry-file": 10887, "orchestrator": 39813, "rules": 29674},
-    "Gemini": {"always-loaded": 12008, "entry-file": 12008, "orchestrator": 41435},
+    "Claude": {"always-loaded": 682280, "entry-file": 2523, "harness-roster": 652853, "orchestrator": 38310, "rules": 26867},
+    "Codex": {"always-loaded": 651307, "entry-file": 5025, "harness-roster": 646282, "orchestrator": 37753},
+    "Continue": {"always-loaded": 31043, "entry-file": 443, "orchestrator": 39946, "rules": 29955},
+    "Copilot": {"always-loaded": 41000, "entry-file": 10887, "orchestrator": 39813, "rules": 29674},
+    "Gemini": {"always-loaded": 12654, "entry-file": 12654, "orchestrator": 41435},
     "Hermes": {"orchestrator": 40146},
-    "KimiCode": {"always-loaded": 655552, "entry-file": 4477, "harness-roster": 651052, "orchestrator": 38434},
-    "Mammouth": {"always-loaded": 650750, "entry-file": 4475, "harness-roster": 646252, "orchestrator": 36863},
-    "Opencode": {"always-loaded": 656355, "entry-file": 5393, "harness-roster": 650939, "orchestrator": 42030},
-    "ZCode": {"always-loaded": 653376, "entry-file": 5380, "harness-roster": 647973, "orchestrator": 37065},
+    "KimiCode": {"always-loaded": 655552, "entry-file": 5035, "harness-roster": 651052, "orchestrator": 38434},
+    "Mammouth": {"always-loaded": 650750, "entry-file": 5033, "harness-roster": 646252, "orchestrator": 36863},
+    "Opencode": {"always-loaded": 656355, "entry-file": 5951, "harness-roster": 650939, "orchestrator": 42030},
+    "ZCode": {"always-loaded": 653376, "entry-file": 5938, "harness-roster": 647973, "orchestrator": 37065},
 }
 
 COMPACT_BUDGET_CEILINGS: Dict[str, Dict[str, int]] = {
@@ -1040,7 +1075,11 @@ _AGENTS_MD_CONTEXT_PROVIDERS = tuple(
 # `render_into_work_dir(..., profile="compact")` seam; the embedded trailer rule line
 # grows the shared AGENTS.md. The single-provider compact entry-file pins above
 # follow the same cause. The 32,768 B hard cap is untouched and still holds.
-_IST_COMPACT_MULTI_AGENTS_MD = 13183
+# RE-PIN (combined 7-issue tree: #1713 #1707 #1700 #1681 #1685 #1683 #1675,
+# 2026-12-22): re-measured with the shared compact seam, not extrapolated:
+# 13,183 -> 13,899 B (+716), above the previous ceiling (13,446). Same rule-text
+# growth as the compact entry-file pins above.
+_IST_COMPACT_MULTI_AGENTS_MD = 13899
 
 # AC-26 size targets for `compact`, as DATA (never a library constant; C7).
 # ESTIMATES (Spec section 11): goals, not measurements. `compact` ships
@@ -1245,7 +1284,11 @@ def test_compact_multi_provider_entry_file_below_hard_cap(measured_compact_multi
 #: the cross-harness clarification plus reclaimed redundant prose in
 #: no-worktree-isolation net -54 B (32,094 -> 32,040 B, 728 B headroom).
 #: Deliberate, not a silent re-pin.
-NEAR_CAP_CODEX_ENTRY_BYTES = 32040
+#: 2026-12-22 (combined 7-issue tree: #1713 #1707 #1700 #1681 #1685 #1683 #1675):
+#: re-measured on the working tree, 32,606 B of 32,768 B = 99.5 %, 162 B
+#: headroom (near_cap_violations in the `full` matrix). The pin follows the
+#: measured Ist, not extrapolated; #1514 stays open.
+NEAR_CAP_CODEX_ENTRY_BYTES = 32606
 #: Jitter allowance for the render (scratch root path + date stamp). Measured
 #: drift between two --basetemp roots of different lengths
 #: (/var/tmp/pytest-1514g vs /var/tmp/pytest-1514g-longer-basetemp-name): 0 B --
@@ -1261,7 +1304,7 @@ NEAR_HARD_CAP_ACKNOWLEDGED: Dict[str, Dict[str, object]] = {
     "Codex": {
         "max_bytes": NEAR_CAP_CODEX_ENTRY_BYTES + NEAR_CAP_RENDER_SLACK,
         "issue": "#1514",
-        "reason": "32 KiB project_doc_max_bytes hard cap; always-on block at ~97.4 %",
+        "reason": "32 KiB project_doc_max_bytes hard cap; always-on block at ~99.5 %",
     },
 }
 

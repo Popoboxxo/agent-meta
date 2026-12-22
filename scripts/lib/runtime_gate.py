@@ -146,6 +146,36 @@ def _baked_plugin_mode() -> str:
     return PLUGIN_MODE_ENFORCE
 
 
+def _plugin_roles_by_addressability(
+    agent_meta_root: Path, addressability: str
+) -> List[str]:
+    """Return role names whose ``routing.addressability`` equals *addressability*.
+
+    Shared data reader for the two provenance lists baked into the plugin:
+    ``excluded`` yields the dispatcher/entry roles (``orchestrator``), the
+    complement yields the delegated worker roles. Provider-agnostic and
+    fail-safe: a missing/malformed registry or routing entry is skipped, never
+    raises. A malformed entry can therefore only shrink a list, never widen an
+    exemption.
+    """
+    data = load_yaml_file(
+        agent_meta_root / "config" / "role-defaults.yaml",
+        on_error="default",
+        default={},
+    )
+    roles = data.get("roles") if isinstance(data, dict) else None
+    if not isinstance(roles, dict):
+        return []
+    names: List[str] = []
+    for name, entry in roles.items():
+        routing = entry.get("routing") if isinstance(entry, dict) else None
+        if not isinstance(routing, dict):
+            continue
+        if routing.get("addressability") == addressability:
+            names.append(str(name))
+    return sorted(names)
+
+
 def _plugin_agent_allowlist(agent_meta_root: Path) -> List[str]:
     """Return the delegated role names baked into the artifact allowlist.
 
@@ -158,6 +188,7 @@ def _plugin_agent_allowlist(agent_meta_root: Path) -> List[str]:
     malformed routing data is treated as NOT delegated (excluded) rather than
     allowlisted. Never raises.
     """
+    excluded = set(_plugin_roles_by_addressability(agent_meta_root, "excluded"))
     data = load_yaml_file(
         agent_meta_root / "config" / "role-defaults.yaml",
         on_error="default",
@@ -172,10 +203,56 @@ def _plugin_agent_allowlist(agent_meta_root: Path) -> List[str]:
         if not isinstance(routing, dict):
             # No usable routing data -> cannot prove it is delegated: exclude.
             continue
-        if routing.get("addressability") == "excluded":
+        if str(name) in excluded:
             continue
         allowed.append(str(name))
     return sorted(allowed)
+
+
+def _plugin_dispatcher_roles(agent_meta_root: Path) -> List[str]:
+    """Return the entry-point/dispatcher role names (addressability excluded).
+
+    Issue #1713: the runtime guard must distinguish the orchestrator (allowed
+    to spawn workers) from the Main Chat / built-in primary agent (must route
+    through the orchestrator first). The role registry already declares that
+    boundary via ``routing.addressability: excluded``; baking it keeps the
+    plugin data-driven and provider-agnostic.
+    """
+    return _plugin_roles_by_addressability(agent_meta_root, "excluded")
+
+
+#: Direct worker spawns the Main Chat may still perform under the strict route
+#: guard (issue #1713). ``git`` is the documented #1172 merge path plus the
+#: explicit single-git-request 1-step exception in ``use-orchestrator.md``.
+#: Everything else must go through the dispatcher role.
+MAIN_CHAT_DIRECT_DISPATCH_TARGETS: Tuple[str, ...] = ("git",)
+
+
+def _plugin_enforce_orchestrator_routing(config: dict, provider: str) -> str:
+    """Return ``"true"`` when the strict orchestrator route guard applies.
+
+    Only ``orchestrator.mode: strict`` requires every dev task to route through
+    the orchestrator; ``advisory`` explicitly allows direct dispatch/user
+    overrides and ``main-chat`` makes the Main Chat the router itself. Uses the
+    single mode resolver (``variables._resolve_orch_mode``) with the provider
+    override, so no provider-name branch exists. Fail-safe to ``"true"``
+    (strict) when the mode cannot be resolved: only the explicit ``advisory``
+    and ``main-chat`` modes disable the guard, any unknown/invalid mode keeps
+    it enabled.
+    """
+    from .variables import _resolve_orch_mode
+
+    orch = config.get("orchestrator") if isinstance(config, dict) else None
+    orch = orch if isinstance(orch, dict) else {}
+    overrides = orch.get("provider-overrides")
+    override = overrides.get(provider) if isinstance(overrides, dict) else None
+    try:
+        mode = _resolve_orch_mode(
+            orch, override if isinstance(override, dict) else None, validate=False
+        )
+    except Exception:  # noqa: BLE001 - fail-safe to the strict route
+        mode = "strict"
+    return "false" if mode in ("advisory", "main-chat") else "true"
 
 
 #: Opt-in hook registrations of the generated v2 runtime-gate plugin (issue
@@ -221,6 +298,9 @@ _OPTIONAL_HOOK_SNIPPETS: Dict[str, str] = {
 def _render_plugin_template(
     template_text: str, mode: str, allowlist: List[str], strict: str = "true",
     optional_hooks: Optional[dict] = None,
+    dispatcher_roles: Optional[List[str]] = None,
+    enforce_orchestrator_routing: str = "false",
+    direct_dispatch_targets: Optional[List[str]] = None,
 ) -> str:
     """Substitute the sync-time-baked constants into the plugin template.
 
@@ -236,6 +316,11 @@ def _render_plugin_template(
     ``{{RUNTIME_GATE_PLUGIN_EXTRA_HOOKS}}`` placeholder is replaced by the
     empty string, so the rendered artifact is byte-identical to the
     pre-#1534 output.
+
+    ``dispatcher_roles`` / ``enforce_orchestrator_routing`` /
+    ``direct_dispatch_targets`` drive the issue-#1713 orchestrator-route guard.
+    Their defaults preserve the legacy render for direct callers/tests; the
+    writer always passes the resolved values.
     """
     # Lazy import: ``providers`` imports this module at its top, so a
     # module-level import would cycle.
@@ -250,6 +335,24 @@ def _render_plugin_template(
         template_text.replace("{{RUNTIME_GATE_PLUGIN_MODE}}", mode)
         .replace("{{RUNTIME_GATE_PLUGIN_STRICT}}", strict)
         .replace("{{RUNTIME_GATE_PLUGIN_AGENT_ALLOWLIST}}", json.dumps(allowlist))
+        .replace(
+            "{{RUNTIME_GATE_PLUGIN_DISPATCHER_ROLES}}",
+            json.dumps(list(dispatcher_roles or [])),
+        )
+        .replace(
+            "{{RUNTIME_GATE_PLUGIN_ENFORCE_ROUTING}}",
+            enforce_orchestrator_routing,
+        )
+        .replace(
+            "{{RUNTIME_GATE_PLUGIN_DIRECT_DISPATCH_TARGETS}}",
+            json.dumps(
+                list(
+                    MAIN_CHAT_DIRECT_DISPATCH_TARGETS
+                    if direct_dispatch_targets is None
+                    else direct_dispatch_targets
+                )
+            ),
+        )
         .replace("{{RUNTIME_GATE_PLUGIN_EXTRA_HOOKS}}", extra_hooks)
     )
 
@@ -369,6 +472,11 @@ def sync_runtime_gate_plugins(
                     optional_hooks=_scoped_capabilities(
                         provider_capabilities, provider,
                     ),
+                    dispatcher_roles=_plugin_dispatcher_roles(agent_meta_root),
+                    enforce_orchestrator_routing=_plugin_enforce_orchestrator_routing(
+                        config, provider,
+                    ),
+                    direct_dispatch_targets=list(MAIN_CHAT_DIRECT_DISPATCH_TARGETS),
                 )
                 target_path = safe_path(target_dir, output_name)
                 now_managed.add(output_name)
