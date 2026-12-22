@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Changed
+- **tmp-sink alias no longer in defaults (#1692):** the default `repo_containment` block and `project.yaml.example` no longer carry the deprecated `tmp-sink.path` (scratch path comes from `artifact-locations.classes.scratch.path`); an explicit `tmp-sink.path` is still accepted with the deprecation warning. `*.sync-backup-*` files are covered by a regression test (agent loaders only match `*.md`).
+- **`agent-meta-manager` 2.2.0 (#1690):** compact topic index (hooks, fleet, admin-UI, DoD, pipelines, knowledge, providers), YAML-parse rule for config reads, flag answers from `sync.py --help`; new test checks template flags against argparse; `upgrade-guide.md` bannered as outdated.
+
+### Fixed
+- **Admin UI project_admin (#1686):** config audit resolves templates under `.agent-meta/` and shows repo-relative paths (U7); the Git page falls back to the wizard's `variables.GIT_*` and saves the canonical `git.*` keys (U5); the wizard no longer writes `dod-preset` for "(default)" (U17); the raw-YAML page describes the real deep-merge semantics and explains a `section not allowed` rejection (U3; `variables` stays read-only, no whitelist change).
+- **Admin API/UI (#1687):** `/api/routing/preview` without `provider` returns 400 (A2); `/api/status-artifacts` exists (U6); wizard requires a project name and shows name/prefix in the review (U10); a 401 shows the error text in the token dialog (U11); backup label and dry-run use in-page dialogs, the dry-run dialog is closable with a progress note (U12, U14); invalid environment variable names are rejected on save (U13); live events show connected/reconnecting/closed (U15); the System-Audit page has one H1 (U16); the live dashboard's internet requirement (Cytoscape from unpkg) is documented (U8).
+- **speech-mode (#1688):** a non-string/unknown `speech-mode` (e.g. YAML `off` -> `false`) is a hard config error and a stale generated speech rule is removed.
+- **Fleet server/UI (#1691):** `HEAD` answers 405 instead of 501, `/favicon.ico` answers 204, and UI polling stops after a 401 until a new token is saved.
+
 ## [2.0.0-beta.18] - 2026-12-22
 
 ### Added

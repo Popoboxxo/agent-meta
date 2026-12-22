@@ -1468,3 +1468,11 @@ def test_unknown_command_type_rejected(tmp_path: Path) -> None:
         "trigger-sync", "put-config", "refresh-models"}
     assert {record["detail"] for record in denials} == {"write_disabled"}
     assert "command_enqueued" not in audit, "a rejected command is never queued"
+
+
+def test_head_returns_405_and_favicon_204(tmp_path: Path) -> None:
+    # issue #1691: HEAD must not hit http.server's default 501; favicon is quiet
+    with _running_server(tmp_path) as (server, _token):
+        assert _http(server, "HEAD", "/")[0] == 405
+        status, _headers, raw = _http(server, "GET", "/favicon.ico")
+        assert (status, raw) == (204, b"")

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-/V+BnEif/5fvQQ4W5pta9br1acoA5cYy4uYzw//37XU=' 'sha256-AVnipv0f3JUCzK5KKh8jjKCPpcV5oVxl7r85YMRupt4='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'self' http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-aEZZKDF58CYqq6C4csYkuLTd+mjgCepKW7QOCv7SS2E=' 'sha256-AVnipv0f3JUCzK5KKh8jjKCPpcV5oVxl7r85YMRupt4='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'self' http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>agent-meta Admin UI</title>
 <link rel="icon" type="image/png" href="/favicon.png">
 <style>
@@ -947,6 +947,20 @@ function showModal(title, body, footer = []) {
   if (focusables.length > 0) focusables[0].focus();
   else overlay.querySelector(".modal").focus();
 }
+/** In-page replacement for window.prompt(): resolves the text, or null on cancel (#1687 U12). */
+function promptDialog(title, label) {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (value) => { if (done) return; done = true; hideModal(); resolve(value); };
+    const input = el("input", { type: "text", "aria-label": label, style: "width:100%;" });
+    input.addEventListener("keydown", (ev) => { if (ev.key === "Enter") finish(input.value); });
+    showModal(title, el("label", {}, [label, input]), [
+      el("button", { class: "btn btn-primary", onclick: () => finish(input.value) }, ["OK"]),
+      el("button", { class: "btn", onclick: () => finish(null) }, ["Cancel"]),
+    ]);
+    input.focus();
+  });
+}
 function hideModal() {
   const overlay = document.getElementById("modal-overlay");
   if (overlay.hidden) return;
@@ -1030,7 +1044,7 @@ function promptForToken(errorMessage) {
   activeTokenPrompt = new Promise((resolve) => {
     const box = el("div", { class: "token-prompt-box", role: "dialog", "aria-modal": "true", "aria-labelledby": "token-prompt-title" }, [
       el("h2", { id: "token-prompt-title" }, ["Admin token required"]),
-      el("p", { class: "token-prompt-msg" }, [errorMessage || "This admin UI is protected by an access token. Enter it to continue. The token is kept in this tab's memory only — a reload asks for it again."]),
+      el("p", { class: "token-prompt-msg" }, ["This admin UI is protected by an access token. Enter it to continue. The token is kept in this tab's memory only — a reload asks for it again."]),
       el("input", { class: "token-prompt-input", type: "password", placeholder: "Admin token", autocomplete: "off", "aria-label": "Admin token" }),
       el("p", { class: "token-prompt-error", role: "alert" }, [""]),
       el("div", { class: "token-prompt-actions" }, [
@@ -1044,6 +1058,7 @@ function promptForToken(errorMessage) {
     const input = box.querySelector(".token-prompt-input");
     const errorEl = box.querySelector(".token-prompt-error");
     const [continueBtn, cancelBtn] = box.querySelectorAll(".token-prompt-actions button");
+    if (errorMessage) errorEl.textContent = errorMessage;
 
     const finish = (token) => { overlay.remove(); resolve(token); };
 
@@ -1182,7 +1197,7 @@ class API {
   // client it replaces: a retry after ``retry:``/3 s, one warning toast after
   // three consecutive failures, one error toast when the stream is given up
   // (auth rejected / route gone).
-  streamEvents(path, onEvent) {
+  streamEvents(path, onEvent, onStatus = () => {}) {
     const url = this.base + path;
     const controller = new AbortController();
     let closed = false;
@@ -1237,6 +1252,7 @@ class API {
     const giveUp = () => {
       closed = true;
       controller.abort();
+      onStatus("closed");
       if (!toastShown) {
         toast("Live event stream closed by server", "error");
         toastShown = true;
@@ -1246,6 +1262,7 @@ class API {
     const scheduleReconnect = () => {
       if (closed) return;
       errorCount += 1;
+      onStatus("reconnecting");
       if (errorCount >= 3 && !toastShown) {
         toast("Live event stream reconnecting…", "warning");
         toastShown = true;
@@ -1268,6 +1285,7 @@ class API {
           }
           throw new APIError(res.status, await safeJson(res));
         }
+        onStatus("connected");
         await consume(res);
         // The server ended the stream - the built-in client would reconnect too.
         scheduleReconnect();
@@ -2273,7 +2291,10 @@ function resetConfig(key, statusEl) {
   statusEl.textContent = "Reset to server state.";
 }
 async function runDryRun() {
-  toast("Running dry-run…", "info");
+  // Non-blocking progress dialog (#1687 U14): closable; output opens when done.
+  showModal("Dry-run running", el("p", { role: "status" }, [
+    "⏳ Running dry-run — this can take about a minute. You can close this dialog; the output opens when it is done.",
+  ]), [el("button", { class: "btn", onclick: hideModal }, ["Close"])]);
   const r = await api.post("/api/sync/dry-run").catch(e => ({ success: false, output: e.message }));
   showModal("Dry-run output", el("pre", {}, [r.output || "(no output)"]), [
     el("button", { class: "btn", onclick: hideModal }, ["Close"]),
@@ -6598,6 +6619,9 @@ async function viewSystemAudit() {
   wrap.appendChild(el("h1", {}, ["System Health & Audit"]));
   
   const auditNode = await buildConfigAudit();
+  // Embedded: demote the standalone page's H1 so the page keeps one H1 (#1687 U16).
+  const auditH1 = auditNode.querySelector("h1");
+  if (auditH1) auditH1.replaceWith(el("h2", {}, [auditH1.textContent]));
   wrap.appendChild(auditNode);
   
   wrap.appendChild(el("hr", { style: "margin: 32px 0; border: 0; border-top: 1px solid var(--border-color);" }));
@@ -6626,12 +6650,22 @@ async function viewLive() {
   wrap.appendChild(consoleEl);
 
   const append = (event) => {
-    if (consoleEl.textContent === "(connecting…)") consoleEl.replaceChildren();
+    if (!consoleEl.querySelector(".line-info")) consoleEl.replaceChildren();
     const line = el("div", { class: "line-info" }, [JSON.stringify(event)]);
     consoleEl.appendChild(line);
     consoleEl.scrollTop = consoleEl.scrollHeight;
   };
-  const stream = api.streamEvents("/api/events", append);
+  // #1687 U15: reflect the stream state instead of a permanent "(connecting…)".
+  const STATUS_TEXT = {
+    connected: "(connected — waiting for events…)",
+    reconnecting: "(connection lost — reconnecting…)",
+    closed: "(stream closed by server — reload the page to retry)",
+  };
+  const onStatus = (st) => {
+    const placeholder = !consoleEl.querySelector(".line-info");
+    if (placeholder && STATUS_TEXT[st]) consoleEl.textContent = STATUS_TEXT[st];
+  };
+  const stream = api.streamEvents("/api/events", append, onStatus);
   // disconnect on route change
   window.addEventListener("hashchange", () => { try { stream.close(); } catch {} }, { once: true });
   return wrap;
@@ -8713,6 +8747,11 @@ async function viewProjectGit() {
 
   const data = await loadProject();
   const git = (data.git && typeof data.git === "object") ? clone(data.git) : {};
+  // Fallback: the setup wizard writes variables.GIT_*; show those when git.* is unset.
+  const gitVars = (data.variables && typeof data.variables === "object") ? data.variables : {};
+  if (!git.platform && gitVars.GIT_PLATFORM) git.platform = String(gitVars.GIT_PLATFORM);
+  if (!git["main-branch"] && gitVars.GIT_MAIN_BRANCH) git["main-branch"] = String(gitVars.GIT_MAIN_BRANCH);
+  if (!git["remote-url"] && gitVars.GIT_REMOTE_URL) git["remote-url"] = String(gitVars.GIT_REMOTE_URL);
   const prefixes = (git["branch-prefixes"] && typeof git["branch-prefixes"] === "object")
     ? clone(git["branch-prefixes"]) : {};
   const providerOverrides = (git["provider-overrides"] && typeof git["provider-overrides"] === "object")
@@ -10810,7 +10849,7 @@ async function viewBackups() {
 
   const controls = el("div", { style: "margin-top: 1em;" }, [
     el("button", { class: "btn", onclick: async () => {
-      const label = prompt("Optional label for backup:");
+      const label = await promptDialog("Create backup", "Optional label for backup:");
       if (label === null) return;
       const body = el("p", { style: "font-size:1.1em; text-align:center; padding:var(--space-4) 0;" },
         ["⏳ Creating backup — agent-meta config + provider folders. This can take a while for large projects, please wait…"]);
@@ -11703,7 +11742,7 @@ async function viewProjectAdvanced() {
   const wrap = el("div");
   wrap.appendChild(el("h1", {}, ["Project — Advanced (raw YAML)"]));
   wrap.appendChild(el("p", { class: "muted" }, [
-    "Full project.yaml as JSON. Saving replaces the entire file. Edit with care.",
+    "Full project.yaml as JSON. Saving deep-merges into the file: keys removed here are kept. Read-only sections (e.g. variables) must stay unchanged — edit them in project.yaml directly. Edit with care.",
   ]));
   const data = await loadProject();
   const status = el("div", { class: "muted" }, ["Loaded from project.yaml."]);
@@ -11719,15 +11758,17 @@ async function viewProjectAdvanced() {
       try { parsed = JSON.parse(ta.value); }
       catch (e) { toast("Invalid JSON: " + e.message, "error"); return; }
       try {
-        // Full replace via the existing whole-file route.
+        // Deep merge via the whole-file route; unchanged read-only sections pass (#1686 U3).
         await api.put("/api/config/project", parsed);
-        toast("project.yaml saved (full replace)", "success");
+        toast("project.yaml saved (merged)", "success");
         status.textContent = "Saved."; status.style.color = "var(--accent-green)";
       } catch (err) {
-        toast(`Save failed: ${err.message}`, "error");
-        status.textContent = `Save failed: ${err.message}`; status.style.color = "var(--accent-red)";
+        const hint = /section not allowed/.test(err.message)
+          ? " — read-only in the Admin UI; revert it here and edit project.yaml directly" : "";
+        toast(`Save failed: ${err.message}${hint}`, "error");
+        status.textContent = `Save failed: ${err.message}${hint}`; status.style.color = "var(--accent-red)";
       }
-    } }, ["Save (full replace)"]),
+    } }, ["Save (merge)"]),
     el("button", { class: "btn", onclick: () => runDryRun() }, ["Dry-run"]),
   ]));
   return wrap;
@@ -13785,7 +13826,10 @@ async function viewSetupWizard(content) {
   };
   const textInput = (key, placeholder) => {
     const i = el("input", { type: "text", value: answers[key] || "", placeholder: placeholder || "" });
-    i.addEventListener("input", () => { answers[key] = i.value.trim(); });
+    i.addEventListener("input", () => {
+      answers[key] = i.value.trim();
+      if (key === "name") nextBtn.disabled = !answers.name;
+    });
     return i;
   };
   const selectInput = (key, values, allowEmpty) => {
@@ -13853,6 +13897,7 @@ async function viewSetupWizard(content) {
     } else if (s.startsWith("DoD")) {
       body.appendChild(field("DoD-Preset", selectInput("dod_preset", opts.dod_presets || [], true)));
     } else {
+      body.appendChild(el("p", {}, [`Projekt: ${answers.name || "—"} (Präfix: ${answers.prefix || "—"})`]));
       body.appendChild(el("pre", {}, [JSON.stringify(payload(), null, 2)]));
     }
     backBtn.disabled = stepIdx === 0 || created;
@@ -13861,6 +13906,7 @@ async function viewSetupWizard(content) {
     syncBtn.style.display = created ? "" : "none";
     // A provider is mandatory: gate "Weiter" on the Provider step.
     nextBtn.disabled = s === "Provider" && !answers.providers.length;
+    if (s === "Identity" && !answers.name) nextBtn.disabled = true;
   };
 
   const payload = () => {

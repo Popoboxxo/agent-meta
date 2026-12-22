@@ -77,3 +77,11 @@ def test_live_confirm_dialog_manages_focus_and_escape():
         block,
     )
     assert re.search(r"confirmReturnFocus\.focus\(\);", block)
+
+
+def test_fleet_polling_stops_on_401_until_token_saved():
+    # issue #1691: a 401 pauses polling; saving a new token re-enables it
+    html = (Path(__file__).resolve().parent.parent / "docs/ui/fleet-ui.html").read_text(encoding="utf-8")
+    assert "pollBusy || authFailed" in html
+    assert "res.status === 401" in html and "authFailed = true;" in html
+    assert "authFailed = false;" in html

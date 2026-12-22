@@ -1349,6 +1349,16 @@ def _validate_project_rules(config: dict, config_path: Path) -> None:
     sys.exit(1)
 
 
+def _validate_speech_mode(config: dict, config_path: Path) -> None:
+    """Hard-reject a non-string / unknown 'speech-mode' (e.g. YAML ``off`` -> False, #1688)."""
+    from .rules import speech_mode_error
+
+    message = speech_mode_error(_framework_root(), config)
+    if message:
+        print(f"ERROR: {config_path}: {message}", file=sys.stderr)
+        sys.exit(1)
+
+
 def _validate_family(config: dict, config_path: Path) -> None:
     """Hard-reject invalid ``family:`` declarations before any sync write (#877).
 
@@ -1444,6 +1454,7 @@ def _validate_config(config: dict, config_path: Path) -> None:
     _validate_subagent_controls(config, config_path)
     _validate_spec_plan_approval(config, config_path)
     _validate_project_rules(config, config_path)
+    _validate_speech_mode(config, config_path)
     _validate_family(config, config_path)
     validate_test_environments(config, config_path)
     from .release_checklist import validate_release_checklist

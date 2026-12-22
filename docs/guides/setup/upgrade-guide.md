@@ -1,5 +1,7 @@
 # Upgrade Guide — agent-meta auf neue Version aktualisieren
 
+> **Veraltet (Stand v0.2.0):** Beispiele nutzen den `py`-Launcher und Version 0.2.0. Aktuelle Flags: `python3 scripts/sync.py --help`; Upgrade-Ablauf: Template `agent-meta-manager` §4/§5.
+
 ---
 
 ## Übersicht: Was passiert bei einem Upgrade?

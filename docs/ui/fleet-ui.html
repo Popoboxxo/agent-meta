@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-+TbwhVSYzV3FDNKSgM7p9h7ijYui3BWsaY/SOaqyYn8='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-G70YQH7HYc105wFOXiQm2ha7secFfuGwfYUmto6VQ/U='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>agent-meta Fleet</title>
 <style>
   :root {
@@ -369,6 +369,7 @@
   // and the operator has to paste the token again — a reload therefore also
   // proves the token was never persisted by this page.
   var adminToken = "";
+  var authFailed = false; // set on 401: polling pauses until a new token is saved
   var writeToken = "";
   var POLL_MS = 5000;
   var COMMAND_POLL_MS = 2000;
@@ -676,7 +677,7 @@
   }
 
   function refreshInstances() {
-    if (pollBusy) {
+    if (pollBusy || authFailed) {
       return;
     }
     if (!getToken()) {
@@ -689,6 +690,10 @@
         // Keep the last good table: a transient 401/5xx must not wipe a
         // snapshot the user is currently reading (only a missing token does).
         var failure = failureText(res, "Instanzen konnten nicht geladen werden");
+        if (res.status === 401) {
+          authFailed = true;
+          failure += " Polling gestoppt - bitte Token neu eingeben und speichern.";
+        }
         showListError(failure);
         if (!instances.length) {
           nodes.listEmpty.hidden = false;
@@ -1641,6 +1646,7 @@
       return;
     }
     storeToken(token);
+    authFailed = false;
     // Clear the field: the token now lives in JS memory only, never in the DOM
     // longer than needed and never in browser storage.
     nodes.tokenInput.value = "";
