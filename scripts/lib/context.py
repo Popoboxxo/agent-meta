@@ -3007,6 +3007,21 @@ def _build_managed_block(
     local_vars["EXTENSION_DIR"] = _shared("extension_dir", ".{}/3-project")
     local_vars["SNIPPETS_DIR"] = _shared("snippets_dir", ".{}/snippets")
     local_vars["SKILLS_DIR"] = _shared("skills_dir", ".{}/skills")
+    # #1682: embedded rules (use-orchestrator.md in main-chat mode) reference
+    # these provider-scoped lazy-detail paths. Resolve them over the active
+    # sharers with the same deterministic join as the other path fields.
+    from .rules import provider_detail_path_vars
+
+    _path_vars_by_user = [
+        provider_detail_path_vars(
+            provider_config[p] if provider_config else pc, p, variables,
+        )
+        for p in shared_users
+    ]
+    for _key in ("PIPELINE_DETAILS_DIR", "ROUTING_DETAILS_PATH"):
+        local_vars[_key] = " bzw. ".join(dict.fromkeys(
+            v for v in (entry[_key] for entry in _path_vars_by_user) if v
+        ))
     local_vars["ORCHESTRATOR_INVOCATION_HINT"] = pc.get("orchestrator_hint", "")
     
     orch_config = config.get("orchestrator", {})
