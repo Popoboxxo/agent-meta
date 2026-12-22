@@ -100,6 +100,10 @@ Rebaseline log:
   plugin components): only the ``agent-meta v...`` version string in the compact
   gate-card header changed (line 4). No substantive render change; the #1535
   capability flags default to ``false``.
+- Release 2.0.0-beta.18 (VERSION bump 2.0.0-beta.17 -> 2.0.0-beta.18): only the
+  ``agent-meta v...`` version string in the compact gate-card header changed
+  (line 4). Re-derived from the real compact render through ``_render``; no
+  substantive render change.
 """
 from __future__ import annotations
 
