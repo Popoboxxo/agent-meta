@@ -11,8 +11,12 @@ No live IdP and no third-party crypto library: keys and tokens come from
 
 from __future__ import annotations
 
+import http.client
+import io
 import json
 import sys
+import urllib.error
+import urllib.request
 from pathlib import Path
 from typing import Any
 
@@ -514,8 +518,73 @@ def test_discovery_rejects_non_https_jwks_uri() -> None:
 @pytest.mark.parametrize("document", [{}, {"jwks_uri": ""}, {"jwks_uri": 7}])
 def test_discovery_requires_jwks_uri(document: dict) -> None:
     with pytest.raises(fleet_auth.FleetAuthError) as exc_info:
-        fleet_auth.discover_jwks_uri(ISSUER, fetch=CountingFetch(document))
+        fleet_auth.discover_jwks_uri(
+            ISSUER, fetch=CountingFetch({"issuer": ISSUER, **document}))
     assert _code(exc_info) == "config_invalid"
+    assert "jwks_uri" in str(exc_info.value)
+
+
+@pytest.mark.parametrize("issuer", [None, "", 7])
+def test_discovery_without_issuer_is_rejected(issuer: Any) -> None:
+    fetch = CountingFetch({"issuer": issuer, "jwks_uri": "https://idp.test/keys"})
+    with pytest.raises(fleet_auth.FleetAuthError) as exc_info:
+        fleet_auth.discover_jwks_uri(ISSUER, fetch=fetch)
+    assert _code(exc_info) == "config_invalid"
+
+
+# --------------------------------------------------------------------------- #
+# HTTP transport                                                             #
+# --------------------------------------------------------------------------- #
+
+
+def test_redirect_to_http_is_refused() -> None:
+    handler = fleet_auth._HttpsOnlyRedirect()
+    request = urllib.request.Request("https://idp.test/keys")
+    with pytest.raises(urllib.error.URLError):
+        handler.redirect_request(request, None, 302, "Found", {},
+                                 "http://idp.test/keys")
+    followed = handler.redirect_request(request, None, 302, "Found", {},
+                                        "https://idp.test/v2/keys")
+    assert followed.full_url == "https://idp.test/v2/keys"
+
+
+def _stub_opener(monkeypatch: pytest.MonkeyPatch, response: Any) -> None:
+    class Opener:
+        def open(self, request: Any, timeout: float) -> Any:
+            return response
+
+    def build_opener(*handlers: Any) -> Opener:
+        assert fleet_auth._HttpsOnlyRedirect in handlers
+        return Opener()
+
+    monkeypatch.setattr(fleet_auth.urllib.request, "build_opener", build_opener)
+
+
+def test_oversized_document_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
+    limit = fleet_auth.MAX_DOCUMENT_BYTES
+    _stub_opener(monkeypatch, io.BytesIO(b"x" * limit))
+    assert len(fleet_auth._http_fetch("https://idp.test/keys", 1.0)) == limit
+    _stub_opener(monkeypatch, io.BytesIO(b"x" * (limit + 1)))
+    with pytest.raises(fleet_auth.FleetAuthError) as exc_info:
+        fleet_auth._http_fetch("https://idp.test/keys", 1.0)
+    assert _code(exc_info) == "invalid_token"
+
+
+def test_truncated_response_is_a_fetch_failure(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    class Truncated(io.BytesIO):
+        def read(self, size: int = -1) -> bytes:
+            raise http.client.IncompleteRead(b"")
+
+    _stub_opener(monkeypatch, Truncated())
+    with pytest.raises(fleet_auth.FleetAuthError) as exc_info:
+        fleet_auth._http_fetch("https://idp.test/keys", 1.0)
+    assert _code(exc_info) == "invalid_token"
+
+
+def test_opaque_token_is_named_in_the_error() -> None:
+    with pytest.raises(fleet_auth.FleetAuthError, match="opaque tokens are not"):
+        _validator().verify("opaque-access-token")
 
 
 # --------------------------------------------------------------------------- #
@@ -642,13 +711,19 @@ def test_build_oidc_validator_end_to_end() -> None:
     assert fetch.calls  # JWKS was loaded through the injected transport
 
 
-def test_build_oidc_validator_reports_unreachable_jwks() -> None:
+@pytest.mark.parametrize("jwks_uri", ["https://idp.test/keys", ""])
+@pytest.mark.parametrize("error", [
+    OSError("connection refused"),
+    fleet_auth.FleetAuthError("invalid_token", "cannot fetch"),  # _http_fetch
+])
+def test_build_oidc_validator_reports_unreachable_jwks(
+        error: Exception, jwks_uri: str) -> None:
     def broken(uri: str, timeout: float) -> bytes:
-        raise OSError("connection refused")
+        raise error
 
     config = fleet_auth.auth_config_from_mapping({"oidc": {
         "enabled": True, "issuer": ISSUER, "audience": AUDIENCE,
-        "jwks_uri": "https://idp.test/keys"}})
+        "jwks_uri": jwks_uri}})
     with pytest.raises(fleet_auth.FleetAuthError) as exc_info:
         fleet_auth.build_oidc_validator(config, fetch=broken)
     assert _code(exc_info) == "jwks_unavailable"

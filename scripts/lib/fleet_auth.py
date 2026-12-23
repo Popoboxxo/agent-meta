@@ -27,6 +27,7 @@ import base64
 import binascii
 import hashlib
 import hmac
+import http.client
 import json
 import math
 import threading
@@ -75,6 +76,9 @@ _REQUIRED_CLAIMS = ("exp", "iat", "iss", "aud")
 #: at most one refresh (AC 5); the monotonic cooldown additionally caps how
 #: often a forged token with a random kid can trigger a network fetch.
 MIN_REFRESH_INTERVAL = 5.0
+
+#: Upper bound for one discovery/JWKS response body.
+MAX_DOCUMENT_BYTES = 1 << 20
 
 
 class FleetAuthError(ValueError):
@@ -308,7 +312,9 @@ class OidcValidator:
             raise FleetAuthError(ERROR_INVALID_TOKEN, "missing bearer token")
         parts = token.split(".")
         if len(parts) != 3 or not all(parts):
-            raise FleetAuthError(ERROR_INVALID_TOKEN, "token is not a JWT")
+            raise FleetAuthError(
+                ERROR_INVALID_TOKEN,
+                "token is not a JWT (opaque tokens are not supported)")
         header = _json_object(_b64url_decode(parts[0]), "JWT header")
         algorithm = header.get("alg")
         if algorithm != "RS256":
@@ -401,6 +407,15 @@ def _require_https_uri(value: str, name: str) -> str:
     return uri
 
 
+class _HttpsOnlyRedirect(urllib.request.HTTPRedirectHandler):
+    """Follow redirects, but never onto a plaintext transport."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not newurl.lower().startswith("https://"):
+            raise urllib.error.URLError("redirect to a non-https URI refused")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 def _http_fetch(uri: str, timeout: float) -> bytes:
     """GET ``uri`` and return the body; failures become ``invalid_token``.
 
@@ -409,9 +424,13 @@ def _http_fetch(uri: str, timeout: float) -> bytes:
     """
     request = urllib.request.Request(uri, headers={"Accept": "application/json"})
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310
-            return response.read()
-    except (urllib.error.URLError, OSError, ValueError) as exc:
+        opener = urllib.request.build_opener(_HttpsOnlyRedirect)
+        with opener.open(request, timeout=timeout) as response:
+            body = response.read(MAX_DOCUMENT_BYTES + 1)
+        if len(body) > MAX_DOCUMENT_BYTES:
+            raise ValueError(f"response exceeds {MAX_DOCUMENT_BYTES} bytes")
+        return body
+    except (OSError, ValueError, http.client.HTTPException) as exc:
         raise FleetAuthError(ERROR_INVALID_TOKEN,
                              f"cannot fetch {uri}: {exc}") from exc
 
@@ -499,7 +518,7 @@ def discover_jwks_uri(issuer: str, timeout: float = 5.0, *,
     raw = (fetch or _http_fetch)(base + _DISCOVERY_PATH, timeout)
     document = _json_object(raw, "OIDC discovery document")
     advertised = document.get("issuer")
-    if isinstance(advertised, str) and \
+    if not isinstance(advertised, str) or \
             _normalize_issuer(advertised) != _normalize_issuer(base):
         raise FleetAuthError(
             ERROR_CONFIG_INVALID,
@@ -682,9 +701,9 @@ def build_oidc_validator(config: AuthConfig, *,
         jwks_uri = (_require_https_uri(oidc.jwks_uri, "auth.oidc.jwks_uri")
                     if oidc.jwks_uri else discover_jwks_uri(issuer, timeout,
                                                            fetch=fetch))
-    except FleetAuthError:
-        raise
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError) as exc:  # includes FleetAuthError
+        if isinstance(exc, FleetAuthError) and exc.code == ERROR_CONFIG_INVALID:
+            raise
         raise FleetAuthError(ERROR_JWKS_UNAVAILABLE,
                              f"OIDC discovery failed: {exc}") from exc
     cache = JwksCache(jwks_uri, ttl=oidc.jwks_ttl_seconds, timeout=timeout,
