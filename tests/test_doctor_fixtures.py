@@ -72,6 +72,9 @@ STUBBED = {
                         "STUB_CAPABILITIES",
     "unread-channel": "same retirement as `rule-unreachable`; the positive case reconstructs "
                       "the retired Gemini `.gemini/rules` shape via STUB_CAPABILITIES",
+    "model-library-submodule-dirty": "needs a git submodule with local changes; "
+                                     "dirty_framework_files is stubbed here and covered "
+                                     "with a real checkout in test_doctor_model_library.py",
 }
 
 # Per-seed provider-capability stubs for fixtures whose defect no longer exists in a
@@ -115,6 +118,7 @@ EXPECTED_REF = {
     "routing-examples-language-fallback": "routing.examples-language-fallback",
     "routing-keyword-overlap-active": "routing.keyword-overlap",
     "tmp-sink-outside-repo-or-system-temp": "doctor.tmp-sink-location",
+    "model-library-submodule-dirty": "doctor.model-library-dirty",
 }
 
 # (seed, case dir name): negatives for which the predicate legitimately skips the seed.
@@ -247,6 +251,9 @@ def _run_case(project, seed, kind, providers=None):
         mp.setattr(doctor, "load_providers_config", fake_providers_config)
         mp.setattr(doctor_detectors.subprocess, "run", fake_run)
         mp.setattr(importlib.util, "find_spec", fake_find_spec)
+        mp.setattr(doctor_detectors, "dirty_framework_files",
+                   lambda *a: ["config/pricing-overlay.yaml"]
+                   if positive and seed == "model-library-submodule-dirty" else [])
         report = doctor.run_doctor(project, _ROOT, config, providers=providers)
     assert _tree_digest(project) == before, "the doctor must not write into the project tree"
     return report

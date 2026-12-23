@@ -2069,10 +2069,14 @@ def is_host_local(path: str) -> bool:
 
 # Volatile, non-render artifacts: never part of the manifest.
 # The Stage 14c artifact-locations snapshot carries a wall-clock timestamp (#1186).
+# The seeded model library is a verbatim data copy (tests/test_model_library.py),
+# not a render: pinning it would move 40 keys on every model registry refresh.
 _SKIP_RE = re.compile(
     r"(^|/)(\.git)(/|$)|(^|/)sync\.log$|\.sync-backup-"
     r"|(^|/)artifact-locations\.resolved\.json$"
-    r"|(^|/)\.meta-viz/viz-source\.json$")
+    r"|(^|/)\.meta-viz/viz-source\.json$"
+    r"|/\.meta-config/(generated/model-(registry|library-base)\.json"
+    r"|pricing-overlay\.yaml|model-curation\.yaml)$")
 
 
 def _run_sync(project: Path, *extra: str) -> subprocess.CompletedProcess:

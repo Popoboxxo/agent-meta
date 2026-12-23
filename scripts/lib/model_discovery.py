@@ -1,7 +1,9 @@
 """Model discovery for the agent-meta registry.
 
 Fetches models from external endpoints (OpenRouter, OpenCode Go) and writes a
-merged, deduplicated registry to ``config/generated/model-registry.json``.
+merged, deduplicated registry: ``config/generated/model-registry.json`` in the
+master checkout, ``.meta-config/generated/model-registry.json`` in a consumer
+project (see :mod:`scripts.lib.model_library`).
 
 Design notes:
     * Provider attribution uses the **exact prefix** of the model id
@@ -23,6 +25,8 @@ Design notes:
       Python; the site serves a ``.md`` sibling at the same path which is
       fetched and parsed (see ``_parse_anthropic_markdown``).  On network
       failure the curated ``ANTHROPIC_FALLBACK_MODELS`` list is used.
+    * Host-local catalogs (``runtime`` adapter = the CLI on this machine) never
+      feed the master registry, only a consumer's own library.
     * Hard exclusion (blacklist) is sourced from ``config/model-curation.yaml``
       (see :mod:`scripts.lib.curation`), not from ``pricing-overlay.yaml``.
     * Network failures are non-fatal: each fetcher returns ``[]`` on error so
@@ -46,6 +50,11 @@ from pathlib import Path
 from typing import Any
 
 from .io import load_json_file, load_yaml_file, write_atomic
+from .model_library import (
+    MIN_MODELS,
+    load_effective_curation,
+    resolve_library_target,
+)
 from .provider_catalog import (
     CATALOG_HTTP_TIMEOUT,
     CATALOG_TOTAL_BUDGET_SECONDS,
@@ -77,6 +86,11 @@ HTTP_TIMEOUT = 20
 #: ``registry`` would read discovery's own output, ``modelsdev`` would open a
 #: second, non-runtime path next to the legacy fetchers.
 _CATALOG_DISCOVERY_EXCLUDE_SOURCES = frozenset({"registry", "modelsdev"})
+
+#: Catalog sources that describe THIS host (CLI login, local provider config)
+#: instead of a public catalog. They never feed the shipped framework registry;
+#: a consumer's own library may contain them.
+_HOST_LOCAL_SOURCES = frozenset({"runtime"})
 
 # Curated fallback for Anthropic model catalog.
 # Source: https://platform.claude.com/docs/en/about-claude/models/overview.md
@@ -712,33 +726,6 @@ def fetch_anthropic_models(
     return models
 
 
-def _load_blacklist(project_root: str) -> list[str]:
-    """Load the model blacklist from ``config/model-curation.yaml``.
-
-    Falls back to an empty list if the file is missing or unreadable. The
-    curation file is the single source of truth for hard exclusions; the legacy
-    ``excluded_models`` key in ``pricing-overlay.yaml`` is no longer consulted.
-    """
-    try:
-        from scripts.lib.curation import load_curation  # local import to avoid cycles
-    except ImportError:
-        try:
-            from lib.curation import load_curation  # type: ignore[no-redef]
-        except ImportError:
-            logger.warning("curation module not importable — blacklist disabled")
-            return []
-    try:
-        data = load_curation(project_root)
-        blacklist = data.get("blacklist", []) or []
-        if not isinstance(blacklist, list):
-            logger.warning("model-curation.yaml: 'blacklist' is not a list — ignoring")
-            return []
-        return [str(x) for x in blacklist]
-    except Exception as e:  # noqa: BLE001
-        logger.error(f"Failed to load model-curation.yaml: {e}")
-        return []
-
-
 def _load_providers_document(project_root: Path) -> dict[str, Any]:
     """Load the raw ``config/ai-providers.yaml`` document (root block included).
 
@@ -756,7 +743,9 @@ def _load_providers_document(project_root: Path) -> dict[str, Any]:
 
 
 def _catalog_context(
-    project_root: Path, providers_config: dict[str, Any]
+    project_root: Path,
+    providers_config: dict[str, Any],
+    exclude_sources: frozenset[str] = _CATALOG_DISCOVERY_EXCLUDE_SOURCES,
 ) -> CatalogContext:
     """Discovery catalog context (IC-4/RVW2-02): no modelsdev, no registry.
 
@@ -764,7 +753,8 @@ def _catalog_context(
     outright, so discovery neither reads its own output (``model-registry.json``)
     nor opens a second models.dev path. Only ``runtime``/``provider-api``
     adapters of ``registry_live`` providers remain. Timeouts come from the
-    ``model-catalog`` root block (IC-1) when present.
+    ``model-catalog`` root block (IC-1) when present. ``project_root`` is where
+    the runtime probe runs.
     """
     block = providers_config.get("model-catalog")
     block = block if isinstance(block, dict) else {}
@@ -775,7 +765,7 @@ def _catalog_context(
         total_budget=_positive_float(
             block.get("total-budget"), CATALOG_TOTAL_BUDGET_SECONDS
         ),
-        exclude_sources=_CATALOG_DISCOVERY_EXCLUDE_SOURCES,
+        exclude_sources=exclude_sources,
         resolve_registry_id=None,
         modelsdev_loader=None,
     )
@@ -853,18 +843,26 @@ def _load_project_config(project_root: Path) -> dict[str, Any]:
 def _hotload_after_discovery(
     project_root: Path,
     providers_config: dict[str, Any],
-    catalogs: list[ProviderCatalog],
+    catalogs: list[ProviderCatalog] | None,
 ) -> None:
     """Run the opt-in hot-write for every provider with a write target (IC-5).
 
     Default off: without ``model-catalog-hotload: true`` nothing is read or
     written here (the writer's own gate repeats the check). This runs in the
     discovery path only (R-8 operator invariant: never parallel to a sync).
+
+    ``catalogs=None`` means the registry run left out host-local sources; the
+    hot-write targets this host's settings file, so it queries them here.
     """
-    if not catalogs or not providers_config:
+    if not providers_config:
         return
     project_config = _load_project_config(project_root)
     if project_config.get("model-catalog-hotload") is not True:
+        return
+    if catalogs is None:
+        _models, catalogs = _discovery_catalog_models(
+            _catalog_context(project_root, providers_config))
+    if not catalogs:
         return
     providers = providers_config.get("providers")
     if not isinstance(providers, dict):
@@ -895,7 +893,12 @@ def _hotload_after_discovery(
             logger.warning(f"model catalog hotload: {provider}: {result.error}")
 
 
-def discover_models(_project_root: str | None = None) -> dict[str, Any]:
+def discover_models(
+    _project_root: str | None = None,
+    *,
+    project_root: Path | None = None,
+    project_config: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     """Fetch all upstream models, merge, deduplicate and persist the registry.
 
     OpenRouter results are filtered to ``ALLOWED_OPENROUTER_PROVIDER_PREFIXES``
@@ -908,10 +911,17 @@ def discover_models(_project_root: str | None = None) -> dict[str, Any]:
     provider declaring ``catalog-write-target`` are hot-written (IC-5).
 
     Args:
-        _project_root: Optional override for project root path (used in testing).
+        _project_root: Framework root (default: this checkout).
+        project_root: Project the run belongs to (default: the framework root,
+            i.e. the master). A different root is a consumer: only its own
+            library below ``.meta-config/`` is written.
+        project_config: The consumer's config (``model-library.source``).
 
     Returns:
-        The registry dict written to ``config/generated/model-registry.json``.
+        The registry dict written to the library target.
+
+    Raises:
+        SyncError: the consumer target lies inside the framework checkout.
     """
     logger.info(
         "Discovering models from platform.claude.com (anthropic), "
@@ -919,15 +929,20 @@ def discover_models(_project_root: str | None = None) -> dict[str, Any]:
     )
     if _project_root is None:
         script_dir = os.path.dirname(os.path.abspath(__file__))
-        project_root = os.path.abspath(os.path.join(script_dir, "..", ".."))
+        framework_root = Path(os.path.abspath(os.path.join(script_dir, "..", "..")))
     else:
-        project_root = _project_root
+        framework_root = Path(_project_root)
+    project_root = framework_root if project_root is None else Path(project_root)
+    registry_path, master = resolve_library_target(framework_root, project_root)
 
-    blacklist = _load_blacklist(project_root)
+    blacklist = load_effective_curation(
+        framework_root, project_root, project_config)["blacklist"]
 
-    project_root_path = Path(project_root)
-    providers_config = _load_providers_document(project_root_path)
-    catalog_ctx = _catalog_context(project_root_path, providers_config)
+    providers_config = _load_providers_document(framework_root)
+    exclude = _CATALOG_DISCOVERY_EXCLUDE_SOURCES
+    if master:
+        exclude |= _HOST_LOCAL_SOURCES
+    catalog_ctx = _catalog_context(project_root, providers_config, exclude)
     catalog_models, catalogs = _discovery_catalog_models(catalog_ctx)
 
     anthropic_models = fetch_anthropic_models(blacklist, timeout=catalog_ctx.timeout)
@@ -964,8 +979,9 @@ def discover_models(_project_root: str | None = None) -> dict[str, Any]:
 
     all_models = anthropic_models + or_models_filtered + go_models + catalog_models
 
-    # Deduplicate by id, keep first occurrence.
-    seen: set = set()
+    # Deduplicate by id, keep first occurrence. Seeding with the blacklist also
+    # covers the catalog models, whose adapters do not know it.
+    seen: set = set(blacklist)
     deduped: list[dict[str, Any]] = []
     for m in all_models:
         mid = m.get("id")
@@ -974,24 +990,17 @@ def discover_models(_project_root: str | None = None) -> dict[str, Any]:
         seen.add(mid)
         deduped.append(m)
 
-    registry_path = os.path.join(
-        project_root, "config", "generated", "model-registry.json"
-    )
-
     # Safety guard: don't overwrite a populated registry with an empty/tiny result
     # that is almost certainly caused by a network outage rather than real data.
-    MIN_MODELS_TO_WRITE = 10
-    if len(deduped) < MIN_MODELS_TO_WRITE:
+    if len(deduped) < MIN_MODELS:
         # Try to preserve the existing registry. Canonical JSON loader
         # (Issue #479), strict: a malformed registry now raises SyncError
         # (with path) instead of a raw JSONDecodeError — same abort-with-
         # clear-message semantics.
-        if os.path.exists(registry_path):
-            _existing = load_json_file(
-                Path(registry_path), on_error="raise", default={},
-            )
+        if registry_path.exists():
+            _existing = load_json_file(registry_path, on_error="raise", default={})
             existing_count = len(_existing.get("models", []))
-            if existing_count >= MIN_MODELS_TO_WRITE:
+            if existing_count >= MIN_MODELS:
                 logger.warning(
                     f"Discovery returned only {len(deduped)} models "
                     f"(existing registry has {existing_count}). "
@@ -1001,10 +1010,10 @@ def discover_models(_project_root: str | None = None) -> dict[str, Any]:
         logger.warning(f"Discovery returned only {len(deduped)} models — writing anyway (no existing registry).")
 
     registry = {"models": deduped}
-    os.makedirs(os.path.dirname(registry_path), exist_ok=True)
-    write_atomic(Path(registry_path), json.dumps(registry, indent=2))
+    write_atomic(registry_path, json.dumps(registry, indent=2))
 
-    _hotload_after_discovery(project_root_path, providers_config, catalogs)
+    _hotload_after_discovery(
+        project_root, providers_config, None if master else catalogs)
 
     logger.info(
         f"Model registry updated at {registry_path} "

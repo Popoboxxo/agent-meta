@@ -33,7 +33,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Collection, Mapping, Protocol, Sequence
 
-from .io import load_json_file
+from .model_library import load_effective_registry
 
 LIVE_SOURCES = ("modelsdev", "runtime", "provider-api")
 FALLBACK_SOURCES = ("registry", "static")
@@ -153,7 +153,7 @@ class ProviderCatalog:
 
 @dataclass
 class CatalogContext:
-    root: Path
+    root: Path  # project root
     providers_config: Mapping[str, Any]
     project_config: Mapping[str, Any] = field(default_factory=dict)
     timeout: float = CATALOG_HTTP_TIMEOUT
@@ -163,6 +163,7 @@ class CatalogContext:
     exclude_sources: frozenset[str] = frozenset()
     resolve_registry_id: Callable[[str, str], str] | None = None
     modelsdev_loader: Callable[[bool], Mapping[str, Any] | None] | None = None
+    agent_meta_root: Path | None = None  # None = root is the framework checkout
 
 
 class CatalogAdapter(Protocol):
@@ -595,7 +596,7 @@ class ProviderApiAdapter:
 
 
 class RegistryAdapter:
-    """Non-live fallback over ``config/generated/model-registry.json``."""
+    """Non-live fallback over the project's effective model library."""
 
     source = "registry"
 
@@ -615,16 +616,15 @@ class RegistryAdapter:
                 namespaces = [slug]
             else:
                 raise CatalogAdapterError("no registry namespace configured")
-        path = (
-            Path(ctx.root) / "config" / "generated" / "model-registry.json"
+        models = load_effective_registry(
+            Path(ctx.agent_meta_root or ctx.root), Path(ctx.root), ctx.project_config
         )
-        data = load_json_file(path, on_error="default", default={})
-        if not isinstance(data, Mapping) or not isinstance(data.get("models"), list):
+        if not models:
             raise CatalogAdapterError("registry unavailable")
         namespace_set = set(namespaces)
         out: list[CatalogEntry] = []
-        for item in data["models"]:
-            if not isinstance(item, Mapping) or _skip(item):
+        for item in models:
+            if _skip(item):
                 continue
             entry_provider = item.get("provider")
             model_id = item.get("id")

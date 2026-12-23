@@ -1,7 +1,8 @@
 """Curation helpers for the model registry.
 
-The curation file ``config/model-curation.yaml`` is the single source of truth
-for model visibility:
+The curation file (``config/model-curation.yaml`` in the framework,
+``.meta-config/model-curation.yaml`` in a consumer project, see
+:mod:`scripts.lib.model_library`) is the source of truth for model visibility:
 
 * ``blacklist`` — hard exclusion, filtered during discovery, never appears in
   the generated registry.
@@ -13,12 +14,11 @@ can rely on ``load_curation()`` returning a usable dict in all environments.
 """
 
 import os
-import tempfile
 from pathlib import Path
 from typing import Any
 
 from .frontmatter import _YAML_AVAILABLE
-from .io import load_yaml_file
+from .io import load_yaml_file, write_atomic
 
 try:
     import yaml as _yaml  # only used by save_curation's YAML dump
@@ -45,35 +45,27 @@ def _normalize(data: Any) -> dict[str, list[str]]:
     return result
 
 
-def load_curation(root: str) -> dict[str, list[str]]:
-    """Load ``config/model-curation.yaml`` from ``root``.
+def load_curation_file(path: Path) -> dict[str, list[str]]:
+    """Load one curation file.
 
-    Args:
-        root: Absolute path to the project root.
-
-    Returns:
-        Curation dict with ``blacklist`` and ``disabled`` keys. Returns the
-        default (both empty lists) if the file is missing, unreadable, or
-        PyYAML is unavailable.
-
-    Loads via the canonical single-file loader (Issue #479, fail-soft with
-    the curation default as fallback) — identical failure semantics to the
-    former hand-rolled loader.
+    Returns the default (both lists empty) if the file is missing, unreadable,
+    or PyYAML is unavailable -- the fail-soft semantics of the canonical
+    single-file loader (Issue #479).
     """
-    path = os.path.join(root, CURATION_FILE)
     raw = load_yaml_file(Path(path), on_error="default", default=_default())
     return _normalize(raw)
 
 
-def save_curation(root: str, data: dict[str, list[str]]) -> None:
-    """Write ``data`` to ``config/model-curation.yaml`` atomically.
+def load_curation(root: str) -> dict[str, list[str]]:
+    """Load ``config/model-curation.yaml`` from the framework root ``root``."""
+    return load_curation_file(Path(root) / CURATION_FILE)
 
-    The file is first written to a sibling temp file in the same directory and
-    then renamed into place, so an interrupted write cannot leave a partial
-    YAML document behind.
+
+def save_curation_file(path: Path, data: dict[str, list[str]]) -> None:
+    """Write ``data`` to ``path`` atomically.
 
     Args:
-        root: Absolute path to the project root.
+        path: Target file; missing parent directories are created.
         data: Curation dict; only the ``blacklist`` and ``disabled`` keys are
             persisted, both coerced to lists of strings.
 
@@ -82,21 +74,12 @@ def save_curation(root: str, data: dict[str, list[str]]) -> None:
     """
     if not _YAML_AVAILABLE:
         raise RuntimeError("PyYAML is required to write model-curation.yaml")
-    payload = _normalize(data)
-    path = os.path.join(root, CURATION_FILE)
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-
-    fd, tmp_path = tempfile.mkstemp(
-        prefix=".model-curation.", suffix=".yaml.tmp",
-        dir=os.path.dirname(path),
+    write_atomic(
+        Path(path),
+        _yaml.safe_dump(_normalize(data), default_flow_style=False, sort_keys=False),
     )
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            _yaml.safe_dump(payload, fh, default_flow_style=False, sort_keys=False)
-        os.replace(tmp_path, path)
-    except Exception:
-        try:
-            os.unlink(tmp_path)
-        except OSError:
-            pass
-        raise
+
+
+def save_curation(root: str, data: dict[str, list[str]]) -> None:
+    """Write ``data`` to ``config/model-curation.yaml`` below ``root``."""
+    save_curation_file(Path(root) / CURATION_FILE, data)

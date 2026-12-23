@@ -922,3 +922,82 @@ def test_modelsdev_slug_facade_is_derived_from_registry():
     }
     assert admin_server.PROVIDER_MODELSDEV_SLUGS == expected
     assert "Opencode" in expected
+
+
+# --------------------------------------------------------------------------- #
+# Model library in a consumer (SPEC-model-library-update-models, AC 12/13)
+# --------------------------------------------------------------------------- #
+
+
+def _consumer_root(tmp_path: Path, source: str) -> Path:
+    """Project with the fixture framework embedded under ``.agent-meta/``."""
+    root = tmp_path / "project"
+    framework = _make_root(root / ".agent-meta")
+    _write_text(framework / "config" / "pricing-overlay.yaml",
+                "prices:\n  anthropic:\n    fw-model: {input: 5.0, output: 6.0}\n")
+    _write_text(framework / "config" / "model-curation.yaml",
+                "blacklist: []\ndisabled: [fw-disabled]\n")
+    _write_text(framework / "config" / "generated" / "model-registry.json", json.dumps({
+        "models": [
+            {"id": "fw-model", "provider": "anthropic", "input_cost_api": 1.0, "output_cost_api": 1.0},
+            {"id": "fw-disabled", "provider": "anthropic"},
+        ]}))
+    _write_text(root / ".meta-config" / "project.yaml",
+                yaml.dump({"model-library": {"source": source}}))
+    return root
+
+
+def _framework_state(root: Path) -> dict[Path, bytes]:
+    return {p: p.read_bytes() for p in (root / ".agent-meta").rglob("*") if p.is_file()}
+
+
+@pytest.mark.parametrize("source", ["local", "global"])
+def test_consumer_saves_stay_in_meta_config(tmp_path, source):
+    root = _consumer_root(tmp_path, source)
+    before = _framework_state(root)
+    handler, captured = _make_handler(root)
+
+    handler._read_raw_body = lambda: json.dumps({"updates": [
+        {"provider": "anthropic", "id": "fw-model", "input_cost": 9, "output_cost": 9}]}).encode()
+    handler._handle_post_pricing_update()
+    assert captured["payload"] == {"success": True}
+    handler._read_raw_body = lambda: json.dumps({"ids": ["fw-model"]}).encode()
+    handler._handle_post_models_disable()
+    assert captured["payload"]["disabled_count"] == 1
+
+    assert _framework_state(root) == before
+    meta = root / ".meta-config"
+    prices = yaml.safe_load((meta / "pricing-overlay.yaml").read_text(encoding="utf-8"))
+    assert prices["prices"]["anthropic"]["fw-model"] == {"input": 9.0, "output": 9.0}
+    curation = yaml.safe_load((meta / "model-curation.yaml").read_text(encoding="utf-8"))
+    # local starts from the seeded copy, global stores the project's delta only
+    assert curation["disabled"] == (
+        ["fw-disabled", "fw-model"] if source == "local" else ["fw-model"])
+
+    handler._handle_get_models()
+    models = {m["id"]: m for m in captured["payload"]["models"]}
+    assert captured["payload"]["library"] == {"role": "consumer", "source": source}
+    assert models["fw-model"]["input_cost"] == 9.0
+    assert not models["fw-model"]["enabled"] and not models["fw-disabled"]["enabled"]
+
+
+def test_consumer_global_cannot_enable_a_framework_disabled_model(tmp_path):
+    handler, captured = _make_handler(_consumer_root(tmp_path, "global"))
+    handler._read_raw_body = lambda: json.dumps({"ids": ["fw-disabled"]}).encode()
+    handler._handle_post_models_enable()
+    assert captured["status"] == 409
+    assert "fw-disabled" in captured["payload"]["error"]
+
+
+def test_consumer_update_models_runs_the_cli(tmp_path, monkeypatch):
+    handler, captured = _make_handler(_consumer_root(tmp_path, "local"))
+    calls = []
+    monkeypatch.setattr(
+        admin_server.AdminRequestHandler, "sync_executor",
+        type("Executor", (), {"_run": staticmethod(
+            lambda args: calls.append(args) or {"success": True})}), raising=False)
+    monkeypatch.setattr(admin_server.urllib.request, "urlopen",
+                        lambda *a, **k: pytest.fail("no download"))
+    handler._handle_post_models_update()
+    assert calls == [["--update-models"]]
+    assert captured["payload"] == {"success": True}

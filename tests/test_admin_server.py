@@ -2359,10 +2359,11 @@ class TestArtifactLocationsWhitelist(unittest.TestCase):
                    - admin_server.PROJECT_WRITABLE_SECTIONS)
         self.assertEqual(added, {"artifact-locations", "routing-overrides",
                                  "issue-conventions",  # #1188 T26
-                                 "model-catalog-hotload"})  # #1609 T4
+                                 "model-catalog-hotload",  # #1609 T4
+                                 "model-library"})
         self.assertEqual(removed, set())
         self.assertEqual(len(admin_server.PROJECT_WRITABLE_SECTIONS),
-                         len(self._PRE_T17_WRITABLE_SECTIONS) + 4)
+                         len(self._PRE_T17_WRITABLE_SECTIONS) + 5)
 
     def test_no_derivation_in_this_task(self) -> None:
         tree = ast.parse(_ADMIN_SERVER_PATH.read_text(encoding="utf-8"))
@@ -4108,7 +4109,7 @@ class TestWritableSectionsDriftGuard(unittest.TestCase):
 
     # Exact snapshot of PROJECT_WRITABLE_SECTIONS at e29381db (51 entries) plus
     # `issue-conventions` (#1188 T26, 52 entries) and `model-catalog-hotload`
-    # (#1609 T4, 53 entries).
+    # (#1609 T4, 53 entries) and `model-library` (54 entries).
     _EXPECTED_WRITABLE_SECTIONS = frozenset({
         "admin-ui", "agent-prompts", "ai-providers", "artifact-locations", "auto_commit",
         "backup", "commit", "context-profile", "context_file", "conventions",
@@ -4116,7 +4117,7 @@ class TestWritableSectionsDriftGuard(unittest.TestCase):
         "external-skills", "git", "gitignore", "hooks", "issue-conventions",
         "knowledge-engine",
         "mcp-role-overrides", "memory-overrides", "model-inherit-main-chat", "model-override-all", "model-overrides",
-        "model-catalog-hotload", "model-source-preference", "orchestrator", "permission-mode-overrides", "platforms", "plugins",
+        "model-catalog-hotload", "model-library", "model-source-preference", "orchestrator", "permission-mode-overrides", "platforms", "plugins",
         "project", "project-context-injection", "provider-isolation", "provider-options", "provider-tier-overrides",
         "release-checklist", "repo_containment", "roles", "routing-overrides", "rules",
         "rules-preset", "se-focus", "skills-registry", "speech-mode", "steps-overrides",
@@ -4147,10 +4148,10 @@ class TestWritableSectionsDriftGuard(unittest.TestCase):
         """
         naive = (admin_server.PROJECT_WRITABLE_SECTIONS
                  - self._RUNTIME_ONLY_SECTIONS)
-        # 53 pinned entries minus the 8 runtime-only sections (#1188 T26 grew
-        # the pin from 51 to 52, #1609 T4 to 53, so this cardinality moves
-        # 43 -> 44 -> 45).
-        self.assertEqual(len(naive), 53 - 8)
+        # 54 pinned entries minus the 8 runtime-only sections (#1188 T26 grew
+        # the pin from 51 to 52, #1609 T4 to 53, `model-library` to 54, so this
+        # cardinality moves 43 -> 44 -> 45 -> 46).
+        self.assertEqual(len(naive), 54 - 8)
         self.assertEqual(
             self._EXPECTED_WRITABLE_SECTIONS - naive,
             self._RUNTIME_ONLY_SECTIONS,

@@ -2,11 +2,20 @@
 
 ## [Unreleased]
 
+### Added
+- **Model library per project (SPEC-model-library-update-models):** consumers own their models, prices and curation in `.meta-config/`. `model-library.source: local | global` picks the layers, `model-library.entries` adds own models that always win. `sync.py --update-models --adopt-upstream` imports the framework library once and keeps user values. New health check `doctor.health.model-library`, known issue `model-library-submodule-dirty`, library selector on the Admin UI Models page, howto `docs/howto/model-library.md`.
+
 ### Changed
+- **Existing projects are frozen on `model-library.source: local` (behaviour change):** the first sync after the upgrade copies registry, prices and curation from the framework to `.meta-config/`; later framework model updates no longer arrive on their own. Set `model-library.source: global` to keep following the framework. Tier defaults still come from the framework; a tier model missing from the library only warns.
+- **A project-local model registry no longer replaces the framework registry in the Admin UI:** it is the only library in `local` and is merged on top in `global`. "Refresh via sync.py" runs `sync.py --update-models` instead of downloading from GitHub.
+- **`--update-models` needs a project:** run it from the project root or pass `--config`. It rejects `--dry-run`/`--check` (it always wrote) and prints the tier models missing from the result.
+- **`agent-meta-manager` 2.3.0:** new §8d explains, manages, diagnoses and corrects the model library; it may reset modified model files in the submodule after confirmation and a value backup.
 - **tmp-sink alias no longer in defaults (#1692):** the default `repo_containment` block and `project.yaml.example` no longer carry the deprecated `tmp-sink.path` (scratch path comes from `artifact-locations.classes.scratch.path`); an explicit `tmp-sink.path` is still accepted with the deprecation warning. `*.sync-backup-*` files are covered by a regression test (agent loaders only match `*.md`).
 - **`agent-meta-manager` 2.2.0 (#1690):** compact topic index (hooks, fleet, admin-UI, DoD, pipelines, knowledge, providers), YAML-parse rule for config reads, flag answers from `sync.py --help`; new test checks template flags against argparse; `upgrade-guide.md` bannered as outdated.
 
 ### Fixed
+- **`--update-models` and Admin UI saves no longer modify the `.agent-meta` submodule;** the catalog hot-write opt-in is now read from the project instead of the framework.
+- **Host-local providers stay out of the framework registry:** the master run no longer feeds `opencode models` of the local machine into it; the ten `opencode/*` entries added that way are removed.
 - **No Claude model IDs for providers without model tiers (#1703):** an explicitly empty `model-tiers: {}` (Continue, Copilot, Hermes) no longer falls back to a framework preset's global `tiers`; Continue and Hermes agent files carry no `model:` field by default. `model-overrides`, `provider-tier-overrides` and project-local presets keep working; an explicit per-role tier without a mapping now warns (`model-tier.unmapped`).
 - **Schema DoD defaults match preset `full`:** `ai-security-review`, `prompt-governance` and `lifecycle-ownership` default to `true`, so `--fill-defaults` with an explicit `dod-preset: full` no longer writes `false` over the preset.
 - **Next-critical-bugs batch (#1713, #1707, #1700, #1681, #1685, #1683, #1675, PR #1719):** orchestrator-owned dispatch guard with precise direct-dispatch exceptions, capability overlay and native OpenCode v1/v2 MCP deny writer, schema-validated admin config writes with guarded project_admin endpoints, default restore that ignores manifest-unbacked providers, and neutral init placeholders for minimal/partial configs.

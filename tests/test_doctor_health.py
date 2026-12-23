@@ -35,6 +35,7 @@ _CHECKS = {
     doctor.HEALTH_GENERATED_ROLES,
     doctor.HEALTH_VERSION_DRIFT,
     doctor.HEALTH_SYNC_BACKUPS,
+    doctor.HEALTH_MODEL_LIBRARY,
 }
 _BACKUP_STAMP = "20200101-000000"
 
@@ -66,15 +67,22 @@ def two_roles(monkeypatch):
     return ["developer", "tester"]
 
 
+def _seed_library(project: Path) -> None:
+    from lib.model_library import seed_local_library
+
+    seed_local_library(_ROOT, project)
+
+
 def _by_check(report) -> dict:
     return {finding.check: finding for finding in report.findings}
 
 
 # -------------------------------------------------------------- healthy install
 
-def test_healthy_install_emits_four_info_findings(tmp_path, two_roles):
+def test_healthy_install_emits_one_info_finding_per_check(tmp_path, two_roles):
     project = tmp_path / "project"
     _write_roles(project)
+    _seed_library(project)
 
     report = run_health(project, _ROOT, _config())
 
@@ -229,6 +237,7 @@ def test_strict_promotes_warning_to_exit_1(tmp_path, two_roles):
 def test_json_report_is_stable_and_documents_schema(tmp_path, two_roles):
     project = tmp_path / "project"
     _write_roles(project)
+    _seed_library(project)
 
     first = report_to_dict(run_health(project, _ROOT, _config()))
     second = report_to_dict(run_health(project, _ROOT, _config()))
@@ -237,7 +246,7 @@ def test_json_report_is_stable_and_documents_schema(tmp_path, two_roles):
     assert first["summary"]["mode"] == "health"
     assert first["summary"]["schema"] == doctor.SCHEMA_VERSION
     assert first["summary"]["registry_version"] == 0
-    assert first["summary"]["total"] == 4
+    assert first["summary"]["total"] == len(_CHECKS)
     assert json.loads(json.dumps(first, sort_keys=True)) == first
     for finding in first["findings"]:
         assert {"severity", "check", "issue_id", "message", "suggestion"} <= set(finding)

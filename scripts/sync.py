@@ -185,6 +185,17 @@ def _handler_flag_name(handler) -> str:
     return "--" + stem.replace("_", "-")
 
 
+def _validate_update_models_flags(parser, args) -> None:
+    """``--adopt-upstream`` is a variant of ``--update-models``, which always writes."""
+    if not args.update_models:
+        if args.adopt_upstream:
+            parser.error("--adopt-upstream can only be used together with --update-models")
+        return
+    if args.dry_run or args.check:
+        parser.error("--update-models always writes; it cannot be combined with "
+                     "--dry-run/--check")
+
+
 def _validate_managed_block_flags(parser, args) -> None:
     """``--regenerate-managed-blocks`` / ``--check-managed-blocks`` are exclusive modes."""
     regen = getattr(args, "regenerate_managed_blocks", False)
@@ -1055,7 +1066,15 @@ def _build_arg_parser() -> argparse.ArgumentParser:
 
     # Model discovery
     parser.add_argument("--update-models", action="store_true",
-                        help="Update model registry from provider APIs")
+                        help="Update the model library from provider APIs. In the framework "
+                             "checkout: config/generated/model-registry.json; in a consumer "
+                             "project: only .meta-config/generated/model-registry.json. Also "
+                             "reports tier models missing from the result (--json for JSON).")
+    parser.add_argument("--adopt-upstream", action="store_true",
+                        help="With --update-models in a consumer with model-library.source: "
+                             "local: import the framework's models, prices and curation into "
+                             "the local library once (no network). Own entries and prices "
+                             "changed by you are kept; the project stays local.")
 
     # Secret scanning for auto-commits (issue #694)
     parser.add_argument("--scan-staged", action="store_true",
@@ -1493,6 +1512,7 @@ def main() -> None:
     _validate_apply_flags(parser, args)
     _validate_managed_block_flags(parser, args)
     _validate_progress_flags(parser, args)
+    _validate_update_models_flags(parser, args)
     _normalize_check_dry_run(args)
     _validate_hash_report_flags(parser, args)
     # Start every run with a fresh gitignore probe cache (#752): a long-lived

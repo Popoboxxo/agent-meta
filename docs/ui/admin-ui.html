@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-wTZUT7ZtlZ03VvMzh6miwwIRhgVJL8m9dgNli6zfcJc=' 'sha256-AVnipv0f3JUCzK5KKh8jjKCPpcV5oVxl7r85YMRupt4='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'self' http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-2np4jYNHm0Kfdd/eIaVOkCQ0VAhDIjD7oPkLLPdCenw=' 'sha256-AVnipv0f3JUCzK5KKh8jjKCPpcV5oVxl7r85YMRupt4='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'self' http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>agent-meta Admin UI</title>
 <link rel="icon" type="image/png" href="/favicon.png">
 <style>
@@ -12102,6 +12102,7 @@ async function viewModels() {
     // Provider Tier Overrides view resolve the identical central values.
     source: DEFAULT_MODEL_SOURCE,   // local view toggle: "registry" | "modelsdev"
     registry: [],              // model-registry.json data
+    library: null,             // { role: "master"|"consumer", source: "local"|"global" }
     // Error text for a failed /api/models or /api/models-dev load. Kept apart
     // from the data arrays: "the request failed" and "there is no data" are
     // different states and must not render the same empty view.
@@ -12320,7 +12321,7 @@ async function viewModels() {
     const filterState = { provider: "", model: "", category: "" };
 
     const controls = el("div", { class: "btn-row", style: "margin-bottom:var(--space-3);align-items:center;display:flex;gap:var(--space-2);" });
-    const refreshBtn = el("button", { class: "btn btn-primary" }, ["Refresh via sync.py (or GitHub override)"]);
+    const refreshBtn = el("button", { class: "btn btn-primary" }, ["Refresh via sync.py"]);
     refreshBtn.onclick = async () => {
       refreshBtn.disabled = true;
       refreshBtn.textContent = "Updating…";
@@ -12330,22 +12331,41 @@ async function viewModels() {
         else toast((r && r.error) || "Failed", "error");
       } finally {
         refreshBtn.disabled = false;
-        refreshBtn.textContent = "Refresh via sync.py (or GitHub override)";
+        refreshBtn.textContent = "Refresh via sync.py";
       }
     };
     controls.appendChild(refreshBtn);
 
-    const clearBtn = el("button", { class: "btn" }, ["Clear Override"]);
+    const clearBtn = el("button", { class: "btn" }, ["Clear local registry"]);
     clearBtn.onclick = async () => {
       try {
         const r = await api.post("/api/models/clear-override");
-        if (r && r.success) { toast("Override cleared", "success"); await loadRegistry(); render(); }
-        else toast((r && r.error) || "Failed to clear override", "error");
+        if (r && r.success) { toast("Local registry cleared", "success"); await loadRegistry(); render(); }
+        else toast((r && r.error) || "Failed to clear local registry", "error");
       } catch (e) {
-        toast("Failed to clear override", "error");
+        toast("Failed to clear local registry", "error");
       }
     };
-    controls.appendChild(clearBtn);
+    if (!state.library || state.library.role === "consumer") controls.appendChild(clearBtn);
+
+    // Consumer only: which library applies (project.yaml → model-library.source).
+    if (state.library && state.library.role === "consumer") {
+      const libSel = el("select", { "aria-label": "Model library source" });
+      for (const [val, lbl] of [["local", "local (project library only)"], ["global", "global (framework + project)"]]) {
+        libSel.appendChild(el("option", { value: val, selected: state.library.source === val ? "selected" : undefined }, [lbl]));
+      }
+      libSel.onchange = async () => {
+        libSel.disabled = true;
+        try {
+          const project = await loadProject();
+          await saveProjectSection("model-library", { ...(project["model-library"] || {}), source: libSel.value });
+          toast("Model library changed — run a sync to apply it", "info");
+          await loadRegistry();
+        } catch { /* loadProject/saveProjectSection already reported the error */ }
+        render();
+      };
+      controls.appendChild(el("label", {}, ["Library: ", libSel]));
+    }
 
     parent.appendChild(controls);
 
@@ -12886,7 +12906,9 @@ async function viewModels() {
   // Data loading
   async function loadRegistry() {
     try {
-      state.registry = (await api.get("/api/models")).models || [];
+      const res = await api.get("/api/models");
+      state.registry = res.models || [];
+      state.library = res.library || null;
       state.registryError = null;
     } catch (err) {
       // Keep the previous rows and remember the failure; the table then says

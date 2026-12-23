@@ -96,6 +96,7 @@ from lib.sync_pipeline import (
     _sync_stage_gitignore,
     _sync_stage_knowledge_and_isolation,
     _sync_stage_legacy_cleanup,
+    _sync_stage_model_library,
     _sync_stage_per_provider,
     _sync_stage_platform_defaults_snapshot,
     _sync_stage_secret_scan_hook,
@@ -734,6 +735,102 @@ def handle_scan_staged() -> int:
     return 0
 
 
+def _project_root_of(config_path: Path) -> Path:
+    """Return the project root of a resolved config path."""
+    # .meta-config/project.yaml → project root is two levels up
+    if config_path.parent.name == ".meta-config":
+        return config_path.parent.parent
+    return config_path.parent
+
+
+def _is_submodule_checkout(root: Path) -> bool:
+    """True when *root* is a git submodule (``.git`` file into ``modules/``)."""
+    try:
+        return "/modules/" in (root / ".git").read_text(encoding="utf-8")
+    except OSError:  # directory (plain clone), missing, unreadable
+        return False
+
+
+def _update_models(args, agent_meta_root: Path, log: SyncLog) -> None:
+    """Handle ``--update-models`` (optionally ``--adopt-upstream``).
+
+    The master refreshes the framework registry; a consumer only ever writes
+    its own library below ``.meta-config/``. Exits 1 without writing when the
+    project cannot be determined or the target would hit the framework.
+    """
+    from lib.model_discovery import discover_models
+    from lib.model_library import (
+        adopt_upstream,
+        is_master,
+        library_source,
+        resolve_library_target,
+        seed_local_library,
+        tier_models_missing,
+    )
+
+    cwd = Path.cwd()
+    config_name = args.config or next(
+        (name for name in _CONFIG_CANDIDATES if (cwd / name).exists()), None)
+    if config_name:
+        config_path = Path(config_name).resolve()
+        project_root = _project_root_of(config_path)
+    elif cwd.resolve() == agent_meta_root.resolve():
+        config_path, project_root = None, agent_meta_root
+    else:
+        print("  !  --update-models: no project config found; run it from the "
+              "project root or pass --config", file=sys.stderr)
+        sys.exit(1)
+
+    as_json = getattr(args, "json", False)
+    try:
+        _resolve_and_guard_harness(args, agent_meta_root, project_root, log)
+        config = load_effective_config(
+            config_path, local=not getattr(args, "no_local_config", False), log=log,
+        ) if config_path else {}
+        master = is_master(agent_meta_root, project_root)
+        if master and _is_submodule_checkout(agent_meta_root):
+            raise SyncError(
+                "this framework checkout is a submodule and is never written; "
+                "run --update-models from the consumer project root")
+        target, _ = resolve_library_target(agent_meta_root, project_root)
+        if args.adopt_upstream:
+            if master or library_source(config) == "global":
+                raise SyncError(
+                    "--adopt-upstream needs a consumer project with "
+                    "model-library.source: local (a global library follows "
+                    "the framework already)")
+            for path in adopt_upstream(agent_meta_root, project_root):
+                if not as_json:
+                    print(f"  imported: {path}")
+            models = json.loads(target.read_text(encoding="utf-8"))["models"]
+        else:
+            if not as_json:
+                print("  i  Updating model registry...")
+            if not master and library_source(config) == "local":
+                # The local blacklist must exist before it can filter the fetch.
+                seed_local_library(agent_meta_root, project_root)
+            models = discover_models(
+                str(agent_meta_root), project_root=project_root,
+                project_config=config)["models"]
+    except SyncError as exc:
+        print(f"  !  --update-models failed: {exc}", file=sys.stderr)
+        sys.exit(1)
+
+    # Informational only (Q1): tier files are never rewritten by discovery.
+    missing = tier_models_missing(agent_meta_root, models, None if master else config)
+    if as_json:
+        print(json.dumps({
+            "registry": str(target), "models": len(models),
+            "tier-models-not-in-registry": missing,
+        }, indent=2))
+        return
+    print(f"  OK  {target}: {len(models)} model(s)")
+    if missing:
+        print("  !  tier-models-not-in-registry (tier files are not changed):")
+        for row in missing:
+            print(f"     {row['provider']}: {row['model']} ({', '.join(row['used-by'])})")
+
+
 def _build_context(args, agent_meta_root: Path, log: "SyncLog"):
     """Run the pre-config CLI modes and build the shared sync context.
 
@@ -752,9 +849,7 @@ def _build_context(args, agent_meta_root: Path, log: "SyncLog"):
         sys.exit(_run_test_plugin(agent_meta_root, Path.cwd(), args.test_plugin))
 
     if args.update_models:
-        from lib.model_discovery import discover_models
-        print("  i  Updating model registry...")
-        discover_models()
+        _update_models(args, agent_meta_root, log)
         return None
 
     if args.render_standalone:
@@ -871,14 +966,8 @@ def _build_context(args, agent_meta_root: Path, log: "SyncLog"):
             else:
                 return None
 
-    config_resolved = Path(args.config).resolve()
-    config_parent_name = config_resolved.parent.name
-    # .meta-config/project.yaml → project root is two levels up
-    if config_parent_name in (".meta-config",):
-        project_root = config_resolved.parent.parent
-    else:
-        project_root = config_resolved.parent
-    config_path = config_resolved
+    config_path = Path(args.config).resolve()
+    project_root = _project_root_of(config_path)
 
     # Harness write-isolation guard (issue #547): when a harness is active
     # (--harness flag or AGENT_META_HARNESS env), sync may only write inside
@@ -2810,6 +2899,10 @@ def _handle_sync(ctx: _SyncContext) -> None:
     # Stage 2b: repo-containment tmp-sink provisioning + cleanup.
     _sync_stage_tmp_sink(ctx.project_root, ctx.config_path, config,
                          ctx.args, ctx.log)
+
+    # Stage 2c: consumer model library (one-time seed, drift hints).
+    _sync_stage_model_library(ctx.agent_meta_root, ctx.project_root, config,
+                              ctx.args, ctx.log)
 
     # Stage 3: Claude-gated base syncs + gitignore/env baselines.
     is_claude, gitignore_cfg, base_gitignore_entries, env_gitignore = \

@@ -329,6 +329,8 @@ PROJECT_WRITABLE_SECTIONS: frozenset[str] = frozenset({
     # of missing provider catalog models into the project settings file
     # (opencode.json(c)). Default absent = no catalog key is ever written.
     "model-catalog-hotload",
+    # Model library source/own entries (SPEC-model-library-update-models).
+    "model-library",
     # Written internally by the fixed-section endpoints
     # (_write_submodule_protection).
     "submodule-protection",
@@ -4333,81 +4335,65 @@ class ModelsService:
     def __init__(self, ctx: ServiceContext) -> None:
         self._ctx = ctx
 
-    def _curation_root(self) -> Path:
-        """Return the project root that owns ``config/model-curation.yaml``.
+    def _library_args(self) -> tuple[Path, Path, dict[str, Any]]:
+        """Return ``(agent_meta_root, project_root, project config)``.
 
-        Mirrors the layout-resolution used elsewhere in this handler: prefers
-        the top-level checkout (``<root>/config/``) and falls back to the
-        submodule layout (``<root>/.agent-meta/config/``) when the framework
-        is embedded in a target repo.
+        The three arguments of every :mod:`lib.model_library` reader, so the
+        admin UI resolves the same master/consumer layers as the CLI.
         """
-        # ``resolve_asset(root, "config")`` selects the layout by the presence of
-        # the ``config/`` directory; its parent is the framework root that
-        # ``load_curation``/``save_curation`` expect.
-        return resolve_asset(self._ctx.root, "config").parent
+        _ensure_scripts_on_path(self._ctx.root)
+        return (
+            self._ctx.agent_meta_root(), Path(self._ctx.root),
+            self._project_config_snapshot(),
+        )
+
+    def resolve_writable_asset(self, kind: str) -> Path:
+        """Return the file the admin may write for ``pricing``/``curation``.
+
+        In a consumer this is always below ``.meta-config/``, never inside the
+        framework checkout. A ``local`` library is seeded first: writing into a
+        not-yet-seeded file would otherwise hide every framework value.
+        """
+        agent_meta_root, project_root, config = self._library_args()
+        from lib import model_library  # type: ignore[import]
+
+        target = model_library.writable_path(kind, agent_meta_root, project_root)
+        if model_library.library_source(config) == "local":
+            model_library.seed_local_library(agent_meta_root, project_root)
+        return target
+
+    def library_info(self) -> dict[str, str]:
+        """Return the library role/source shown on the Models page."""
+        agent_meta_root, project_root, config = self._library_args()
+        from lib import model_library  # type: ignore[import]
+
+        master = model_library.is_master(agent_meta_root, project_root)
+        return {
+            "role": "master" if master else "consumer",
+            "source": model_library.library_source(config),
+        }
+
     def _load_curation(self) -> dict:
-        """Load ``config/model-curation.yaml`` via ``scripts.lib.curation``.
+        """Load the effective curation (all layers) for display.
 
-        The import is performed lazily (and ``sys.path`` is extended on demand)
-        to mirror the pattern used by ``_load_viz_config`` at module level:
-        the admin server must keep starting even when the ``lib`` package is
-        not on ``sys.path`` at process boot.
+        The ``lib`` import is lazy to mirror ``_load_viz_config``: the admin
+        server must keep starting even when the ``lib`` package is not on
+        ``sys.path`` at process boot.
         """
-        root = self._ctx.root
-        _ensure_scripts_on_path(root)
-        from lib.curation import load_curation  # type: ignore[import]
-        curation = load_curation(str(self._curation_root()))
-        # ``load_curation`` already normalises shape; ensure keys exist for
-        # downstream callers regardless of any future schema changes.
-        curation.setdefault("blacklist", [])
-        curation.setdefault("disabled", [])
-        return curation
-    def _save_curation(self, curation: dict) -> None:
-        """Persist a curation document via ``scripts.lib.curation.save_curation``."""
-        root = self._ctx.root
-        _ensure_scripts_on_path(root)
-        from lib.curation import save_curation  # type: ignore[import]
-        save_curation(str(self._curation_root()), curation)
-    @staticmethod
-    def _load_registry_models(path: Path) -> list[dict] | None:
-        """Load the ``models`` list from a registry JSON file.
+        args = self._library_args()
+        from lib.model_library import load_effective_curation  # type: ignore[import]
 
-        Returns ``None`` (after logging a warning) when the file is unreadable
-        or malformed so callers can fall back to the next registry source
-        instead of surfacing HTTP 500 (C25 / #1592).
+        return load_effective_curation(*args)
+
+    def _load_writable_curation(self) -> tuple[Path, dict]:
+        """Return the writable curation file and its own content only.
+
+        Framework-layer ids must not be copied into the project file.
         """
-        try:
-            payload = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError) as exc:
-            logger.warning("model registry %s unreadable: %s", path, exc)
-            return None
-        if not isinstance(payload, dict):
-            logger.warning("model registry %s: expected a JSON object", path)
-            return None
-        models = payload.get("models", [])
-        if not isinstance(models, list):
-            logger.warning("model registry %s: 'models' is not a list", path)
-            return None
-        return [m for m in models if isinstance(m, dict)]
+        path = self.resolve_writable_asset("curation")
+        from lib.curation import load_curation_file  # type: ignore[import]
 
-    @staticmethod
-    def _load_pricing_overlay(path: Path) -> dict:
-        """Load ``pricing-overlay.yaml``; corrupt/unreadable files yield ``{}``.
-
-        Logs a warning instead of propagating a parse error to the request
-        handler (C25 / #1592).
-        """
-        if not path.exists():
-            return {}
-        try:
-            data = yaml_safe_load(path.read_text(encoding="utf-8")) or {}
-        except (OSError, ValueError, yaml.YAMLError) as exc:
-            logger.warning("pricing overlay %s unreadable: %s", path, exc)
-            return {}
-        if not isinstance(data, dict):
-            logger.warning("pricing overlay %s: expected a mapping", path)
-            return {}
-        return data
+        return path, load_curation_file(path)
 
     def _collect_models(self) -> list[dict]:
         """Resolve the model registry + pricing overlay + curation into the
@@ -4422,28 +4408,16 @@ class ModelsService:
           out during registry generation, so a blacklisted model never reaches
           this code path; the field is included for response-shape stability.
         """
-        # Resolve the config dir once (submodule-aware) so registry + overlay
-        # always share the same layout, even when either file is absent.
-        config_dir = resolve_asset(self._ctx.root, "config")
-        registry_path = config_dir / "generated" / "model-registry.json"
-        pricing_path = config_dir / "pricing-overlay.yaml"
+        # Broken registry/pricing files degrade to the next layer with a
+        # warning instead of raising HTTP 500 (C25 / #1592).
+        args = self._library_args()
+        from lib.model_library import (  # type: ignore[import]
+            load_effective_pricing,
+            load_effective_registry,
+        )
 
-        override_registry = Path(self._ctx.root) / ".meta-config" / "generated" / "model-registry.json"
-
-        # C25 / #1592: corrupt or unreadable registry/pricing files must degrade
-        # to an empty fragment (with a warning) instead of raising HTTP 500.
-        models: list[dict] = []
-        for candidate in (override_registry, registry_path):
-            if not candidate.exists():
-                continue
-            loaded = self._load_registry_models(candidate)
-            if loaded is not None:
-                models = loaded
-                break
-
-        pricing = self._load_pricing_overlay(pricing_path)
-        prices = pricing.get("prices", {}) if isinstance(pricing, dict) else {}
-
+        models = load_effective_registry(*args)
+        prices = load_effective_pricing(*args)
         curation = self._load_curation()
         # Tolerant comparison (see _normalized_model_id): curation entries
         # written against older registry id formats must keep matching.
@@ -4460,7 +4434,7 @@ class ModelsService:
             api_input = m.get("input_cost_api", 0.0)
             api_output = m.get("output_cost_api", 0.0)
 
-            provider_prices = prices.get(provider, {}) if isinstance(prices, dict) else {}
+            provider_prices = prices.get(provider, {})
             model_prices = provider_prices.get(model_id, {}) if isinstance(provider_prices, dict) else {}
 
             overlay_input = model_prices.get("input") if isinstance(model_prices, dict) else None
@@ -4629,7 +4603,7 @@ class ModelsService:
             self._ctx.handler_cls._models_dev_last_fetch_error = f"models.dev fetch failed: {exc}"
             return None
     def _apply_pricing_overlay(self, providers: dict) -> dict:
-        """Merge ``config/pricing-overlay.yaml`` on top of models.dev provider data.
+        """Merge the effective pricing overlay on top of models.dev provider data.
 
         Two behaviors, mirroring how ``_collect_models`` already merges the
         overlay into the Legacy registry view:
@@ -4653,19 +4627,10 @@ class ModelsService:
         place (the caller may hold a reference to the cached models.dev
         payload), so a caller is free to mutate the returned mapping.
         """
-        config_dir = resolve_asset(self._ctx.root, "config")
-        pricing_path = config_dir / "pricing-overlay.yaml"
-        if not pricing_path.exists():
-            return dict(providers)
+        args = self._library_args()
+        from lib.model_library import load_effective_pricing  # type: ignore[import]
 
-        try:
-            pricing = yaml_safe_load(pricing_path.read_text(encoding="utf-8")) or {}
-        except Exception:  # noqa: BLE001
-            return dict(providers)
-        prices = pricing.get("prices", {}) if isinstance(pricing, dict) else {}
-        if not isinstance(prices, dict):
-            return dict(providers)
-
+        prices = load_effective_pricing(*args)
         merged = dict(providers)
         for provider_key, provider_prices in prices.items():
             if not isinstance(provider_prices, dict):
@@ -4839,8 +4804,7 @@ class ModelsService:
     def _registry_model_ids_by_provider(self) -> dict[str, set[str]]:
         """Map every registry provider slug to the set of its registry ids.
 
-        Reads the SAME registry source ``_collect_models()`` uses (override
-        registry when present, framework registry otherwise), so ids resolved
+        Reads the SAME effective library ``_collect_models()`` uses, so ids resolved
         through :meth:`_resolve_registry_model_id` always line up with the
         ids ``_collect_models`` looks the pricing overlay up by.
         """
@@ -4967,11 +4931,8 @@ class ModelsService:
         config manager (unit tests, headless use) degrades to ``{}`` so the
         catalog stays read-only.
         """
-        manager = self._ctx.config_manager
-        if manager is None:
-            return {}
         try:
-            data = manager.read("project")
+            data = self._ctx.config_manager.read("project")
         except Exception:  # noqa: BLE001 - a broken config must not 500 the catalog
             return {}
         return data if isinstance(data, dict) else {}
@@ -5004,6 +4965,7 @@ class ModelsService:
             root=root,
             providers_config=document,
             project_config=self._project_config_snapshot(),
+            agent_meta_root=self._ctx.agent_meta_root(),
             timeout=timeout,
             total_budget=_positive_float(
                 block.get("total-budget"), provider_catalog.CATALOG_TOTAL_BUDGET_SECONDS
@@ -6588,7 +6550,8 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         """Return all registered models with curation + pricing metadata."""
         try:
             models = self._models_service()._collect_models()
-            return self._send_json({"models": models})
+            return self._send_json(
+                {"models": models, "library": self._models_service().library_info()})
         except Exception as exc:  # noqa: BLE001
             status, body = self._handle_error(exc, "ERR_MODELS")
             return self._send_json(body, status=status)
@@ -6684,8 +6647,8 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             if not provider_id or not model_id:
                 raise ValueError("provider and model_id required")
 
-            config_dir = resolve_asset(self.__class__.root, "config")
-            pricing_path = config_dir / "pricing-overlay.yaml"
+            pricing_path = self._models_service().resolve_writable_asset("pricing")
+            pricing_path.parent.mkdir(parents=True, exist_ok=True)
 
             pricing = {}
             if pricing_path.exists():
@@ -6727,35 +6690,16 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             return self._send_json(body, status=status)
 
     def _handle_post_models_update(self) -> None:
-        """Trigger sync.py --update-models or download from GitHub if submodule override."""
+        """Run ``sync.py --update-models``; it picks the library target itself."""
         try:
-            agent_meta_root = self._agent_meta_root()
-            project_root = Path(self.__class__.root)
-            is_submodule = agent_meta_root != project_root
-
-            if is_submodule:
-                url = "https://raw.githubusercontent.com/Popoboxxo/agent-meta/main/config/generated/model-registry.json"
-                req = urllib.request.Request(url, headers={"User-Agent": "agent-meta-admin"})
-                with urllib.request.urlopen(req, timeout=15) as response:
-                    data = json.loads(response.read().decode("utf-8"))
-                if not isinstance(data, dict) or not isinstance(data.get("models"), list):
-                    raise ValueError("downloaded model registry has an unexpected structure")
-
-                target_file = project_root / ".meta-config" / "generated" / "model-registry.json"
-                target_file.parent.mkdir(parents=True, exist_ok=True)
-                tmp_file = _tmp_sibling(target_file)
-                tmp_file.write_text(json.dumps(data, indent=2), encoding="utf-8")
-                os.replace(tmp_file, target_file)
-                return self._send_json({"success": True, "override": True})
-            else:
-                res = self.__class__.sync_executor._run(["--update-models"])
-                return self._send_sync_result(res)
+            return self._send_sync_result(
+                self.__class__.sync_executor._run(["--update-models"]))
         except Exception as exc:  # noqa: BLE001
             status, body = self._handle_error(exc, "ERR_MODELS_UPDATE")
             return self._send_json(body, status=status)
 
     def _handle_post_models_clear_override(self) -> None:
-        """Clear the downloaded override model registry."""
+        """Delete the project-local model registry (a `local` library is re-seeded on sync)."""
         try:
             project_root = Path(self.__class__.root)
             target_file = project_root / ".meta-config" / "generated" / "model-registry.json"
@@ -6803,8 +6747,8 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         the next ``sync.py --update-models`` run will drop them entirely. The
         response shape (``{"success": true, "blacklisted_count": N}``) keeps
         backward compatibility with the existing UI while signalling that the
-        backing store is now ``config/model-curation.yaml`` rather than
-        ``config/pricing-overlay.yaml``.
+        backing store is the writable ``model-curation.yaml`` (master:
+        ``config/``, consumer: ``.meta-config/``).
         """
         try:
             try:
@@ -6812,7 +6756,7 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             except ValueError as exc:
                 return self._send_json({"error": str(exc)}, status=400)
 
-            curation = self._models_service()._load_curation()
+            path, curation = self._models_service()._load_writable_curation()
             blacklist = list(curation.get("blacklist", []))
             existing = set(blacklist)
             added = 0
@@ -6822,7 +6766,9 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
                     existing.add(model_id)
                     added += 1
             curation["blacklist"] = blacklist
-            self._models_service()._save_curation(curation)
+            from lib.curation import save_curation_file  # type: ignore[import]
+
+            save_curation_file(path, curation)
 
             return self._send_json({
                 "success": True,
@@ -6849,7 +6795,7 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             except ValueError as exc:
                 return self._send_json({"error": str(exc)}, status=400)
 
-            curation = self._models_service()._load_curation()
+            path, curation = self._models_service()._load_writable_curation()
             disabled = list(curation.get("disabled", []))
             existing = set(disabled)
             added = 0
@@ -6859,7 +6805,9 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
                     existing.add(model_id)
                     added += 1
             curation["disabled"] = disabled
-            self._models_service()._save_curation(curation)
+            from lib.curation import save_curation_file  # type: ignore[import]
+
+            save_curation_file(path, curation)
 
             return self._send_json({
                 "status": "ok",
@@ -6885,7 +6833,7 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             except ValueError as exc:
                 return self._send_json({"error": str(exc)}, status=400)
 
-            curation = self._models_service()._load_curation()
+            path, curation = self._models_service()._load_writable_curation()
             disabled = list(curation.get("disabled", []))
             to_remove = set(ids_to_enable)
             removed = 0
@@ -6895,8 +6843,18 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
                     removed += 1
                 else:
                     new_disabled.append(model_id)
+            locked = sorted(
+                to_remove & set(self._models_service()._load_curation()["disabled"])
+                - set(disabled))
+            if locked:
+                return self._send_json({
+                    "error": "disabled by the framework curation "
+                             "(model-library.source: global): " + ", ".join(locked),
+                }, status=409)
             curation["disabled"] = new_disabled
-            self._models_service()._save_curation(curation)
+            from lib.curation import save_curation_file  # type: ignore[import]
+
+            save_curation_file(path, curation)
 
             return self._send_json({
                 "status": "ok",
@@ -6918,7 +6876,7 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
                 return self._send_json({"error": "Empty body"}, status=400)
             data = json.loads(raw.decode("utf-8"))
 
-            pricing_path = resolve_asset(self.__class__.root, "config") / "pricing-overlay.yaml"
+            pricing_path = self._models_service().resolve_writable_asset("pricing")
 
             pricing = {}
             if pricing_path.exists():
@@ -6973,7 +6931,7 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             if not isinstance(data, dict):
                 raise ValueError("expected a JSON object")
 
-            pricing_path = resolve_asset(self.__class__.root, "config") / "pricing-overlay.yaml"
+            pricing_path = self._models_service().resolve_writable_asset("pricing")
 
             removed = False
             if pricing_path.exists():
