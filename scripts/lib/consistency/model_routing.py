@@ -37,8 +37,8 @@ from ..providers import load_provider_capabilities, resolve_providers
 from ..roles import (
     ORCHESTRATOR_ROLE,
     _active_preset_data,
-    _preset_defines_tiers,
     _security_critical_roles,
+    _tiers_defined,
     has_routing_effective_tiers,
     load_roles_config,
     resolve_active_roles,
@@ -158,15 +158,6 @@ def _effective_role_literal(
         effective.update(project)
     literal = effective.get(role)
     return str(literal) if literal else ""
-
-
-def _tiers_present(provider: str, provider_config: dict, config: dict) -> bool:
-    """True when a tier mapping exists (registry or active preset)."""
-    entry = provider_config.get(provider)
-    registry_tiers = entry.get("model-tiers") if isinstance(entry, dict) else None
-    if registry_tiers:
-        return True
-    return _preset_defines_tiers(_active_preset_data(config))
 
 
 # ── capability ──────────────────────────────────────────────────────────────
@@ -729,7 +720,7 @@ def _check_provider(
 
     # 4. Ignore flag hiding a non-empty source.
     dead: list[str] = []
-    if ignore.get("tiers") and _tiers_present(provider, provider_config, config):
+    if ignore.get("tiers") and _tiers_defined(provider, provider_config, config):
         dead.append("ignore-tiers (tier mappings exist)")
     if ignore.get("free") and free_entries:
         dead.append(f"ignore-free (free-models: {len(free_entries)} entries)")

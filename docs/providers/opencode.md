@@ -350,6 +350,35 @@ opencode Model-IDs folgen dem AI-SDK-Format. Auf v2 gilt zusätzlich
 | `powerful` | `opencode-go/deepseek-v4.1-flash` |
 | `max` | `opencode-go/deepseek-v4-pro` |
 
+ZDR-Hinweis: Die Zero-Data-Retention-Vereinbarung von opencode-go für das Default-Modell
+gilt bis 2026-12-31 und setzt die Region „Global" voraus (opencode.ai/docs/go).
+
+### Free-Modelle
+
+Framework-Default für `free-models` (nur bei `model-routing: orchestrator-decides` wirksam):
+`opencode-go/subq-savant-1.4-free` — befristet gratis, kein Training, Requests werden
+gespeichert (Missbrauchsprüfung), kein ZDR.
+
+Opt-in je Projekt: die Contributor-Modelle `opencode-go/beam-contributor` und
+`opencode-go/iceman-contributor-free`. **Warnung:** gratis im Tausch gegen Trainingsrechte
+auf Prompts **und** Completions, 30 Tage Retention, in mehreren Ländern nicht verfügbar
+(u.a. CN, RU, IR); `beam-contributor` verlangt die Aktivierung von „paid endpoints that
+train"; `iceman-contributor-free` ist befristet. Nicht für vertraulichen Code verwenden.
+
+Opt-in in `project.yaml` (ersetzt die Liste des Providers vollständig, kein Merge):
+
+```yaml
+orchestrator:
+  model-routing: orchestrator-decides
+  provider-overrides:
+    Opencode:
+      free-models:
+      - model: opencode-go/subq-savant-1.4-free
+        best_for: "Routine-Tasks, großer Kontext"
+      - model: opencode-go/beam-contributor
+        best_for: "Routine-Tasks (Training auf Prompts und Completions)"
+```
+
 opencode unterstützt 75+ Provider — Tier-Mapping auf andere Provider via `model-overrides`
 in `project.yaml`:
 

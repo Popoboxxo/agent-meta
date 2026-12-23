@@ -22,6 +22,7 @@ from .io import load_yaml_cached
 from .roles import (
     _TIER_SEQUENCE,
     _active_preset_data,
+    _framework_preset_fallback_blocked,
     apply_model_format,
     has_routing_effective_tiers,
     resolve_model,
@@ -855,7 +856,13 @@ class DelegationSyntaxEngine:
                 isinstance(project_presets, dict) and preset_name in project_presets
             )
             preset_global_tiers = preset.get("tiers") or {}
-            if preset_global_tiers and (is_project_local or not registry_tiers):
+            if (
+                preset_global_tiers
+                and (is_project_local or not registry_tiers)
+                and not _framework_preset_fallback_blocked(
+                    provider, provider_config, project_config
+                )
+            ):
                 by_source["tier"].extend(
                     str(model) for model in preset_global_tiers.values() if model
                 )

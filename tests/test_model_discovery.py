@@ -219,8 +219,50 @@ def test_fetch_opencode_go_models_namespaces_ids():
     for m in models:
         assert m["provider"] == "opencode-go"
         assert m["id"].startswith("opencode-go/")
-        assert m["input_cost_api"] == 0.0
-        assert m["output_cost_api"] == 0.0
+        # The sample payload carries no ``cost`` block: price stays unknown.
+        assert "input_cost_api" not in m
+        assert "output_cost_api" not in m
+
+
+def test_fetch_opencode_go_models_keeps_live_prices():
+    """Paid Go models keep their endpoint price; free ones stay at 0."""
+    payload = {
+        "data": [
+            {
+                "id": "deepseek-v4.1-flash",
+                "limit": {"context": 1000000},
+                "cost": {"text": {"input": {"price": 0.15}, "output": {"price": 0.6}}},
+            },
+            {
+                "id": "subq-savant-1.4-free",
+                "cost": {"text": {"input": {"price": 0}, "output": {"price": 0}}},
+            },
+        ]
+    }
+    with patch("urllib.request.urlopen", return_value=_make_urlopen_mock(payload)):
+        by_id = {m["id"]: m for m in fetch_opencode_go_models()}
+
+    paid = by_id["opencode-go/deepseek-v4.1-flash"]
+    assert (paid["input_cost_api"], paid["output_cost_api"]) == (0.15, 0.6)
+    assert paid["context_length"] == 1000000
+    free = by_id["opencode-go/subq-savant-1.4-free"]
+    assert (free["input_cost_api"], free["output_cost_api"]) == (0.0, 0.0)
+
+
+def test_pricing_overlay_prices_only_free_opencode_go_models():
+    """The overlay must not mask Go list prices with a blanket 0.0 (regression)."""
+    import yaml
+
+    overlay = yaml.safe_load(
+        (Path(__file__).resolve().parent.parent / "config" / "pricing-overlay.yaml")
+        .read_text(encoding="utf-8")
+    )
+    go = overlay["prices"].get("opencode-go", {})
+    assert set(go) == {
+        "opencode-go/beam-contributor",
+        "opencode-go/iceman-contributor-free",
+        "opencode-go/subq-savant-1.4-free",
+    }
 
 
 def test_fetch_opencode_go_models_blacklist_matches_both_forms():
@@ -692,6 +734,10 @@ def test_fetch_anthropic_models_fallback_in_sync_with_docs():
     # Current generation (2026-10-08)
     assert by_id["claude-fable-5-1"]["input_cost_api"] == pytest.approx(10.0)
     assert by_id["claude-fable-5-1"]["output_cost_api"] == pytest.approx(50.0)
+    assert by_id["claude-opus-5-6"]["input_cost_api"] == pytest.approx(4.0)
+    assert by_id["claude-opus-5-6"]["output_cost_api"] == pytest.approx(20.0)
+    assert by_id["claude-sonnet-5-6"]["input_cost_api"] == pytest.approx(2.0)
+    assert by_id["claude-sonnet-5-6"]["output_cost_api"] == pytest.approx(10.0)
     assert by_id["claude-opus-5-5"]["input_cost_api"] == pytest.approx(4.0)
     assert by_id["claude-opus-5-5"]["output_cost_api"] == pytest.approx(20.0)
     assert by_id["claude-sonnet-5-5"]["input_cost_api"] == pytest.approx(2.0)
@@ -707,9 +753,9 @@ def test_fetch_anthropic_models_fallback_in_sync_with_docs():
     assert by_id["claude-opus-4-8"]["output_cost_api"] == pytest.approx(25.0)
     assert by_id["claude-fable-5"]["input_cost_api"] == pytest.approx(10.0)
     assert by_id["claude-fable-5"]["output_cost_api"] == pytest.approx(50.0)
-    # Deprecated
-    assert by_id["claude-opus-4-1-20250805"]["input_cost_api"] == pytest.approx(15.0)
-    assert by_id["claude-opus-4-1-20250805"]["output_cost_api"] == pytest.approx(75.0)
+    # Retired models are dropped from the fallback (2026-12-23)
+    assert "claude-opus-4-1-20250805" not in by_id
+    assert "claude-sonnet-4-5-20250929" not in by_id
     # Mythos 5 (added 2026-06-09, not in older snapshots of the fallback)
     assert by_id["claude-mythos-5"]["input_cost_api"] == pytest.approx(10.0)
     assert by_id["claude-mythos-5"]["output_cost_api"] == pytest.approx(50.0)

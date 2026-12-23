@@ -2204,6 +2204,26 @@ def test_ac01_detects_drift(rendered):
         target.write_bytes(original)
 
 
+def test_empty_model_tiers_render_no_registry_model_id(rendered):
+    """#1703: a provider with ``model-tiers: {}`` ships no model ID in any file."""
+    root, current = rendered
+    config = _REPO_ROOT / "config"
+    registry = yaml.safe_load((config / "ai-providers.yaml").read_text(encoding="utf-8"))["providers"]
+    presets = yaml.safe_load((config / "tier-presets.yaml").read_text(encoding="utf-8"))
+    tier_maps = [entry.get("model-tiers") or {} for entry in registry.values()]
+    tier_maps += [preset["tiers"] for preset in presets.values()]
+    model_ids = {model for tiers in tier_maps for model in tiers.values() if model}
+    empty = [name for name, entry in registry.items() if entry.get("model-tiers") == {}]
+    assert model_ids and empty
+    leaked = [
+        f"{rel}: {model}"
+        for rel in current if rel.split("/", 1)[0] in empty
+        for text in [(root / rel).read_text(encoding="utf-8", errors="replace")]
+        for model in sorted(model_ids) if model in text
+    ]
+    assert not leaked, "\n".join(leaked[:30])
+
+
 def test_ac01_render_key_set_excludes_host_local_settings(rendered):
     """Host-local settings must never become a render-identity key (#1079)."""
     _root, current = rendered

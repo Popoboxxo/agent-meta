@@ -366,9 +366,9 @@ repo_containment:
 # Tiers:  nano | fast | balanced | powerful | max
 # nano      → Gemini: gemini-3.5-flash-medium | Claude: claude-haiku-5-5
 # fast      → Gemini: gemini-3.5-flash-high   | Claude: claude-haiku-5-5
-# balanced  → Gemini: gemini-3.1-pro-low      | Claude: claude-sonnet-5-5
-# powerful  → Gemini: gemini-3.1-pro-high     | Claude: claude-opus-5-5
-# max        → reserviert für Ultra-Modelle (aktuell = powerful)
+# balanced  → Gemini: gemini-3.1-pro-low      | Claude: claude-sonnet-5-6
+# powerful  → Gemini: gemini-3.1-pro-high     | Claude: claude-opus-5-6
+# max       → Claude: claude-opus-5-6 (= powerful; ultra ebenfalls Opus)
 #
 # Form A — provider-spezifisch (empfohlen bei Multi-Provider):
 # model-overrides:

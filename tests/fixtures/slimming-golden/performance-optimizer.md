@@ -14,7 +14,7 @@ tools:
 - Glob
 - Grep
 generated-from: 1-generic/performance-optimizer.md@1.8.0
-model: claude-opus-5-5
+model: claude-opus-5-6
 ---
 
 > **Extension:** If `.claude/3-project/am-performance-optimizer-ext.md` exists → read and apply immediately.

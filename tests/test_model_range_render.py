@@ -56,8 +56,10 @@ _TABLE_LAST_ROW = "| XL (>20 files) |"
 #: rebuilds those bytes from the rebaselined golden by removing exactly the two
 #: named deltas; every other byte of the golden is pinned by this digest, so an
 #: unrelated edit fails loudly instead of hiding behind a re-pin.
+# Re-pinned 2026-12-23 (model-default refresh): 3e8e1d84.. -> 514f6c2f..; the
+# only delta is the golden's resolved `model:` line (claude-sonnet-5-5 -> 5-6).
 _FROZEN_GOLDEN_SHA256 = (
-    "3e8e1d84bb143112dede65a105c0bbfff90f111fa89604ece071fbc2d984d0b9"
+    "514f6c2faaaa04a582a037d7802ada6ca6dcc34dd46d9aa6efd72a4a2aa8887c"
 )
 
 

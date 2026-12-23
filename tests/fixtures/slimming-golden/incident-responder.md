@@ -15,7 +15,7 @@ tools:
 - WebFetch
 - TodoWrite
 generated-from: 1-generic/incident-responder.md@1.6.4
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 memory: project
 ---
 

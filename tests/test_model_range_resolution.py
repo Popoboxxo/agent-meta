@@ -99,7 +99,7 @@ def _write_agent_root(tmp_path: Path, roles_yaml: str) -> Path:
 
 _BASELINE_MODELS: dict[str, dict[str, str]] = {
     "Claude": json.loads(
-        '{"accessibility-specialist":"claude-sonnet-5-5","agent-meta-manager":"claude-haiku-5-5","agent-meta-scout":"claude-haiku-5-5","ai-governance-engineer":"claude-opus-5-5","ai-observability-engineer":"claude-sonnet-5-5","ai-security-guardian":"claude-opus-5-5","api-specialist":"claude-sonnet-5-5","app-lifecycle-governor":"claude-sonnet-5-5","backend-reviewer":"claude-sonnet-5-5","bug-feature-analyzer":"claude-haiku-5-5","chaos-engineer":"claude-sonnet-5-5","claude-expert":"claude-opus-5-5","code-reviewer":"claude-opus-5-5","concept-architect":"claude-opus-5-5","concept-reviewer":"claude-opus-5-5","concept-specifier":"claude-sonnet-5-5","context-engineer":"claude-sonnet-5-5","continue-expert":"claude-opus-5-5","control-framework-assessor":"claude-opus-5-5","copilot-expert":"claude-opus-5-5","copyeditor":"claude-sonnet-5-5","data-engineer":"claude-sonnet-5-5","database-engineer":"claude-opus-5-5","database-reviewer":"claude-opus-5-5","dependency-auditor":"claude-sonnet-5-5","design-system-architect":"claude-sonnet-5-5","developer":"claude-sonnet-5-5","devops-engineer":"claude-haiku-5-5","docker":"claude-haiku-5-5","documenter":"claude-haiku-5-5","e2e-tester":"claude-sonnet-5-5","effort-estimator":"claude-haiku-5-5","explorer":"claude-haiku-5-5","export-manager":"claude-haiku-5-5","feedback":"claude-haiku-5-5","fraud-risk-assessor":"claude-opus-5-5","frontend-component-engineer":"claude-sonnet-5-5","frontend-reviewer":"claude-sonnet-5-5","gemini-expert":"claude-sonnet-5-5","git":"claude-haiku-5-5","ideation":"claude-sonnet-5-5","incident-responder":"claude-sonnet-5-5","intern-developer":"claude-haiku-5-5","junior-developer":"claude-haiku-5-5","knowledge-curator":"claude-sonnet-5-5","knowledge-gardener":"claude-haiku-5-5","knowledge-indexer":"claude-haiku-5-5","knowledge-ingestor":"claude-sonnet-5-5","knowledge-linter":"claude-haiku-5-5","knowledge-migrator":"claude-sonnet-5-5","knowledge-querier":"claude-haiku-5-5","llm-evaluator":"claude-opus-5-5","log-analyzer":"claude-haiku-5-5","mammouth-expert":"claude-sonnet-5-5","memory-architect":"claude-sonnet-5-5","meta-doctor":"claude-haiku-5-5","meta-feedback":"claude-haiku-5-5","meta-optimizer":"claude-sonnet-5-5","opencode-expert":"claude-sonnet-5-5","openscad-developer":"claude-sonnet-5-5","orchestrator":"claude-sonnet-5-5","performance-optimizer":"claude-opus-5-5","planner":"claude-sonnet-5-5","plugin-lifecycle-manager":"claude-haiku-5-5","principal-developer":"claude-opus-5-5","privacy-compliance-officer":"claude-sonnet-5-5","product-manager":"claude-sonnet-5-5","prompt-engineer":"claude-sonnet-5-5","prompt-governor":"claude-sonnet-5-5","proofreader":"claude-sonnet-5-5","provider-expert":"claude-sonnet-5-5","rag-engineer":"claude-sonnet-5-5","red-team-agent":"claude-sonnet-5-5","refactoring-specialist":"claude-sonnet-5-5","release":"claude-haiku-5-5","reproducible-builds-engineer":"claude-sonnet-5-5","requirements":"claude-haiku-5-5","risk-based-audit-planner":"claude-sonnet-5-5","se-architect":"claude-opus-5-5","se-component-requirements":"claude-sonnet-5-5","se-critic":"claude-opus-5-5","se-developer":"claude-sonnet-5-5","se-integration-and-test-manager":"claude-sonnet-5-5","se-interface-mgr":"claude-haiku-5-5","se-junior-developer":"claude-haiku-5-5","se-requirements":"claude-sonnet-5-5","se-senior-developer":"claude-opus-5-5","se-termination":"claude-haiku-5-5","se-test-engineer":"claude-sonnet-5-5","se-testreviewer":"claude-opus-5-5","se-validator":"claude-opus-5-5","se-verifier":"claude-sonnet-5-5","secrets-manager":"claude-sonnet-5-5","security-auditor":"claude-opus-5-5","senior-developer":"claude-opus-5-5","sre-engineer":"claude-sonnet-5-5","technical-writer":"claude-haiku-5-5","template-auditor":"claude-haiku-5-5","test-executor":"claude-haiku-5-5","tester":"claude-haiku-5-5","ui-reviewer":"claude-sonnet-5-5","ui-ux-designer":"claude-sonnet-5-5","ux-researcher":"claude-sonnet-5-5","validator":"claude-sonnet-5-5"}'
+        '{"accessibility-specialist":"claude-sonnet-5-6","agent-meta-manager":"claude-haiku-5-5","agent-meta-scout":"claude-haiku-5-5","ai-governance-engineer":"claude-opus-5-6","ai-observability-engineer":"claude-sonnet-5-6","ai-security-guardian":"claude-opus-5-6","api-specialist":"claude-sonnet-5-6","app-lifecycle-governor":"claude-sonnet-5-6","backend-reviewer":"claude-sonnet-5-6","bug-feature-analyzer":"claude-haiku-5-5","chaos-engineer":"claude-sonnet-5-6","claude-expert":"claude-opus-5-6","code-reviewer":"claude-opus-5-6","concept-architect":"claude-opus-5-6","concept-reviewer":"claude-opus-5-6","concept-specifier":"claude-sonnet-5-6","context-engineer":"claude-sonnet-5-6","continue-expert":"claude-opus-5-6","control-framework-assessor":"claude-opus-5-6","copilot-expert":"claude-opus-5-6","copyeditor":"claude-sonnet-5-6","data-engineer":"claude-sonnet-5-6","database-engineer":"claude-opus-5-6","database-reviewer":"claude-opus-5-6","dependency-auditor":"claude-sonnet-5-6","design-system-architect":"claude-sonnet-5-6","developer":"claude-sonnet-5-6","devops-engineer":"claude-haiku-5-5","docker":"claude-haiku-5-5","documenter":"claude-haiku-5-5","e2e-tester":"claude-sonnet-5-6","effort-estimator":"claude-haiku-5-5","explorer":"claude-haiku-5-5","export-manager":"claude-haiku-5-5","feedback":"claude-haiku-5-5","fraud-risk-assessor":"claude-opus-5-6","frontend-component-engineer":"claude-sonnet-5-6","frontend-reviewer":"claude-sonnet-5-6","gemini-expert":"claude-sonnet-5-6","git":"claude-haiku-5-5","ideation":"claude-sonnet-5-6","incident-responder":"claude-sonnet-5-6","intern-developer":"claude-haiku-5-5","junior-developer":"claude-haiku-5-5","knowledge-curator":"claude-sonnet-5-6","knowledge-gardener":"claude-haiku-5-5","knowledge-indexer":"claude-haiku-5-5","knowledge-ingestor":"claude-sonnet-5-6","knowledge-linter":"claude-haiku-5-5","knowledge-migrator":"claude-sonnet-5-6","knowledge-querier":"claude-haiku-5-5","llm-evaluator":"claude-opus-5-6","log-analyzer":"claude-haiku-5-5","mammouth-expert":"claude-sonnet-5-6","memory-architect":"claude-sonnet-5-6","meta-doctor":"claude-haiku-5-5","meta-feedback":"claude-haiku-5-5","meta-optimizer":"claude-sonnet-5-6","opencode-expert":"claude-sonnet-5-6","openscad-developer":"claude-sonnet-5-6","orchestrator":"claude-sonnet-5-6","performance-optimizer":"claude-opus-5-6","planner":"claude-sonnet-5-6","plugin-lifecycle-manager":"claude-haiku-5-5","principal-developer":"claude-opus-5-6","privacy-compliance-officer":"claude-sonnet-5-6","product-manager":"claude-sonnet-5-6","prompt-engineer":"claude-sonnet-5-6","prompt-governor":"claude-sonnet-5-6","proofreader":"claude-sonnet-5-6","provider-expert":"claude-sonnet-5-6","rag-engineer":"claude-sonnet-5-6","red-team-agent":"claude-sonnet-5-6","refactoring-specialist":"claude-sonnet-5-6","release":"claude-haiku-5-5","reproducible-builds-engineer":"claude-sonnet-5-6","requirements":"claude-haiku-5-5","risk-based-audit-planner":"claude-sonnet-5-6","se-architect":"claude-opus-5-6","se-component-requirements":"claude-sonnet-5-6","se-critic":"claude-opus-5-6","se-developer":"claude-sonnet-5-6","se-integration-and-test-manager":"claude-sonnet-5-6","se-interface-mgr":"claude-haiku-5-5","se-junior-developer":"claude-haiku-5-5","se-requirements":"claude-sonnet-5-6","se-senior-developer":"claude-opus-5-6","se-termination":"claude-haiku-5-5","se-test-engineer":"claude-sonnet-5-6","se-testreviewer":"claude-opus-5-6","se-validator":"claude-opus-5-6","se-verifier":"claude-sonnet-5-6","secrets-manager":"claude-sonnet-5-6","security-auditor":"claude-opus-5-6","senior-developer":"claude-opus-5-6","sre-engineer":"claude-sonnet-5-6","technical-writer":"claude-haiku-5-5","template-auditor":"claude-haiku-5-5","test-executor":"claude-haiku-5-5","tester":"claude-haiku-5-5","ui-reviewer":"claude-sonnet-5-6","ui-ux-designer":"claude-sonnet-5-6","ux-researcher":"claude-sonnet-5-6","validator":"claude-sonnet-5-6"}'
     ),
     "Gemini": json.loads(
         '{"accessibility-specialist":"gemini-3.1-pro-low","agent-meta-manager":"gemini-3.5-flash-high","agent-meta-scout":"gemini-3.5-flash-high","ai-governance-engineer":"gemini-3.1-pro-high","ai-observability-engineer":"gemini-3.1-pro-low","ai-security-guardian":"gemini-3.1-pro-high","api-specialist":"gemini-3.1-pro-low","app-lifecycle-governor":"gemini-3.1-pro-low","backend-reviewer":"gemini-3.1-pro-low","bug-feature-analyzer":"gemini-3.5-flash-high","chaos-engineer":"gemini-3.1-pro-low","claude-expert":"gemini-3.1-pro-high","code-reviewer":"gemini-3.1-pro-high","concept-architect":"gemini-3.1-pro-high","concept-reviewer":"gemini-3.1-pro-high","concept-specifier":"gemini-3.1-pro-low","context-engineer":"gemini-3.1-pro-low","continue-expert":"gemini-3.1-pro-high","control-framework-assessor":"gemini-3.1-pro-high","copilot-expert":"gemini-3.1-pro-high","copyeditor":"gemini-3.1-pro-low","data-engineer":"gemini-3.1-pro-low","database-engineer":"gemini-3.1-pro-high","database-reviewer":"gemini-3.1-pro-high","dependency-auditor":"gemini-3.1-pro-low","design-system-architect":"gemini-3.1-pro-low","developer":"gemini-3.1-pro-low","devops-engineer":"gemini-3.5-flash-high","docker":"gemini-3.5-flash-high","documenter":"gemini-3.5-flash-high","e2e-tester":"gemini-3.1-pro-low","effort-estimator":"gemini-3.5-flash-high","explorer":"gemini-3.5-flash-high","export-manager":"gemini-3.5-flash-high","feedback":"gemini-3.5-flash-medium","fraud-risk-assessor":"gemini-3.1-pro-high","frontend-component-engineer":"gemini-3.1-pro-low","frontend-reviewer":"gemini-3.1-pro-low","gemini-expert":"gemini-3.1-pro-low","git":"gemini-3.5-flash-medium","ideation":"gemini-3.1-pro-low","incident-responder":"gemini-3.1-pro-low","intern-developer":"gemini-3.5-flash-medium","junior-developer":"gemini-3.5-flash-high","knowledge-curator":"gemini-3.1-pro-low","knowledge-gardener":"gemini-3.5-flash-medium","knowledge-indexer":"gemini-3.5-flash-medium","knowledge-ingestor":"gemini-3.1-pro-low","knowledge-linter":"gemini-3.5-flash-high","knowledge-migrator":"gemini-3.1-pro-low","knowledge-querier":"gemini-3.5-flash-high","llm-evaluator":"gemini-3.1-pro-high","log-analyzer":"gemini-3.5-flash-high","mammouth-expert":"gemini-3.1-pro-low","memory-architect":"gemini-3.1-pro-low","meta-doctor":"gemini-3.5-flash-high","meta-feedback":"gemini-3.5-flash-high","meta-optimizer":"gemini-3.1-pro-low","opencode-expert":"gemini-3.1-pro-low","openscad-developer":"gemini-3.1-pro-low","orchestrator":"gemini-3.1-pro-low","performance-optimizer":"gemini-3.1-pro-high","planner":"gemini-3.1-pro-low","plugin-lifecycle-manager":"gemini-3.5-flash-high","principal-developer":"gemini-3.1-pro-high","privacy-compliance-officer":"gemini-3.1-pro-low","product-manager":"gemini-3.1-pro-low","prompt-engineer":"gemini-3.1-pro-low","prompt-governor":"gemini-3.1-pro-low","proofreader":"gemini-3.1-pro-low","provider-expert":"gemini-3.1-pro-low","rag-engineer":"gemini-3.1-pro-low","red-team-agent":"gemini-3.1-pro-low","refactoring-specialist":"gemini-3.1-pro-low","release":"gemini-3.5-flash-high","reproducible-builds-engineer":"gemini-3.1-pro-low","requirements":"gemini-3.5-flash-high","risk-based-audit-planner":"gemini-3.1-pro-low","se-architect":"gemini-3.1-pro-high","se-component-requirements":"gemini-3.1-pro-low","se-critic":"gemini-3.1-pro-high","se-developer":"gemini-3.1-pro-low","se-integration-and-test-manager":"gemini-3.1-pro-low","se-interface-mgr":"gemini-3.5-flash-high","se-junior-developer":"gemini-3.5-flash-high","se-requirements":"gemini-3.1-pro-low","se-senior-developer":"gemini-3.1-pro-high","se-termination":"gemini-3.5-flash-high","se-test-engineer":"gemini-3.1-pro-low","se-testreviewer":"gemini-3.1-pro-high","se-validator":"gemini-3.1-pro-high","se-verifier":"gemini-3.1-pro-low","secrets-manager":"gemini-3.1-pro-low","security-auditor":"gemini-3.1-pro-high","senior-developer":"gemini-3.1-pro-high","sre-engineer":"gemini-3.1-pro-low","technical-writer":"gemini-3.5-flash-high","template-auditor":"gemini-3.5-flash-high","test-executor":"gemini-3.5-flash-medium","tester":"gemini-3.5-flash-high","ui-reviewer":"gemini-3.1-pro-low","ui-ux-designer":"gemini-3.1-pro-low","ux-researcher":"gemini-3.1-pro-low","validator":"gemini-3.1-pro-low"}'
@@ -186,7 +186,7 @@ def test_model_range_bracket_unknown_size_returns_none() -> None:
 
 def test_clamps_tier_above_range_to_max() -> None:
     """Role with size_class S and model powerful is clamped to balanced."""
-    # senior-developer defaults to model: powerful (claude-opus-5-5 in Normal).
+    # senior-developer defaults to model: powerful (claude-opus-5-6 in Normal).
     baseline = _resolve("senior-developer")
     assert baseline == _BASELINE_MODELS["Claude"]["senior-developer"]
 
@@ -194,7 +194,7 @@ def test_clamps_tier_above_range_to_max() -> None:
         "senior-developer", "S", model_range=MODEL_RANGE_DEFAULT
     )
     resolved = _resolve("senior-developer", config)
-    assert resolved == "claude-sonnet-5-5", (
+    assert resolved == "claude-sonnet-5-6", (
         f"powerful must clamp into S [nano, balanced], got {resolved!r}"
     )
     assert resolved != baseline
@@ -233,7 +233,7 @@ def test_precedence_model_override_all_disables_clamp() -> None:
         **{"model-override-all": {"Claude": "max"}},
     )
     resolved = _resolve("senior-developer", config)
-    assert resolved == "claude-fable-5-1", (
+    assert resolved == "claude-opus-5-6", (
         f"model-override-all must bypass the clamp, got {resolved!r}"
     )
 
@@ -256,7 +256,7 @@ def test_precedence_model_overrides_wins_over_clamp() -> None:
         **{"model-overrides": {"Claude": {"senior-developer": "max"}}},
     )
     resolved = _resolve("senior-developer", config)
-    assert resolved == "claude-opus-5-5", (
+    assert resolved == "claude-opus-5-6", (
         f"model-overrides must win over the clamp, got {resolved!r}"
     )
 
@@ -269,7 +269,7 @@ def test_precedence_tier_overrides_wins_outside_clamp() -> None:
         **{"tier-overrides": {"senior-developer": "max"}},
     )
     resolved = _resolve("senior-developer", config)
-    assert resolved == "claude-opus-5-5", (
+    assert resolved == "claude-opus-5-6", (
         f"tier-overrides must win even outside the bracket, got {resolved!r}"
     )
 
@@ -297,7 +297,7 @@ def test_no_clamp_without_size_class() -> None:
     resolved = _resolve(
         "senior-developer", {"model_range": MODEL_RANGE_DEFAULT}
     )
-    assert resolved == "claude-opus-5-5"
+    assert resolved == "claude-opus-5-6"
 
 
 def test_no_clamp_for_sparse_range_missing_size() -> None:
@@ -307,7 +307,7 @@ def test_no_clamp_for_sparse_range_missing_size() -> None:
         model_range={"S": {"min": "nano", "max": "balanced"}},
     )
     resolved = _resolve("senior-developer", config)
-    assert resolved == "claude-opus-5-5"
+    assert resolved == "claude-opus-5-6"
 
 
 def test_ignore_tiers_disables_clamp_and_uses_collector_fallback() -> None:
@@ -341,13 +341,13 @@ def test_concrete_model_id_is_not_clamped(tmp_path: Path) -> None:
         tmp_path,
         "roles:\n"
         "  model-id-role:\n"
-        "    model: claude-sonnet-5-5\n"
+        "    model: claude-sonnet-5-6\n"
         "    routing:\n"
         "      size_class: S\n",
     )
     config = {"model_range": {"S": {"min": "nano", "max": "fast"}}}
     resolved = _resolve("model-id-role", config, root=root)
-    assert resolved == "claude-sonnet-5-5"
+    assert resolved == "claude-sonnet-5-6"
 
 
 def test_unmapped_ultra_tier_under_cheap_is_not_clamped_and_warns() -> None:
@@ -404,9 +404,9 @@ def test_preset_normalization_clamps_ultra_bound_to_cheap_max(
         "model_range": {"S": {"min": "balanced", "max": "ultra"}},
     }
     resolved = _resolve("ultra-role", config, root=root)
-    # Cheap maps max -> claude-sonnet-5-5 (Claude provider tiers); ultra does
+    # Cheap maps max -> claude-sonnet-5-6 (Claude provider tiers); ultra does
     # not exist in Cheap at all, so clamping to max is the only valid tier.
-    assert resolved == "claude-sonnet-5-5", (
+    assert resolved == "claude-sonnet-5-6", (
         f"ultra bound must normalize to Cheap max, got {resolved!r}"
     )
 

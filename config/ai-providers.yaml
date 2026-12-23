@@ -143,17 +143,19 @@ providers:
     catalog-namespaces: [anthropic]
     orchestrator_hint: "- **In Claude Code (CLI):** Startet den `orchestrator`-Agenten\
       \ mit `claude --agent orchestrator` oder w\xE4hlt ihn aus."
+    # max/ultra = Opus (no Fable in tier defaults). Opus 5.6 requires 30-day
+    # data retention (no ZDR); pin claude-opus-5-5 via model-overrides where
+    # ZDR is mandatory.
     model-tiers:
       nano: claude-haiku-5-5
       fast: claude-haiku-5-5
-      balanced: claude-sonnet-5-5
-      powerful: claude-opus-5-5
-      max: claude-fable-5-1
+      balanced: claude-sonnet-5-6
+      powerful: claude-opus-5-6
+      max: claude-opus-5-6
     model-aliases:
       haiku: claude-haiku-5-5
-      sonnet: claude-sonnet-5-5
-      opus: claude-opus-5-5
-      fable: claude-fable-5-1
+      sonnet: claude-sonnet-5-6
+      opus: claude-opus-5-6
     agent-transform:
       model: inject
       model-note-flat: true
@@ -765,6 +767,9 @@ providers:
       - generated-from
       reject-fields: []
     # Flat by design: one cheap model for nano..powerful; only max differs.
+    # ZDR note: the opencode-go zero-data-retention agreement for the default
+    # model is valid until 2026-12-31 and requires the "Global" region
+    # (opencode.ai/docs/go).
     model-tiers:
       nano: opencode-go/deepseek-v4.1-flash
       fast: opencode-go/deepseek-v4.1-flash
@@ -774,20 +779,24 @@ providers:
     model-aliases:
       flash: opencode-go/deepseek-v4.1-flash
       qwen: opencode-go/qwen3.7-plus
-      kimi: opencode-go/kimi-k2.6
-      kimi-code: opencode-go/kimi-k2.7-code
-      qwen-max: opencode-go/qwen3.7-max
+      kimi: opencode-go/kimi-k3.1-pro
+      qwen-max: opencode-go/qwen3.8-max
     # OMR (SPEC-ORCHESTRATOR-MODEL-ROUTING-2026-12-07, IC-2): collector
     # defaults for the orchestrator routing sources. Only providers with
     # documented zero-cost models are seeded (opencode-go/* pricing lives in
     # config/pricing-overlay.yaml); every other provider stays empty until a
     # curated catalog exists. `model-literal-overrides` stays at the framework
     # default (empty; projects override it per provider, IC-1).
+    # Framework default: only the no-training free model. The contributor
+    # models (opencode-go/beam-contributor, opencode-go/iceman-contributor-free)
+    # are a per-project opt-in (project.yaml:
+    # orchestrator.provider-overrides.Opencode.free-models). They are free in
+    # exchange for training rights on prompts AND completions, 30-day
+    # retention, unavailable in several regions; iceman is time-limited.
+    # See docs/providers/opencode.md (section "Free-Modelle").
     free-models:
-    - model: opencode-go/deepseek-v4.1-flash
-      best_for: "Schnelle Routine-Tasks, einfache Bugfixes, Suche"
-    - model: opencode-go/qwen3.7-plus
-      best_for: "Großer Kontext, günstige Analyse und Zusammenfassung"
+    - model: opencode-go/subq-savant-1.4-free
+      best_for: "Schnelle Routine-Tasks, großer Kontext, Suche und Zusammenfassung"
     preferred-models:
     - model: opencode-go/deepseek-v4-pro
       best_for: "Komplexe Architektur, Security-Reviews, schwierige Bugs"
@@ -1055,17 +1064,17 @@ providers:
     catalog-sources: [static]
     catalog-namespaces: []
     orchestrator_hint: '- **In Mammouth:** Nutzt den Orchestrator-Agenten.'
+    # Mammouth catalog unverified for 5.6: IDs stay on 5.5; max = Opus (no Fable).
     model-tiers:
       nano: claude-haiku-5-5
       fast: claude-haiku-5-5
       balanced: claude-sonnet-5-5
       powerful: claude-opus-5-5
-      max: claude-fable-5-1
+      max: claude-opus-5-5
     model-aliases:
       haiku: claude-haiku-5-5
       sonnet: claude-sonnet-5-5
       opus: claude-opus-5-5
-      fable: claude-fable-5-1
     agent-transform:
       # F-11/IC-15 Nr. 6: Mammouth is an OpenCode fork. Its agent frontmatter
       # uses the same native surface as Opencode — a lowercase `permission` map
@@ -1166,15 +1175,15 @@ providers:
     catalog-namespaces: []
     orchestrator_hint: '- **In Codex:** Use the orchestrator agent.'
     model-tiers:
-      nano: gpt-5.4-mini
-      fast: gpt-5.4
-      balanced: gpt-5.3-codex-spark
-      powerful: gpt-5.5
-      max: gpt-5.6
+      nano: gpt-6-luna
+      fast: gpt-6-luna
+      balanced: gpt-6.1-terra
+      powerful: gpt-6.2-sol
+      max: gpt-6.3-astra
     model-aliases:
-      sol: gpt-5.6-sol
-      terra: gpt-5.6-terra
-      luna: gpt-5.6-luna
+      sol: gpt-6.2-sol
+      terra: gpt-6.1-terra
+      luna: gpt-6-luna
     agent-transform:
       frontmatter-mechanism: codex-toml
       model: inject
@@ -1399,7 +1408,8 @@ providers:
     # drift. Documented deviation from the plan's IC-1 file placement.
     #
     # No model IDs: the consumer resolves tiers to models in its own config
-    # (ADR 0019 / H7). An empty map is the honest state, like Continue/Copilot.
+    # (ADR 0019 / H7). An empty map is the honest state, like Continue/Copilot:
+    # the resolver then never falls back to a framework preset's global tiers (#1703).
     model-tiers: {}
     model-aliases: {}
     # No external catalog: the model IDs live in the Hermes profile config, so

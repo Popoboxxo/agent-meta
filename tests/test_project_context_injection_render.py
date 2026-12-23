@@ -947,7 +947,7 @@ def test_all_prose_matches_golden(tmp_path):
 #: the legitimate rebaseline lands in the same commit as the change that
 #: causes it, so a `base..HEAD` diff cannot distinguish an approved rebaseline
 #: from later drift. A content pin keeps the guard meaningful in both layouts.
-_GOLDEN_CORPUS_SHA256 = "cc4026ec351e119482d07a2177dd23c65e9168d1e2f8ade6ca40d470ba5cd1e9"
+_GOLDEN_CORPUS_SHA256 = "fb66a6379c3cd0e948a14abbd4209dd5d6f598b49167a61575a09bbea02fc747"
 
 
 def _golden_corpus_paths():
@@ -1105,6 +1105,10 @@ def test_golden_gate_file_untouched_by_this_issue():
     gains the Global Constraints routing bullet, the hand-off routing sentence
     and the constraints routing bullet (plus the 1.9.0 -> 1.10.0 version pins),
     so the corpus pin follows `b4c6df91..` -> `cc4026ec..`.
+    Model-default refresh (2026-12-23, Claude 5.6, no Fable in tiers): five
+    goldens move only their resolved `model:` line (sonnet/opus 5-5 -> 5-6) and
+    the harness `_GOLDEN_MODEL_MAP` ports the frozen IDs to the 5.6 targets, so
+    the corpus pin follows `cc4026ec..` -> `fb66a637..`.
     Unapproved drift still fails loudly.
     """
     actual = _golden_corpus_digest()

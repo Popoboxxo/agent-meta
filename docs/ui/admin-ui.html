@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-PFuNlS9SyXyfzXf7T7P0Tth4KxRBMVAHqHxnJlapDeE=' 'sha256-AVnipv0f3JUCzK5KKh8jjKCPpcV5oVxl7r85YMRupt4='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'self' http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-wTZUT7ZtlZ03VvMzh6miwwIRhgVJL8m9dgNli6zfcJc=' 'sha256-AVnipv0f3JUCzK5KKh8jjKCPpcV5oVxl7r85YMRupt4='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'self' http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>agent-meta Admin UI</title>
 <link rel="icon" type="image/png" href="/favicon.png">
 <style>
@@ -2324,7 +2324,7 @@ async function viewRoleDefaults() {
   wrap.appendChild(buttons);
 
   const tierOptions = ["", "required", "recommended", "optional"];
-  const modelOptions = ["", "nano", "fast", "balanced", "powerful", "max", "haiku", "sonnet", "opus", "fable"];
+  const modelOptions = ["", "nano", "fast", "balanced", "powerful", "max", "haiku", "sonnet", "opus"];
   const permOptions = ["", "default", "acceptEdits", "bypassPermissions", "plan"];
 
   // filterState/mkSelect/mkText mirror the Model-Registry table pattern

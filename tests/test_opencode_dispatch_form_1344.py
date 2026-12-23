@@ -227,6 +227,22 @@ _VERSION_META_LINE = re.compile(
 _NEUTRAL_VERSION = "<RELEASE_VERSION>"
 
 
+#: Resolved model IDs are framework config data (model-tiers/presets), not
+#: part of the dispatch-form contract: a model-default refresh (2026-12-23,
+#: Claude 5.6 / Codex gpt-6) must not fail the byte comparison. Only the value
+#: of a whole-line ``model: <id>`` / ``model = "<id>"`` is neutralized.
+_MODEL_VALUE_LINE = re.compile(
+    r'^(?P<key>model: |model = ")(?P<value>[^"\s]+)(?P<tail>"?)$', re.MULTILINE
+)
+
+
+def _neutralize_model_value(rendered: str) -> str:
+    """Neutralize only the value of a resolved ``model`` line."""
+    return _MODEL_VALUE_LINE.sub(
+        lambda m: m.group("key") + "<MODEL_ID>" + m.group("tail"), rendered
+    )
+
+
 def _neutralize_version_metadata(rendered: str) -> str:
     """Neutralize only the values of the ``version:`` / ``generated-from:`` lines.
 
@@ -439,7 +455,8 @@ def _normalize(rendered: str) -> str:
                         _neutralize_model_range_paragraph(
                             _neutralize_extension_hook_lines(
                                 _neutralize_delivery_contract_pointer(
-                                    _neutralize_version_metadata(rendered)))))))))
+                                    _neutralize_version_metadata(
+                                        _neutralize_model_value(rendered))))))))))
 
 
 #: #1418 (440a5cbe, ``frontmatter_strip_fields``): for Gemini the bookkeeping
@@ -520,6 +537,14 @@ def test_neutralizer_only_drops_extension_hook_lines():
     # No hook line at all -> identity, so unrelated blank lines stay exact.
     plain = "---\nname: probe\n---\n\n\nbody\n"
     assert _neutralize_extension_hook_lines(plain) == plain
+
+
+def test_model_value_neutralizer_is_exact():
+    """Negative probe: only the value of a whole-line model key is masked."""
+    sample = 'model: claude-sonnet-5-6\nmodel = "gpt-6.1-terra"\nmodel: a b\n'
+    assert _neutralize_model_value(sample) == (
+        'model: <MODEL_ID>\nmodel = "<MODEL_ID>"\nmodel: a b\n'
+    )
 
 
 def test_delivery_contract_pointer_neutralizer_is_exact():

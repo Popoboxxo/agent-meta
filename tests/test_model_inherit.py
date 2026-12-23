@@ -30,9 +30,9 @@ from scripts.lib.roles import resolve_model
 
 REPO_ROOT = Path(__file__).parent.parent
 
-CLAUDE_MODEL_POWERFUL = "claude-opus-5-5"
+CLAUDE_MODEL_POWERFUL = "claude-opus-5-6"
 CLAUDE_MODEL_FAST = "claude-haiku-5-5"
-CLAUDE_MODEL_BALANCED = "claude-sonnet-5-5"
+CLAUDE_MODEL_BALANCED = "claude-sonnet-5-6"
 
 _PROVIDER_CONFIG = load_providers_config(REPO_ROOT)
 
@@ -133,14 +133,18 @@ def test_continue_generation_path_inherit_keeps_model_empty() -> None:
     assert "model:" not in fm, f"Inherit must suppress role-defaults fallback, got: {fm!r}"
 
 
-def test_continue_generation_path_without_inherit_uses_role_defaults_fallback() -> None:
-    """Counter-test: WITHOUT inherit the model resolution stays as before —
-    resolve_model() maps role-defaults tier 'balanced' via the Normal preset
-    to a concrete ID, so the raw role-defaults fallback never triggers."""
+def test_continue_generation_path_without_inherit_emits_no_foreign_model() -> None:
+    """#1703: Continue declares ``model-tiers: {}``, so neither the preset's
+    Claude-centric global tiers nor a raw tier token reach the frontmatter."""
     fm = _generate_continue_agent().split("---")[1]
-    assert "model: claude-sonnet-5-5" in fm, (
-        f"Without inherit the generation path must resolve as before, got: {fm!r}"
-    )
+    assert "model:" not in fm, f"empty model-tiers must omit the field, got: {fm!r}"
+
+
+def test_continue_generation_path_honours_explicit_tier_mapping() -> None:
+    fm = _generate_continue_agent(
+        {"provider-tier-overrides": {"Continue": {"balanced": "my-id"}}},
+    ).split("---")[1]
+    assert "model: my-id" in fm
 
 
 # ---------------------------------------------------------------------------

@@ -15,10 +15,10 @@ from scripts.lib.roles import resolve_model
 REPO_ROOT = Path(__file__).parent.parent
 
 # Claude model-tier expectations from config/ai-providers.yaml
-CLAUDE_MODEL_POWERFUL = "claude-opus-5-5"
+CLAUDE_MODEL_POWERFUL = "claude-opus-5-6"
 CLAUDE_MODEL_FAST = "claude-haiku-5-5"
-CLAUDE_MODEL_MAX = "claude-fable-5-1"
-CLAUDE_MODEL_BALANCED = "claude-sonnet-5-5"
+CLAUDE_MODEL_MAX = "claude-opus-5-6"
+CLAUDE_MODEL_BALANCED = "claude-sonnet-5-6"
 
 # Provider config is loaded by resolve_model from ai-providers.yaml.
 # We must pass it to avoid hitting disk twice; load it once here.
@@ -211,7 +211,7 @@ def test_provider_tier_override_beats_preset_tiers() -> None:
 # ---------------------------------------------------------------------------
 
 _NEW_PROVIDER_MODEL_EXPECTATIONS = {
-    "Codex": {"balanced": "gpt-5.3-codex-spark", "fast": "gpt-5.4"},
+    "Codex": {"balanced": "gpt-6.1-terra", "fast": "gpt-6-luna"},
     "ZCode": {"balanced": "glm-5.3", "fast": "glm-5.3-flash"},
     "KimiCode": {"balanced": "kimi-code/kimi-k2.7-code", "fast": "kimi-code/kimi-k2.6"},
 }

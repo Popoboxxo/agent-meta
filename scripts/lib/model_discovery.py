@@ -93,13 +93,31 @@ _CATALOG_DISCOVERY_EXCLUDE_SOURCES = frozenset({"registry", "modelsdev"})
 # and expose the pre-4.6 aliases as additional entries with ``name`` prefixed
 # ``(alias)`` so they surface in the UI but are visually distinct.
 ANTHROPIC_FALLBACK_MODELS: list[dict[str, Any]] = [
-    # Current generation (2026-10-08)
+    # Current generation (2026-12-23; retired sonnet-4-5 and opus-4-1 dropped)
     {
         "id": "claude-fable-5-1",
         "name": "Claude Fable 5.1",
         "provider": "anthropic",
         "input_cost_api": 10.00,
         "output_cost_api": 50.00,
+        "context_length": 1000000,
+        "tier": "Standard",
+    },
+    {
+        "id": "claude-opus-5-6",
+        "name": "Claude Opus 5.6",
+        "provider": "anthropic",
+        "input_cost_api": 4.00,
+        "output_cost_api": 20.00,
+        "context_length": 1000000,
+        "tier": "Standard",
+    },
+    {
+        "id": "claude-sonnet-5-6",
+        "name": "Claude Sonnet 5.6",
+        "provider": "anthropic",
+        "input_cost_api": 2.00,
+        "output_cost_api": 10.00,
         "context_length": 1000000,
         "tier": "Standard",
     },
@@ -195,24 +213,6 @@ ANTHROPIC_FALLBACK_MODELS: list[dict[str, Any]] = [
         "tier": "Standard",
     },
     {
-        "id": "claude-sonnet-4-5-20250929",
-        "name": "Claude Sonnet 4.5",
-        "provider": "anthropic",
-        "input_cost_api": 3.00,
-        "output_cost_api": 15.00,
-        "context_length": 200000,
-        "tier": "Standard",
-    },
-    {
-        "id": "claude-sonnet-4-5",
-        "name": "(alias) Claude Sonnet 4.5",
-        "provider": "anthropic",
-        "input_cost_api": 3.00,
-        "output_cost_api": 15.00,
-        "context_length": 200000,
-        "tier": "Standard",
-    },
-    {
         "id": "claude-opus-4-5-20251101",
         "name": "Claude Opus 4.5",
         "provider": "anthropic",
@@ -227,15 +227,6 @@ ANTHROPIC_FALLBACK_MODELS: list[dict[str, Any]] = [
         "provider": "anthropic",
         "input_cost_api": 5.00,
         "output_cost_api": 25.00,
-        "context_length": 200000,
-        "tier": "Standard",
-    },
-    {
-        "id": "claude-opus-4-1-20250805",
-        "name": "Claude Opus 4.1 (deprecated, retires 2026-08-05)",
-        "provider": "anthropic",
-        "input_cost_api": 15.00,
-        "output_cost_api": 75.00,
         "context_length": 200000,
         "tier": "Standard",
     },
@@ -255,15 +246,6 @@ ANTHROPIC_FALLBACK_MODELS: list[dict[str, Any]] = [
         "input_cost_api": 10.00,
         "output_cost_api": 50.00,
         "context_length": 1000000,
-        "tier": "Standard",
-    },
-    {
-        "id": "claude-opus-4-1",
-        "name": "(alias) Claude Opus 4.1 (deprecated, retires 2026-08-05)",
-        "provider": "anthropic",
-        "input_cost_api": 15.00,
-        "output_cost_api": 75.00,
-        "context_length": 200000,
         "tier": "Standard",
     },
 ]
@@ -374,20 +356,42 @@ def fetch_opencode_zen_models(
                 continue
 
             display_name = raw_id.replace("-", " ").title()
-            context_length = m.get("context_length")
+            # The live endpoint reports the window as ``limit.context``.
+            context_length = m.get("context_length") or (m.get("limit") or {}).get("context")
 
-            models.append({
+            item: dict[str, Any] = {
                 "id": namespaced_id,
                 "name": display_name,
                 "provider": "opencode-zen",
-                "input_cost_api": 0.0,
-                "output_cost_api": 0.0,
                 "context_length": context_length,
                 "tier": "Standard",
-            })
+            }
+            input_cost, output_cost = _opencode_text_prices(m)
+            if input_cost is not None:
+                item["input_cost_api"] = input_cost
+            if output_cost is not None:
+                item["output_cost_api"] = output_cost
+            models.append(item)
     except Exception as e:  # noqa: BLE001
         return _fetch_failed("fetch_opencode_zen_models", e)
     return models
+
+
+def _opencode_text_prices(model: dict[str, Any]) -> tuple[float | None, float | None]:
+    """Base USD/MTok text prices from an OpenCode ``cost`` block (None = unknown).
+
+    shortcut: context overrides and time-of-day multipliers are ignored (base
+    price only), upgrade if the registry ever models tiered pricing.
+    """
+    text = (model.get("cost") or {}).get("text") or {}
+
+    def _price(side: str) -> float | None:
+        value = (text.get(side) or {}).get("price")
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return None
+        return float(value)
+
+    return _price("input"), _price("output")
 
 
 def fetch_opencode_go_models(
@@ -426,17 +430,25 @@ def fetch_opencode_go_models(
                 continue
 
             display_name = raw_id.replace("-", " ").title()
-            context_length = m.get("context_length")
+            # The live endpoint reports the window as ``limit.context``.
+            context_length = m.get("context_length") or (m.get("limit") or {}).get("context")
 
-            models.append({
+            item: dict[str, Any] = {
                 "id": namespaced_id,
                 "name": display_name,
                 "provider": "opencode-go",
-                "input_cost_api": 0.0,
-                "output_cost_api": 0.0,
                 "context_length": context_length,
                 "tier": "Standard",
-            })
+            }
+            # Go is a subscription whose usage is metered at list price, so the
+            # endpoint's base text price is kept; an absent price stays unknown
+            # (no key) instead of being faked as free.
+            input_cost, output_cost = _opencode_text_prices(m)
+            if input_cost is not None:
+                item["input_cost_api"] = input_cost
+            if output_cost is not None:
+                item["output_cost_api"] = output_cost
+            models.append(item)
     except Exception as e:  # noqa: BLE001
         return _fetch_failed("fetch_opencode_go_models", e)
     return models

@@ -71,7 +71,7 @@ no registration step; a custom agent wins over a same-named built-in).
 ```toml
 name = "developer"
 description = "Feature implementation and bugfixes..."
-model = "gpt-5.4"                 # injected per role (model-tiers / overrides)
+model = "gpt-6-luna"              # injected per role (model-tiers / overrides)
 sandbox_mode = "workspace-write"  # static extra-field
 developer_instructions = """
 # developer
@@ -188,18 +188,20 @@ configures `mcp-config: {committed-file: .codex/config.toml, format: codex-toml-
 
 ## Model tiers
 
-GPT-5.x family (state 2026-09). Tiers resolve per role into the agent TOML `model` field.
+GPT-6 family (state 2026-12). Tiers resolve per role into the agent TOML `model` field.
+Older GPT-5.x IDs can still be pinned per role via `model-overrides` where the account
+supports them.
 
 | Tier | Model ID |
 |------|----------|
-| `nano` | `gpt-5.4-mini` |
-| `fast` | `gpt-5.4` |
-| `balanced` | `gpt-5.3-codex-spark` |
-| `powerful` | `gpt-5.5` |
-| `max` | `gpt-5.6` |
+| `nano` | `gpt-6-luna` |
+| `fast` | `gpt-6-luna` |
+| `balanced` | `gpt-6.1-terra` |
+| `powerful` | `gpt-6.2-sol` |
+| `max` | `gpt-6.3-astra` |
 
-Aliases (config `model-aliases`): `sol` → `gpt-5.6-sol`, `terra` → `gpt-5.6-terra`,
-`luna` → `gpt-5.6-luna`. Per-role overrides via `model-overrides` in `project.yaml`.
+Aliases (config `model-aliases`): `sol` → `gpt-6.2-sol`, `terra` → `gpt-6.1-terra`,
+`luna` → `gpt-6-luna`. Per-role overrides via `model-overrides` in `project.yaml`.
 
 ---
 

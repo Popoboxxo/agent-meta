@@ -1760,10 +1760,12 @@ _MODEL_LINE = re.compile(r"^model: (.*)$", re.MULTILINE)
 # values. Deliberately NOT "copy the current line": a role silently moving to
 # another tier (e.g. powerful -> fast) must still fail this gate. Extend only
 # when a model-generation bump lands; unmapped values are compared literally.
+# 2026-12-23 model-default refresh: Claude balanced/powerful/max moved to the
+# 5.6 IDs; frozen goldens keep their values and are ported here.
 _GOLDEN_MODEL_MAP = {
     "claude-haiku-4-5-20251001": "claude-haiku-5-5",
-    "claude-sonnet-5": "claude-sonnet-5-5",
-    "claude-opus-4-8": "claude-opus-5-5",
+    "claude-sonnet-5": "claude-sonnet-5-6",
+    "claude-opus-4-8": "claude-opus-5-6",
 }
 
 
@@ -1784,7 +1786,7 @@ def test_golden_model_port_keeps_tier_drift_visible():
     """A role moving tier (powerful -> fast) must not be masked by the port."""
     golden = "---\nname: x\nmodel: claude-opus-4-8\n---\nbody\n"
     ported = _port_golden_model_line(golden)
-    assert ported == golden.replace("claude-opus-4-8", "claude-opus-5-5")
+    assert ported == golden.replace("claude-opus-4-8", "claude-opus-5-6")
     assert ported != golden.replace("claude-opus-4-8", "claude-haiku-5-5")
     unmapped = "---\nmodel: claude-unknown-1\n---\n"
     assert _port_golden_model_line(unmapped) == unmapped
