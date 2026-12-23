@@ -7,9 +7,9 @@ detectors (:mod:`lib.doctor_detectors`) and returns a sorted
 the doctor tool set (``--out`` in the tmp-sink) belongs to the CLI (Task 0d.3).
 
 Since issue #1389 :func:`run_health` adds a second, non-registry report
-(``sync.py --health``) with four stable ``doctor.health.*`` checks for the
+(``sync.py --health``) with stable ``doctor.health.*`` checks for the
 installation state itself (checkout, generated roles, version drift, sync
-backups). It reuses :class:`DoctorReport` / ``report_to_dict`` so the
+backups, model library). It reuses :class:`DoctorReport` / ``report_to_dict`` so the
 ``--json`` contract stays one schema (``doctor-findings-v1``, ``summary.mode``).
 
 Severity rule (ADR-11, spec IC-22): effective severity = min(registry severity,
@@ -56,11 +56,12 @@ CHECK_DETECTOR_UNAVAILABLE = "doctor.detector-unavailable"
 CHECK_PROVIDER_FILTER = "doctor.provider-filter"
 # Issue #1389: additive read-only health mode (``sync.py --health``). The checks
 # are not registry entries: they describe the installation state itself, so they
-# always emit exactly one finding per check (INFO when healthy).
+# always emit at least one finding per check (INFO when healthy).
 HEALTH_FRAMEWORK_CHECKOUT = "doctor.health.framework-checkout"
 HEALTH_GENERATED_ROLES = "doctor.health.generated-roles"
 HEALTH_VERSION_DRIFT = "doctor.health.version-drift"
 HEALTH_SYNC_BACKUPS = "doctor.health.sync-backups"
+HEALTH_MODEL_LIBRARY = "doctor.health.model-library"
 # Thresholds mirror the sync-backup prune policy (scripts/lib/sync_pipeline.py:
 # SYNC_BACKUP_MAX_AGE_DAYS = 30, SYNC_BACKUP_MAX_TOTAL_PER_DIR = 30). They are
 # duplicated as plain constants to keep this read-only module independent of the
@@ -525,13 +526,16 @@ def _check_sync_backups(project_root: Path) -> DoctorFinding:
 
 def run_health(project_root: Path, agent_meta_root: Path, config: dict, *,
                providers: Sequence[str] | None = None) -> DoctorReport:
-    """Run the four additive health checks (issue #1389), read-only.
+    """Run the additive health checks (issue #1389), read-only.
 
     Unlike :func:`run_doctor` the report is not registry-driven: each check
-    always emits exactly one finding (INFO when healthy, ERROR/WARNING when
-    not). ``providers`` limits the generated-role check to the named active
-    providers; ``None`` checks all active providers of *config*.
+    always emits a finding (INFO when healthy, ERROR/WARNING when not); only
+    the model-library check may emit several. ``providers`` limits the
+    generated-role check to the named active providers; ``None`` checks all
+    active providers of *config*.
     """
+    from .doctor_model_library import model_library_findings
+
     project_root, agent_meta_root = Path(project_root), Path(agent_meta_root)
     config = config if isinstance(config, dict) else {}
     provider_config = load_providers_config(agent_meta_root, config)
@@ -545,6 +549,7 @@ def run_health(project_root: Path, agent_meta_root: Path, config: dict, *,
         _check_generated_roles(project_root, agent_meta_root, config, caps_map, names),
         _check_version_drift(project_root, agent_meta_root, config),
         _check_sync_backups(project_root),
+        *model_library_findings(project_root, agent_meta_root, config),
     ]
     return DoctorReport(
         findings=tuple(_dedupe(findings)), skipped=(), registry_version=0,

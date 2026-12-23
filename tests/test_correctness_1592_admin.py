@@ -122,7 +122,7 @@ def test_collect_models_corrupt_registry_returns_empty_without_raising(
     handler._send_json = _send_json
     handler._handle_get_models()
     assert captured["status"] == 200
-    assert captured["payload"] == {"models": []}
+    assert captured["payload"]["models"] == []
 
 
 def test_collect_models_corrupt_pricing_overlay_keeps_registry_models(
@@ -151,7 +151,7 @@ def test_collect_models_corrupt_pricing_overlay_keeps_registry_models(
     assert models[0]["input_source"] == "API"
 
 
-def test_collect_models_corrupt_override_registry_falls_back_to_framework_registry(
+def test_collect_models_master_ignores_meta_config_registry(
     tmp_path: Path,
 ) -> None:
     (tmp_path / "agents" / "1-generic").mkdir(parents=True)

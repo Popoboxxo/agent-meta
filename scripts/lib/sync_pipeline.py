@@ -2657,6 +2657,51 @@ def _sync_stage_auto_commit_allowlist(agent_meta_root, project_root, config, arg
     write_atomic(allowlist_path, json.dumps(resolved, indent=2, sort_keys=True) + "\n")
 
 
+def _sync_stage_model_library(
+    agent_meta_root: Path, project_root: Path, config: dict,
+    args: argparse.Namespace, log: SyncLog,
+) -> None:
+    """Seed a consumer's ``local`` model library once and report its drift.
+
+    No-op in the master and with ``model-library.source: global``. A dry run
+    (also ``--check``) writes nothing. Findings never fail the sync.
+    """
+    from lib import model_library
+
+    if (model_library.is_master(agent_meta_root, project_root)
+            or model_library.library_source(config) != "local"):
+        return
+    if not getattr(args, "dry_run", False):
+        try:
+            seeded = model_library.seed_local_library(agent_meta_root, project_root)
+        except SyncError as exc:
+            log.warning(f"model-library: not seeded: {exc}")
+            return
+        for path in seeded:
+            log.action("SEED", path.relative_to(project_root).as_posix(),
+                       "model library copy of the framework, frozen from now on")
+        if seeded:
+            log.note("model-library",
+                     "this project now uses its own frozen model library "
+                     "(model-library.source: local); set source: global to follow the framework")
+    registry = model_library.load_effective_registry(agent_meta_root, project_root, config)
+    if not registry:
+        log.warning("model-library: the local library is empty; run a sync or "
+                    "sync.py --update-models")
+        return
+    pending = model_library.upstream_not_adopted(agent_meta_root, project_root, config)
+    if pending:
+        log.note("model-library",
+                 f"{len(pending)} upstream model(s) not adopted (model-library.source: local); "
+                 "import once with --update-models --adopt-upstream")
+    missing = model_library.tier_models_missing(agent_meta_root, registry, config)
+    if missing:
+        names = ", ".join(f"{row['provider']}: {row['model']}" for row in missing)
+        log.warning(f"model-library: tier model(s) not in the local library: {names}. Run "
+                    "--update-models (or --update-models --adopt-upstream), or add them to "
+                    "model-library.entries")
+
+
 def _sync_stage_artifact_locations_resolved(
     agent_meta_root: Path, project_root: Path, config: dict,
     args: argparse.Namespace, log: SyncLog,

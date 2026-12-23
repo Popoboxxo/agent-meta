@@ -636,7 +636,8 @@ concrete models per provider and preset in [`config/tier-presets.yaml`](config/t
 Presets: `Cheap`, `Normal`, `Advanced`, `Expensive`, `Expensive as Hell`. `ultra` is never a role default;
 it is reached only through explicit overrides.
 
-Model registry refresh: `python scripts/sync.py --update-models`.
+Model library refresh: `python scripts/sync.py --update-models`. In a project it writes only `.meta-config/`; see
+[docs/howto/model-library.md](docs/howto/model-library.md).
 
 ## Admin UI and CLI
 
@@ -677,7 +678,7 @@ Full reference: [docs/api/cli-reference.md](docs/api/cli-reference.md). Most use
 | `--create-ext <role>` | Create a project extension file for a role |
 | `--create-rule`, `--create-hook`, `--create-command` | Scaffold project-specific artifacts |
 | `--add-skill <url>` | Register an external skill |
-| `--update-models` | Refresh the model registry |
+| `--update-models` | Refresh the model library (`--adopt-upstream`: import the framework library once) |
 | `--backup`, `--restore`, `--list-backups` | Back up and restore generated provider state |
 | `--admin`, `--admin-port` | Start the Admin UI |
 | `--viz`, `--viz-mode` | Viz dashboard and event logging |

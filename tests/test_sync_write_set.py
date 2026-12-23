@@ -45,6 +45,10 @@ _EXPECTED_NON_PROVIDER_WRITES = frozenset({
     ".meta-config/generated-file-hashes.json",  # stage 13 (drift baseline)
     ".meta-config/platform-defaults.resolved.yaml",  # stage 5c (gitignored)
     ".meta-config/artifact-locations.resolved.json",  # stage 14c (gitignored)
+    ".meta-config/generated/model-library-base.json",  # stage 2c (one-time library seed)
+    ".meta-config/generated/model-registry.json",
+    ".meta-config/model-curation.yaml",
+    ".meta-config/pricing-overlay.yaml",
     ".meta-config/env.sh",                    # common tail (gitignored)
     ".meta-config/env.ps1",
     ".meta-config/env.unset.sh",

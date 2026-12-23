@@ -51,6 +51,7 @@ REQUIRED_SEEDS = {
     "routing-examples-language-fallback", "routing-keyword-overlap-active",
     "variable-unreferenced", "tmp-sink-not-gitignored",
     "repo-containment-block-missing", "tmp-sink-outside-repo-or-system-temp",
+    "model-library-submodule-dirty",
 }
 
 

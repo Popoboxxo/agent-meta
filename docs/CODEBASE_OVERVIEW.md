@@ -1039,7 +1039,7 @@ in das `model:`-Frontmatter → die persistierte ID muss die lauffähige ID sein
 |----------|----------|-------|
 | `/api/models` | `GET` | Registry-Modelle inkl. Overlay-Preise |
 | `/api/models/active` | `GET` | Aktive Modelle (Curation angewandt) |
-| `/api/models/update` | `POST` | `sync.py --update-models` bzw. GitHub-Download bei Submodule-Override |
+| `/api/models/update` | `POST` | `sync.py --update-models` (Master: Framework-Registry, Consumer: `.meta-config/`) |
 | `/api/models/enable` · `/disable` · `/exclude` | `POST` | Curation-Flags pro Modell |
 | `/api/models-dev` | `GET` | models.dev-Katalog (Source: `sdk`/`api`/`error` inkl. Fetch-Failure-Reason) |
 | `/api/models-dev/refresh` | `POST` | Force-Refresh (API-First) |

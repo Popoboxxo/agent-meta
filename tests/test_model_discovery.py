@@ -551,8 +551,6 @@ def test_discover_models_falls_back_to_openrouter_when_platform_empty(tmp_path, 
 
 def test_discover_models_does_not_overwrite_on_empty_result(tmp_path, monkeypatch):
     """If all fetchers return [] but a populated registry exists, it must be preserved."""
-    import os
-
     from scripts.lib import model_discovery as md
 
     # Create a pre-existing registry with enough models
@@ -568,24 +566,11 @@ def test_discover_models_does_not_overwrite_on_empty_result(tmp_path, monkeypatc
     monkeypatch.setattr(md, "fetch_openrouter_models", lambda blacklist=None, timeout=None: [])
     monkeypatch.setattr(md, "fetch_opencode_zen_models", lambda blacklist=None: [])
     monkeypatch.setattr(md, "fetch_opencode_go_models", lambda blacklist=None, timeout=None: [])
-    monkeypatch.setattr(md, "_load_blacklist", lambda project_root: [])
     # The catalog layer would otherwise consult the real repository registry
     # and probe the local runtime (network/subprocess in a unit test).
     monkeypatch.setattr(md, "get_all_catalogs", lambda ctx, providers=None: [])
 
-    # Capture the real os.path.join before patching
-    real_join = os.path.join
-
-    def mock_join(*args):
-        """Route registry path to temp location, pass through others."""
-        result = real_join(*args)
-        if "model-registry.json" in result:
-            return str(registry_file)
-        return result
-
-    monkeypatch.setattr(md.os.path, "join", mock_join)
-
-    result = discover_models()
+    result = discover_models(_project_root=str(tmp_path))
 
     # Should return existing registry unchanged
     assert len(result.get("models", [])) == 20
@@ -1056,7 +1041,8 @@ def test_discover_models_catalog_context_is_discovery_scoped(tmp_path, monkeypat
     discover_models(_project_root=str(tmp_path))
 
     ctx = captured["ctx"]
-    assert ctx.exclude_sources == frozenset({"registry", "modelsdev"})
+    # Master run: the host-local runtime probe is excluded as well.
+    assert ctx.exclude_sources == frozenset({"registry", "modelsdev", "runtime"})
     assert ctx.modelsdev_loader is None
     assert ctx.resolve_registry_id is None
     assert ctx.timeout == 5.0

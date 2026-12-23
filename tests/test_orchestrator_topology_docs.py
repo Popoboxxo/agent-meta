@@ -1202,6 +1202,7 @@ _AC26_ALLOWED_NEW_PROPERTY_PREFIXES = (
     "se_output",
     "auto_commit",  # #1181: auto_commit authority grant
     "model-catalog-hotload",  # #1609: model catalog hotload opt-in (standalone model catalog wave)
+    "model-library",  # SPEC-model-library-update-models: standalone model library wave
     "git.merge-policy",  # #783: configurable merge policy is a standalone git config wave, not topology
     "git.merge-enforcement",  # #783: merge policy enforcement is part of the same standalone git config wave
     "git.provider-overrides",  # #783: per-provider merge policy overrides belong to the same standalone config wave

@@ -360,6 +360,16 @@ allow-committed-secrets: false
 # schreiben (providers.<namespace>.models; nur Provider mit catalog-write-target).
 # Bestehende Keys werden nie entfernt oder umformatiert (Rückbau manuell).
 # model-catalog-hotload: false
+#
+# Modell-Bibliothek (docs/howto/model-library.md) — Default: local.
+# local  = eigene Bibliothek in .meta-config/, einmalig aus dem Framework kopiert;
+#          Upstream nur per `sync.py --update-models --adopt-upstream`.
+# global = Framework-Bibliothek gilt, Projektdateien und entries ergaenzen sie.
+# model-library:
+#   source: local
+#   entries:                      # eigene Modelle, gewinnen bei gleicher ID
+#     - id: opencode-go/mein-modell
+#       provider: opencode-go
 
 # ------------------------------------------------------------------------------
 # 7. Orchestrator-Konfiguration / Orchestrator Architecture Configuration

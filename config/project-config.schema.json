@@ -681,6 +681,65 @@
       "description": "Issue #1609 (D3): the single project opt-in for the additive hot-write of missing provider catalog models into the project opencode.json(c). Default false -- without it no catalog model key is ever written. Only providers that declare 'catalog-write-target' in config/ai-providers.yaml are affected; existing keys are never removed or reformatted (manual rollback).",
       "default": false
     },
+    "model-library": {
+      "type": "object",
+      "description": "Model library of a consumer project (registry, prices, curation). See docs/howto/model-library.md. In the framework checkout only 'entries' has an effect.",
+      "additionalProperties": false,
+      "properties": {
+        "source": {
+          "type": "string",
+          "enum": [
+            "local",
+            "global"
+          ],
+          "default": "local",
+          "description": "local (default): only the project library in .meta-config/ (seeded once from the framework, then updated by sync.py --update-models; upstream changes arrive only via --adopt-upstream). global: framework library first, project files on top."
+        },
+        "entries": {
+          "type": "array",
+          "description": "Hand-maintained models. They always win over the library for the same id and are never touched by --update-models.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "provider"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Exact model id as used in the model field."
+              },
+              "provider": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Registry provider slug, e.g. anthropic or opencode-go."
+              },
+              "name": {
+                "type": "string",
+                "description": "Display name."
+              },
+              "input_cost_api": {
+                "type": "number",
+                "minimum": 0,
+                "description": "USD per 1M input tokens."
+              },
+              "output_cost_api": {
+                "type": "number",
+                "minimum": 0,
+                "description": "USD per 1M output tokens."
+              },
+              "context_length": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "Context window in tokens."
+              }
+            }
+          }
+        }
+      }
+    },
     "max-tokens-overrides": {
       "x-local-overlay": true,
       "type": "object",

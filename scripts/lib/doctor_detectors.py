@@ -43,6 +43,7 @@ from .doctor_predicates import (
 from .doctor_registry import COMMAND_ALLOWLIST, FORBIDDEN_ARGV
 from .frontmatter import parse_frontmatter_text, split_frontmatter
 from .io import yaml_safe_load
+from .model_library import dirty_framework_files
 from .path_guard import contained_path, is_inside, lexical_error, real_root
 from .repo_containment import TmpSinkError
 from .tmp_paths import resolve_tmp_paths
@@ -53,6 +54,7 @@ SYNC_LOG_REL = "sync.log"
 CAPABILITY_FILE_REL = "config/provider-capabilities.yaml"
 CHECK_ENVIRONMENT = "doctor.environment"
 CHECK_TMP_SINK = "doctor.tmp-sink-location"
+CHECK_MODEL_LIBRARY_DIRTY = "doctor.model-library-dirty"
 DEFAULT_COMMAND_TIMEOUT_S = 60
 _DIR_ARTIFACTS = ("rules_dir", "agents_dir", "skills_dir", "commands_dir")
 _TEMPLATE_ROOTS = ("agents", "rules", "templates", "snippets", "commands")
@@ -542,7 +544,16 @@ def _sink_hits(env: Env) -> list:
     return []
 
 
-_RUNNER_OWNED = {CHECK_ENVIRONMENT: _env_hits, CHECK_TMP_SINK: _sink_hits}
+def _library_dirty_hits(env: Env) -> list:
+    """CHECK_MODEL_LIBRARY_DIRTY: library files changed inside the submodule."""
+    dirty = dirty_framework_files(env.agent_meta_root, env.project_root)
+    return [Hit(name, quoted=clip(name),
+                severity=Severity.WARNING, ref_check=CHECK_MODEL_LIBRARY_DIRTY)
+            for name in dirty]
+
+
+_RUNNER_OWNED = {CHECK_ENVIRONMENT: _env_hits, CHECK_TMP_SINK: _sink_hits,
+                 CHECK_MODEL_LIBRARY_DIRTY: _library_dirty_hits}
 
 
 def resolve_check_function(source: str, check: str):

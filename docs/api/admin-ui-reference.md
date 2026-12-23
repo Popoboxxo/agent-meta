@@ -383,6 +383,7 @@ button stays unchanged. System Health & Audit renders the same coverage and labe
 - `catalog-namespaces` — per-provider namespace slugs used for namespaced ids and the registry filter.
 - `catalog-write-target` — per-provider write target for the OpenCode hot-write (`providers-models` or `providers-models:<ns>`).
 - `model-catalog-hotload` — project-level opt-in (`.meta-config/project.yaml`, default `false`); only `true` allows the hot-write into `opencode.json(c)`.
+- `model-library` — `source` (`local` default, `global`) and own `entries`. In a project, prices, curation and "Refresh via sync.py" write only below `.meta-config/`; `GET /api/models` returns `library: {role, source}`. See [Model Library](../howto/model-library.md).
 
 All catalog fields are snake_case in every layer (admin API, fleet wire, UI):
 `catalog_version`, never `catalogVersion`. Errors use one format everywhere:

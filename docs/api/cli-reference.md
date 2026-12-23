@@ -450,7 +450,8 @@ treating it as "all".
 | Flag | Description |
 |------|-------------|
 | `--clear-cache` | Clears the outcome cache. |
-| `--update-models` | Updates the model registry from provider APIs (OpenRouter, Zen, Go). |
+| `--update-models` | Updates the model library from public provider catalogs. Framework checkout: `config/generated/model-registry.json`; consumer project: only `.meta-config/generated/model-registry.json`. Lists tier models missing from the result (`--json` for one JSON object). Exit 1 without a project config or when the target lies inside the framework. Not combinable with `--dry-run`/`--check`. See [Model Library](../howto/model-library.md). |
+| `--adopt-upstream` | With `--update-models` and `model-library.source: local`: imports the framework's models, prices and curation once, without network. Own entries and changed values are kept. |
 | `--harness NAME` | Activates a harness from `config/harnesses/<NAME>.yaml` and enforces its write isolation: sync refuses to run when the project root lies outside the harness's declared checkout-root. Overrides the `AGENT_META_HARNESS` environment variable. See [Cross-Harness Dev-Isolation](../guides/cross-harness-dev-isolation.md). |
 
 ## Admin UI & External Skills

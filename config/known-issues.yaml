@@ -589,3 +589,20 @@ issues:
     fix-owner: project-config
     introduced-in: 2.0.0-beta.1
     fixed-in: null
+
+  # ---- model library --------------------------------------------------------
+  # fixed-in stays null: the code no longer writes there, but a modified
+  # checkout survives the upgrade until somebody resets it.
+  - id: model-library-submodule-dirty
+    title: Model library files were changed inside the agent-meta submodule
+    message: "An earlier --update-models or Admin UI save changed model files inside the agent-meta checkout."
+    applies_to: []
+    target: {artifact: project_config}
+    detector: {kind: finding-ref, check: doctor.model-library-dirty, source: doctor}
+    severity: WARNING
+    verified-state: VERIFIED-SOURCE
+    evidence: {kind: source, ref: "scripts/lib/model_library.py (dirty_framework_files)", date: '2026-12-23'}
+    fix-hint: Back up the changed values, reset the files in the submodule after user confirmation, then run sync.py --update-models in the project.
+    fix-owner: agent-meta-manager
+    introduced-in: null
+    fixed-in: null
