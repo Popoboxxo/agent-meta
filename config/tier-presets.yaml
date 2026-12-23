@@ -1,3 +1,9 @@
+# Provider coverage: Cheap, Advanced, Expensive and "Expensive as Hell" carry
+# entries for Claude, Gemini and Opencode only. For every other provider
+# (Codex, ZCode, KimiCode, Mammouth, ...) the ai-providers.yaml `model-tiers`
+# registry wins over a global preset's top-level `tiers` (model_resolution.py),
+# so these presets do not shift those providers' models. Add a
+# `providers.<P>.tiers` block here (or a project-local preset) to change that.
 Cheap:
   description: Flacht die Kurve radikal ab.
   tiers:
@@ -5,7 +11,7 @@ Cheap:
     fast: claude-haiku-5-5
     balanced: claude-haiku-5-5
     powerful: claude-haiku-5-5
-    max: claude-sonnet-5-5
+    max: claude-sonnet-5-6
   providers:
     Claude:
       tiers:
@@ -13,7 +19,7 @@ Cheap:
         fast: claude-haiku-5-5
         balanced: claude-haiku-5-5
         powerful: claude-haiku-5-5
-        max: claude-sonnet-5-5
+        max: claude-sonnet-5-6
     Gemini:
       tiers:
         nano: gemini-3.5-flash-medium
@@ -34,21 +40,21 @@ Normal:
   tiers:
     nano: claude-haiku-5-5
     fast: claude-haiku-5-5
-    balanced: claude-sonnet-5-5
-    powerful: claude-opus-5-5
-    max: claude-fable-5-1
+    balanced: claude-sonnet-5-6
+    powerful: claude-opus-5-6
+    max: claude-opus-5-6
   providers:
     Claude:
-      # #1086g (documented as-is, no behaviour change): here `max` equals `powerful`
-      # (claude-opus-5-5) and only `ultra` is the top model; the Gemini block below
-      # likewise maps max = powerful = ultra.
+      # max and ultra both map to Opus (claude-opus-5-6), same as `powerful`;
+      # consistent with the ai-providers.yaml registry (supersedes #1086g).
+      # The Gemini block below likewise maps max = powerful = ultra.
       tiers:
         nano: claude-haiku-5-5
         fast: claude-haiku-5-5
-        balanced: claude-sonnet-5-5
-        powerful: claude-opus-5-5
-        max: claude-opus-5-5
-        ultra: claude-fable-5-1
+        balanced: claude-sonnet-5-6
+        powerful: claude-opus-5-6
+        max: claude-opus-5-6
+        ultra: claude-opus-5-6
     Gemini:
       tiers:
         nano: gemini-3.5-flash-medium
@@ -67,11 +73,11 @@ Normal:
         ultra: opencode-go/kimi-k3
     Codex:
       tiers:
-        nano: gpt-5.4-mini
-        fast: gpt-5.4
-        balanced: gpt-5.3-codex-spark
-        powerful: gpt-5.5
-        max: gpt-5.6
+        nano: gpt-6-luna
+        fast: gpt-6-luna
+        balanced: gpt-6.1-terra
+        powerful: gpt-6.2-sol
+        max: gpt-6.3-astra
     ZCode:
       tiers:
         nano: glm-5.3-flash
@@ -90,18 +96,18 @@ Advanced:
   description: Shifft alles eine Stufe nach oben.
   tiers:
     nano: claude-haiku-5-5
-    fast: claude-sonnet-5-5
-    balanced: claude-opus-5-5
-    powerful: claude-fable-5-1
-    max: claude-fable-5-1
+    fast: claude-sonnet-5-6
+    balanced: claude-opus-5-6
+    powerful: claude-opus-5-6
+    max: claude-opus-5-6
   providers:
     Claude:
       tiers:
         nano: claude-haiku-5-5
-        fast: claude-sonnet-5-5
-        balanced: claude-opus-5-5
-        powerful: claude-fable-5-1
-        max: claude-fable-5-1
+        fast: claude-sonnet-5-6
+        balanced: claude-opus-5-6
+        powerful: claude-opus-5-6
+        max: claude-opus-5-6
     Gemini:
       tiers:
         nano: gemini-3.5-flash-medium
@@ -119,19 +125,19 @@ Advanced:
 Expensive:
   description: Sehr starker Shift.
   tiers:
-    nano: claude-sonnet-5-5
-    fast: claude-opus-5-5
-    balanced: claude-fable-5-1
-    powerful: claude-fable-5-1
-    max: claude-fable-5-1
+    nano: claude-sonnet-5-6
+    fast: claude-opus-5-6
+    balanced: claude-opus-5-6
+    powerful: claude-opus-5-6
+    max: claude-opus-5-6
   providers:
     Claude:
       tiers:
-        nano: claude-sonnet-5-5
-        fast: claude-opus-5-5
-        balanced: claude-fable-5-1
-        powerful: claude-fable-5-1
-        max: claude-fable-5-1
+        nano: claude-sonnet-5-6
+        fast: claude-opus-5-6
+        balanced: claude-opus-5-6
+        powerful: claude-opus-5-6
+        max: claude-opus-5-6
     Gemini:
       tiers:
         nano: gemini-3.5-flash-high
@@ -149,19 +155,19 @@ Expensive:
 Expensive as Hell:
   description: Fast alle Agenten laufen auf powerful oder max.
   tiers:
-    nano: claude-opus-5-5
-    fast: claude-fable-5-1
-    balanced: claude-fable-5-1
-    powerful: claude-fable-5-1
-    max: claude-fable-5-1
+    nano: claude-opus-5-6
+    fast: claude-opus-5-6
+    balanced: claude-opus-5-6
+    powerful: claude-opus-5-6
+    max: claude-opus-5-6
   providers:
     Claude:
       tiers:
-        nano: claude-opus-5-5
-        fast: claude-fable-5-1
-        balanced: claude-fable-5-1
-        powerful: claude-fable-5-1
-        max: claude-fable-5-1
+        nano: claude-opus-5-6
+        fast: claude-opus-5-6
+        balanced: claude-opus-5-6
+        powerful: claude-opus-5-6
+        max: claude-opus-5-6
     Gemini:
       tiers:
         nano: gemini-3.1-pro-low

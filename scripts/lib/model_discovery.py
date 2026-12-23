@@ -93,13 +93,31 @@ _CATALOG_DISCOVERY_EXCLUDE_SOURCES = frozenset({"registry", "modelsdev"})
 # and expose the pre-4.6 aliases as additional entries with ``name`` prefixed
 # ``(alias)`` so they surface in the UI but are visually distinct.
 ANTHROPIC_FALLBACK_MODELS: list[dict[str, Any]] = [
-    # Current generation (2026-10-08)
+    # Current generation (2026-12-23; retired sonnet-4-5 and opus-4-1 dropped)
     {
         "id": "claude-fable-5-1",
         "name": "Claude Fable 5.1",
         "provider": "anthropic",
         "input_cost_api": 10.00,
         "output_cost_api": 50.00,
+        "context_length": 1000000,
+        "tier": "Standard",
+    },
+    {
+        "id": "claude-opus-5-6",
+        "name": "Claude Opus 5.6",
+        "provider": "anthropic",
+        "input_cost_api": 4.00,
+        "output_cost_api": 20.00,
+        "context_length": 1000000,
+        "tier": "Standard",
+    },
+    {
+        "id": "claude-sonnet-5-6",
+        "name": "Claude Sonnet 5.6",
+        "provider": "anthropic",
+        "input_cost_api": 2.00,
+        "output_cost_api": 10.00,
         "context_length": 1000000,
         "tier": "Standard",
     },
@@ -195,24 +213,6 @@ ANTHROPIC_FALLBACK_MODELS: list[dict[str, Any]] = [
         "tier": "Standard",
     },
     {
-        "id": "claude-sonnet-4-5-20250929",
-        "name": "Claude Sonnet 4.5",
-        "provider": "anthropic",
-        "input_cost_api": 3.00,
-        "output_cost_api": 15.00,
-        "context_length": 200000,
-        "tier": "Standard",
-    },
-    {
-        "id": "claude-sonnet-4-5",
-        "name": "(alias) Claude Sonnet 4.5",
-        "provider": "anthropic",
-        "input_cost_api": 3.00,
-        "output_cost_api": 15.00,
-        "context_length": 200000,
-        "tier": "Standard",
-    },
-    {
         "id": "claude-opus-4-5-20251101",
         "name": "Claude Opus 4.5",
         "provider": "anthropic",
@@ -227,15 +227,6 @@ ANTHROPIC_FALLBACK_MODELS: list[dict[str, Any]] = [
         "provider": "anthropic",
         "input_cost_api": 5.00,
         "output_cost_api": 25.00,
-        "context_length": 200000,
-        "tier": "Standard",
-    },
-    {
-        "id": "claude-opus-4-1-20250805",
-        "name": "Claude Opus 4.1 (deprecated, retires 2026-08-05)",
-        "provider": "anthropic",
-        "input_cost_api": 15.00,
-        "output_cost_api": 75.00,
         "context_length": 200000,
         "tier": "Standard",
     },
@@ -255,15 +246,6 @@ ANTHROPIC_FALLBACK_MODELS: list[dict[str, Any]] = [
         "input_cost_api": 10.00,
         "output_cost_api": 50.00,
         "context_length": 1000000,
-        "tier": "Standard",
-    },
-    {
-        "id": "claude-opus-4-1",
-        "name": "(alias) Claude Opus 4.1 (deprecated, retires 2026-08-05)",
-        "provider": "anthropic",
-        "input_cost_api": 15.00,
-        "output_cost_api": 75.00,
-        "context_length": 200000,
         "tier": "Standard",
     },
 ]

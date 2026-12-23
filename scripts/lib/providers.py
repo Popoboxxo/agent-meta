@@ -482,15 +482,14 @@ def load_providers_config(
                 "model-tiers": {
                     "nano": "claude-haiku-5-5",
                     "fast": "claude-haiku-5-5",
-                    "balanced": "claude-sonnet-5-5",
-                    "powerful": "claude-opus-5-5",
-                    "max": "claude-fable-5-1",
+                    "balanced": "claude-sonnet-5-6",
+                    "powerful": "claude-opus-5-6",
+                    "max": "claude-opus-5-6",
                 },
                 "model-aliases": {
                     "haiku": "claude-haiku-5-5",
-                    "sonnet": "claude-sonnet-5-5",
-                    "opus": "claude-opus-5-5",
-                    "fable": "claude-fable-5-1",
+                    "sonnet": "claude-sonnet-5-6",
+                    "opus": "claude-opus-5-6",
                 },
             }
         }

@@ -17,9 +17,9 @@ description = "Einstiegspunkt für alle Entwicklungsaufgaben — koordiniert all
 
 # Resolved model ID (agent-transform: model: inject) — tier mapping from the
 # Codex `model-tiers` table in config/ai-providers.yaml (orchestrator runs on
-# tier `balanced` → gpt-5.3-codex-spark).
+# tier `balanced` → gpt-6.1-terra).
 # Omitted entirely when model resolution is empty (inherit main-chat model).
-model = "gpt-5.3-codex-spark"
+model = "gpt-6.1-terra"
 
 # Static extra fields from agent-transform: extra-fields — the per-agent
 # sandbox posture (Codex writes outside the workspace only with this set).
