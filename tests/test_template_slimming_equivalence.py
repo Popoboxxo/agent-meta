@@ -585,6 +585,10 @@ Golden rebaseline log (the frozen set is edited only with a documented reason):
   entry changed. ``_FIXTURE_TREES`` and ``_GOLDEN_CORPUS_SHA256`` were
   re-pinned accordingly (diff manifest entry in
   ``tests/fixtures/slimming-golden/README.md``).
+* Model library (``agent-meta-manager.md 2.2.0 -> 2.3.0``): the
+  ``agent-meta-manager`` golden gains ``## 8d. Model library`` plus the pointers
+  to it and its two version pins; no other golden or normalization entry changed
+  (diff manifest entry in ``tests/fixtures/slimming-golden/README.md``).
 
 The gate is network-free, writes nothing into the repository (the render target
 is a pytest ``tmp_path``) and renders the corpus once per module (~5s).

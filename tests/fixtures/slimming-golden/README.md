@@ -626,3 +626,12 @@ substitutions (`{{AGENT_META_REL_PATH}}` -> `.agent-meta/`, `{{SKILLS_DIR}}`
 -> `.claude/skills`). The other 57 goldens, `_GOLDEN_ROLE_COUNT` (58) and the
 normalization table are unchanged. The AC-T4 digest and
 `_GOLDEN_CORPUS_SHA256` were re-pinned accordingly.
+
+## Diff manifest — model library (2026-12-23)
+
+**Reason:** intended template change, not a test fix. `agent-meta-manager.md`
+`2.2.0 -> 2.3.0` adds `## 8d. Model library (local/global)`, points §8b/§8c, the
+§3 table and the submodule rules at it and adds one row to the §19 index; the two
+frontmatter pins move with the version. Patched in from the template with the
+render-env substitutions. The other 57 goldens, `_GOLDEN_ROLE_COUNT` (58) and
+the normalization table are unchanged.
