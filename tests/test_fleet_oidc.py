@@ -18,6 +18,7 @@ import json
 import sys
 import threading
 import time
+import types
 from pathlib import Path
 from typing import Any
 
@@ -350,6 +351,40 @@ def test_audit_has_no_token_and_no_claims(tmp_path: Path) -> None:
                                    "command_id", "command", "actor", "detail"}
             assert record["instance_id"] is None and record["command_id"] is None
             assert "claims" not in record["detail"]
+
+
+def _ok_records(registry: Any) -> list[dict]:
+    return [record for record in _audit_records(registry)
+            if record["event"] == "auth_oidc" and record["outcome"] == "ok"]
+
+
+def test_successful_reads_are_audited_once_but_every_post(tmp_path: Path) -> None:
+    with _running_server(tmp_path, validator=_validator()) as (server, _token, registry):
+        admin = _jwt("fleet-admin")
+        for _ in range(5):
+            _http(server, "GET", "/api/instances", token=admin)
+        for _ in range(2):
+            _http(server, "POST", "/api/instances/x/commands", token=admin,
+                  body={"type": "get-logs"})
+        assert len(_ok_records(registry)) == 3
+        # Another subject or level is a new identity and gets its own line.
+        _http(server, "GET", "/api/instances", token=_jwt("fleet-admin", sub="other"))
+        _http(server, "GET", "/api/instances", token=_jwt("fleet-viewer"))
+        assert len(_ok_records(registry)) == 5
+
+
+def test_audit_ok_is_due_again_after_the_interval(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    with _running_server(tmp_path) as (server, _token, _registry_obj):
+        now = [1000.0]
+        monkeypatch.setattr(fleet_server, "time",
+                            types.SimpleNamespace(monotonic=lambda: now[0]))
+        assert server.audit_ok_due("a:3")
+        now[0] += fleet_server.AUDIT_OK_INTERVAL - 1
+        assert not server.audit_ok_due("a:3")
+        now[0] += 1
+        assert server.audit_ok_due("a:3")
+        monkeypatch.undo()
 
 
 # --------------------------------------------------------------------------- #

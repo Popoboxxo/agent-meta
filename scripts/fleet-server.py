@@ -66,6 +66,7 @@ POLL_MAX_WAIT, POLL_BATCH, DASHBOARD_WAIT = 25.0, 4, 20.0
 NONCE_TTL = 60                  # confirmation nonce lifetime in seconds (IC-14)
 INSTANCE_BODY_LIMIT, DASHBOARD_BODY_LIMIT = 1 << 20, 64 << 10
 REQUEST_DEADLINE, HANDLER_TIMEOUT, PREAUTH_LIMIT = 10.0, 35.0, 8
+AUDIT_OK_INTERVAL, AUDIT_OK_KEYS = 900, 1024  # one "auth_oidc ok" line per read identity
 TERMINAL_STATES = frozenset({"ok", "error", "rejected", "expired"})
 ACK_TRANSITIONS = {"delivered": ("accepted", "ok", "error", "rejected"),
                    "accepted": ("ok", "error")}
@@ -877,10 +878,12 @@ class FleetHandler(BaseHTTPRequestHandler):
             server.audit.append("auth_oidc", outcome="denied", actor="oidc",
                                 detail=f"insufficient_role sub={subject_hash}")
             raise _HttpError("insufficient_role", "token grants no fleet role", 403)
-        server.audit.append(
-            "auth_oidc", outcome="ok", actor="oidc",
-            detail=f"role={','.join(access.roles) or '-'} "
-                   f"level={access.level} sub={subject_hash}")
+        # The dashboard polls every 5 s: reads are throttled, every POST is logged.
+        if self.command == "POST" or server.audit_ok_due(f"{subject_hash}:{access.level}"):
+            server.audit.append(
+                "auth_oidc", outcome="ok", actor="oidc",
+                detail=f"role={','.join(access.roles) or '-'} "
+                       f"level={access.level} sub={subject_hash}")
         return _Principal(level=access.level, actor="oidc", roles=access.roles,
                           via_oidc=True)
 
@@ -1066,6 +1069,7 @@ class FleetHTTPServer(ThreadingHTTPServer):
         self.poll_slots = threading.BoundedSemaphore(MAX_INSTANCES)
         self._poll_lock, self._polls = threading.Lock(), {}
         self._preauth_lock, self._preauth = threading.Lock(), {}
+        self._audit_ok_lock, self._audit_ok = threading.Lock(), {}
         self._local = threading.local()
         super().__init__(address, handler)
 
@@ -1125,6 +1129,18 @@ class FleetHTTPServer(ThreadingHTTPServer):
             if self._preauth.get(ip):
                 self._preauth[ip] -= 1
         self._local.preauth_ip = None
+
+    def audit_ok_due(self, key: str) -> bool:
+        """True when ``key`` had no audited success within ``AUDIT_OK_INTERVAL``."""
+        now = time.monotonic()
+        with self._audit_ok_lock:
+            last = self._audit_ok.get(key)
+            if last is not None and now - last < AUDIT_OK_INTERVAL:
+                return False
+            if len(self._audit_ok) >= AUDIT_OK_KEYS:
+                self._audit_ok.clear()  # bounded memory; costs a few extra lines
+            self._audit_ok[key] = now
+            return True
 
     def _handshake(self, request: Any, ip: str) -> Any:
         """Run the TLS handshake in the worker thread inside the 10 s deadline."""
