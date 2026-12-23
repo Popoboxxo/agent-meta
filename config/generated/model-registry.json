@@ -1378,66 +1378,6 @@
       "tier": "Standard"
     },
     {
-      "id": "opencode/big-pickle",
-      "name": "big-pickle",
-      "provider": "opencode",
-      "tier": "Standard"
-    },
-    {
-      "id": "opencode/deepseek-v4.1-flash-free",
-      "name": "deepseek-v4.1-flash-free",
-      "provider": "opencode",
-      "tier": "Standard"
-    },
-    {
-      "id": "opencode/flint-v1.1-free",
-      "name": "flint-v1.1-free",
-      "provider": "opencode",
-      "tier": "Standard"
-    },
-    {
-      "id": "opencode/hy4-flash-free",
-      "name": "hy4-flash-free",
-      "provider": "opencode",
-      "tier": "Standard"
-    },
-    {
-      "id": "opencode/iceman-free",
-      "name": "iceman-free",
-      "provider": "opencode",
-      "tier": "Standard"
-    },
-    {
-      "id": "opencode/mimo-v2.6-flash-free",
-      "name": "mimo-v2.6-flash-free",
-      "provider": "opencode",
-      "tier": "Standard"
-    },
-    {
-      "id": "opencode/muse-ember-1.1-free",
-      "name": "muse-ember-1.1-free",
-      "provider": "opencode",
-      "tier": "Standard"
-    },
-    {
-      "id": "opencode/nemotron-3.5-lightning-free",
-      "name": "nemotron-3.5-lightning-free",
-      "provider": "opencode",
-      "tier": "Standard"
-    },
-    {
-      "id": "opencode/nemotron-3.5-super-vl-free",
-      "name": "nemotron-3.5-super-vl-free",
-      "provider": "opencode",
-      "tier": "Standard"
-    },
-    {
-      "id": "opencode/subq-savant-1.4-free",
-      "name": "subq-savant-1.4-free",
-      "provider": "opencode",
-      "tier": "Standard"
-    },
-    {
       "id": "commandcode/claude-sonnet-5-6",
       "name": "Claude Sonnet 5.6",
       "provider": "commandcode",
