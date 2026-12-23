@@ -619,7 +619,8 @@ def _client_tls_context() -> ssl.SSLContext:
 @contextlib.contextmanager
 def _running_server(tmp_path: Path, *, registry: Any = None,
                     admin_token: str | None = None,
-                    cert_pair: tuple[Path, Path] | None = None) -> Any:
+                    cert_pair: tuple[Path, Path] | None = None,
+                    oidc_validator: Any = None) -> Any:
     """Start a ``FleetHTTPServer`` on an ephemeral loopback port."""
     if registry is None:
         registry = _registry(tmp_path / "state")
@@ -630,7 +631,8 @@ def _running_server(tmp_path: Path, *, registry: Any = None,
     server = fleet_server.FleetHTTPServer(
         (LOOPBACK, 0), fleet_server.FleetHandler, registry=registry,
         broker=fleet_server.CommandBroker(registry.audit), admin_token=token,
-        ui_path=SERVER_UI, ssl_context=ssl_context)
+        ui_path=SERVER_UI, ssl_context=ssl_context,
+        oidc_validator=oidc_validator)
     thread = threading.Thread(target=server.serve_forever,
                               kwargs={"poll_interval": 0.02}, daemon=True)
     thread.start()
@@ -1504,3 +1506,24 @@ def test_cross_origin_get_is_not_blocked(tmp_path: Path) -> None:
     with _running_server(tmp_path) as (server, token):
         assert _http(server, "GET", "/api/instances", token=token,
                      headers={"Sec-Fetch-Site": "cross-site"})[0] == 200
+
+
+def test_logout_routes(tmp_path: Path) -> None:
+    fleet_auth = sys.modules["lib.fleet_auth"]
+    validator = fleet_auth.OidcValidator("https://idp.test", "fleet", {"keys": []})
+    validator.end_session_endpoint = "https://idp.test/end"
+    validator.post_logout_redirect_uri = "https://fleet.test/logged-out"
+    with _running_server(tmp_path, oidc_validator=validator) as (server, _token):
+        status, headers, _raw = _http(server, "GET", "/logout")
+        assert status == 302
+        assert headers["location"] == fleet_auth.logout_location(
+            "https://idp.test/end", "https://fleet.test/logged-out")
+        assert headers["cache-control"] == "no-store"
+        # The IdP may append a query (e.g. state) to the registered URI.
+        status, headers, raw = _http(server, "GET", "/logged-out?state=x")
+        assert status == 200 and headers["content-type"].startswith("text/html")
+        assert "Abgemeldet" in raw.decode("utf-8") and b"<script" not in raw
+        assert _http(server, "POST", "/logout", body={})[0] == 404
+    with _running_server(tmp_path) as (server, _token):
+        assert _http(server, "GET", "/logout")[0] == 404
+        assert _http(server, "GET", "/logged-out")[0] == 404

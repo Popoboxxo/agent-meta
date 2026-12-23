@@ -18,6 +18,7 @@ import shutil
 import subprocess
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any
@@ -777,6 +778,74 @@ def test_build_oidc_validator_reports_unreachable_jwks(
     with pytest.raises(fleet_auth.FleetAuthError) as exc_info:
         fleet_auth.build_oidc_validator(config, fetch=broken)
     assert _code(exc_info) == "jwks_unavailable"
+
+
+# --------------------------------------------------------------------------- #
+# RP-initiated logout                                                         #
+# --------------------------------------------------------------------------- #
+
+
+def test_logout_location() -> None:
+    location = fleet_auth.logout_location(
+        "https://idp.test/logout", "https://fleet.test/logged-out")
+    assert location.startswith("/oauth2/sign_out?rd=")
+    target = urllib.parse.unquote(location.split("rd=", 1)[1])
+    assert target == ("https://idp.test/logout?id_token_hint={id_token}"
+                      "&post_logout_redirect_uri=https%3A%2F%2Ffleet.test%2Flogged-out")
+    assert "%3Fp%3D1%26id_token_hint%3D" in fleet_auth.logout_location(
+        "https://idp.test/logout?p=1", "")
+    assert fleet_auth.logout_location("", "x") == "/oauth2/sign_out?rd=%2Flogged-out"
+
+
+@pytest.mark.parametrize("jwks_uri", ["", "https://idp.test/keys"])
+@pytest.mark.parametrize("configured,advertised,expected", [
+    ("", "https://idp.test/end", "https://idp.test/end"),
+    ("https://other.test/end", "https://idp.test/end", "https://other.test/end"),
+    ("", None, ""),
+    ("", "http://idp.test/end", ""),
+    ("", 5, ""),
+])
+def test_end_session_endpoint_resolution(jwks_uri: str, configured: str,
+                                         advertised: Any, expected: str) -> None:
+    document = {"issuer": ISSUER, "jwks_uri": "https://idp.test/keys"}
+    if advertised:
+        document["end_session_endpoint"] = advertised
+
+    def fetch(uri: str, timeout: float) -> bytes:
+        body = document if uri.endswith("openid-configuration") else make_jwks(jwk())
+        return json.dumps(body).encode()
+
+    config = fleet_auth.auth_config_from_mapping({"oidc": {
+        "enabled": True, "issuer": ISSUER, "audience": "a", "jwks_uri": jwks_uri,
+        "end_session_endpoint": configured,
+        "post_logout_redirect_uri": "https://fleet.test/logged-out"}})
+    validator = fleet_auth.build_oidc_validator(config, fetch=fetch)
+    assert validator.end_session_endpoint == expected
+    assert validator.post_logout_redirect_uri == "https://fleet.test/logged-out"
+
+
+@pytest.mark.parametrize("error", [
+    OSError("down"), ValueError("bad"),
+    fleet_auth.FleetAuthError("config_invalid", "foreign issuer")])
+def test_logout_discovery_failure_does_not_prevent_the_start(error: Exception) -> None:
+    def fetch(uri: str, timeout: float) -> bytes:
+        if uri.endswith("openid-configuration"):
+            raise error
+        return json.dumps(make_jwks(jwk())).encode()
+
+    config = fleet_auth.auth_config_from_mapping({"oidc": {
+        "enabled": True, "issuer": ISSUER, "audience": "a",
+        "jwks_uri": "https://idp.test/keys"}})
+    assert fleet_auth.build_oidc_validator(config, fetch=fetch).end_session_endpoint == ""
+
+
+def test_configured_end_session_endpoint_must_be_https() -> None:
+    config = fleet_auth.auth_config_from_mapping({"oidc": {
+        "enabled": True, "issuer": ISSUER, "audience": "a",
+        "end_session_endpoint": "http://idp.test/end"}})
+    with pytest.raises(fleet_auth.FleetAuthError) as exc_info:
+        fleet_auth.build_oidc_validator(config, fetch=CountingFetch({}))
+    assert _code(exc_info) == "config_invalid"
 
 
 # --------------------------------------------------------------------------- #

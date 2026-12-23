@@ -43,6 +43,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote, urlencode
 
 # -- stable error codes (issue #1518, section 3.3) -------------------------
 
@@ -265,6 +266,10 @@ class OidcValidator:
     ``current`` is an optional callable returning the key set to use for this
     verify (:meth:`JwksCache.get`), so keys the IdP removed expire with the TTL.
     """
+
+    #: Logout targets, set by :func:`build_oidc_validator`; ``""`` means none.
+    end_session_endpoint: str = ""
+    post_logout_redirect_uri: str = ""
 
     def __init__(self, issuer: str, audience: str | Sequence[str],
                  jwks: Mapping[str, Any], leeway: int = 30, *,
@@ -526,9 +531,9 @@ class JwksCache:
             return document
 
 
-def discover_jwks_uri(issuer: str, timeout: float = 5.0, *,
-                      fetch: Callable[[str, float], Any] | None = None) -> str:
-    """Resolve ``jwks_uri`` from ``<issuer>/.well-known/openid-configuration``."""
+def _discovery_document(issuer: str, timeout: float,
+                        fetch: Callable[[str, float], Any] | None) -> dict[str, Any]:
+    """Load ``<issuer>/.well-known/openid-configuration`` and check its issuer."""
     if not isinstance(issuer, str) or not issuer.strip():
         raise FleetAuthError(ERROR_CONFIG_INVALID, "issuer is required")
     base = _require_https_uri(issuer, "issuer").rstrip("/")
@@ -540,11 +545,32 @@ def discover_jwks_uri(issuer: str, timeout: float = 5.0, *,
         raise FleetAuthError(
             ERROR_CONFIG_INVALID,
             f"discovery issuer {advertised!r} does not match {issuer!r}")
+    return document
+
+
+def _document_jwks_uri(document: Mapping[str, Any]) -> str:
     jwks_uri = document.get("jwks_uri")
     if not isinstance(jwks_uri, str) or not jwks_uri.strip():
         raise FleetAuthError(ERROR_CONFIG_INVALID,
                              "discovery document has no jwks_uri")
     return _require_https_uri(jwks_uri, "discovery jwks_uri")
+
+
+def discover_jwks_uri(issuer: str, timeout: float = 5.0, *,
+                      fetch: Callable[[str, float], Any] | None = None) -> str:
+    """Resolve ``jwks_uri`` from ``<issuer>/.well-known/openid-configuration``."""
+    return _document_jwks_uri(_discovery_document(issuer, timeout, fetch))
+
+
+def logout_location(end_session_endpoint: str, post_logout_redirect_uri: str) -> str:
+    """RP-initiated logout via oauth2-proxy, which substitutes ``{id_token}``."""
+    if not end_session_endpoint:
+        return "/oauth2/sign_out?rd=%2Flogged-out"
+    query = "id_token_hint={id_token}"
+    if post_logout_redirect_uri:
+        query += "&" + urlencode({"post_logout_redirect_uri": post_logout_redirect_uri})
+    separator = "&" if "?" in end_session_endpoint else "?"
+    return "/oauth2/sign_out?rd=" + quote(end_session_endpoint + separator + query, safe="")
 
 
 # -- configuration --------------------------------------------------------
@@ -563,6 +589,8 @@ class OidcConfig:
         default_factory=lambda: dict(DEFAULT_ROLE_MAP))
     leeway_seconds: int = 30
     jwks_ttl_seconds: int = 300
+    end_session_endpoint: str = ""
+    post_logout_redirect_uri: str = ""
 
 
 @dataclass(frozen=True)
@@ -626,7 +654,8 @@ def auth_config_from_mapping(auth: Any) -> AuthConfig:
         raise FleetAuthError(ERROR_CONFIG_INVALID, "auth.oidc must be a mapping")
     raw_oidc = raw_oidc or {}
     allowed = {"enabled", "issuer", "audience", "jwks_uri", "role_claim",
-               "role_map", "leeway_seconds", "jwks_ttl_seconds"}
+               "role_map", "leeway_seconds", "jwks_ttl_seconds",
+               "end_session_endpoint", "post_logout_redirect_uri"}
     unknown = set(raw_oidc) - allowed
     if unknown:
         raise FleetAuthError(
@@ -661,6 +690,11 @@ def auth_config_from_mapping(auth: Any) -> AuthConfig:
             raw_oidc.get("leeway_seconds"), "auth.oidc.leeway_seconds", 30),
         jwks_ttl_seconds=_require_non_negative_int(
             raw_oidc.get("jwks_ttl_seconds"), "auth.oidc.jwks_ttl_seconds", 300),
+        end_session_endpoint=_require_str(
+            raw_oidc.get("end_session_endpoint"), "auth.oidc.end_session_endpoint"),
+        post_logout_redirect_uri=_require_str(
+            raw_oidc.get("post_logout_redirect_uri"),
+            "auth.oidc.post_logout_redirect_uri"),
     )
     return AuthConfig(
         oidc=oidc,
@@ -702,6 +736,8 @@ def build_oidc_validator(config: AuthConfig, *,
     Resolves the JWKS URI (``auth.oidc.jwks_uri`` or OIDC discovery), loads the
     key set once and wires the rate-limited forced refresh into the validator.
     Issuer and JWKS URI must be ``https://`` (rejected here at build time).
+    The logout endpoint is optional: config wins over discovery, and a failing
+    discovery never prevents the start when ``jwks_uri`` is configured.
     Raises :class:`FleetAuthError` on incomplete config or unreachable JWKS.
     """
     oidc = config.oidc
@@ -714,10 +750,15 @@ def build_oidc_validator(config: AuthConfig, *,
         raise FleetAuthError(ERROR_CONFIG_INVALID,
                              "auth.oidc.enabled requires auth.oidc.audience")
     issuer = _require_https_uri(oidc.issuer, "auth.oidc.issuer")
+    end_session = oidc.end_session_endpoint and _require_https_uri(
+        oidc.end_session_endpoint, "auth.oidc.end_session_endpoint")
+    document: Mapping[str, Any] | None = None
     try:
-        jwks_uri = (_require_https_uri(oidc.jwks_uri, "auth.oidc.jwks_uri")
-                    if oidc.jwks_uri else discover_jwks_uri(issuer, timeout,
-                                                           fetch=fetch))
+        if oidc.jwks_uri:
+            jwks_uri = _require_https_uri(oidc.jwks_uri, "auth.oidc.jwks_uri")
+        else:
+            document = _discovery_document(issuer, timeout, fetch)
+            jwks_uri = _document_jwks_uri(document)
     except (OSError, ValueError) as exc:  # includes FleetAuthError
         if isinstance(exc, FleetAuthError) and exc.code == ERROR_CONFIG_INVALID:
             raise
@@ -730,8 +771,19 @@ def build_oidc_validator(config: AuthConfig, *,
     except FleetAuthError as exc:
         raise FleetAuthError(ERROR_JWKS_UNAVAILABLE,
                              f"cannot load JWKS from {jwks_uri}: {exc}") from exc
-    return OidcValidator(
+    if not end_session:
+        try:
+            if document is None:
+                document = _discovery_document(issuer, timeout, fetch)
+            end_session = _require_https_uri(
+                str(document.get("end_session_endpoint")), "end_session_endpoint")
+        except (OSError, ValueError):  # includes FleetAuthError
+            end_session = ""
+    validator = OidcValidator(
         issuer, oidc.audience, keys,
         leeway=oidc.leeway_seconds, role_claim=oidc.role_claim,
         role_map=oidc.role_map, refresh=lambda: cache.get(force=True),
         current=cache.get)
+    validator.end_session_endpoint = end_session
+    validator.post_logout_redirect_uri = oidc.post_logout_redirect_uri
+    return validator

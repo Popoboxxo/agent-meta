@@ -43,7 +43,7 @@ if str(_SCRIPTS_DIR) not in sys.path:
 
 from lib import fleet_protocol
 from lib.fleet_auth import (FleetAuthError, OidcValidator, build_oidc_validator,
-                            load_auth_config)
+                            load_auth_config, logout_location)
 from lib.fleet_protocol import (
     AuditLog, FleetProtocolError, cert_fingerprint, cleanup_private_temps,
     create_private_file, hash_token, new_token, private_temp_path, read_secret_file,
@@ -75,6 +75,15 @@ COMMAND_KEYS = ("command_id", "instance_id", "type", "state", "result", "error",
 CSP = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
        "connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; "
        "frame-ancestors 'none'")
+LOGGED_OUT_PAGE = """<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>agent-meta Fleet</title></head><body>
+<p>Abgemeldet. Die Sitzung beim Identity-Provider kann weiterbestehen, wenn er keine \
+Abmeldung unterstützt.</p>
+<p><a href="/">Zur Anmeldung</a></p>
+</body></html>
+""".encode("utf-8")
 ERROR_STATUS = {"invalid_token": 401, "instance_revoked": 403, "enroll_expired": 403,
                 "unknown_route": 404, "unknown_instance": 404, "not_enrolled": 409,
                 "instance_offline": 409, "schema_invalid": 400, "unknown_command": 400,
@@ -732,6 +741,17 @@ class FleetHandler(BaseHTTPRequestHandler):
             return self._api(method, path)
         if method == "GET" and path == "/":
             return self._dashboard()
+        validator = self.server.oidc_validator
+        if method == "GET" and validator is not None:
+            if path == "/logout":
+                return self._reply(302, body=b"", extra=(("Location", logout_location(
+                    validator.end_session_endpoint,
+                    validator.post_logout_redirect_uri)),))
+            if path == "/logged-out":  # reached without a session, after the IdP logout
+                return self._reply(200, body=LOGGED_OUT_PAGE,
+                                   content_type="text/html; charset=utf-8",
+                                   extra=(("Content-Security-Policy", CSP),
+                                          ("Referrer-Policy", "no-referrer")))
         raise _HttpError("unknown_route", f"no route for {method} {path}", 404)
 
     # -- instance routes (bearer instance token only) ----------------------
@@ -1458,6 +1478,9 @@ def cmd_serve(args: argparse.Namespace) -> int:
         print(f"OIDC enabled: issuer {auth_config.oidc.issuer} "
               f"(break-glass token "
               f"{'accepted' if break_glass_token else 'disabled'})")
+        print("OIDC logout: " + (
+            mask_control(oidc_validator.end_session_endpoint)
+            or "proxy session only (no end_session_endpoint)"))
     ensure_no_serve_running(state_dir)
     context = build_ssl_context(cert, key) if cert and key else None
     fingerprint = _cert_fingerprint_from_file(cert) if cert else ""
