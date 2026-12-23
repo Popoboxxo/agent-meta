@@ -34,7 +34,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 
 _PROVIDER_CONFIG = load_providers_config(REPO_ROOT)
 
-CODEX_MODEL_BALANCED = "gpt-5.3-codex-spark"
+CODEX_MODEL_BALANCED = "gpt-6.1-terra"
 ZCODE_MODEL_BALANCED = "glm-5.3"
 ZCODE_MODEL_FAST = "glm-5.3-flash"
 KIMICODE_MODEL_BALANCED = "kimi-code/kimi-k2.7-code"
@@ -122,7 +122,7 @@ def test_codex_model_resolved_via_provider_tier_mapping() -> None:
     assert "tools" not in doc
     assert "temperature" not in doc
     assert "memory" not in doc
-    assert any("model: gpt-5.3-codex-spark" in i for i in log.infos)
+    assert any("model: gpt-6.1-terra" in i for i in log.infos)
 
 
 def test_codex_provenance_preserved_as_header_comments() -> None:
@@ -306,7 +306,7 @@ def test_empty_catalog_still_falls_back_to_preset_global() -> None:
     resolved = resolve_model("orchestrator", {"tier-preset": "Normal"},
                              REPO_ROOT, provider="Continue",
                              provider_config=_PROVIDER_CONFIG)
-    assert resolved == "claude-sonnet-5-5"
+    assert resolved == "claude-sonnet-5-6"
 
 
 def test_sync_imports_without_tomllib_or_tomli() -> None:

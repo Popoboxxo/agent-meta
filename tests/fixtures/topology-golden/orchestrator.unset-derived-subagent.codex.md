@@ -4,7 +4,7 @@
 
 name = "orchestrator"
 description = "Provider-agnostic task orchestrator in Modern Mode: decomposes, parallelizes, delegates."
-model = "gpt-5.3-codex-spark"
+model = "gpt-6.1-terra"
 sandbox_mode = "workspace-write"
 
 developer_instructions = """

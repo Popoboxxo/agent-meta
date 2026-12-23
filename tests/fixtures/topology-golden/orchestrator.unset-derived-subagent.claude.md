@@ -12,7 +12,7 @@ tools:
 - Read
 - Write
 generated-from: 1-generic/orchestrator.md@8.11.1
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 permissionMode: default
 ---
 

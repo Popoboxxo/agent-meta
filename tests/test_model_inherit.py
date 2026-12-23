@@ -30,9 +30,9 @@ from scripts.lib.roles import resolve_model
 
 REPO_ROOT = Path(__file__).parent.parent
 
-CLAUDE_MODEL_POWERFUL = "claude-opus-5-5"
+CLAUDE_MODEL_POWERFUL = "claude-opus-5-6"
 CLAUDE_MODEL_FAST = "claude-haiku-5-5"
-CLAUDE_MODEL_BALANCED = "claude-sonnet-5-5"
+CLAUDE_MODEL_BALANCED = "claude-sonnet-5-6"
 
 _PROVIDER_CONFIG = load_providers_config(REPO_ROOT)
 
@@ -138,7 +138,7 @@ def test_continue_generation_path_without_inherit_uses_role_defaults_fallback() 
     resolve_model() maps role-defaults tier 'balanced' via the Normal preset
     to a concrete ID, so the raw role-defaults fallback never triggers."""
     fm = _generate_continue_agent().split("---")[1]
-    assert "model: claude-sonnet-5-5" in fm, (
+    assert "model: claude-sonnet-5-6" in fm, (
         f"Without inherit the generation path must resolve as before, got: {fm!r}"
     )
 

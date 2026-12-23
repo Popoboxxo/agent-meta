@@ -17,7 +17,7 @@ tools:
 - WebSearch
 - TodoWrite
 generated-from: 1-generic/senior-developer.md@1.11.3
-model: claude-opus-5-5
+model: claude-opus-5-6
 memory: project
 ---
 

@@ -5967,8 +5967,8 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # tests/test_gate_card_compact.py.
 _FIXTURE_TREES = {
     "ac01-baseline": "ab51bcd11dea0e699521928f18a6ac0c09a68cb54cf6dde0edf9b57f68a5ef0b",
-    "slimming-golden": "ddff8a81cca52263be2891d6aa60b81e799b4e8b01ce7ea89b90e925424ce8a1",
-    "compact-golden": "6314960f198f3973794ceaa7d35e72269f1e7ff5497efc675e6c6e0496a66ea0",
+    "slimming-golden": "0d2fbfe5a624719b00b1fe70cd105a857e0624a3b8fd6591c70871dc232d8268",
+    "compact-golden": "3ac0e9b0dca2c19f2b693932672a5682b6f5439aa0b665fb9130d3f1bad1d92e",
 }
 
 

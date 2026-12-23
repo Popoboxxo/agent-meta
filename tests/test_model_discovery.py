@@ -734,6 +734,10 @@ def test_fetch_anthropic_models_fallback_in_sync_with_docs():
     # Current generation (2026-10-08)
     assert by_id["claude-fable-5-1"]["input_cost_api"] == pytest.approx(10.0)
     assert by_id["claude-fable-5-1"]["output_cost_api"] == pytest.approx(50.0)
+    assert by_id["claude-opus-5-6"]["input_cost_api"] == pytest.approx(4.0)
+    assert by_id["claude-opus-5-6"]["output_cost_api"] == pytest.approx(20.0)
+    assert by_id["claude-sonnet-5-6"]["input_cost_api"] == pytest.approx(2.0)
+    assert by_id["claude-sonnet-5-6"]["output_cost_api"] == pytest.approx(10.0)
     assert by_id["claude-opus-5-5"]["input_cost_api"] == pytest.approx(4.0)
     assert by_id["claude-opus-5-5"]["output_cost_api"] == pytest.approx(20.0)
     assert by_id["claude-sonnet-5-5"]["input_cost_api"] == pytest.approx(2.0)
@@ -749,9 +753,9 @@ def test_fetch_anthropic_models_fallback_in_sync_with_docs():
     assert by_id["claude-opus-4-8"]["output_cost_api"] == pytest.approx(25.0)
     assert by_id["claude-fable-5"]["input_cost_api"] == pytest.approx(10.0)
     assert by_id["claude-fable-5"]["output_cost_api"] == pytest.approx(50.0)
-    # Deprecated
-    assert by_id["claude-opus-4-1-20250805"]["input_cost_api"] == pytest.approx(15.0)
-    assert by_id["claude-opus-4-1-20250805"]["output_cost_api"] == pytest.approx(75.0)
+    # Retired models are dropped from the fallback (2026-12-23)
+    assert "claude-opus-4-1-20250805" not in by_id
+    assert "claude-sonnet-4-5-20250929" not in by_id
     # Mythos 5 (added 2026-06-09, not in older snapshots of the fallback)
     assert by_id["claude-mythos-5"]["input_cost_api"] == pytest.approx(10.0)
     assert by_id["claude-mythos-5"]["output_cost_api"] == pytest.approx(50.0)

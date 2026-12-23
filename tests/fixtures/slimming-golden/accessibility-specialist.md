@@ -15,7 +15,7 @@ tools:
 - Grep
 - TodoWrite
 generated-from: 1-generic/accessibility-specialist.md@0.6.3
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 ---
 
 > **Extension:** If `.claude/3-project/am-accessibility-specialist-ext.md` exists → read and apply immediately.
