@@ -80,7 +80,7 @@ ERROR_STATUS = {"invalid_token": 401, "instance_revoked": 403, "enroll_expired":
                 "payload_too_large": 413, "busy": 503, "queue_full": 503,
                 "write_reauth_required": 401, "write_disabled": 403,
                 "confirmation_required": 428, "command_timeout": 504,
-                "insufficient_role": 403, "jwt_expired": 401,
+                "insufficient_role": 403, "cross_origin": 403, "jwt_expired": 401,
                 "jwt_issuer_mismatch": 401, "jwt_audience_mismatch": 401,
                 "internal_error": 500}
 stamp_now = fleet_protocol.utc_now_iso
@@ -648,6 +648,14 @@ class _ConfirmRequired(_HttpError):
         self.confirm_nonce = confirm_nonce
 
 
+def reject_cross_origin(headers: Mapping[str, str]) -> None:
+    """CSRF guard for cookie sessions of a proxy; non-browser clients send neither."""
+    site, origin = headers.get("Sec-Fetch-Site"), headers.get("Origin")
+    if site not in (None, "same-origin", "none") or (
+            origin is not None
+            and origin.partition("://")[2] != headers.get("Host")):
+        raise _HttpError("cross_origin", "cross-origin request refused", 403)
+
 
 @functools.lru_cache(maxsize=4)
 def _read_dashboard(path: str, mtime_ns: int, size: int) -> bytes:
@@ -772,6 +780,8 @@ class FleetHandler(BaseHTTPRequestHandler):
     # -- dashboard routes (fleet admin token only) -------------------------
 
     def _api(self, method: str, path: str) -> None:
+        if method == "POST":
+            reject_cross_origin(self.headers)
         principal = self._api_principal()
         parts = [segment for segment in path.split("/") if segment]
         if method == "GET" and parts == ["api", "instances"]:

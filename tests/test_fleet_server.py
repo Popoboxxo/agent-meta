@@ -1476,3 +1476,31 @@ def test_head_returns_405_and_favicon_204(tmp_path: Path) -> None:
         assert _http(server, "HEAD", "/")[0] == 405
         status, _headers, raw = _http(server, "GET", "/favicon.ico")
         assert (status, raw) == (204, b"")
+
+
+@pytest.mark.parametrize("headers,blocked", [
+    ({"Sec-Fetch-Site": "cross-site"}, True),
+    ({"Sec-Fetch-Site": "same-site"}, True),
+    ({"Origin": "https://evil.example"}, True),
+    ({"Origin": "null"}, True),
+    ({"Origin": "http://["}, True),
+    ({"Sec-Fetch-Site": "same-origin", "Origin": "https://fleet.test:7430",
+      "Host": "fleet.test:7430"}, False),
+    ({"Sec-Fetch-Site": "none"}, False),
+    ({}, False),
+])
+def test_cross_origin_post_is_refused(tmp_path: Path, headers: dict,
+                                      blocked: bool) -> None:
+    with _running_server(tmp_path) as (server, token):
+        status, _headers, raw = _http(
+            server, "POST", "/api/instances/x/commands", token=token,
+            body={"type": "get-logs"}, headers=headers)
+    # Not blocked: the request reaches the command route (unknown instance).
+    assert (status, _error_code(raw)) == (
+        (403, "cross_origin") if blocked else (404, "unknown_route"))
+
+
+def test_cross_origin_get_is_not_blocked(tmp_path: Path) -> None:
+    with _running_server(tmp_path) as (server, token):
+        assert _http(server, "GET", "/api/instances", token=token,
+                     headers={"Sec-Fetch-Site": "cross-site"})[0] == 200
