@@ -501,17 +501,19 @@ Release versioning and naming, defined in [`config/conventions-presets.yaml`](co
 | `calver` | Continuously deployed services, no external consumers | `{year}.{month}.{patch}` |
 | `conventional-strict` | Packages with a fully automated release flow | Conventional-Commit driven |
 
-Override single fields with a `conventions:` block. Two opt-in extras:
+The CHANGELOG format (six Keep a Changelog categories, `## [x.y.z] - YYYY-MM-DD`; `REQ-xxx:`
+prefix only with active REQ traceability) has three layers: the framework preset, a platform
+default (`conventions-preset` in `platform-configs/<platform>.defaults.yaml`) and the project.
+Override single fields with a `conventions:` block; mappings merge, lists replace. Two opt-in extras:
 `conventions.release.github_release.enabled: true` (auto GitHub release, default off) and
 `conventions.release.custom_checklist` (project-specific pre-release rows).
 
 **Structured release checklist** (`release-checklist:` in `.meta-config/project.yaml`) —
-opt-in `off`/`advisory`/`strict` mode with per-item `check` (`agent`/`script`), `phase`
+`off`/`advisory`/`strict` mode (default `advisory`) with per-item `check` (`agent`/`script`), `phase`
 (`precondition`/`step`), `required` and `applies-when`. `strict` is a prompt/convention boundary
 only — the pre-release gates stay hard in every mode — and script items must be side-effect free
-because they also run in a dry run. Run it read-only with `/release-check`. Without the block
-`release.md` stays byte-identical apart from the template `version`/`generated-from`/`based-on`
-frontmatter lines. See
+because they also run in a dry run. Run it read-only with `/release-check`. Set `mode: "off"` to
+drop the checklist block. See
 [`docs/RELEASE_GATES.md`](docs/RELEASE_GATES.md#checklist-modus).
 
 ### Auto-commit

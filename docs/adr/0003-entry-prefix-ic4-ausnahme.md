@@ -1,6 +1,6 @@
 # ADR 0003: `entry_prefix` — Ausnahme von IC-4 (byte-identische Migrations-Invariante)
 
-- Status: Accepted
+- Status: Superseded by ADR 0021 (`docs/adr/0021-changelog-default-ebenen.md`, 2026-12-23)
 - Datum: 2026-11-23
 - Bezug: #1167, #1339, `docs/specs/2026-11-11-req-id-format-1167-spec.md` (IC-4), `docs/concepts/2026-08-18-convention-profiles.md` (Abschnitt 8)
 

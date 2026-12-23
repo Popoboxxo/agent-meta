@@ -31,7 +31,10 @@ def _build(config):
 
 
 def test_build_variables_default_and_enabled(base_config):
-    off = _build(base_config)
+    assert _build(base_config)["RELEASE_CHECKLIST_MODE"] == "advisory"
+    off_cfg = copy.deepcopy(base_config)
+    off_cfg["release-checklist"] = {"mode": "off"}
+    off = _build(off_cfg)
     assert off["RELEASE_CHECKLIST_ENABLED"] == "false"
     assert off["RELEASE_CHECKLIST_BLOCK"] == ""
     cfg = copy.deepcopy(base_config)

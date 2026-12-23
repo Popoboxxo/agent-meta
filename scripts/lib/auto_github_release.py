@@ -29,6 +29,13 @@ from pathlib import Path
 # tag_format core does not spell out, so the compiled matcher allows it.
 _PRERELEASE_TAIL = r"(?:[-+][0-9A-Za-z.]+)?"
 _SEGMENT = r"[0-9A-Za-z]+"
+# Built-in pre-release markers directly after a version digit, with or without
+# separator: PEP 440 / HACS (v1.3.0b0, v1.3.0rc1) and SemVer (-beta.1, -rc1).
+# Independent of pre_release_suffixes: such a tag must never go out as stable.
+_BUILTIN_PRERELEASE = re.compile(
+    r"\d[-._]?(?:a|b|c|rc|alpha|beta|pre|preview|dev)[-._]?\d*(?=$|[-.])",
+    re.IGNORECASE,
+)
 
 
 def tag_format_to_regex(tag_format: str) -> re.Pattern:
@@ -57,13 +64,17 @@ def tag_version(tag: str, prefix: str) -> str:
 
 
 def is_prerelease(tag: str, suffixes: list[str]) -> bool:
-    """True if the tag carries a pre-release identifier from ``suffixes``.
+    """True if the tag carries a built-in or configured pre-release identifier.
 
-    Matches a `-<suffix>` segment (case-insensitive), e.g. tag 'v1.2.3-beta.1'
-    with suffixes ['alpha','beta','rc'] -> True; 'v1.2.3' -> False.
+    Built-in: `_BUILTIN_PRERELEASE` ('v1.2.3-beta.1', 'v1.3.0b0', 'v1.3.0rc1').
+    ``suffixes`` adds project-specific `-<suffix>[N]` segments
+    (case-insensitive). Build metadata (`+...`) never counts.
     """
+    tag = tag.split("+", 1)[0]
+    if _BUILTIN_PRERELEASE.search(tag):
+        return True
     for s in suffixes:
-        if s and re.search(rf"-{re.escape(s)}\b", tag, re.IGNORECASE):
+        if s and re.search(rf"-{re.escape(s)}\d*\b", tag, re.IGNORECASE):
             return True
     return False
 

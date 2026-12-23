@@ -1,7 +1,8 @@
 """Structured release checklist: normalizer, validator, resolver, renderer.
 
 The ``release-checklist`` project block is optional. Absent block, ``{}``,
-``null`` or ``mode: off`` means zero behavior change. All logic lives here;
+``null`` or a missing ``mode`` means :data:`DEFAULT_MODE`; ``mode: off``
+renders no block. All logic lives here;
 ``config.py`` only calls into this module.
 
 Two validator entry points share the same rule set:
@@ -23,16 +24,20 @@ import sys
 from pathlib import Path
 
 VALID_MODES: tuple[str, ...] = ("off", "advisory", "strict")
+DEFAULT_MODE = "advisory"
 VALID_PHASES: tuple[str, ...] = ("precondition", "step")
 
 RESERVED_DEFAULT_ITEMS: tuple[tuple[str, str, bool], ...] = (
+    ("repo-ready", "precondition", False),
     ("tests-green", "precondition", False),
     ("dod-met", "precondition", True),
     ("changelog-updated", "precondition", False),
     ("readme-current", "precondition", True),
     ("version-bumped", "step", False),
-    ("build-created", "step", False),
+    ("build-created", "step", True),
     ("git-tag-push", "step", False),
+    ("github-release", "step", True),
+    ("release-verified", "step", True),
 )
 
 _VALID_CHECKS: tuple[str, ...] = ("agent", "script")
@@ -282,7 +287,7 @@ def _resolve_release_checklist(config: dict) -> dict:
         return _off_checklist("config is not a mapping")
     block = config.get("release-checklist")
     if block is None:
-        return {"mode": "off", "items": []}
+        block = {}
     if not isinstance(block, dict):
         return _off_checklist(
             f"expected a mapping, got {type(block).__name__}"
@@ -292,7 +297,7 @@ def _resolve_release_checklist(config: dict) -> dict:
         return _off_checklist(
             f"invalid configuration, {len(errors)} error(s): {errors[0]}"
         )
-    mode = block.get("mode", "off")
+    mode = block.get("mode", DEFAULT_MODE)
     if mode is False:
         mode = "off"
     if mode not in VALID_MODES:
@@ -352,12 +357,12 @@ def render_release_checklist_block(resolved: dict) -> str:
     lines.extend(_render_mode_semantics(mode))
     lines.extend(["", "Item classes:"])
     lines.append(
-        "- `precondition` — evaluated before any mutation: `tests-green`, "
-        "`dod-met`, `changelog-updated`, `readme-current`."
+        "- `precondition` — evaluated before any mutation: `repo-ready`, "
+        "`tests-green`, `dod-met`, `changelog-updated`, `readme-current`."
     )
     lines.append(
         "- `step` — confirmed only after execution: `version-bumped`, "
-        "`build-created`, `git-tag-push`."
+        "`build-created`, `git-tag-push`, `github-release`, `release-verified`."
     )
     if items:
         lines.extend(["", "Project items:", _ITEM_TABLE_HEAD[0], _ITEM_TABLE_HEAD[1]])
@@ -428,17 +433,17 @@ Procedure (do not reorder):
 1. Step 0: run the release gates (hard in every mode).
 2. Evaluate preconditions — default preconditions first, then the project preconditions. This happens before any mutation.
 3. Decide: in `strict` a failing required precondition means `STATUS: failed` and the run ends. Any non-pass item that needs approval stops the run before the first mutation with `STATUS: partial` and an `APPROVAL_REQUEST`, unless the task already contains a matching `APPROVED:` line.
-4. Mutations and steps in this order: version bump (confirm `version-bumped`), CHANGELOG edit, build (confirm `build-created`), project steps, then tag and push through the `git` agent (confirm `git-tag-push`). A failing step: `strict` with a required item means `STATUS: failed`; `advisory` means `STATUS: partial`.
+4. Mutations and steps in this order: version bump (confirm `version-bumped`), CHANGELOG edit, build (confirm `build-created`), project steps, then tag and push through the `git` agent (confirm `git-tag-push`), then the GitHub release (confirm `github-release`) and its check (confirm `release-verified`). After the push never move the tag: report a later failure and fix it forward. A failing step: `strict` with a required item means `STATUS: failed`; `advisory` means `STATUS: partial`.
 5. Emit the result table and decide.
 
 Approval protocol:
-- Stop before the first mutation and return `STATUS: partial` with `APPROVAL_REQUEST: release <version>; actions=bump,changelog,build,tag,push; accept=<ids of the non-pass items>`.
+- Stop before the first mutation and return `STATUS: partial` with `APPROVAL_REQUEST: release <version>; actions=bump,changelog,build,tag,push,gh-release; accept=<ids of the non-pass items>`.
 - The orchestrator asks the user and re-dispatches with `APPROVED: <action/ids>` in the task. The approval covers only the named action and ids; another non-pass item or a failing step needs a new `APPROVAL_REQUEST` (for example `APPROVAL_REQUEST: continue-after-step-fail <ids>` before tag/push).
 - On a re-dispatch, evaluate the preconditions again; if the result differs from the approved ids, the approval gate applies again.
 
 `n/a` rules:
 - In `advisory`, `n/a` needs a concrete single line `reason`; an empty reason scores the item as `fail`.
-- In `strict`, `n/a` is only allowed when the item has `applies-when` and the condition does not apply, or when the item is `dod-met` or `readme-current`. Those two need a single line `reason` that is not empty.
+- In `strict`, `n/a` is only allowed when the item has `applies-when` and the condition does not apply, or when the item is `dod-met`, `readme-current`, `build-created`, `github-release` or `release-verified`. Those need a single line `reason` that is not empty.
 - Every other default item (including `tests-green` and `changelog-updated`) is never `n/a` in `strict`.
 
 Result contract (prepend these lines to the return, before `STATUS`):
@@ -458,7 +463,7 @@ APPROVAL_REQUEST: <action/ids>  # only for STATUS: partial because of an approva
 
 Dry-check (`MODE: check-only`):
 - Allowed: Step 0, reading or running every precondition (script items must be side-effect free), the result table.
-- Every `phase: step` item (default `version-bumped`, `build-created`, `git-tag-push` and project steps) is `n/a (nicht ausgeführt)` and has no effect on `strict`.
+- Every `phase: step` item (default steps and project steps) is `n/a (nicht ausgeführt)` and has no effect on `strict`.
 - Forbidden: tag, push, build, version bump, CHANGELOG or file edits, commit, `gh release`.
 - A dry-check never emits `APPROVAL_REQUEST` (no mutation). Result: `done` (release-ready), `partial` (`advisory` with a failing precondition) or `failed` (gate error or `strict` with a failing required precondition).
 

@@ -6,9 +6,9 @@ argument-hint: "<off|advisory|strict>"
 
 Change the project release checklist mode. $ARGUMENTS
 
-Valid modes: `off` (default), `advisory`, `strict`.
+Valid modes: `off`, `advisory` (default), `strict`.
 - `off` — no checklist block is rendered.
-- `advisory` — mandatory items are reported but do not stop the release.
+- `advisory` — every item is reported; a finding needs an explicit approval before the release continues.
 - `strict` — a failed mandatory item stops the release. This is a prompt convention only, gates stay hard in every mode.
 
 Read `.meta-config/project.yaml`, confirm the change with the user, then update `release-checklist.mode` (create the block if it is missing). Quote the value, e.g. `mode: "off"` — YAML 1.1 parses an unquoted `off` as a boolean, which the loader normalizes back to `"off"`; only an unquoted `on`/`true` is rejected with "quote the value".

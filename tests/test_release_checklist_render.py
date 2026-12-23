@@ -5,7 +5,7 @@ Each test syncs a minimal project into a throw-away directory with the real
 This observes the rendered artifact (placeholders substituted, conditional
 stripped), not an internal intermediate.
 
-Covers AC-REL-1 (``off`` renders byte-identical, no stray blank line),
+Covers AC-REL-1 (``off`` renders no block; absent means ``advisory``),
 AC-REL-6/7/8/11/12/21-25 (block text and ordering) and the template versions.
 """
 
@@ -57,7 +57,7 @@ ITEM_B = {
 }
 
 
-def _write_config(project: Path, block, platforms) -> None:
+def _write_config(project: Path, block, platforms, custom_checklist=None) -> None:
     config = {
         "agent-meta-version": "2.0.0-beta.7",
         "ai-providers": ["Claude"],
@@ -92,6 +92,8 @@ def _write_config(project: Path, block, platforms) -> None:
     }
     if block is not None:
         config["release-checklist"] = block
+    if custom_checklist is not None:
+        config["conventions"] = {"release": {"custom_checklist": custom_checklist}}
     (project / ".meta-config").mkdir(parents=True, exist_ok=True)
     (project / ".meta-config" / "project.yaml").write_text(
         yaml.safe_dump(config, sort_keys=False, allow_unicode=True),
@@ -99,9 +101,9 @@ def _write_config(project: Path, block, platforms) -> None:
     )
 
 
-def _sync(project: Path, block, platforms) -> str:
+def _sync(project: Path, block, platforms, custom_checklist=None) -> str:
     """Sync a minimal project and return the rendered ``release.md``."""
-    _write_config(project, block, platforms)
+    _write_config(project, block, platforms, custom_checklist)
     result = subprocess.run(
         [sys.executable, str(REPO_ROOT / "scripts" / "sync.py")],
         cwd=project,
@@ -115,18 +117,18 @@ def _sync(project: Path, block, platforms) -> str:
     )
 
 
-def test_off_absent_and_empty_are_byte_identical(tmp_path):
-    """AC-REL-1: absent, ``mode: off`` and unquoted ``off`` render identically."""
-    ref = _sync(tmp_path / "a", None, [])
-    assert _sync(tmp_path / "b", {"mode": "off"}, []) == ref
+def test_off_renders_no_block(tmp_path):
+    """AC-REL-1: ``mode: off`` and unquoted ``off`` render the same, without a block."""
+    ref = _sync(tmp_path / "a", {"mode": "off"}, [])
     assert _sync(tmp_path / "c", {"mode": False}, []) == ref
     assert "CHECKLIST_MODE" not in ref
     assert "RELEASE_CHECKLIST" not in ref
 
 
 def test_null_and_empty_block_render_identical(tmp_path):
-    """R1: ``{}`` and ``items: []`` behave like an absent block."""
+    """R1: ``{}`` and ``items: []`` behave like an absent block: ``advisory``."""
     ref = _sync(tmp_path / "a", None, [])
+    assert "Release checklist (mode: `advisory`)" in ref
     assert _sync(tmp_path / "b", {}, []) == ref
     assert _sync(tmp_path / "c", {"items": []}, []) == ref
 
@@ -163,7 +165,10 @@ def test_hacs_override(tmp_path):
     text = _sync(tmp_path, {"mode": "advisory"}, ["hacs"])
     assert "HACS Release-Regeln" in text
     assert "CHECKLIST_MODE" in text
-    assert 'based-on: "1-generic/release.md@1.14.0"' in (
+    # One beta format only: vX.Y.Zb<N>, never the generic -beta.N.
+    assert "vX.Y.Zb<N>" in text
+    assert not re.search(r"-(alpha|beta|rc)\b", text)
+    assert 'based-on: "1-generic/release.md@1.15.0"' in (
         REPO_ROOT / "agents/2-platform/hacs-release.md"
     ).read_text(encoding="utf-8")
 
@@ -174,9 +179,18 @@ def test_sharkord_override(tmp_path):
     assert "CHECKLIST_MODE" in adv
     assert adv.index("CHECKLIST_MODE") < adv.index("## Checkliste vor Release")
     assert "CHECKLIST_MODE" not in _sync(tmp_path / "b", {"mode": "off"}, ["sharkord"])
-    assert _sync(tmp_path / "c", {"mode": "off"}, ["sharkord"]) == _sync(
-        tmp_path / "d", None, ["sharkord"]
-    )
+
+
+def test_release_agents_tag_and_title_rules(tmp_path):
+    """Annotated single-tag push, title equals the tag, project rows rendered."""
+    row = {"task": "Docker tag updated", "verification": "manual"}
+    for name, platforms in (("g", []), ("s", ["sharkord"])):
+        text = _sync(tmp_path / name, None, platforms, [row])
+        assert "git tag -a" in text and "git push origin" in text
+        assert "push --tags" not in text and '— [Release-Titel]"' not in text
+        assert "| Docker tag updated | manual |" in text
+        assert "## [x.y.z] - YYYY-MM-DD" in text
+        assert "CODEBASE_OVERVIEW" not in text  # rapid-prototyping: flag off
 
 
 def test_template_versions():
@@ -193,4 +207,4 @@ def test_template_versions():
         ver("agents/1-generic/release.md"),
         ver("agents/2-platform/hacs-release.md"),
         ver("agents/2-platform/sharkord-release.md"),
-    ) == ("1.14.0", "1.3.1", "1.3.7")
+    ) == ("1.15.0", "1.4.0", "1.4.0")

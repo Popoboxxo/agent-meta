@@ -89,6 +89,26 @@ def test_is_prerelease():
     assert not is_prerelease("v1.2.3", sfx)
 
 
+@pytest.mark.parametrize("tag", [
+    "v1.3.0b0", "v1.3.0b12", "v1.3.0rc1", "v1.3.0a2", "v1.3.0-rc1", "v1.3.0-beta1",
+    "v1.3.0-beta.4", "v1.3.0B0", "v1.3.0b0+build.5", "2026.12.0b1",
+])
+def test_builtin_prerelease_tags_are_never_stable(tag):
+    # Independent of the configured suffixes, which may be empty.
+    assert is_prerelease(tag, [])
+
+
+@pytest.mark.parametrize("tag", ["v1.3.0", "2026.12.0", "v1.3.0+b1", "v1.3.0-1", "v1.3.0+build-beta"])
+def test_stable_tags_are_not_flagged(tag):
+    assert not is_prerelease(tag, ["alpha", "beta", "rc"])
+
+
+def test_decide_flags_hacs_beta_as_prerelease():
+    assert decide("git push origin v1.3.0b0", _SPEC) == {
+        "tag": "v1.3.0b0", "title": "v1.3.0b0", "prerelease": True,
+    }
+
+
 def test_decide_stable_and_prerelease():
     assert decide("git push origin v1.2.3", _SPEC) == {
         "tag": "v1.2.3", "title": "v1.2.3", "prerelease": False,

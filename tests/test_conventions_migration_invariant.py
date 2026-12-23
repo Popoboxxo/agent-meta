@@ -1,13 +1,10 @@
 """Migration-invariant test for the Convention Profiles feature.
 
-The 'default' conventions-preset MUST reproduce the text that was hardcoded in
-release.md/git.md before this feature — byte-for-byte. This is a non-negotiable
-migration invariant: no project without its own conventions-preset/conventions
-config may get a different generated release.md/git.md than before.
-
-Baseline strings below are copied verbatim from the pre-feature release.md
-(section '## 2. Versioning' lines 44-49, section '## 3. CHANGELOG.md format'
-lines 53-67).
+The rendered 'default' conventions-preset is pinned byte-for-byte: no project
+without its own conventions config may get a different release.md/git.md by
+accident. Deliberately re-pinned on 2026-12-23 (ADR 0021): six Keep a Changelog
+categories, one heading format, prefix only with REQ traceability, and the
+scheme rule as part of the versioning block.
 """
 
 import copy
@@ -18,7 +15,7 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
-# --- Baselines: verbatim from the pre-feature release.md ---------------------
+# --- Pinned baselines --------------------------------------------------------
 
 EXPECTED_VERSIONING_BLOCK = (
     "| Change | Bump | Example |\n"
@@ -26,24 +23,36 @@ EXPECTED_VERSIONING_BLOCK = (
     "| Breaking change | MAJOR | Removed commands, incompatible config |\n"
     "| New feature | MINOR | New commands, new settings |\n"
     "| Bugfix / docs | PATCH | Bugfixes, performance, doc fixes |\n"
-    "| Alpha/Beta | Suffix | `-alpha.x` / `-beta.x` |"
+    "| Alpha/Beta | Suffix | see section Beta series |\n"
+    "\n"
+    "**SemVer (mandatory):** `MAJOR` = backward-incompatible, `MINOR` = new "
+    "backward-compatible feature, `PATCH` = backward-compatible fix; `0.y.z` = "
+    "unstable, anything may change. Mark an API `Deprecated` in a MINOR release; "
+    "remove it only in the next MAJOR. Build metadata (`+metadata`) never affects "
+    "precedence."
 )
 
 EXPECTED_CHANGELOG_BLOCK = (
     "```markdown\n"
-    "## [x.y.z] — YYYY-MM-DD\n"
+    "## [x.y.z] - YYYY-MM-DD\n"
     "\n"
     "### Added\n"
-    "- REQ-xxx: [feature description]\n"
-    "\n"
-    "### Fixed\n"
-    "- REQ-xxx: [bugfix description]\n"
+    "- [feature description]\n"
     "\n"
     "### Changed\n"
-    "- REQ-xxx: [change]\n"
+    "- [change]\n"
+    "\n"
+    "### Deprecated\n"
+    "- [what will be removed, and its replacement]\n"
     "\n"
     "### Removed\n"
     "- [what was removed]\n"
+    "\n"
+    "### Fixed\n"
+    "- [bugfix description]\n"
+    "\n"
+    "### Security\n"
+    "- [vulnerability fix]\n"
     "```"
 )
 
@@ -78,6 +87,31 @@ def test_default_changelog_block_is_byte_identical(base_config):
     assert variables["RELEASE_CHANGELOG_BLOCK"] == EXPECTED_CHANGELOG_BLOCK
 
 
+def test_req_prefix_follows_req_traceability(base_config):
+    config = copy.deepcopy(base_config)
+    config.pop("conventions-preset", None)
+    config["dod"] = {**(config.get("dod") or {}), "req-traceability": True}
+    block = _build(config)["RELEASE_CHANGELOG_BLOCK"]
+    assert "- REQ-xxx: [feature description]" in block
+    assert "- [what was removed]" in block
+
+    # An explicit value from the project wins over the derived prefix.
+    config["conventions"] = {"release": {"changelog": {"entry_prefix": ""}}}
+    assert "REQ-xxx" not in _build(config)["RELEASE_CHANGELOG_BLOCK"]
+
+
+def test_project_sections_replace_the_preset_list(base_config):
+    config = copy.deepcopy(base_config)
+    config.pop("conventions-preset", None)
+    config["conventions"] = {
+        "release": {"changelog": {"sections": ["Added", "Fixed"], "entry_prefix": "ABC: "}}
+    }
+    assert _build(config)["RELEASE_CHANGELOG_BLOCK"] == (
+        "```markdown\n## [x.y.z] - YYYY-MM-DD\n\n### Added\n- ABC: [feature description]\n"
+        "\n### Fixed\n- ABC: [bugfix description]\n```"
+    )
+
+
 def test_issue_naming_block_absent_when_git_role_inactive(base_config):
     config = copy.deepcopy(base_config)
     config.pop("conventions-preset", None)
@@ -94,6 +128,8 @@ def test_calver_versioning_block_differs_from_default(base_config):
     config["conventions-preset"] = "calver"
     variables = _build(config)
     assert variables["RELEASE_VERSIONING_BLOCK"] != EXPECTED_VERSIONING_BLOCK
+    assert "SemVer (mandatory)" not in variables["RELEASE_VERSIONING_BLOCK"]
+    assert "Scheme `calver` (mandatory)" in variables["RELEASE_VERSIONING_BLOCK"]
 
 
 def test_default_custom_checklist_block_is_empty(base_config):

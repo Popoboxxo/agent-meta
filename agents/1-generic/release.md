@@ -1,6 +1,6 @@
 ---
 name: template-release
-version: "1.14.0"
+version: "1.15.0"
 description: "Manage versioning, changelogs, build processes and GitHub releases."
 reference_standards:
   - "SemVer 2.0.0"
@@ -55,13 +55,16 @@ Check before every release:
 
 | Check | Verification |
 |-------|--------------|
+| Repository ready | Working tree clean, default branch, CI green |
 | Tests green | `{{TEST_COMMAND}}` |
 | DoD met | Validator check |
-| CHANGELOG.md updated | All changes since last tag recorded |
-| Version bumped | SemVer convention (see `<context>`) |
-| Build created | `{{BUILD_COMMANDS}}` |
-| README/CODEBASE_OVERVIEW | Current |
-| git commit + tag + push | `git` agent |
+| CHANGELOG.md updated | All changes since last tag recorded (section 3) |
+| README{{#if DOD_CODEBASE_OVERVIEW}}/CODEBASE_OVERVIEW{{/if}} | Current; n/a with reason |
+| Version bumped | Version source and CHANGELOG heading = target version (section 2); the tag does not exist yet |
+| Build created | `{{BUILD_COMMANDS}}`; n/a if there is nothing to build |
+| git commit + tag + push | `git` agent: annotated tag, only this tag pushed (section 4) |
+| GitHub release | Title is exactly the tag, notes = CHANGELOG section, pre-release flag for pre-release tags; n/a if the project publishes none |
+| Release verified | `gh release view <tag> --json name,tagName,isPrerelease,assets`: `name` equals the tag, assets complete; n/a without a release |
 {{RELEASE_CUSTOM_CHECKLIST_BLOCK}}
 {{#if RELEASE_CHECKLIST_ENABLED}}
 {{RELEASE_CHECKLIST_BLOCK}}
@@ -70,11 +73,13 @@ Check before every release:
 
 {{RELEASE_VERSIONING_BLOCK}}
 
-**SemVer (mandatory):** `MAJOR` = backward-incompatible, `MINOR` = new backward-compatible feature, `PATCH` = backward-compatible fix; `0.y.z` = unstable, anything may change. Dev builds use pre-release/-build metadata (`-alpha.1`, `+metadata`) — build metadata never affects precedence. Released tags are immutable: no re-tag/re-push after the tag exists.
-
-**Beta series (mandatory):** during a beta series both `VERSION` and the top `CHANGELOG.md` heading carry the exact pre-release identifier (`X.Y.Z-beta.N`); the heading must match `VERSION`. A pre-release sorts below its stable target (`X.Y.Z-beta.N` < `X.Y.Z`). A stable `VERSION`/CHANGELOG heading is only valid when the matching `vX.Y.Z` tag exists — until then the beta label stays.
+Released tags are immutable: no re-tag/re-push after the tag exists.
 
 **Controlled rollout (risky releases):** prefer a canary or blue-green path — deploy the new version alongside the current one, validate on a subset, then roll out. Roll back by reverting or redeploying the pinned previous artifact, never by patching live; a broken release must not stand while a fix is built.
+
+### Beta series
+
+Mandatory: during a beta series both the version source (e.g. `VERSION`) and the top `CHANGELOG.md` heading carry the exact pre-release identifier (`X.Y.Z-beta.N`, tag `vX.Y.Z-beta.N`; likewise `-alpha.N`/`-rc.N`); the heading must match the version source. A pre-release sorts below its stable target (`X.Y.Z-beta.N` < `X.Y.Z`). A stable version/heading is only valid for the release that creates the matching stable tag — until then the beta label stays.
 
 ## 3. CHANGELOG.md format
 
@@ -84,17 +89,18 @@ Check before every release:
 
 {{RELEASE_CHANGELOG_BLOCK}}
 
-**Schema (mandatory):** Keep a Changelog categories `Added/Changed/Deprecated/Removed/Fixed/Security` (or Common Changelog `Changed/Added/Removed/Fixed` with `**Breaking:**` prefix). Require an `[Unreleased]` section, `[YANKED]` for broken releases, ISO dates `## X.Y.Z - YYYY-MM-DD`, and issue/PR references. No raw commit-log dumps.
-
-**Deprecation workflow:** mark an API `Deprecated` in a MINOR release; remove it only in the next MAJOR.
+**Schema (mandatory):** exactly the categories and heading format shown above; omit empty categories. Require an `[Unreleased]` section, `[YANKED]` for broken releases, ISO dates, and issue/PR references. No raw commit-log dumps. Applies to new entries — never rewrite released sections.
 
 ## 4. Release workflow
 
 1. Tick off the pre-checklist
-2. Bump version in `VERSION` + `CHANGELOG.md`
-3. `git` agent: commit + tag + push
-4. Create GitHub release with the CHANGELOG section
-5. Optional: attach build artifact
+2. Bump the version source (`VERSION`, `package.json`, `manifest.json`, ...) and move the `[Unreleased]` entries under the new `CHANGELOG.md` heading; then build
+3. `git` agent: commit + push, then `git tag -a <tag> -m "<tag>"` and `git push origin <tag>` — annotated, one tag per push, never all local tags at once
+4. Create the GitHub release: `gh release create <tag> --verify-tag --title "<tag>" --notes-file <CHANGELOG section>`, plus `--prerelease` for every pre-release tag. The title is exactly the tag, no suffix text. If a hook or workflow already created it, verify instead of creating
+5. Optional: attach build artifacts
+6. Verify the release (checklist row "Release verified")
+
+**Optional hardening (hint only):** a GitHub tag ruleset and Immutable Releases protect published tags. The repository owner enables them; never change repository settings yourself. With Immutable Releases, attach assets to a draft first, then publish.
 
 For any release pull request, the body follows Rule `pr-template`: read the effective PR template, fill every section, keep the checkboxes, link the issue with `Closes #n`, and pass the body via `--body-file <path>` — never a heredoc.
 

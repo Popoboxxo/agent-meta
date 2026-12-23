@@ -5269,7 +5269,10 @@ def _build_convention_variables(
         _domain_spec = _resolved_conventions.get(_domain)
         if not isinstance(_domain_spec, dict):
             continue
-        _blocks = render_convention_block(_domain, _domain_spec, _active_roles, _conv_log)
+        _blocks = render_convention_block(
+            _domain, _domain_spec, _active_roles, _conv_log,
+            req_traceability=variables.get("DOD_REQ_TRACEABILITY") == "true",
+        )
         if _blocks:
             variables.update(_blocks)
 

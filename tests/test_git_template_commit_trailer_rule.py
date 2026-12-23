@@ -52,7 +52,7 @@ def test_git_template_version_and_precedence_wording():
     # #1335: git.md version pin follows the template bump 2.2.0 -> 2.2.2
     # (payload-attribution conditional blocks); precedence wording is unchanged.
     # #957: bumped to 2.3.0 for the pr-template rule reference on the PR row.
-    assert 'version: "2.3.0"' in _TEMPLATE
+    assert 'version: "2.3.1"' in _TEMPLATE
     paragraph = next(p for p in _claude_render().split("\n\n") if "Co-Authored-By" in p)
     assert "explicit brief from the requester > project config (`commit.trailers`) > harness attribution" in paragraph
     assert "brief wins" in paragraph and "exactly once" in paragraph

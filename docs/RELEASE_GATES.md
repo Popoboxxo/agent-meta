@@ -526,7 +526,7 @@ conventions:
     github_release:
       enabled: true                    # opt-in — ohne dies passiert nichts
       title_pattern: "{tag}"           # Platzhalter: {tag}, {version} (= {tag} ohne tag_format-Präfix)
-      pre_release_suffixes: [alpha, beta, rc]   # Tag-Suffix -> --prerelease
+      pre_release_suffixes: [alpha, beta, rc]   # zusätzliche Tag-Suffixe -> --prerelease
 ```
 
 Zusätzlich muss der Hook in `settings.json` registriert sein:
@@ -544,9 +544,11 @@ hooks:
   erhalten, und ein optionaler Pre-Release/Build-Anhang (`-beta.1`, `-rc.2`, `+build.5`) ist
   erlaubt. So matcht `v{major}.{minor}.{patch}` sowohl `v1.2.3` als auch `v1.2.3-beta.1`, aber
   nicht `feature-branch`.
-- **Pre-Release-Flag:** trägt der Tag ein `-<suffix>` aus `pre_release_suffixes` (z. B.
-  `v1.2.3-beta.4`), wird `gh release create --prerelease` aufgerufen; ein stabiler Tag (`v1.2.3`)
-  erhält kein `--prerelease`.
+- **Pre-Release-Flag:** Alpha/Beta/RC/Dev-Tags erkennt der Hook immer, in SemVer-Form
+  (`v1.2.3-beta.4`, `v1.2.3-rc1`) und in HACS-/PEP-440-Form (`v1.3.0b0`, `v1.3.0rc1`), und ruft
+  `gh release create --prerelease` auf. `pre_release_suffixes` ergänzt eigene `-<suffix>`-Formen und
+  kann die eingebauten nicht abschalten. Ein stabiler Tag (`v1.2.3`) erhält kein `--prerelease`.
+- **Titel:** Default `{tag}` — der Release-Titel ist exakt der Tag.
 - **Idempotenz:** existiert für den Tag bereits ein Release (`gh release view <tag>` = Exit 0),
   passiert nichts (Log-Hinweis, kein Overwrite, kein Doppel-Release).
 - **Release-Notes:** der passende `CHANGELOG.md`-Abschnitt (`## [<version>] ...`) wird extrahiert;
@@ -556,8 +558,8 @@ hooks:
 
 ## Projekt-eigene Pre-Release-Checkliste
 
-Abschnitt „## 1. Pre-release checklist" in `release.md` hat eine feste Basis-Checkliste (Tests,
-DoD, CHANGELOG, Version, Build, Docs, git push). Ein Projekt kann **zusätzliche** eigene Punkte
+Abschnitt „## 1. Pre-release checklist" in `release.md` hat eine feste Basis-Checkliste (Repo-Zustand,
+Tests, DoD, CHANGELOG, README, Version, Build, Tag-Push, GitHub-Release, Nachprüfung). Ein Projekt kann **zusätzliche** eigene Punkte
 ergänzen — ebenfalls über den `conventions`-Block, gleicher Precedence-Mechanismus:
 
 ```yaml
@@ -572,18 +574,26 @@ conventions:
 ```
 
 Die Einträge erscheinen als zusätzliche Zeilen direkt unter der Basis-Checklisten-Tabelle
-(Platzhalter `{{RELEASE_CUSTOM_CHECKLIST_BLOCK}}` in `release.md`). Ist die Liste leer/nicht
-gesetzt, rendert der Block zu einem leeren String — die generierte `release.md` bleibt
-byte-identisch zu Projekten ohne diese Config.
+(Platzhalter `{{RELEASE_CUSTOM_CHECKLIST_BLOCK}}` in `release.md` und `sharkord-release.md`). Ist die
+Liste leer/nicht gesetzt, rendert der Block zu einem leeren String. Eine Projekt-Liste ersetzt eine
+Preset-Liste komplett.
+
+## Tag-Schutz und Immutable Releases (Hinweis)
+
+agent-meta richtet auf GitHub nichts ein; der Repo-Eigentümer kann veröffentlichte Tags zusätzlich
+absichern:
+
+- **Tag-Ruleset** (`Settings → Rules → Rulesets`, Ziel `v*`): Verschieben und Löschen sperren.
+- **Immutable Releases:** nach dem Publish sind Tag und Assets fest. Assets daher zuerst an einen
+  Draft hängen, dann veröffentlichen. Workflows, die Assets nachträglich hochladen, vorher umstellen.
 
 ## Checklist-Modus
 
 Der Block `release-checklist:` in `.meta-config/project.yaml` steuert, **wie** der `release`-Agent
 die Pre-Release-Checkliste auswertet. Er ist strikt getrennt von `release-gates:` (siehe oben):
 `release-gates:` bestimmt, **welche** Gates Schritt 0 ausführt, `release-checklist:` nur die
-Bewertung der Checklistenpunkte. Ohne Block (oder mit `mode: "off"`) bleibt die generierte
-`release.md` byte-identisch zu heute — abgesehen von den Template-Frontmatter-Zeilen
-`version`, `generated-from` und `based-on`.
+Bewertung der Checklistenpunkte. Ohne Block oder ohne `mode` gilt `advisory`; `mode: "off"` lässt
+den Checklisten-Block weg.
 
 **Autorität für Struktur und Feldtypen ist das JSON-Schema**
 [`config/project-config.schema.json`](../config/project-config.schema.json) unter
@@ -593,8 +603,8 @@ Bewertung der Checklistenpunkte. Ohne Block (oder mit `mode: "off"`) bleibt die 
 
 | Modus | Wirkung |
 |---|---|
-| `off` (Default) | Wie bisher. Projekt-Items werden nicht gerendert, der Block fehlt in `release.md`. |
-| `advisory` | Jeder Punkt wird bewertet (`pass`/`fail`/`n/a`) und berichtet; ein `fail` einer Vorbedingung verlangt eine ausdrückliche Freigabe. |
+| `off` | Nur die Basis-Tabelle. Projekt-Items werden nicht gerendert, der Block fehlt in `release.md`. |
+| `advisory` (Default) | Jeder Punkt wird bewertet (`pass`/`fail`/`n/a`) und berichtet; ein `fail` einer Vorbedingung verlangt eine ausdrückliche Freigabe. |
 | `strict` | Jeder Pflichtpunkt (`required: true`) muss `pass` sein; ein Pflicht-`fail` einer Vorbedingung ⇒ `STATUS: failed`, keine Mutation, kein Tag, kein Push. |
 
 **Gates bleiben in jedem Modus hart**: ein Exit≠0 aus Schritt 0 (`pre-release-check.sh`) beendet
@@ -609,7 +619,7 @@ Blockade. Ein harter Durchsetzungs-Hook ist Folge-Option F1 (siehe unten).
 
 ```yaml
 release-checklist:
-  mode: "advisory"          # off | advisory | strict   (Default: off) — Wert quoten!
+  mode: "advisory"          # off | advisory | strict   (Default: advisory) — Wert quoten!
   items:
     - id: changelog-unreleased
       task: "CHANGELOG [Unreleased] hat Einträge"
@@ -639,14 +649,15 @@ ab.
 ### Phasen-Klassen
 
 - **Vorbedingung** (`phase: precondition`, Default) — wird **vor** jeder Mutation bewertet:
-  `tests-green`, `dod-met`, `changelog-updated`, `readme-current` sowie alle Projekt-Items mit
+  `repo-ready`, `tests-green`, `dod-met`, `changelog-updated`, `readme-current` sowie alle Projekt-Items mit
   Default-Phase.
 - **Schritt** (`phase: step`) — wird erst **nach** seiner Ausführung bestätigt und ist im
-  Dry-Check `n/a (nicht ausgeführt)`: `version-bumped`, `build-created`, `git-tag-push` sowie
-  Projekt-Items mit `phase: step`.
+  Dry-Check `n/a (nicht ausgeführt)`: `version-bumped`, `build-created`, `git-tag-push`,
+  `github-release`, `release-verified` sowie Projekt-Items mit `phase: step`.
 
 `n/a` in `strict` ist nur für Items mit `applies-when` (Bedingung trifft nicht zu) und für die
-Default-Punkte `dod-met`/`readme-current` mit einzeiliger Begründung zulässig; alle übrigen
+Default-Punkte `dod-met`, `readme-current`, `build-created`, `github-release` und
+`release-verified` mit einzeiliger Begründung zulässig; alle übrigen
 Default-Punkte sind dort nie `n/a`.
 
 ### Skript-Items
@@ -665,7 +676,7 @@ Muss trotz eines Nicht-Pass fortgefahren werden (oder verlangt der Modus eine Fr
 der Agent **vor der ersten Mutation** und liefert `STATUS: partial` mit:
 
 ```
-APPROVAL_REQUEST: release <version>; actions=bump,changelog,build,tag,push; accept=<ids der Nicht-Pass-Punkte>
+APPROVAL_REQUEST: release <version>; actions=bump,changelog,build,tag,push,gh-release; accept=<ids der Nicht-Pass-Punkte>
 ```
 
 Der Orchestrator holt das Okay beim Nutzer ein und dispatcht mit `APPROVED: <Aktion/IDs>` erneut.
@@ -688,7 +699,7 @@ Ein Dry-Check (`MODE: check-only`) gegen eine Test-Umgebung führt ausschließli
 `release.md` und die Overrides erhalten bei `mode != off` einen zusätzlichen Prosa-Block über den
 Platzhalter `{{%RELEASE_CHECKLIST_BLOCK%}}` (escaped dargestellt, damit die Doku selbst nicht
 substituiert wird). Bei `off` entfernt der `RELEASE_CHECKLIST_ENABLED`-Gate-Block den gesamten
-Abschnitt samt Zeilenumbruch, sodass die Datei byte-identisch bleibt.
+Abschnitt samt Zeilenumbruch.
 
 ### Folge-Optionen (nicht Teil dieses Features)
 

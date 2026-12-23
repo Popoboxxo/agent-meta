@@ -2,6 +2,10 @@
 # Projekte wählen via 'conventions-preset' in project.yaml.
 # Einzelne Felder können via 'conventions:' Block überschrieben werden.
 # Precedence: conventions (Projekt-Override) > conventions-preset > default.
+# Ebenen: Framework = 'default' hier; Plattform = `conventions-preset` in
+# platform-configs/<plattform>.defaults.yaml; Projekt = `conventions-preset`
+# (schlägt die Plattform) und `conventions:`. Mappings werden gemergt, LISTEN
+# (sections, bump_rules, custom_checklist) werden komplett ERSETZT.
 #
 # applies_to_roles: Render-Gate, KEIN Injektions-Mechanismus. Die tatsächliche
 #   Ziel-Rolle ergibt sich ausschließlich daraus, welches Rollen-Template den
@@ -15,8 +19,8 @@
 
 presets:
 
-  # Entspricht 1:1 dem heutigen hartkodierten Verhalten von release.md/git.md.
-  # Migrations-Invariante: 'default' MUSS den heutigen Status quo reproduzieren.
+  # Framework-Default. Die gerenderte Ausgabe ist in
+  # tests/test_conventions_migration_invariant.py gepinnt.
   default:
     release:
       applies_to_roles: [release]
@@ -27,14 +31,14 @@ presets:
           - {trigger: "Breaking change", bump: major, example: "Removed commands, incompatible config"}
           - {trigger: "New feature", bump: minor, example: "New commands, new settings"}
           - {trigger: "Bugfix / docs", bump: patch, example: "Bugfixes, performance, doc fixes"}
-          - {trigger: "Alpha/Beta", bump: suffix, example: "-alpha.x / -beta.x"}
+          - {trigger: "Alpha/Beta", bump: suffix, example: "see section Beta series"}
       changelog:
         format: keep-a-changelog
-        sections: [Added, Fixed, Changed, Removed]
-        entry_prefix: "REQ-xxx: "   # bewusst unverändert ggü. heute (siehe Konzept Abschnitt 8)
-        # Issue #1167: canonical REQ format is REQ-<AREA>-<NN>. This prefix stays
-        # byte-identical to the pre-feature output because
-        # tests/test_conventions_migration_invariant.py pins it as non-negotiable.
+        sections: [Added, Changed, Deprecated, Removed, Fixed, Security]
+        # null = derived: "REQ-xxx: " only when dod.req-traceability is active,
+        # otherwise no prefix. A string (also "") from a preset or a project
+        # override is used verbatim (ADR 0021).
+        entry_prefix: null
         # exact-timestamp (default) | calendar-day (deprecated, siehe Issue #726:
         # Kalendertag-Filter erzeugt doppelte Changelog-Einträge bei >1 Release/Tag).
         cutoff_method: exact-timestamp
@@ -45,7 +49,9 @@ presets:
       github_release:
         enabled: false
         title_pattern: "{tag}"                  # Platzhalter: {tag}, {version}
-        pre_release_suffixes: [alpha, beta, rc]  # Tag-Suffix -> --prerelease
+        # Zusätzliche Tag-Suffixe -> --prerelease. alpha/beta/rc/dev sowie
+        # aN/bN/rcN (z.B. v1.3.0b0) erkennt der Hook immer.
+        pre_release_suffixes: [alpha, beta, rc]
       # Projekt-eigene, zusätzliche Pre-Release-Checkliste (Issue #518-Follow-up).
       # Liste von {task, verification}; leer -> RELEASE_CUSTOM_CHECKLIST_BLOCK
       # rendert zu "" (byte-identisch zum Status quo).
@@ -78,7 +84,7 @@ presets:
           - {trigger: "Fix/Feature im selben Monat", bump: patch, example: "2026.08.0 -> 2026.08.1"}
       changelog:
         format: keep-a-changelog
-        sections: [Added, Fixed, Changed, Removed]
+        sections: [Added, Changed, Deprecated, Removed, Fixed, Security]
         entry_prefix: ""
         cutoff_method: exact-timestamp
       github_release:

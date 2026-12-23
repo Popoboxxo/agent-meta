@@ -11,7 +11,7 @@ sind nicht bei jedem Commit sinnvoll — sondern nur zu Schlüsselmomenten im En
 ## Wie es funktioniert
 
 ```
-Entwickler macht git push --tags v1.2.0
+Entwickler macht git push origin v1.2.0
         ↓
 lifecycle-check.sh Hook (PostToolUse) erkennt Tag-Push
         ↓
@@ -200,7 +200,7 @@ lifecycle-triggers:
 ### Keine Tasks in `pending-tasks.md`
 
 - Prüfe ob das Git-Kommando dem erkannten Muster entspricht
-  - Tag-Push: `git push origin v1.2.3` oder `git push --tags`
+  - Tag-Push: `git push origin v1.2.3` (Tags einzeln pushen; `git push --tags` wird erkannt, schiebt aber alle lokalen Tags)
   - Merge: `git merge` oder `gh pr merge`
   - Version-Bump: Commit-Nachricht muss `bump version` o.ä. enthalten
 - Prüfe ob `lifecycle-triggers` in `.meta-config/project.yaml` befüllt ist

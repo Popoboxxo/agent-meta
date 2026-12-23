@@ -635,3 +635,14 @@ normalization table are unchanged. The AC-T4 digest and
 frontmatter pins move with the version. Patched in from the template with the
 render-env substitutions. The other 57 goldens, `_GOLDEN_ROLE_COUNT` (58) and
 the normalization table are unchanged.
+
+## Diff manifest — release defaults (2026-12-23)
+
+**Reason:** intended template change, not a test fix. `release.md`
+`1.14.0 -> 1.15.0` renders the `advisory` checklist by default, the extended core
+table, the aligned CHANGELOG format (ADR 0021), the scheme rule and the
+single-tag push; `git.md` `2.3.0 -> 2.3.1` changes the tag row;
+`agent-meta-manager.md` `2.3.0 -> 2.3.1` updates §14a-§14d. Each file also moves
+its two version pins. The other 55 goldens, `_GOLDEN_ROLE_COUNT` (58) and the
+normalization table are unchanged. The git-payload-attribution fixtures carry the
+same `git` change.
