@@ -281,17 +281,51 @@ def _preset_defines_tiers(preset_data: dict) -> bool:
     )
 
 
+def _framework_preset_fallback_blocked(
+    provider: str, provider_config: dict, project_config: dict
+) -> bool:
+    """True when the active preset's global ``tiers`` must not serve ``provider``.
+
+    An explicitly empty ``model-tiers`` map means "no model IDs" (#1703), so a
+    framework preset's Claude-centric global tiers do not apply. A missing key
+    and a project-local preset (explicit project choice) keep the fallback.
+    """
+    entry = (provider_config or {}).get(provider)
+    if not isinstance(entry, dict) or "model-tiers" not in entry or entry["model-tiers"]:
+        return False
+    preset_name = str(project_config.get("tier-preset", "Normal") or "Normal")
+    project_presets = project_config.get("tier-presets") or {}
+    return not (
+        isinstance(project_presets, dict)
+        and preset_name.removesuffix(" (SE)") in project_presets
+    )
+
+
+def _tiers_defined(provider: str, provider_config: dict, project_config: dict) -> bool:
+    """True when any tier mapping applies to ``provider``, ignoring ``ignore-tiers``."""
+    registry_tiers = ((provider_config or {}).get(provider) or {}).get("model-tiers") or {}
+    if registry_tiers:
+        return True
+    preset_data = _active_preset_data(project_config)
+    if not _framework_preset_fallback_blocked(provider, provider_config, project_config):
+        return _preset_defines_tiers(preset_data)
+    preset_entry = (preset_data.get("providers") or {}).get(provider) or {}
+    project_tiers = (project_config.get("provider-tier-overrides") or {}).get(provider)
+    return bool(preset_entry.get("tiers") or project_tiers)
+
+
 def has_routing_effective_tiers(
     provider: str, provider_config: dict, project_config: dict
 ) -> bool:
     """Routing-effective tiers: ``not ignore-tiers`` AND (provider model-tiers
-    OR tiers of the active preset, project-local included)."""
+    OR tiers of the active preset, project-local included).
+
+    With an explicitly empty ``model-tiers`` map only provider-specific preset
+    tiers, a project-local preset or ``provider-tier-overrides`` count (#1703).
+    """
     if bool(resolve_routing_scope(project_config, provider)["ignore-tiers"]):
         return False
-    registry_tiers = ((provider_config or {}).get(provider) or {}).get("model-tiers") or {}
-    if registry_tiers:
-        return True
-    return _preset_defines_tiers(_active_preset_data(project_config))
+    return _tiers_defined(provider, provider_config, project_config)
 
 
 def _emit_warning(log: Optional["SyncLog"], message: str) -> None:
@@ -639,7 +673,9 @@ def _resolve_model_raw(
        tier presets. ``ai-providers.yaml`` ``model-tiers`` is authoritative over
        a preset's *global* ``tiers`` fallback; the active preset's own
        provider-specific ``providers.<P>.tiers`` entry (and any project-local
-       preset) still wins as an explicit mapping.
+       preset) still wins as an explicit mapping. An explicitly empty
+       ``model-tiers: {}`` disables the framework preset's global fallback
+       (#1703): no model ID, unless the project maps one explicitly.
     After the explicit ``tier-overrides`` and before the preset/SE-focus chain
     the resolved tier is clamped into the configured ``model_range`` bracket of
     the role's task size class (:func:`_model_range_bracket`). Bracket bounds
@@ -815,6 +851,8 @@ def _resolve_model_raw(
         preset_fallback_tier = (
             tiers_map.get(base_tier, "") if isinstance(tiers_map, dict) else ""
         )
+        if _framework_preset_fallback_blocked(provider, provider_config, project_config):
+            preset_fallback_tier = ""
         # ai-providers.yaml model-tiers is authoritative over a preset's global
         # tiers fallback (a global preset must not shadow the provider registry).
         # An explicit active mapping still wins: the preset's own provider entry,
@@ -877,7 +915,11 @@ def _resolve_model_raw(
     # (never a silent ""); with tiers effective a single unmapped tier stays ""
     # and is reported instead of silently downgrading to the free pool (IC-4).
     if not has_routing_effective_tiers(provider, provider_config, project_config):
-        return _collector_fallback(provider, provider_config, project_config, role, log)
+        fallback = _collector_fallback(provider, provider_config, project_config, role, log)
+        if explicit_override and base_tier and not fallback:
+            # An explicit per-role tier that maps to nothing is never silent.
+            _warn_unmapped_tier(log, base_tier, provider, role)
+        return fallback
     if base_tier:
         _warn_unmapped_tier(log, base_tier, provider, role)
     elif explicit_empty:

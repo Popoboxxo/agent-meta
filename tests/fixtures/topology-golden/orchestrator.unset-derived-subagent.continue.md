@@ -7,7 +7,6 @@ hint: Entry point for ALL development tasks — decomposes complex tasks and dis
   in parallel
 prompt_mode: modern
 generated-from: 1-generic/orchestrator.md@8.11.1
-model: claude-sonnet-5-6
 permissionMode: default
 alwaysApply: false
 ---

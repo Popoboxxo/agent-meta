@@ -263,7 +263,10 @@ selecting `antigravity` also resolves the `hook-target` mismatch. Only existing 
 configs that still write Antigravity's `.agents/hooks.json` while `hook_product` is Gemini CLI get
 the `hook-target` warning and the non-enforced status line (the default flip is tracked in #1432).
 
-Continue and Copilot have no per-agent model tiers; they are managed centrally.
+Continue, Copilot and Hermes declare no model tiers (`model-tiers: {}`), so their agent files carry no
+`model:` field by default; models are managed in the provider's own configuration. For Continue and
+Hermes, an explicit project mapping (`model-overrides`, `provider-tier-overrides` or a project-local
+tier preset) still sets one.
 
 ## Agents and platforms
 

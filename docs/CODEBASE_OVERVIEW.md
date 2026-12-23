@@ -560,7 +560,8 @@ cheap:
 **Preset-Auflösung (resolve_model):**
 1. Schaue `project.yaml:tier-preset` (project-lokal, überschreibt global)
 2. Lade Preset aus `tier-presets.yaml:tiers` oder fallback `mapping`
-3. Wenn Preset hat `tiers.tier` → direkt Model-ID
+3. Wenn Preset hat `tiers.tier` → direkt Model-ID (Provider-Registry `model-tiers` gewinnt vor den globalen `tiers` eines Framework-Presets)
+   - Explizit leeres `model-tiers: {}` (Continue, Copilot, Hermes): kein Fallback auf die globalen `tiers`, kein `model:`-Feld (#1703); `model-overrides`, `provider-tier-overrides` und projektlokale Presets gelten weiter
 4. Sonst: versuche `mapping` oder fallback zu `role-defaults.yaml:tiers`
 5. SE-Rollen upgrade: +1 Tier via SE-Prefix (balanced → powerful, etc.)
 

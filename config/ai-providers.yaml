@@ -1408,7 +1408,8 @@ providers:
     # drift. Documented deviation from the plan's IC-1 file placement.
     #
     # No model IDs: the consumer resolves tiers to models in its own config
-    # (ADR 0019 / H7). An empty map is the honest state, like Continue/Copilot.
+    # (ADR 0019 / H7). An empty map is the honest state, like Continue/Copilot:
+    # the resolver then never falls back to a framework preset's global tiers (#1703).
     model-tiers: {}
     model-aliases: {}
     # No external catalog: the model IDs live in the Hermes profile config, so

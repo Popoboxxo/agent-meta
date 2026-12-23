@@ -300,13 +300,13 @@ def test_preset_provider_entry_beats_preset_global_tiers() -> None:
     assert resolved == "preset-provider-id"
 
 
-def test_empty_catalog_still_falls_back_to_preset_global() -> None:
-    """Providers without a model-tiers catalog (e.g. Continue) keep the
-    historical preset-global fallback — pinned by test_model_inherit too."""
+def test_empty_catalog_does_not_fall_back_to_preset_global() -> None:
+    """An explicitly empty model-tiers map (e.g. Continue) yields no model
+    instead of the Claude-centric preset-global tiers (#1703)."""
     resolved = resolve_model("orchestrator", {"tier-preset": "Normal"},
                              REPO_ROOT, provider="Continue",
                              provider_config=_PROVIDER_CONFIG)
-    assert resolved == "claude-sonnet-5-6"
+    assert resolved == ""
 
 
 def test_sync_imports_without_tomllib_or_tomli() -> None:

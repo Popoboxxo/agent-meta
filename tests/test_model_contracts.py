@@ -23,8 +23,14 @@ from pathlib import Path
 import pytest
 import yaml
 
+from scripts.lib.delegation_syntax import DelegationSyntaxEngine
 from scripts.lib.providers import load_providers_config
-from scripts.lib.roles import _KNOWN_TIERS, load_roles_config, resolve_model
+from scripts.lib.roles import (
+    _KNOWN_TIERS,
+    has_routing_effective_tiers,
+    load_roles_config,
+    resolve_model,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -129,13 +135,71 @@ def test_ai_providers_model_tiers_beat_active_preset(
     )
 
 
-def test_registry_less_provider_still_uses_preset_fallback() -> None:
-    """A provider with an empty ``model-tiers`` catalog keeps the historical
-    preset-global fallback (only a real registry entry is authoritative)."""
-    continue_tiers = _PROVIDER_CONFIG["Continue"]["model-tiers"]
-    assert not continue_tiers, "fixture sanity: Continue must have an empty catalog"
-    resolved = _resolve("Continue", "senior-developer")
+_EMPTY_TIER_PROVIDERS = sorted(
+    name for name, entry in _PROVIDER_CONFIG.items() if entry.get("model-tiers") == {}
+)
+
+
+def test_empty_tier_providers_are_the_known_set() -> None:
+    assert _EMPTY_TIER_PROVIDERS == ["Continue", "Copilot", "Hermes"]
+
+
+@pytest.mark.parametrize("preset", ["Cheap", "Normal", "Advanced", "Expensive", "Expensive as Hell"])
+@pytest.mark.parametrize("provider", _EMPTY_TIER_PROVIDERS)
+def test_empty_model_tiers_resolve_to_no_model(provider: str, preset: str) -> None:
+    """#1703: ``model-tiers: {}`` means "no model IDs" for every role; a framework
+    preset's Claude-centric global tiers must not leak."""
+    config = {"tier-preset": preset}
+    roles = load_roles_config(REPO_ROOT)["roles"]
+    leaked = {role: m for role in roles if (m := _resolve(provider, role, config))}
+    assert leaked == {}
+
+
+@pytest.mark.parametrize("provider", _EMPTY_TIER_PROVIDERS)
+@pytest.mark.parametrize(
+    "config",
+    [
+        {"model-overrides": {"PROVIDER": {"senior-developer": "my-id"}}},
+        {"model-override-all": {"PROVIDER": "my-id"}},
+        {"provider-tier-overrides": {"PROVIDER": {"powerful": "my-id"}}},
+        {"tier-preset": "Local", "tier-presets": {"Local": {"tiers": {"powerful": "my-id"}}}},
+    ],
+    ids=lambda config: next(iter(config)),
+)
+def test_empty_model_tiers_keep_explicit_project_mappings(provider: str, config: dict) -> None:
+    config = {
+        key: {provider: value["PROVIDER"]} if "PROVIDER" in value else value
+        for key, value in config.items()
+    }
+    assert _resolve(provider, "senior-developer", config) == "my-id"
+
+
+def test_missing_model_tiers_key_keeps_preset_fallback() -> None:
+    """Key missing != explicitly empty: only the latter disables the fallback."""
+    entry = {k: v for k, v in _PROVIDER_CONFIG["Continue"].items() if k != "model-tiers"}
+    resolved = resolve_model(
+        role="senior-developer", project_config={}, agent_meta_root=REPO_ROOT,
+        provider="Continue", provider_config={"Continue": entry},
+    )
     assert resolved == _global_normal_preset()["tiers"]["powerful"]
+
+
+def test_explicit_tier_override_without_mapping_warns(capsys: pytest.CaptureFixture) -> None:
+    config = {"model-overrides": {"Continue": {"senior-developer": "powerful"}}}
+    assert _resolve("Continue", "senior-developer", config) == ""
+    assert "model-tier.unmapped: tier 'powerful'" in capsys.readouterr().err
+
+
+def test_empty_model_tiers_use_configured_collectors() -> None:
+    """Orchestrator-routing spec: empty tiers hand over to the collectors."""
+    config = {"orchestrator": {"provider-overrides": {"Continue": {"free-models": ["free-id"]}}}}
+    assert has_routing_effective_tiers("Continue", _PROVIDER_CONFIG, {}) is False
+    assert _resolve("Continue", "developer", config) == "free-id"
+    pool = DelegationSyntaxEngine()._effective_model_pool("Continue", _PROVIDER_CONFIG, config)
+    assert pool == {"free-id": "free"}
+    config["provider-tier-overrides"] = {"Continue": {"balanced": "my-id"}}
+    pool = DelegationSyntaxEngine()._effective_model_pool("Continue", _PROVIDER_CONFIG, config)
+    assert pool == {"free-id": "free", "my-id": "tier"}
 
 
 def test_preset_provider_specific_tiers_are_explicit_override(
