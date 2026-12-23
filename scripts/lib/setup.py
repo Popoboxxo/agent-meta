@@ -5,8 +5,10 @@ then optionally runs --init sync.
 """
 from __future__ import annotations
 
+import copy
 import os
 import sys
+from collections.abc import Mapping
 from pathlib import Path
 
 try:
@@ -221,7 +223,8 @@ def validate_setup_answers(answers: dict, agent_meta_root: Path) -> list[str]:
         errors.append(f"prefix: {err}")
 
     from .providers import load_providers_config
-    valid_providers = list(load_providers_config(agent_meta_root).keys())
+    registry = load_providers_config(agent_meta_root)
+    valid_providers = list(registry.keys())
     providers = answers.get("providers")
     if not isinstance(providers, list) or not providers:
         errors.append("providers: at least one provider required.")
@@ -229,6 +232,38 @@ def validate_setup_answers(answers: dict, agent_meta_root: Path) -> list[str]:
         unknown = [p for p in providers if p not in valid_providers]
         if unknown:
             errors.append(f"providers: unknown provider(s): {', '.join(map(str, unknown))}.")
+
+    if "provider_options" in answers:
+        from .surface_view import declared_surface_profiles
+        provider_options = answers["provider_options"]
+        if not isinstance(provider_options, Mapping):
+            errors.append("provider_options: must be a mapping.")
+        else:
+            selected = providers if isinstance(providers, list) else []
+            for provider, options in provider_options.items():
+                if provider not in selected or provider not in registry:
+                    errors.append(
+                        f"provider_options: provider '{provider}' must be an "
+                        "active, known provider."
+                    )
+                    continue
+                if not isinstance(options, Mapping):
+                    errors.append(f"provider_options.{provider}: must be a mapping.")
+                    continue
+                if "surface-profile" in options:
+                    profile = options["surface-profile"]
+                    declared = declared_surface_profiles(registry.get(provider))
+                    if not isinstance(profile, str) or not profile:
+                        errors.append(
+                            f"provider_options.{provider}.surface-profile: must "
+                            "be a non-empty string."
+                        )
+                    elif profile not in declared:
+                        known = ", ".join(sorted(declared)) or "(none declared)"
+                        errors.append(
+                            f"provider_options.{provider}.surface-profile: "
+                            f"unknown profile {profile!r} (declared: {known})."
+                        )
 
     git_platform = answers.get("git_platform")
     if git_platform not in GIT_PLATFORMS:
@@ -297,6 +332,10 @@ def build_setup_config(answers: dict, agent_meta_root: Path) -> dict:
 
     if answers.get("ignore_secrets", True):
         config["gitignore"] = {"custom_entries": list(_SECRET_GITIGNORE_PATTERNS)}
+
+    provider_options = answers.get("provider_options")
+    if isinstance(provider_options, Mapping) and provider_options:
+        config["provider-options"] = copy.deepcopy(dict(provider_options))
 
     config["dod-preset"] = answers.get("dod_preset", "standard")
     config["project"] = {
@@ -375,12 +414,27 @@ def run_setup_wizard(
     _section("2. AI Providers")
     print("  INFO: Select the AI providers you plan to use for your agents.")
     from .providers import load_providers_config
-    valid_providers = list(load_providers_config(agent_meta_root).keys())
+    from .surface_view import declared_surface_profiles, default_surface_profile
+    registry = load_providers_config(agent_meta_root)
+    valid_providers = list(registry.keys())
     providers_raw = _ask_list("Active AI Providers", default=["Claude"], choices=valid_providers)
     providers = [p for p in providers_raw if p in valid_providers]
     if not providers:
         print("  ! No valid providers selected — using Claude as default.")
         providers = ["Claude"]
+
+    # #1680: providers declaring surface-profiles get an explicit profile
+    # choice, defaulting to the deterministic provider-block match.
+    provider_options: dict[str, dict[str, str]] = {}
+    for provider in providers:
+        entry = registry.get(provider)
+        choices = sorted(str(name) for name in declared_surface_profiles(entry))
+        if not choices:
+            continue
+        default_profile = default_surface_profile(entry) or choices[0]
+        chosen = _ask_choice(
+            f"Surface profile for {provider}", choices, default=default_profile)
+        provider_options[provider] = {"surface-profile": chosen}
 
     _section("3. Git Configuration")
     print("  INFO: Used by agents to interact with your repository.")
@@ -489,6 +543,8 @@ def run_setup_wizard(
         "dev_commands": dev_commands,
         "test_commands": test_commands,
     }
+    if provider_options:
+        answers["provider_options"] = provider_options
     config = build_setup_config(answers, agent_meta_root)
 
     # ------------------------------------------------------------------

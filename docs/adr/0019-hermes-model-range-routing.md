@@ -2,7 +2,7 @@
 
 - Status: Accepted (Gate 1, 2026-12-20)
 - Datum: 2026-12-20 (Entscheidung; niedergeschrieben 2026-12-21)
-- Issue: #800
+- Issue: #800, #1699
 - Spec: `docs/specs/2026-12-15-hermes-plugin-and-provider-spec.md` (`spec-id: SPEC-hermes-plugin-provider`, APPROVED 2026-12-20; IC-5, AC-8)
 - Plan: `docs/plans/2026-12-15-hermes-plugin-and-provider-plan.md` (APPROVED 2026-12-20; Gate 3, Task `W0a-T0`, Umsetzung `W0b-T4`, Vertiefung `W2-T2`)
 - Concept: `docs/concepts/2026-12-14-hermes-plugin-and-provider-concept.md` (`concept-id: CONCEPT-hermes-plugin-provider`, Rev. 6; H7, O5)
@@ -64,11 +64,29 @@ die Richtung fest.
    einmal im Profil.
 
 5. **D5 — Route-Guard: unbekannte Rolle/Route oder fehlendes Manifest ⇒ `DelegationRouteError`.**
-   Keine stille Default-Route, kein Fallback auf eine andere Rolle. `route_task` liest
-   ausschließlich das geprüfte Manifest innerhalb des Plugin-Roots.
-   **Begründung:** ein stiller Fallback würde Delegationen unbemerkt auf ein falsches Modell routen;
-   der belegte Exception-Typ ist die klare Schnittstelle.
-   **Konsequenz:** Fehlkonfiguration ist sichtbar; Laufzeit-Mapping (`ROUTE_KEYS`) bleibt O19/P6.
+   Keine stille Fallback-Route auf eine andere Rolle. Fehlt `agent_role` ganz, antwortet der Provider
+   mit der Default-Route `dict(config)` (auf `ROUTE_KEYS` gefiltert) wie Hermes' Default-Backend;
+   eine explizit genannte unbekannte Rolle bleibt ein Fehler. `route_task` liest ausschließlich das
+   geprüfte Manifest innerhalb des Plugin-Roots.
+   **Begründung:** ein stiller Fallback auf eine andere Rolle würde Delegationen unbemerkt auf ein
+   falsches Modell routen; eine fehlende Rollenwahl ist dagegen der normale Default-Fall und keine
+   Fehlkonfiguration. Der belegte Exception-Typ ist die klare Schnittstelle.
+   **Konsequenz:** Fehlkonfiguration ist sichtbar; die Default-Route folgt der Hermes-Semantik.
+
+6. **D6 — Rollenwahl über `task_parameters()`/`description()`, Antwort nur in `ROUTE_KEYS` (#1699).**
+   Der Provider deklariert den nicht-reservierten Parameter `agent_role` (Enum der aktiven Rollen)
+   über `task_parameters()` und ergänzt `description()`. `route_task` liest `agent_role` aus dem
+   Hermes-Payload (`goal`, `context`, `index`, deklarierte Parameter) und antwortet ausschließlich
+   mit `ROUTE_KEYS`: `label` (Rolle), `instructions` (exportierte Rollen-Persona, sofern Skills
+   aktiv) und optional `toolsets`. Der abstrakte Tier wird über `self.settings(config)`
+   (`delegation.backends.agent-meta`, ausschließlich `tiers.<tier>`, keine Alias-Keys) auf eine `model`-Route oder
+   `profile`-Route abgebildet; ohne Mapping bleibt die Default-Route des `delegation`-Abschnitts.
+   **Begründung:** Hermes verwirft unbekannte Antwort-Keys und reicht nur deklarierte Parameter
+   durch; `role` ist ein reservierter Parameter. Ohne Deklaration käme die Rolle nie an, ohne
+   `ROUTE_KEYS` wäre die Antwort leer.
+   **Konsequenz:** Modell-IDs bleiben reine Laufzeit-/Profil-Konfiguration und werden nicht ins
+   Manifest oder die Skills exportiert (AC-8); ein Vertragstest pinnt `task_parameters`,
+   Payload-Form, `ROUTE_KEYS`-Teilmenge und Default-Route.
 
 ## Konsequenzen
 
@@ -78,9 +96,9 @@ die Richtung fest.
   oder Keys; ein Leak-Test erzwingt das.
 - **Vertragsstabilität:** ein Tier je Rolle ist ein kleiner, testbarer Vertrag; W2-Erweiterung ist
   additiv (Minor) und bricht Alt-Manifeste nicht.
-- **Runtime-Risiko bleibt:** die Semantik der `route_task`-Rückgabe in `ROUTE_KEYS` ist
-  `[R-O19]`; O19/P6 bestätigt oder korrigiert das Mapping. Bis dahin ist der Vertrag „unsere
-  Antwortform", nicht „Hermes-Verhalten".
+- **Runtime-Risiko bleibt:** der Delegation-Vertrag (`ROUTE_KEYS`, `task_parameters`, Payload-Form)
+  ist quelltext-belegt (`e5dda39`); die generierte Provider-Klasse wurde noch nicht in einer
+  laufenden Hermes-Installation ausgeführt (`[R-O19]`). O19/P6 bestätigt das Laufzeitverhalten.
 - **Kein Modell-Dispatch in O19 ohne Kostenfreigabe:** der Probelauf weist die Mapping-Form nach,
   nicht einen echten Modellaufruf.
 
@@ -96,13 +114,17 @@ die Richtung fest.
 4. **Tier→Modell-Mapping in agent-meta (Preset-Generator als Pflicht).** Verworfen: Modell-Katalog
    ist Hermes-/Profil-Wissen (O5); ein Generator bleibt optional.
 5. **Stille Default-Route für unbekannte Rollen.** Verworfen: unsichtbare Fehlleitung; AC-8 verlangt
-   `DelegationRouteError`.
+   `DelegationRouteError`. Eine fehlende Rollenwahl ist davon getrennt und nutzt die Default-Route
+   (D5).
+6. **Rollenparameter `role` deklarieren.** Verworfen: `role` ist in Hermes
+   `RESERVED_TASK_PARAMETERS`; der nicht-reservierte Name `agent_role` (D6) wird akzeptiert.
 
 ## Offene Runtime-Fragen
 
-- **O19 / P6:** Wie Hermes die `route_task`-Rückgabe gegen `ROUTE_KEYS` interpretiert und ob
-   `delegation.backend` den Provider-Namen `agent-meta` erwartet, ist `[R-O19]`. Eine Abweichung
-   wird zuerst in der Spec (IC-5), dann im Plan (`W0b-T4`), dann ggf. hier korrigiert.
+- **O19 / P6:** Der Delegationsvertrag (`ROUTE_KEYS`, `task_parameters`, Payload-Form) ist
+   quelltext-belegt (`e5dda39`); ob die generierte Provider-Klasse in einer laufenden
+   Hermes-Installation dieselben Routen liefert, ist weiterhin `[R-O19]`. Eine Abweichung wird zuerst
+   in der Spec (IC-5), dann im Plan (`W0b-T4`), dann ggf. hier korrigiert.
 - **O5-Grenze:** das konkrete Tier→Modell-Mapping eines Nutzerprofils ist nicht Teil dieses ADR und
   wird nicht gemessen.
 - **Kosten:** echte Dispatch-Kosten sind ohne explizite Freigabe kein Prüfpunkt (Runbook §1.3).

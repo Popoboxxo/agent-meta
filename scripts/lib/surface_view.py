@@ -73,6 +73,35 @@ def declared_surface_profiles(provider_entry: object) -> dict[str, object]:
     return dict(profiles) if isinstance(profiles, Mapping) else {}
 
 
+def default_surface_profile(provider_entry: object) -> str | None:
+    """Deterministic default surface-profile name for *provider_entry*, or ``None``.
+
+    * ``None`` when no profiles are declared;
+    * the single declared profile when there is exactly one;
+    * with multiple profiles, the profile whose body ``hook_product`` equals
+      the block ``hook_product`` iff exactly one profile matches;
+    * otherwise ``None`` -- never guess.
+
+    Provider-agnostic: only the provider entry's own declared data is read.
+    """
+    if not isinstance(provider_entry, Mapping):
+        return None
+    profiles = declared_surface_profiles(provider_entry)
+    if not profiles:
+        return None
+    if len(profiles) == 1:
+        return str(next(iter(profiles)))
+    block_product = provider_entry.get("hook_product")
+    if block_product is None:
+        return None
+    matches = [
+        str(name)
+        for name, body in profiles.items()
+        if isinstance(body, Mapping) and body.get("hook_product") == block_product
+    ]
+    return matches[0] if len(matches) == 1 else None
+
+
 def selected_surface_profile(
     provider: str, config: object, provider_entry: object
 ) -> str | None:

@@ -174,12 +174,18 @@ _ALLOWED_KEYS = frozenset({
 #:   bumps the version (Minor). The v1 render keeps the raw conditional source
 #:   and moves with the block and the pin; the v2-strip-map independence guard
 #:   stays green (no map leakage).
+#: - 8.21.0 (`07ff0562…`): #1697 stops emitting the blanket v1 ``read: allow``
+#:   permission from the generated agent frontmatter (OpenCode's default allows
+#:   reads while preserving the built-in ``*.env`` ask, and a blanket allow
+#:   overrides the global isolation deny). The v1 orchestrator render loses its
+#:   ``read: allow`` line and moves with the transform, not the template body;
+#:   the v2-strip-map independence guard stays green (no map leakage).
 #:
 #: The leak question is answered separately and mechanically by
 #: `test_ac1464_6_v1_render_is_independent_of_the_v2_strip_map` — that test is
 #: the AC-6/R3 guard, so a red digest here is not evidence of a leak.
 _V1_ORCHESTRATOR_SHA256 = (
-    "b995ee5dd93fec01986d390f49f44f02a3f4f500ee2c3183eb5d25df867e84d5"
+    "07ff056223f0817a57ce34444db1e678247a6e1c822d4c1aa358bf1cd84e9a6e"
 )
 
 

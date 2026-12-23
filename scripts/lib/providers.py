@@ -446,6 +446,7 @@ def load_providers_config(
                 "has_rules": True,
                 "has_hooks": True,
                 "hook_protocol": "claude-code-json",
+                "hook_product": "claude-code",
                 "has_commands": True,
                 "has_settings": True,
                 "capabilities": [

@@ -1,6 +1,11 @@
 {
   "permissions": {
-    "allow": [],
+    "allow": [
+      "Bash(python scripts/sync.py --regenerate-managed-blocks)",
+      "Bash(python3 scripts/sync.py --regenerate-managed-blocks)",
+      "Bash(python .agent-meta/scripts/sync.py --regenerate-managed-blocks)",
+      "Bash(python3 .agent-meta/scripts/sync.py --regenerate-managed-blocks)"
+    ],
     "deny": [
       "Bash(rm -rf:*)",
       "Bash(git push --force:*)",

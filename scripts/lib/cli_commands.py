@@ -1317,6 +1317,70 @@ def _handle_only_variables(ctx: _SyncContext) -> None:
     ctx.mode = mode
 
 
+def _handle_regenerate_managed_blocks(ctx: _SyncContext) -> None:
+    """Handle --regenerate-managed-blocks (issue #1695 narrow refresh).
+
+    Rewrites ONLY the agent-meta managed block inside existing generated
+    context files from current config/templates/variables. No arbitrary path or
+    content input exists; targets come from the active provider registry.
+    """
+    from lib.managed_block_regen import regenerate_managed_blocks
+
+    args = ctx.args
+    ctx.read_only = True
+    ctx.mode = "regenerate-managed-blocks"
+    provider_config = load_providers_config(ctx.agent_meta_root, ctx.config)
+    results = regenerate_managed_blocks(
+        ctx.agent_meta_root, ctx.project_root, ctx.config, ctx.variables, ctx.log,
+        active_set=ctx.active_set, dry_run=args.dry_run,
+        provider_config=provider_config,
+    )
+    errors = 0
+    for result in results:
+        if result.status == "update":
+            verb = "would update" if args.dry_run else "updated"
+            print(f"  ~  {verb} managed block: {result.rel_path}")
+        elif result.status == "unchanged":
+            print(f"  =  managed block up to date: {result.rel_path}")
+        elif result.status == "error":
+            errors += 1
+        elif result.status == "skipped":
+            print(f"  i  skipped {result.rel_path}: {result.detail}")
+    if errors:
+        sys.exit(1)
+
+
+def _handle_check_managed_blocks(ctx: _SyncContext) -> None:
+    """Handle --check-managed-blocks (issue #1695 read-only drift gate)."""
+    from lib.managed_block_regen import check_managed_blocks
+
+    ctx.read_only = True
+    ctx.mode = "check-managed-blocks"
+    provider_config = load_providers_config(ctx.agent_meta_root, ctx.config)
+    results = check_managed_blocks(
+        ctx.agent_meta_root, ctx.project_root, ctx.config, ctx.variables, ctx.log,
+        active_set=ctx.active_set, provider_config=provider_config,
+    )
+    drift = [entry for entry in results if entry.status == "update"]
+    errors = [entry for entry in results if entry.status == "error"]
+    for entry in drift:
+        print(
+            f"  X  managed block drift: {entry.rel_path} — run "
+            "--regenerate-managed-blocks to refresh from source",
+            file=sys.stderr,
+        )
+    for entry in errors:
+        print(f"  X  {entry.rel_path}: {entry.detail}", file=sys.stderr)
+    if drift or errors:
+        print(
+            f"  X  {len(drift) + len(errors)} managed-block file(s) out of sync.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    print("  i  Managed blocks are up to date.")
+    sys.exit(0)
+
+
 def _handle_create_ext(ctx: _SyncContext) -> None:
     """Handle --create-ext ROLE."""
     args = ctx.args
@@ -2474,8 +2538,9 @@ def _handle_validate(ctx: _SyncContext, *, source_checks: bool = True) -> None:
     _strict_findings += check_hook_targets(
         config, _profile_provider_config, Path(config_path).name)
     # #1430 IC-4: hook_event_map schema against the canonical agent-meta
-    # runtime events (WARNING). No map is shipped yet (PR B), so the current
-    # registry stays finding-free.
+    # runtime events (WARNING). Profile-scoped maps are validated (e.g. the
+    # shipped Gemini gemini-cli profile map); its `Stop` key currently yields
+    # the expected WARNING until a hook source declares `# event: Stop`.
     from lib.consistency.hook_target import check_hook_event_maps
     _strict_findings += check_hook_event_maps(
         config, _profile_provider_config, agent_meta_root, Path(config_path).name)
@@ -2552,6 +2617,19 @@ def _handle_validate(ctx: _SyncContext, *, source_checks: bool = True) -> None:
             _strict_findings.append(Finding(
                 Severity.WARNING, "mcp-deny.missing-rule", Path(config_path).name,
                 _message,
+            ))
+    # #1698: every managed Claude provider-isolation deny entry must match
+    # Tool/Tool(specifier); bare globs match tool names and nothing else.
+    from lib.isolation import validate_managed_claude_deny
+    for _provider in _provider_config:
+        if not is_provider_active(config, _provider):
+            continue
+        for _message in validate_managed_claude_deny(
+            project_root, _provider, _provider_config,
+        ):
+            _strict_findings.append(Finding(
+                Severity.ERROR, "provider-isolation.invalid-deny",
+                Path(config_path).name, _message,
             ))
     # #1262 (C1): syntactic MCP URL/secret-reference checks — no network.
     # ERROR findings fail --validate via print_report()'s rc-from-ERROR rule;

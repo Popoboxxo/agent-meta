@@ -740,6 +740,7 @@ def _apply_agent_transform(
         # (`mode or template_fm["mode"]`) but is NOT locked here.
         deny_edit = False
         edit_allow_paths: tuple[str, ...] = ()
+        isolation_edit_globs: tuple[str, ...] = ()
         if _keeps_write_scope_lock(role, mode):
             from . import isolation, runtime_gate
             from . import providers as providers_lib
@@ -782,6 +783,23 @@ def _apply_agent_transform(
                             _tmp_sink_edit_allow_paths(config, project_root, log)
                             + static_paths
                         ))
+        # Issue #1697: agent rules come after the global config and last match
+        # wins, so a blanket agent edit/read allow cancels the isolation deny.
+        # Resolve the isolation globs from the SAME source as the global block
+        # and append them after the allow. Keyed on project/provider config,
+        # never on a provider-name branch; empty when isolation is off/inactive.
+        if mechanism in ('opencode-native', 'opencode-native-v2'):
+            from . import isolation as _isolation
+            _isolation_caps = (
+                provider_capabilities if isinstance(provider_capabilities, dict) else None
+            )
+            _isolation_globs = _isolation.opencode_isolation_globs(
+                provider, provider_config, config,
+                agent_meta_root=agent_meta_root,
+                capabilities=_isolation_caps,
+                log=log,
+            )
+            isolation_edit_globs = tuple(_isolation_globs.get("edit", ()))
         # Data-driven branch (SPEC 3.7): only the resolved v2 mechanism gets the
         # native v2 builder. `opencode-native` (v1 and providers without a
         # surface mechanism, e.g. the Mammouth fork) keeps the frozen v1 path.
@@ -798,6 +816,7 @@ def _apply_agent_transform(
                 strip_fields=strip_fields, mode=mode,
                 variant=_resolve_v2_model_variant(config, provider, role),
                 deny_edit=deny_edit, edit_allow_paths=edit_allow_paths,
+                isolation_edit_globs=isolation_edit_globs,
                 subagent_shell=_subagent_shell,
                 subagent_shell_verified_state=_subagent_shell_state,
                 strip_ext_hook=should_strip_extension_hook(provider_config.get(provider)),
@@ -810,6 +829,7 @@ def _apply_agent_transform(
             content, name, description, model, steps, generated_from, agent_meta_root, temperature,
             strip_fields=strip_fields, mode=mode, subagent_depth=subagent_depth,
             deny_edit=deny_edit, edit_allow_paths=edit_allow_paths,
+            isolation_edit_globs=isolation_edit_globs,
             subagent_shell=_subagent_shell,
             subagent_shell_verified_state=_subagent_shell_state,
             strip_ext_hook=should_strip_extension_hook(provider_config.get(provider)),
@@ -1215,7 +1235,6 @@ def _map_claude_tools_to_opencode_permissions(
 
     Known mappings:
       Bash -> bash
-      Read -> read
       Write / Edit -> edit  (write/edit/apply_patch gated by edit permission)
       Glob -> glob
       Grep -> grep
@@ -1224,12 +1243,16 @@ def _map_claude_tools_to_opencode_permissions(
       Agent -> task          (subagent invocation via task tool)
       TodoWrite -> todowrite
       AskUserQuestion -> question  (native ask-user surface, #1113)
+
+    ``Read`` deliberately has no permission key: the v1 default already allows
+    reads AND keeps OpenCode's built-in ``ask`` for ``*.env`` files, while a
+    blanket ``read: allow`` in generated agents would cancel the isolation deny
+    and the ``.env`` ask (issue #1697).
     """
     mapping = {
         "Agent": "task",
         "TodoWrite": "todowrite",
         "Bash": "bash",
-        "Read": "read",
         "Write": "edit",
         "Edit": "edit",
         "Glob": "glob",
@@ -1354,6 +1377,7 @@ def _transform_frontmatter_for_opencode(
     subagent_depth: int | None = None,
     deny_edit: bool = False,
     edit_allow_paths: tuple[str, ...] = (),
+    isolation_edit_globs: tuple[str, ...] = (),
     subagent_shell=_SHELL_GRANT_UNSET,
     subagent_shell_verified_state=_SHELL_GRANT_UNSET,
     strip_ext_hook: bool = True,
@@ -1391,6 +1415,12 @@ def _transform_frontmatter_for_opencode(
     ``{"*": "deny", <path>: "allow", …}`` with ``"*"`` first (last match wins
     in Opencode). Key order of the remaining permissions is preserved and the
     default ``deny_edit=False`` renders byte-identically to before.
+
+    ``isolation_edit_globs`` (issue #1697) appends provider-isolation denies
+    AFTER a blanket ``edit: allow``: agent rules are merged after the global
+    config and last match wins, so without them the generated agent cancels the
+    global isolation deny. The globs come from the same source as the global
+    block (``isolation.opencode_isolation_globs``).
     """
     body = _strip_frontmatter(content)
     if strip_ext_hook:
@@ -1463,6 +1493,13 @@ def _transform_frontmatter_for_opencode(
                     perms["edit"] = scoped
                 else:
                     perms["edit"] = "deny"
+            if isolation_edit_globs and perms.get("edit") == "allow":
+                perms = dict(perms)
+                isolated: dict[str, str] = {"*": "allow"}
+                for glob in isolation_edit_globs:
+                    if isinstance(glob, str) and glob:
+                        isolated.setdefault(glob, "deny")
+                perms["edit"] = isolated
             updates["permission"] = perms
 
     # Preserve temperature: template frontmatter takes precedence over role defaults
@@ -1590,6 +1627,48 @@ def _resolve_v2_model_variant(
     if isinstance(variant, str) and variant:
         return variant
     return None
+
+def _v2_permissions_with_isolation_deny(
+    permissions: list[dict[str, str]],
+    isolation_edit_globs: tuple[str, ...],
+) -> list[dict[str, str]]:
+    """Append isolation ``edit`` denies after a blanket ``edit`` allow (#1697).
+
+    OpenCode merges agent rules AFTER the global config and evaluates last match
+    wins. A generated agent carrying ``{action: edit, resource: "*", effect:
+    allow}`` therefore overrides the global isolation deny; appending the
+    isolation globs as ``edit`` denies restores it. Roles without a blanket
+    allow (e.g. the locked primary orchestrator with ``*`` deny + path allows)
+    are left untouched, and the rule list stays byte-identical when isolation
+    is inactive.
+    """
+    globs: list[str] = []
+    for glob in isolation_edit_globs:
+        if isinstance(glob, str) and glob and glob not in globs:
+            globs.append(glob)
+    if not globs:
+        return permissions
+    has_blanket_allow = any(
+        entry.get("action") == "edit"
+        and entry.get("effect") == "allow"
+        and entry.get("resource") in ("*", "**")
+        for entry in permissions
+    )
+    if not has_blanket_allow:
+        return permissions
+    result = list(permissions)
+    present = {
+        (entry.get("action"), entry.get("resource"), entry.get("effect"))
+        for entry in result
+    }
+    for glob in globs:
+        triple = ("edit", glob, "deny")
+        if triple in present:
+            continue
+        result.append({"action": "edit", "resource": glob, "effect": "deny"})
+        present.add(triple)
+    return result
+
 
 def _v2_permissions_with_edit_deny(
     permissions: list[dict[str, str]],
@@ -1769,6 +1848,7 @@ def _transform_frontmatter_for_opencode_v2(
     variant: str | None = None,
     deny_edit: bool = False,
     edit_allow_paths: tuple[str, ...] = (),
+    isolation_edit_globs: tuple[str, ...] = (),
     subagent_shell=_SHELL_GRANT_UNSET,
     subagent_shell_verified_state=_SHELL_GRANT_UNSET,
     strip_ext_hook: bool = True,
@@ -1807,6 +1887,10 @@ def _transform_frontmatter_for_opencode_v2(
     :func:`_opencode_agent_frontmatter_options`; it is applied last so an
     explicit `steps` wins over the role default. Both default to the
     byte-identical behaviour.
+
+    `isolation_edit_globs` (issue #1697) appends provider-isolation `edit`
+    denies after a blanket `edit` allow, from the same source as the global
+    block (`isolation.opencode_isolation_globs`).
     """
     body = _strip_frontmatter(content)
     if strip_ext_hook:
@@ -1857,6 +1941,10 @@ def _transform_frontmatter_for_opencode_v2(
     )
     if deny_edit:
         permissions = _v2_permissions_with_edit_deny(permissions, edit_allow_paths)
+    if isolation_edit_globs:
+        permissions = _v2_permissions_with_isolation_deny(
+            permissions, isolation_edit_globs,
+        )
     updates["permissions"] = permissions
 
     removes = list(_V2_OPENCODE_REMOVE_FIELDS)

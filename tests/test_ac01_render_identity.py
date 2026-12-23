@@ -1935,6 +1935,41 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
   AGENTS.md renders overlap both changes. ``AC01_EXCEPTIONS`` is NOT extended.
   AC-T4 digest re-derived from the fixture bytes (``94952d90..`` -> ``80a43efc..``).
 
+- Issue #1695 (sanctioned managed-block regeneration allow entries in the
+  Claude settings template): **1 of 1385 hashes moved; 0 added/removed** --
+  ``Claude/.claude/settings.json``. No other provider artifact,
+  ``context-hashes.json`` or golden changed; ``AC01_EXCEPTIONS`` is NOT
+  extended.
+
+- Issue #1680 (hook-target enforcement status; ``fix/1680-hook-target-enforcement``):
+  ``--init``/``--fill-defaults`` now materialize the deterministic
+  ``provider-options.Gemini.surface-profile: gemini-cli`` default for provider
+  entries declaring surface profiles. The AC-01 matrix projects are created via
+  ``sync.py --init``, so Gemini renders the ``gemini-cli`` surface instead of the
+  legacy hook layout: **45 keys removed, 44 added, 76 changed (1385 -> 1384)**,
+  all Gemini -- the legacy ``Gemini/.agents/hooks*`` set (incl. ``hooks.json``)
+  is gone, ``Gemini/.gemini/hooks/*`` (44 files) and the hook sections of
+  ``Gemini/.gemini/settings.json`` take its place, and the 73 Gemini agent
+  renders, ``Gemini/.meta-config/project.yaml`` (materialized
+  ``provider-options``) and ``Gemini/.meta-config/generated-file-hashes.json``
+  change accordingly. Every non-Gemini provider key is byte-identical. Manifest
+  regenerated with this harness's own ``--write`` helper (required because keys
+  are removed); ``AC01_EXCEPTIONS`` is NOT extended. AC-T4 digest of the
+  ``ac01-baseline`` tree in ``tests/test_opencode_v2_surface.py`` recomputed
+  from the fixture bytes (``3d3aea9c..`` -> ``329b9fa6..``); ``slimming-golden``
+  and ``compact-golden`` unchanged.
+
+- Merge of origin/main (#1695/#1680) into fix/next-critical-bugs-1713-1707-1700-1681-1685-1683-1675
+  (#1683/#1713): the combined manifest carries both intents -- the branch drift
+  (80 changed keys of the old 1385-key matrix; 0 added/removed) plus main's
+  Gemini surface-profile rework (45 removed, 44 added, 76 changed; 1385 ->
+  1384) and the 1 Claude settings.json hash from #1695. Manifest regenerated
+  with this harness's own ``--write`` helper; ``AC01_EXCEPTIONS`` is NOT
+  extended. AC-T4 digest of the ``ac01-baseline`` tree re-derived from the
+  final fixture bytes (``80a43efc..`` / ``17beb53c..`` -> ``482b1437..``);
+  ``slimming-golden``/``compact-golden`` follow the branch values
+  (planner/agents-managed goldens moved by #1713).
+
 Run: python -m pytest tests/test_ac01_render_identity.py -q
 """
 

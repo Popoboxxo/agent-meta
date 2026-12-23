@@ -10,7 +10,9 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
+from unittest import mock
 
+import pytest
 import yaml
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -21,8 +23,10 @@ from lib.consistency.hook_target import (  # noqa: E402
     CHECK_HOOK_TARGET,
     check_hook_event_maps,
     check_hook_targets,
+    hook_target_status,
 )
 from lib.consistency.report import Severity  # noqa: E402
+from lib.consistency.runtime_gate_status import runtime_gate_status_lines  # noqa: E402
 from lib.providers import (  # noqa: E402
     GEMINI_CLI_HOOK_PROTOCOL,
     HOOK_PROTOCOL_PRODUCT,
@@ -37,6 +41,111 @@ _ANTIGRAVITY = {"provider-options": {"Gemini": {"surface-profile": "antigravity"
 def _findings(config) -> list:
     registry = load_providers_config(_REPO_ROOT, config)
     return check_hook_targets(config, registry)
+
+
+def _status(config) -> list[str]:
+    registry = load_providers_config(_REPO_ROOT, config)
+    return runtime_gate_status_lines(config, registry, _REPO_ROOT)
+
+
+def _status_with_caps(config, provider_config, caps) -> list[str]:
+    with mock.patch("lib.consistency.runtime_gate_status.providers_lib."
+                    "load_provider_capabilities", return_value=caps):
+        with mock.patch("lib.consistency.runtime_gate_status.providers_lib."
+                        "resolve_providers",
+                        return_value=list(config.get("ai-providers", []))):
+            return runtime_gate_status_lines(config, provider_config, _REPO_ROOT)
+
+
+# ------------------------------------------------- enforcement status (#1680)
+
+@pytest.mark.parametrize("protocol,expected", sorted(HOOK_PROTOCOL_PRODUCT.items()))
+def test_status_line_enforced_only_for_matching_hook_product(protocol, expected):
+    caps = {"X": {"runtime_gate": "hook"}}
+    config = {"ai-providers": ["X"]}
+    match = {"has_hooks": True, "hook_protocol": protocol, "hook_product": expected}
+    assert _status_with_caps(config, {"X": match}, caps) == ["X: hook (enforced)"]
+
+    other = f"{expected}-other"
+    mismatch = {"has_hooks": True, "hook_protocol": protocol, "hook_product": other}
+    (line,) = _status_with_caps(config, {"X": mismatch}, caps)
+    assert line.startswith("X: hook (not enforced:")
+    assert protocol in line and expected in line and other in line
+    assert "(enforced)" not in line
+
+
+def test_status_line_gemini_cli_profile_is_enforced():
+    config = {"ai-providers": ["Gemini"], **_GEMINI_CLI}
+    assert _findings(config) == []
+    assert _status(config) == ["Gemini: hook (enforced)"]
+
+
+def test_status_line_antigravity_profile_is_enforced():
+    config = {"ai-providers": ["Gemini"], **_ANTIGRAVITY}
+    assert _findings(config) == []
+    assert _status(config) == ["Gemini: hook (enforced)"]
+
+
+def test_status_line_fresh_gemini_reports_not_enforced_mismatch():
+    """Fresh Gemini default: check_hook_targets warns and the status line names
+    the same mismatch -- the two lines no longer contradict each other."""
+    config = {"ai-providers": ["Gemini"]}
+    findings = _findings(config)
+    assert len(findings) == 1
+    assert findings[0].severity == Severity.WARNING
+    assert findings[0].check == CHECK_HOOK_TARGET
+    (line,) = _status(config)
+    assert line.startswith("Gemini: hook (not enforced:")
+    assert "mismatch" in line
+    assert "antigravity" in line and "gemini-cli" in line
+    assert "(enforced)" not in line
+
+
+def test_status_line_claude_remains_enforced():
+    config = {"ai-providers": ["Claude"]}
+    assert _status(config) == ["Claude: hook (enforced)"]
+
+
+def test_status_line_missing_hook_product_reports_not_enforced():
+    """Hook provider without hook_product: missing-product line, no raise."""
+    caps = {"X": {"runtime_gate": "hook"}}
+    config = {"ai-providers": ["X"]}
+    entry = {"has_hooks": True, "hook_protocol": "claude-code-json"}
+    status, reason = hook_target_status(entry)
+    assert status == "missing-product"
+    assert "hook_product" in reason
+    (line,) = _status_with_caps(config, {"X": entry}, caps)
+    assert line.startswith("X: hook (not enforced:")
+    assert "hook_product" in line
+    assert "(enforced)" not in line
+
+
+@pytest.mark.parametrize(
+    "runtime_gate,expected",
+    [("permission", "X: permission (partial)"), (None, "X: advisory (advisory)")],
+)
+def test_status_line_non_hook_tiers_ignore_hook_product_mismatch(runtime_gate, expected):
+    """Only the hook tier consults hook_target_status; permission/advisory
+    tiers never render 'not enforced' even with a mismatched hook_product."""
+    caps = {"X": {"runtime_gate": runtime_gate}} if runtime_gate else {}
+    config = {"ai-providers": ["X"]}
+    entry = {
+        "has_hooks": False,
+        "hook_protocol": "claude-code-json",
+        "hook_product": "antigravity",
+    }
+    assert _status_with_caps(config, {"X": entry}, caps) == [expected]
+
+
+def test_fallback_registry_claude_reports_enforced(tmp_path):
+    """Fallback Claude entry carries hook_product claude-code, so the status
+    line agrees with the real registry instead of reporting missing-product."""
+    provider_config = load_providers_config(tmp_path)
+    assert set(provider_config) == {"Claude"}
+    config = {"ai-providers": ["Claude"]}
+    assert runtime_gate_status_lines(config, provider_config, _REPO_ROOT) == [
+        "Claude: hook (enforced)"
+    ]
 
 
 # ------------------------------------------------------------- real registry

@@ -59,7 +59,9 @@ def test_isolation_still_generates_deny_entries(tmp_path):
 
     settings = (project_root / ".claude" / "settings.json")
     assert settings.exists()
-    assert "**/opencode.json" in settings.read_text(encoding="utf-8")
+    settings_text = settings.read_text(encoding="utf-8")
+    assert "Read(**/opencode.json)" in settings_text
+    assert "Edit(**/opencode.json)" in settings_text
 
 
 @pytest.mark.parametrize("provider,own_dirs", [
@@ -90,7 +92,8 @@ def test_isolation_provider_without_mechanism_is_skipped(tmp_path, provider, own
     settings_text = settings.read_text(encoding="utf-8")
     for d in own_dirs:
         expected_glob = d + "**" if d.endswith("/") else f"**/{d}"
-        assert expected_glob in settings_text
+        assert f"Read({expected_glob})" in settings_text
+        assert f"Edit({expected_glob})" in settings_text
 
     # The provider itself is skipped with the documented reason and no
     # provider-side isolation artifacts were written.

@@ -775,13 +775,16 @@ capabilities:
     # or with a null entry: runtime_gate above (null is NOT "unset"; default
     # render unchanged). Values: hook | plugin | permission | advisory.
     # antigravity: hook = documented hooks.json contract (#674); UNVERIFIED /
-    # [LIVE-OFFEN] at runtime (#860, AC-1412-5). gemini-cli: advisory -- the
-    # hook registration lives in `.agents/hooks.json` (Antigravity contract);
-    # no project-hook contract is verified for the CLI surface (fail-safe, not
-    # a claim that the CLI lacks hooks).
+    # [LIVE-OFFEN] at runtime (#860, AC-1412-5).
+    # gemini-cli: hook = verified .gemini/settings.json hook contract from
+    # #1430 PR C (hook_protocol gemini-cli-settings-json; writer/reader pinned
+    # in tests/test_gemini_cli_hook_migration.py). #1680: the enforcement
+    # status line additionally requires hook_product to match
+    # HOOK_PROTOCOL_PRODUCT, so the unprofiled default (Antigravity artifact,
+    # Gemini CLI product) reads "not enforced".
     runtime-gate-by-surface:
       antigravity: hook
-      gemini-cli: advisory
+      gemini-cli: hook
     supports-permission-deny: false  # issue #1263: native mcp__<server>__<tool> deny; opt-in, fail-safe
     # Issue #1416 9a: permissions: global/UI only. Antigravity permission presets
     # live in the app/CLI user settings (Settings > General > Global Permissions,

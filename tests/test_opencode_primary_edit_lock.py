@@ -204,7 +204,8 @@ def test_other_permissions_unchanged_under_lock() -> None:
             continue
         assert locked[key] == value, f"permission.{key} must not change under the lock"
     assert locked["edit"] != "allow"
-    assert {"bash", "task", "read", "todowrite"} <= set(locked)
+    assert {"bash", "task", "todowrite"} <= set(locked)
+    assert "read" not in locked, "v1 must not emit a blanket read: allow (#1697)"
 
 
 def test_role_without_write_tool_keeps_edit_deny_under_lock() -> None:
@@ -231,7 +232,6 @@ _GOLDEN_UNLOCKED = (
     "mode: subagent\n"
     "generated-from: 1-generic/orchestrator.md@0.101.0\n"
     "permission:\n"
-    "  read: allow\n"
     "  bash: allow\n"
     "  grep: allow\n"
     "  edit: allow\n"

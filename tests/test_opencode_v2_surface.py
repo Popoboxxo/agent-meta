@@ -3994,14 +3994,15 @@ def test_ac_d1_builder_ignores_deny_list():
 
 
 def test_ac_c6_v1_mapper_unchanged():
-    """AC-C6 / decision 8: the v1 permission map stays frozen.
+    """AC-C6 / decision 8: the v1 permission map keeps its vocabulary.
 
-    The v1 mapper keeps its own vocabulary (``bash``/``read``/``edit``/...)
-    and its allow-then-deny semantics; the v2 builder must not touch it.
+    Issue #1697 removes ``Read -> read: allow``: OpenCode's v1 default already
+    allows reads and keeps the built-in ``ask`` for ``*.env``; a blanket
+    ``read: allow`` in the agent cancels both the isolation deny and the ask.
+    All other mappings and allow-then-deny semantics stay unchanged.
     """
     full_reference = {
         "bash": "allow",
-        "read": "allow",
         "edit": "allow",
         "glob": "allow",
         "grep": "allow",
@@ -4020,10 +4021,10 @@ def test_ac_c6_v1_mapper_unchanged():
          "WebSearch", "Agent", "TodoWrite"],
         deny_list=["Bash", "Write", "Edit"],
     ) == full_reference
-    # Deny only applies to tools the template did not allow.
+    # Deny only applies to tools the template did not allow; Read emits no key.
     assert provider_transform._map_claude_tools_to_opencode_permissions(
         ["Read"], deny_list=["Bash", "Write", "Edit"],
-    ) == {"read": "allow", "bash": "deny", "edit": "deny"}
+    ) == {"bash": "deny", "edit": "deny"}
 
 
 # ===========================================================================
@@ -4216,7 +4217,6 @@ def test_ac_d4_v1_artifacts_byte_identical_to_pre_change_output(tmp_path):
         "generated-from: 1-generic/developer.md@2.0.0\n"
         "model: opencode-go/deepseek-v4-flash\n"
         "permission:\n"
-        "  read: allow\n"
         "  edit: allow\n"
         "  bash: allow\n"
         "  task: allow\n"
@@ -5926,8 +5926,38 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # 3d3aea9c.. (20 of 1385 hashes moved, 0 added/removed); slimming-golden
 # re-pinned 9ae72874.. -> 660c1250.. (manager golden, see its README);
 # compact-golden unchanged.
+# Issue #1697 (OpenCode v1 no longer emits blanket `read: allow`): ac01-baseline
+# re-pinned -- 146 per-provider agent renders moved (73 Opencode + 73 Mammouth;
+# 0 added/removed), including the exception-covered meta-doctor/meta-optimizer
+# paths; no other artifact changed. slimming-golden/compact-golden unchanged.
+# Issue #1695 (sanctioned managed-block regeneration allow entries in the
+# Claude settings template): ac01-baseline re-pinned -- 1 hash moved
+# (`Claude/.claude/settings.json`); no other artifact changed. slimming-golden/
+# compact-golden unchanged.
+# Issue #1680 (--init materializes Gemini surface-profile gemini-cli): the
+# AC-01 matrix renders Gemini on the gemini-cli surface, so ac01-baseline moves
+# 45 removed / 44 added / 76 changed Gemini keys (1385 -> 1384; legacy
+# `.agents/hooks*` -> `.gemini/hooks/*` + settings.json + agent renders +
+# project.yaml). Every non-Gemini key is byte-identical; slimming-golden and
+# compact-golden unchanged. ac01-baseline re-pinned 3d3aea9c.. -> 329b9fa6..
+# recomputed from the fixture bytes with `_fixture_tree_sha256`. Log:
+# tests/test_ac01_render_identity.py.
+# Merge of origin/main (#1680) with #1695/#1697: the merged hashes.json carries
+# both intents (main: 44 added / 45 removed / 76 changed Gemini keys, 1385 ->
+# 1384; branch: 147 changed keys -- 146 Opencode/Mammouth agent renders + 1
+# Claude settings.json). ac01-baseline re-pinned from the merged fixture bytes
+# with `_fixture_tree_sha256` (d2ca582d.. / 329b9fa6.. -> 17beb53c..).
+# Merge of origin/main (#1695/#1680) into
+# fix/next-critical-bugs-1713-1707-1700-1681-1685-1683-1675 (#1683/#1713):
+# ac01-baseline regenerated with the AC-01 `--write` helper (combined drift:
+# branch 80 changed keys + main #1680 Gemini surface rework 45 removed / 44
+# added / 76 changed + #1695 Claude settings.json; 1384 keys). Re-pinned from
+# the final fixture bytes with `_fixture_tree_sha256` (80a43efc.. / 17beb53c..
+# -> 482b1437..). slimming-golden (planner golden, #1713) and compact-golden
+# (agents-managed, #1713) keep the branch values. Log:
+# tests/test_ac01_render_identity.py.
 _FIXTURE_TREES = {
-    "ac01-baseline": "80a43efc75a193078425bc5d59f7a83761444724fedd676a1f7a415e47a3cb58",
+    "ac01-baseline": "482b143784d3f712c9664647bddf9244054e9412282f7117ee2604af2a31d02b",
     "slimming-golden": "ddff8a81cca52263be2891d6aa60b81e799b4e8b01ce7ea89b90e925424ce8a1",
     "compact-golden": "b27138e7e4a018abfaad591d82907567a156e7dbac1aec4b7f2c996dbad5fb40",
 }
