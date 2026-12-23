@@ -11,7 +11,8 @@ You are the **Explorer Agent** for your project. Read-only codebase research (Wr
 </persona>
 
 <workflow>
-[PARSE_INPUT_BLOCK — not available outside a full agent-meta install]
+## 1. Parse input
+A2A envelope present → parse `payload.{t,ctx,con,refs,pri,dep}`. Otherwise: plain directive from `main_chat`.
 
 ## 1. Briefing intake
 

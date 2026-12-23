@@ -13,7 +13,8 @@
 # Parts:
 #   1. The fixture really declares the POS-3 pair (guards fixture drift).
 #   2. `opencode.json` carries `default_agent: orchestrator` AND exactly the two
-#      managed deny triples `{edit,**,deny}` + `{shell,**,deny}` — and no v1
+#      managed gate deny triples `{edit,**,deny}` + `{shell,**,deny}` plus the
+#      four active Playwright MCP deny triples (issue #1707) — and no v1
 #      `permission` map (§3.8.3 Nr. 3, §12.3 row `strict x primary`).
 #   3. The emitted `orchestrator` agent is the entry point: `mode: primary`.
 #   4. No suspension warning: POS-3 activates the gate, so neither the v2
@@ -72,9 +73,17 @@ triples = {
     (entry.get("action"), entry.get("resource"), entry.get("effect"))
     for entry in doc.get("permissions") or ()
 }
-expected = {("edit", "**", "deny"), ("shell", "**", "deny")}
+expected = {
+    ("edit", "**", "deny"),
+    ("shell", "**", "deny"),
+    ("playwright_browser_run_code_unsafe", "*", "deny"),
+    ("playwright_browser_evaluate", "*", "deny"),
+    ("playwright_browser_file_upload", "*", "deny"),
+    ("playwright_browser_handle_dialog", "*", "deny"),
+}
 assert triples == expected, (
-    f"POS-3 writes exactly the two managed deny triples, got {sorted(triples)}"
+    "POS-3 writes exactly the two managed gate deny triples plus the four "
+    f"Playwright MCP deny triples, got {sorted(triples)}"
 )
 PY
 
@@ -108,4 +117,4 @@ fi
 validate_rc="$(cat "$LOG_DIR/validate.rc" 2>/dev/null || echo missing)"
 [ "$validate_rc" = "0" ] || fail "sync.py --validate must exit 0 (recorded rc: $validate_rc)"
 
-echo "ASSERT OK (101-strict-primary-opencode-v2): POS-3 — default_agent orchestrator, mode: primary, exactly the two managed deny triples, no suspension warning, --validate rc 0"
+echo "ASSERT OK (101-strict-primary-opencode-v2): POS-3 — default_agent orchestrator, mode: primary, exactly the two managed gate deny triples plus four Playwright MCP deny triples, no suspension warning, --validate rc 0"

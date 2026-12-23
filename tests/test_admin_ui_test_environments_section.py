@@ -116,7 +116,7 @@ def test_full_document_put_guarded(tmp_path):  # RF5
 def test_unrelated_section_not_blocked_by_preexisting_invalid_config(tmp_path):  # RF5
     h = _handler(tmp_path)
     h.config_manager.write("project", {"test-environments": {"a": {"kind": "x"}}})
-    _post(h, "git", {"auto_commit": False})
+    _post(h, "git", {"main-branch": "main"})
 
 
 def _delete(handler, name: str) -> dict:

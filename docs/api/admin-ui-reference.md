@@ -561,9 +561,12 @@ These statuses are the contract values (IC-7, pinned by `tests/test_admin_templa
 
 ### Reflection Pairs
 <!-- help-id: workflows-reflection_pairs -->
-<!-- last-updated: 2026-07-19 -->
+<!-- last-updated: 2026-12-22 -->
 <!-- author: Agent Meta Admin -->
 Reflection Pairs configure dynamic, adversarial critique loops. Defines the pairing rules between a protagonist and an antagonist agent.
+
+Write target: `config/role-defaults.yaml` (framework config). Editable in `super_admin` mode;
+read-only (HTTP 403) in `project_admin` mode.
 
 ### Config Audit
 <!-- help-id: workflows-config_audit -->
@@ -579,9 +582,14 @@ The Roles & Graph configuration defines the strict, static dependency tree of ag
 
 ### Pipelines
 <!-- help-id: workflows-pipelines -->
-<!-- last-updated: 2026-07-19 -->
+<!-- last-updated: 2026-12-22 -->
 <!-- author: Agent Meta Admin -->
 Pipelines define rigid, linear sequences of agent execution designed for standardized, repetitive processes.
+
+Write target: `config/role-defaults.yaml` (framework config). In `super_admin` mode the
+Pipelines page saves there; in `project_admin` mode the page and `PUT`/`DELETE /api/pipelines*`
+are read-only (HTTP 403) so `.agent-meta/config/role-defaults.yaml` is never modified.
+Project-specific pipeline overrides belong in `.meta-config/project.yaml` (`quality-pipelines`).
 
 ### Consistency Check
 <!-- help-id: workflows-consistency_check -->

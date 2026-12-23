@@ -50,10 +50,13 @@ Regeln:
 - Jeder `{{VAR}}`-Platzhalter aus `connection` muss unter `secrets:` stehen.
 - Keine Klartext-Credentials — nur Env-Referenzen (`{{VAR}}` / `${VAR}`).
 - `tools.blocked_tools` ist die einzige Quelle für Verbote; die Prosa in
-  `rules/1-generic/mcp-guardrails.md` und `permissions.deny` werden daraus
-  generiert. Ein Projekt-/Consumer-Katalog darf weiterhin das Legacy
-  `tools.blocked` schreiben: die Konsumenten fallen darauf zurück (bei beiden
-  Schlüsseln gilt die Union), `--validate` warnt per `mcp.legacy-tool-keys`.
+  `rules/1-generic/mcp-guardrails.md` und die nativen Provider-Denies werden
+  daraus generiert. Native Denies sind `permissions.deny` (`mcp__<server>__<tool>`)
+  bei Claude bzw. OpenCode-MCP-Action-Regeln `<server>_<tool>` (v1:
+  `permission`-Map, v2: `permissions[]` mit `resource: "*"`, `effect: "deny"`).
+  Ein Projekt-/Consumer-Katalog darf weiterhin das Legacy `tools.blocked`
+  schreiben: die Konsumenten fallen darauf zurück (bei beiden Schlüsseln gilt
+  die Union), `--validate` warnt per `mcp.legacy-tool-keys`.
 - CLI-Tools (`kind: cli-tool`) erzeugen den Stem `tool-<name>` statt
   `mcp-<name>` (Beispiel: `graphify` → `tool-graphify`).
 - Server mit Tool-Domänen statt einer handgepflegten `allowed_tools`-Liste
@@ -207,8 +210,11 @@ automatisch
 
 - als Bullet in `rules/1-generic/mcp-guardrails.md`
   (`{{MCP_GUARDRAILS_LIST}}`), und
-- als `mcp__<server>__<tool>` in der Deny-Liste des Providers
-  (`permissions.deny` bzw. Hook-Manifest).
+- als native Provider-Deny-Regel: Claude `permissions.deny`
+  (`mcp__<server>__<tool>`), OpenCode v1 `permission`-Map bzw. v2
+  `permissions[]` mit `action: "<server>_<tool>"`, `resource: "*"`,
+  `effect: "deny"` (Namen normalisiert: alles außer Buchstaben, Ziffern, `_`
+  und `-` wird zu `_`), oder als Hook-Manifest-Fallback.
 
 Leere `blocked`-Liste → kein Eintrag.
 

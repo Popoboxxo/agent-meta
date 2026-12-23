@@ -1,12 +1,15 @@
-"""MCP tool deny enforcement (issue #1263).
+"""MCP tool deny enforcement (issue #1263, #1707).
 
 The ``blocked`` list in ``config/plugin-catalog.yaml`` is rendered into the
 always-on MCP guardrail rule, but a prompt convention is not enforcement.
 This module projects the same source into two enforcement surfaces, chosen by
-declared capability only:
+declared mechanism and capability only:
 
 * providers that declare ``supports-permission-deny`` get the rule merged into
-  their native ``permissions.deny`` (Claude-style settings file);
+  their native permission surface, selected by the declared
+  ``isolation-mechanism``: Claude-style ``permissions.deny`` (``mcp__...``
+  entries) or OpenCode ``permission`` / ``permissions[]`` MCP action rules
+  (issue #1707);
 * providers with a verified hook protocol but WITHOUT that capability get a
   flat ``mcp-deny.json`` manifest next to the deployed hook lib, which
   ``hooks/1-generic/lib/hook_common.sh`` (``hook_mcp_tool_denied``) consults
@@ -32,17 +35,36 @@ from .hook_plugins import HOOK_LIB_SUBDIR
 from .hooks import CLAUDE_HOOKS_DIR
 from .io import read_json_lenient, safe_path, write_atomic, write_checked
 from .log import SyncLog
+from .mcp_deny_opencode import (
+    MCP_DENY_STATE_KEY,
+    MCP_TOOL_PREFIX,
+    normalize_opencode_mcp_name,
+    opencode_mcp_tool_action,
+    opencode_state_path,
+    sync_opencode_native_deny,
+    validate_opencode_deny,
+)
 from .providers import load_provider_capabilities, provider_hooks_supported
 from .registry_query import blocked_tools_of
 
+__all__ = [
+    "MCP_DENY_CAPABILITY",
+    "MCP_DENY_STATE_KEY",
+    "MCP_HOOK_MANIFEST_NAME",
+    "MCP_TOOL_PREFIX",
+    "build_mcp_deny_rules",
+    "hook_deny_manifest_path",
+    "normalize_opencode_mcp_name",
+    "opencode_mcp_tool_action",
+    "sync_mcp_deny",
+    "validate_mcp_deny",
+]
+
 #: Capability in ``config/provider-capabilities.yaml`` (opt-in, fail-safe).
 MCP_DENY_CAPABILITY = "supports-permission-deny"
-#: Namespace in the companion state file — disjoint from isolation/runtime-gate.
-MCP_DENY_STATE_KEY = "mcp-deny"
-#: Claude-native MCP tool namespace used by ``permissions.deny``.
-MCP_TOOL_PREFIX = "mcp__"
-#: Config-declared deny mechanism (``config/ai-providers.yaml``).
+#: Config-declared deny mechanisms (``config/ai-providers.yaml``).
 _DENY_MECHANISM = "claude-settings-deny"
+_OPENCODE_DENY_MECHANISM = "opencode-permissions"
 _STATE_PROVENANCE_KEY = "_agent-meta"
 _STATE_PROVENANCE_VALUE = "agent-meta managed — do not edit manually"
 #: Hook-fallback manifest, deployed next to ``hook_common.sh`` in ``lib/``.
@@ -80,30 +102,128 @@ def _load_json_object(path: Path) -> dict | None:
     return data if isinstance(data, dict) else None
 
 
+def _entry_of(provider_config: dict, provider: str) -> dict:
+    """Return *provider*'s entry from a registry or a single provider entry."""
+    if not isinstance(provider_config, dict):
+        return {}
+    entry = provider_config.get(provider)
+    if isinstance(entry, dict):
+        return entry
+    if any(
+        key in provider_config
+        for key in ("settings_file", "isolation-mechanism", "mcp-config", "agent-transform")
+    ):
+        return provider_config
+    return {}
+
+
 def _deny_target(
     project_root: Path,
     provider: str,
     provider_config: dict,
     capabilities: dict,
-) -> tuple[Path, Path] | None:
-    """Resolve (settings file, companion state file) or ``None`` if unsupported.
+) -> tuple[str, Path, Path] | None:
+    """Resolve ``(mechanism, settings file, state file)`` or ``None``.
 
-    A provider supports the native deny surface only when BOTH the declared
+    A provider supports a native deny surface only when BOTH the declared
     mechanism and the capability opt-in are present. Missing capability is a
     deliberate fail-safe: keep the prompt convention instead of guessing a
     permission format.
     """
-    pc = provider_config.get(provider) or {}
-    caps = capabilities.get(provider) or {}
-    if pc.get("isolation-mechanism") != _DENY_MECHANISM:
-        return None
+    pc = _entry_of(provider_config, provider)
+    caps = capabilities.get(provider)
+    if not isinstance(caps, dict):
+        caps = capabilities if MCP_DENY_CAPABILITY in capabilities else {}
     if caps.get(MCP_DENY_CAPABILITY) is not True:
+        return None
+    mechanism = pc.get("isolation-mechanism")
+    if mechanism not in (_DENY_MECHANISM, _OPENCODE_DENY_MECHANISM):
         return None
     settings_rel = pc.get("settings_file")
     if not isinstance(settings_rel, str) or not settings_rel:
+        mcp_config = pc.get("mcp-config")
+        if isinstance(mcp_config, dict):
+            settings_rel = mcp_config.get("committed-file")
+    if not isinstance(settings_rel, str) or not settings_rel:
         return None
     settings_path = safe_path(project_root, settings_rel)
-    return settings_path, settings_path.parent / "agent-meta-state.json"
+    if mechanism == _OPENCODE_DENY_MECHANISM:
+        state_path = opencode_state_path(project_root, provider_config)
+    else:
+        state_path = settings_path.parent / "agent-meta-state.json"
+    return mechanism, settings_path, state_path
+
+
+def _sync_claude_native_deny(
+    project_root: Path,
+    provider: str,
+    settings_path: Path,
+    state_path: Path,
+    rules: list[str],
+    log: SyncLog,
+    dry_run: bool,
+) -> None:
+    """Merge MCP deny rules into the Claude-style ``permissions.deny`` list."""
+    # Empty deny list and no existing settings file: there is nothing to
+    # enforce and nothing to clean up, so do not materialise a file that would
+    # only carry ``"deny": []``. Same rationale as the empty companion state
+    # file below — a freshly created empty surface is a foreign injection for
+    # the external-tools drift scanner. An EXISTING file still runs through the
+    # merge, so managed rules of a deactivated server are removed.
+    if not rules and not settings_path.exists():
+        log.note("mcp-deny", f"{provider}: no blocked MCP tools — nothing to write")
+        return
+
+    existing = _load_json_object(settings_path)
+    if existing is None and settings_path.exists():
+        log.warning("mcp-deny: settings file unparseable — skipping to avoid data loss")
+        return
+    existing = existing or {}
+
+    state = _load_json_object(state_path) or {}
+    previously_managed = [
+        entry for entry in (state.get(MCP_DENY_STATE_KEY) or [])
+        if isinstance(entry, str)
+    ]
+
+    permissions = existing.get("permissions")
+    if permissions is None:
+        permissions = {}
+        existing["permissions"] = permissions
+    elif not isinstance(permissions, dict):
+        log.warning(
+            "mcp-deny: settings permissions is not an object — skipping to avoid data loss",
+        )
+        return
+    current_deny = permissions.get("deny", [])
+    if not isinstance(current_deny, list):
+        current_deny = []
+    user_deny = [entry for entry in current_deny if entry not in previously_managed]
+    permissions["deny"] = user_deny + rules
+
+    settings_content = json.dumps(existing, indent=2, ensure_ascii=False) + "\n"
+    rel_settings = settings_path.relative_to(project_root).as_posix()
+    if not dry_run:
+        settings_path.parent.mkdir(parents=True, exist_ok=True)
+    if write_checked(settings_path, settings_content, log, rel_settings, dry_run=dry_run):
+        log.action("WRITE", rel_settings, f"mcp-deny: {len(rules)} rule(s)")
+    else:
+        log.note_unchanged(rel_settings)
+
+    new_state = dict(state)
+    if rules:
+        new_state[MCP_DENY_STATE_KEY] = rules
+    else:
+        new_state.pop(MCP_DENY_STATE_KEY, None)
+    # Never materialise an EMPTY companion file: with no active MCP server it
+    # would be a spurious artifact, flagged as a foreign injection by the
+    # external-tools drift scanner and breaking AC-01 render identity.
+    if not new_state:
+        return
+    new_state.setdefault(_STATE_PROVENANCE_KEY, _STATE_PROVENANCE_VALUE)
+    state_content = json.dumps(new_state, indent=2, ensure_ascii=False) + "\n"
+    if not dry_run:
+        write_atomic(state_path, state_content)
 
 
 def _capabilities(
@@ -125,7 +245,7 @@ def hook_deny_manifest_path(
     ``<hooks_dir>/lib/`` to read the manifest from. The location is derived
     from the provider's declared ``hooks_dir`` — never a provider name.
     """
-    pc = provider_config.get(provider) or {}
+    pc = _entry_of(provider_config, provider)
     if not provider_hooks_supported(pc):
         return None
     hooks_dir = pc.get("hooks_dir") or CLAUDE_HOOKS_DIR
@@ -217,11 +337,13 @@ def sync_mcp_deny(
 
     Providers without the native capability fall through to the hook manifest
     (:func:`_sync_hook_deny_manifest`); a provider with neither mechanism keeps
-    the prompt convention and is logged.
+    the prompt convention and is logged. The native writer is selected by the
+    declared ``isolation-mechanism`` — Claude-style ``permissions.deny`` or
+    OpenCode ``permission`` / ``permissions[]`` rules.
 
-    Previously managed rules are removed from ``permissions.deny`` before the
-    current rules are appended, so deactivating a server cannot orphan its
-    deny entry. User-authored deny entries (everything not in the managed state
+    Previously managed rules are removed from the target surface before the
+    current rules are written, so deactivating a server cannot orphan its deny
+    entry. User-authored deny entries (everything not in the managed state
     namespace) survive verbatim.
     """
     caps = _capabilities(agent_meta_root, capabilities)
@@ -239,68 +361,16 @@ def sync_mcp_deny(
     if stale_manifest is not None and _is_managed_hook_manifest(stale_manifest):
         _drop_hook_manifest(project_root, stale_manifest, log, dry_run)
 
-    settings_path, state_path = target
-
-    # Empty deny list and no existing settings file: there is nothing to
-    # enforce and nothing to clean up, so do not materialise a file that would
-    # only carry ``"deny": []``. Same rationale as the empty companion state
-    # file below — a freshly created empty surface is a foreign injection for
-    # the external-tools drift scanner. An EXISTING file still runs through the
-    # merge, so managed rules of a deactivated server are removed.
-    if not rules and not settings_path.exists():
-        log.note("mcp-deny", f"{provider}: no blocked MCP tools — nothing to write")
-        return
-
-    existing = _load_json_object(settings_path)
-    if existing is None and settings_path.exists():
-        log.warning("mcp-deny: settings file unparseable — skipping to avoid data loss")
-        return
-    existing = existing or {}
-
-    state = _load_json_object(state_path) or {}
-    previously_managed = [
-        entry for entry in (state.get(MCP_DENY_STATE_KEY) or [])
-        if isinstance(entry, str)
-    ]
-
-    permissions = existing.get("permissions")
-    if permissions is None:
-        permissions = {}
-        existing["permissions"] = permissions
-    elif not isinstance(permissions, dict):
-        log.warning(
-            "mcp-deny: settings permissions is not an object — skipping to avoid data loss",
+    mechanism, settings_path, state_path = target
+    if mechanism == _OPENCODE_DENY_MECHANISM:
+        sync_opencode_native_deny(
+            project_root, provider, provider_config, settings_path, state_path,
+            rules, log, dry_run,
         )
-        return
-    current_deny = permissions.get("deny", [])
-    if not isinstance(current_deny, list):
-        current_deny = []
-    user_deny = [entry for entry in current_deny if entry not in previously_managed]
-    permissions["deny"] = user_deny + rules
-
-    settings_content = json.dumps(existing, indent=2, ensure_ascii=False) + "\n"
-    rel_settings = settings_path.relative_to(project_root).as_posix()
-    if not dry_run:
-        settings_path.parent.mkdir(parents=True, exist_ok=True)
-    if write_checked(settings_path, settings_content, log, rel_settings, dry_run=dry_run):
-        log.action("WRITE", rel_settings, f"mcp-deny: {len(rules)} rule(s)")
     else:
-        log.note_unchanged(rel_settings)
-
-    new_state = dict(state)
-    if rules:
-        new_state[MCP_DENY_STATE_KEY] = rules
-    else:
-        new_state.pop(MCP_DENY_STATE_KEY, None)
-    # Never materialise an EMPTY companion file: with no active MCP server it
-    # would be a spurious artifact, flagged as a foreign injection by the
-    # external-tools drift scanner and breaking AC-01 render identity.
-    if not new_state:
-        return
-    new_state.setdefault(_STATE_PROVENANCE_KEY, _STATE_PROVENANCE_VALUE)
-    state_content = json.dumps(new_state, indent=2, ensure_ascii=False) + "\n"
-    if not dry_run:
-        write_atomic(state_path, state_content)
+        _sync_claude_native_deny(
+            project_root, provider, settings_path, state_path, rules, log, dry_run,
+        )
 
 
 def validate_mcp_deny(
@@ -322,8 +392,13 @@ def validate_mcp_deny(
     target = _deny_target(project_root, provider, provider_config, caps)
     if target is None:
         return []
-    settings_path, _ = target
+    mechanism, settings_path, _ = target
+    rules = build_mcp_deny_rules(registry, active_servers)
+    if mechanism == _OPENCODE_DENY_MECHANISM:
+        return validate_opencode_deny(
+            provider, provider_config, settings_path, rules,
+        )
     existing = _load_json_object(settings_path) or {}
     deny = set((existing.get("permissions") or {}).get("deny") or [])
-    missing = set(build_mcp_deny_rules(registry, active_servers)) - deny
+    missing = set(rules) - deny
     return [f"{provider}: missing permission deny for {rule}" for rule in sorted(missing)]

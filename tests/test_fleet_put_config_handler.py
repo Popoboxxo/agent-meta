@@ -57,7 +57,7 @@ _CID = "cmd_{:016x}"
 
 _PLAIN_DOC: dict = {
     "dod-preset": "standard",
-    "model-overrides": {"developer": "x"},
+    "model-overrides": {"developer": "balanced"},
     "max-parallel-agents": 2,
     "fleet": {"enabled": True, "url": "http://127.0.0.1:7430",
               "allow-remote-write": True, "heartbeat-interval": 60,
@@ -74,7 +74,7 @@ dod-preset: standard
 max-parallel-agents: 2
 # per-role model pins
 model-overrides:
-  developer: x
+  developer: balanced
 fleet:
   enabled: true
   url: http://127.0.0.1:7430
@@ -93,7 +93,7 @@ dod-preset: standard
 max-parallel-agents: 2
 model-overrides:
   # pinned for cost reasons
-  developer: x  # keep cheap
+  developer: balanced  # keep cheap
 fleet:
   enabled: true
   url: http://127.0.0.1:7430
@@ -114,7 +114,7 @@ shared: &shared
 shared-copy: *shared
 max-parallel-agents: 2
 model-overrides:
-  developer: x
+  developer: balanced
 fleet:
   enabled: true
   url: http://127.0.0.1:7430
@@ -144,7 +144,7 @@ def _sha(path: Path) -> str:
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
-def _set(path: str, value: Any = "y") -> dict:
+def _set(path: str, value: Any = "max") -> dict:
     return {"op": "set", "path": path, "value": value}
 
 
@@ -232,6 +232,12 @@ class _RootCase(unittest.TestCase):
             text = _NON_PATCHABLE_TEXT
         self.project_path.write_text(text, encoding="utf-8")
         os.chmod(self.project_path, 0o600)
+        schema_dst = self.root / "config" / "project-config.schema.json"
+        if not schema_dst.exists():
+            schema_dst.parent.mkdir(parents=True, exist_ok=True)
+            schema_dst.write_bytes(
+                (_PROJECT_ROOT / "config" / "project-config.schema.json").read_bytes()
+            )
         admin = _load_admin_server()
         cls = admin.AdminRequestHandler
         for name in ("root", "config_manager"):
@@ -335,7 +341,7 @@ class TestPutConfigHandler(_RootCase):
 
     def test_ac44_valid_write_backup_mode_audit(self) -> None:
         self.make_root("plain")
-        _first, terminal = self.run_put([_set("model-overrides.developer", "y")])
+        _first, terminal = self.run_put([_set("model-overrides.developer", "max")])
         self.assertEqual(terminal["status"], "ok", terminal)
         result = terminal["result"]
         self.assertEqual(set(result), {"backup"})
@@ -345,7 +351,7 @@ class TestPutConfigHandler(_RootCase):
         self.assertNotIn("comments_lost", result)
         self.assertEqual(stat.S_IMODE(self.project_path.stat().st_mode), 0o600)
         written = yaml.safe_load(self.project_path.read_text(encoding="utf-8"))
-        self.assertEqual(written["model-overrides"], {"developer": "y"})
+        self.assertEqual(written["model-overrides"], {"developer": "max"})
         # The worker posts the terminal ack before it appends the audit line
         # and releases the gate, so poll (bounded) instead of reading at once.
         self.assertTrue(self.wait_audit("command_ack"), "no command_ack audit line")
@@ -383,7 +389,7 @@ class TestPutConfigHandler(_RootCase):
         before_sha = _sha(self.project_path)
         before_backups = self.backups()
         _first, terminal = self.run_put(
-            [_set("model-overrides.developer", "y")], base=before_sha)
+            [_set("model-overrides.developer", "max")], base=before_sha)
         self.assertEqual(terminal["status"], "error")
         self.assertEqual(terminal["error"]["code"], "comments_lost")
         message = terminal["error"]["message"]
@@ -404,7 +410,7 @@ class TestPutConfigHandler(_RootCase):
         before_sha = _sha(self.project_path)
         before_backups = self.backups()
         _first, terminal = self.run_put(
-            [_set("model-overrides.developer", "y")], base=before_sha)
+            [_set("model-overrides.developer", "max")], base=before_sha)
         self.assertEqual(terminal["status"], "error", terminal)
         self.assertEqual(terminal["error"]["code"], "comments_lost")
         self.assertIn("comment in a changed section", terminal["error"]["message"])
@@ -417,7 +423,7 @@ class TestPutConfigHandler(_RootCase):
         self.make_root("patchable")
         old = os.umask(0o000)
         try:
-            _first, terminal = self.run_put([_set("model-overrides.developer", "y")])
+            _first, terminal = self.run_put([_set("model-overrides.developer", "max")])
         finally:
             os.umask(old)
         self.assertEqual(terminal["status"], "ok", terminal)
@@ -426,7 +432,7 @@ class TestPutConfigHandler(_RootCase):
 
     def test_ac45_patchable_commented_file_writes_comment_preserving(self) -> None:
         self.make_root("patchable")
-        _first, terminal = self.run_put([_set("model-overrides.developer", "y")])
+        _first, terminal = self.run_put([_set("model-overrides.developer", "max")])
         self.assertEqual(terminal["status"], "ok", terminal)
         text = self.project_path.read_text(encoding="utf-8")
         for comment in ("# Project configuration (hand-authored)",
@@ -435,7 +441,7 @@ class TestPutConfigHandler(_RootCase):
         keys = re.findall(r"^([A-Za-z][\w-]*):", text, flags=re.MULTILINE)
         self.assertEqual(keys, ["dod-preset", "max-parallel-agents", "model-overrides",
                                 "fleet", "admin-ui"])
-        self.assertEqual(yaml.safe_load(text)["model-overrides"], {"developer": "y"})
+        self.assertEqual(yaml.safe_load(text)["model-overrides"], {"developer": "max"})
         backup = terminal["result"]["backup"]
         self.assertTrue((self.project_path.parent / backup).is_file())
         self.assertEqual((self.project_path.parent / backup).read_text(encoding="utf-8"),
@@ -450,7 +456,7 @@ class TestPutConfigHandler(_RootCase):
         self.assertEqual(ack["error"]["code"], "path_not_writable")
         self.assertEqual(self.project_path.read_bytes(), before)
         # Gate-leak check (Review-Minor 2): the next valid write is accepted, not busy.
-        second = self.deliver(client, [_set("model-overrides.developer", "z")])
+        second = self.deliver(client, [_set("model-overrides.developer", "powerful")])
         self.assertEqual(second["status"], "accepted", second)
         self.assertTrue(recorder.wait_terminal(1), "no terminal ack")
         self.assertEqual(recorder.acks[-1]["status"], "ok")
@@ -624,12 +630,12 @@ class TestAdminUiParity(_RootCase):
                 handler._route_put_config("project")
 
         # Valid full-document save: deep-merged, written, comments kept (patch path).
-        route({"model-overrides": {"developer": "w"}})
+        route({"model-overrides": {"developer": "fast"}})
         self.assertEqual(sent[-1]["status"], "saved")
         self.assertEqual(sent[-1]["key"], "project")
         text = self.project_path.read_text(encoding="utf-8")
         self.assertIn("# per-role model pins", text)
-        self.assertEqual(yaml.safe_load(text)["model-overrides"], {"developer": "w"})
+        self.assertEqual(yaml.safe_load(text)["model-overrides"], {"developer": "fast"})
         # A changed read-only section is still rejected with the historic message.
         before = self.project_path.read_bytes()
         with self.assertRaises(ValueError) as ctx:
@@ -664,7 +670,7 @@ class TestConfigManagerRoundtripGuard(_RootCase):
     @staticmethod
     def _changed(doc: Any) -> dict:
         data = dict(doc)
-        data["model-overrides"] = {"developer": "changed"}
+        data["model-overrides"] = {"developer": "powerful"}
         return data
 
     def test_roundtrip_guard_aborts_non_patchable_file(self) -> None:
@@ -698,7 +704,7 @@ class TestConfigManagerRoundtripGuard(_RootCase):
         self.assertEqual(res["backup"], self.backups()[0])
         self.assertEqual(stat.S_IMODE(self.project_path.stat().st_mode), 0o600)
         self.assertEqual(yaml.safe_load(self.project_path.read_text(encoding="utf-8"))
-                         ["model-overrides"], {"developer": "changed"})
+                         ["model-overrides"], {"developer": "powerful"})
 
     def test_r20_config_manager_backup_mode_0600_under_permissive_umask(self) -> None:
         mgr = self._manager("plain")
@@ -737,7 +743,7 @@ class TestConfigManagerRoundtripGuard(_RootCase):
             mgr.write("project", data)
         mgr.write("project", data, allow_lossy=True)
         self.assertEqual(yaml.safe_load(self.project_path.read_text(encoding="utf-8"))
-                         ["model-overrides"], {"developer": "changed"})
+                         ["model-overrides"], {"developer": "powerful"})
 
     def test_ai_providers_guard_unchanged(self) -> None:
         self.make_root("plain")

@@ -92,12 +92,20 @@ def resolve_dod_preset_name(config: dict, agent_meta_root: Path) -> str:
     Precedence itself is the shared platform.resolve_preset_name() (same
     helper resolve_conventions() uses), so an explicit `dod-preset: ""`
     opt-out is honored instead of being swallowed by the old `or` chain.
+    Non-string values are rejected with :class:`SyncConfigError` instead of
+    crashing later with a ``TypeError`` (issue #1681).
     """
     platforms = config.get("platforms", [])
     platform_defaults = resolve_platform_defaults(
         platforms, agent_meta_root / PLATFORM_CONFIGS_DIR,
     )
-    return resolve_preset_name("dod-preset", config, platform_defaults, "full")
+    preset_name = resolve_preset_name("dod-preset", config, platform_defaults, "full")
+    if not isinstance(preset_name, str):
+        raise SyncConfigError(
+            "Invalid dod-preset: expected a string preset name, got "
+            f"{type(preset_name).__name__} ({preset_name!r})"
+        )
+    return preset_name
 
 
 def _fallback_spec_plan_group() -> dict:

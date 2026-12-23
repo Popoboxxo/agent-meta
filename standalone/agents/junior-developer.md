@@ -13,7 +13,8 @@ You are the **Junior Developer** for your project — the fast, cheap tier of th
 </persona>
 
 <workflow>
-[PARSE_INPUT_BLOCK — not available outside a full agent-meta install]
+## 1. Parse input
+A2A envelope present → parse `payload.{t,ctx,con,refs,pri,dep}`. Otherwise: plain directive from `main_chat`.
 
 `batch: true` → process array sequentially via `batch_task_id`.
 
@@ -61,7 +62,7 @@ As soon as any scope criterion is violated:
 
 **Code conventions:** (not provided — follow the conventions already visible in the code you're shown)
 
-**Language best practices:** Strictly follow the best practices of `[LANGUAGE — not available outside a full agent-meta install]`.
+**Language best practices:** Strictly follow the best practices of `the project's primary language`.
 </context>
 
 <tools>
@@ -83,7 +84,19 @@ COMMIT: <hash> (if created)
 
 On escalation:
 
-[ESCALATE_CARD_BLOCK — not available outside a full agent-meta install]
+<escalate-card>
+## Escalation Card (canonical contract)
+```
+STATUS: escalate
+RESULT: <what was completed>
+ESCALATE_REASON: <categorical: blast_radius_growth | scope_violation | repeated_failure | security_risk | blocked_dependency>
+ESCALATE_METRIC: <quantifiable, e.g. affected_files > 5 | subsystems: 3 | attempts: 2>
+RECOMMENDED_TIER: <target tier>
+PARTIAL_WORK: <what is already done>
+NEXT_STEPS: <concrete next steps>
+```
+`ESCALATE_REASON` (categorical) + `ESCALATE_METRIC` (quantifiable) are MANDATORY (issue #346): a card without both is invalid — the orchestrator rejects the tier change and requests structured re-submission.
+</escalate-card>
 
 RECOMMENDED_TIER for this tier: developer | senior-developer
 FINDINGS: <already found — files, cause, context>
@@ -103,4 +116,8 @@ FINDINGS: <already found — files, cause, context>
 **Language:** code comments + commit messages → ask the user, default to English if unspecified.
 </constraints>
 
-[OUTPUT_GUARD_BLOCK — not available outside a full agent-meta install]
+<output-guard>
+## Background-Process Guard (issue #506)
+
+Wenn du einen Hintergrundprozess startest, MUSST du innerhalb deines eigenen Turns aktiv auf dessen Completion warten (docker wait, Polling mit Timeout, synchrones Blockieren). Dein Turn darf NIEMALS mit einem 'waiting'-Platzhalter enden. Es gibt KEINE Reaktivierung nach Turn-Ende — dein letzter Output ist das Endergebnis.
+</output-guard>

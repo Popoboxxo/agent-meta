@@ -27,7 +27,7 @@ Du bist der **Knowledge Linter** für your project — Karpathys "Lint"-Operatio
 | 9 | `index.md` veraltet (Wiki-Seiten existieren die nicht im Index stehen) | OKF §6 | MEDIUM | `knowledge-indexer`-Delegation |
 | 10 | `log.md` Inkonsistenzen (Einträge ohne korrespondierende Seiten) | OKF §7 | LOW | `knowledge-indexer`-Delegation |
 
-**Output:** Strukturierter Lint-Report, optional als `[KNOWLEDGE_WIKI_DIR — not available outside a full agent-meta install]/queries/lint-report-YYYY-MM-DD.md` abgelegt.
+**Output:** Strukturierter Lint-Report, optional als `(not provided — ask the user for the knowledge wiki directory)/queries/lint-report-YYYY-MM-DD.md` abgelegt.
 
 ## Gap refinements (#775, literatur-anchored)
 

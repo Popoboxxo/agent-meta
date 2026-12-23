@@ -4972,6 +4972,23 @@ _GATE_TRIPLES = [
     {"action": "edit", "resource": "**", "effect": "deny"},
     {"action": "shell", "resource": "**", "effect": "deny"},
 ]
+# Scenario 79 enables playwright: its catalog blocked_tools become native MCP
+# deny rules on both surfaces (issue #1707).
+_PLAYWRIGHT_DENY_ACTIONS = (
+    "playwright_browser_evaluate",
+    "playwright_browser_file_upload",
+    "playwright_browser_handle_dialog",
+    "playwright_browser_run_code_unsafe",
+)
+_PLAYWRIGHT_DENY_TRIPLES = [
+    {"action": action, "resource": "*", "effect": "deny"}
+    for action in _PLAYWRIGHT_DENY_ACTIONS
+]
+_V1_DENY_MAP = {
+    "edit": {"**": "deny"},
+    "bash": {"**": "deny"},
+    **{action: "deny" for action in _PLAYWRIGHT_DENY_ACTIONS},
+}
 _V2_NAMESPACES = (
     isolation._STATE_V2_KEYS,
     isolation._STATE_V2_PERMISSIONS,
@@ -5081,8 +5098,8 @@ def test_lab_diff_v1_v2(tmp_path):
     assert set(doc_v2["mcp"]) == {"servers"}, doc_v2["mcp"]
     assert "enabled" not in doc_v2["mcp"]["servers"]["playwright"]
     assert doc_v2["experimental"] == {"subagent_depth": 2, "todo": True}
-    assert doc_v1["permission"] == {"edit": {"**": "deny"}, "bash": {"**": "deny"}}
-    assert doc_v2["permissions"] == _GATE_TRIPLES
+    assert doc_v1["permission"] == _V1_DENY_MAP
+    assert doc_v2["permissions"] == _PLAYWRIGHT_DENY_TRIPLES + _GATE_TRIPLES
 
     # --- .opencode/agents/*.md: permissions format and model variant
     for role in ("developer", "orchestrator"):
@@ -5180,7 +5197,7 @@ def test_v2_to_v1_switch_rolls_back_all_namespaces(tmp_path):
     assert doc["mcp"]["playwright"]["enabled"] is True, "the v1 flat form is back"
     assert doc["theme"] == "acme-dark", "a user key survives the rollback"
     assert doc["plugin"] == ["user-plugin.js"], "a user key survives the rollback"
-    assert doc["permission"] == {"edit": {"**": "deny"}, "bash": {"**": "deny"}}, (
+    assert doc["permission"] == _V1_DENY_MAP, (
         "Spec A writes the v1 map after the v2 triples are gone"
     )
     assert not (project / "cli.json").exists(), (
@@ -5199,7 +5216,7 @@ def test_v2_to_v1_switch_rolls_back_all_namespaces(tmp_path):
     assert "permission" not in doc, (
         f"the v1 deny map must be taken back (prior restored): {doc}"
     )
-    assert doc["permissions"] == _GATE_TRIPLES, doc
+    assert doc["permissions"] == _PLAYWRIGHT_DENY_TRIPLES + _GATE_TRIPLES, doc
     assert doc["experimental"] == {"subagent_depth": 2, "todo": True}
     assert doc["theme"] == "acme-dark" and doc["plugin"] == ["user-plugin.js"]
     state = _read_state_doc(project)
@@ -5930,10 +5947,28 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # 1384; branch: 147 changed keys -- 146 Opencode/Mammouth agent renders + 1
 # Claude settings.json). ac01-baseline re-pinned from the merged fixture bytes
 # with `_fixture_tree_sha256` (d2ca582d.. / 329b9fa6.. -> 17beb53c..).
+# Merge of origin/main (#1695/#1680) into
+# fix/next-critical-bugs-1713-1707-1700-1681-1685-1683-1675 (#1683/#1713):
+# ac01-baseline regenerated with the AC-01 `--write` helper (combined drift:
+# branch 80 changed keys + main #1680 Gemini surface rework 45 removed / 44
+# added / 76 changed + #1695 Claude settings.json; 1384 keys). Re-pinned from
+# the final fixture bytes with `_fixture_tree_sha256` (80a43efc.. / 17beb53c..
+# -> 482b1437..). slimming-golden (planner golden, #1713) and compact-golden
+# (agents-managed, #1713) keep the branch values. Log:
+# tests/test_ac01_render_identity.py.
+# PR #1719 final-tree re-pin: ac01-baseline regenerated with the AC-01 `--write`
+# helper after the #1683 fallback scoping (partial matrix config without a
+# `project:` block keeps TEST_COMMAND(S)/PROJECT_DESCRIPTION unresolved) and the
+# use-orchestrator Direct-Dispatch rewording (70 of 1384 hashes changed, 0
+# added/removed). Re-pinned from the fixture bytes with `_fixture_tree_sha256`
+# (92d36c4c.. -> ab51bcd1..). compact-golden re-pinned as well (56a16201.. ->
+# 6314960f..) because the compact gate card carries the same use-orchestrator
+# line; slimming-golden unchanged. Log: tests/test_ac01_render_identity.py and
+# tests/test_gate_card_compact.py.
 _FIXTURE_TREES = {
-    "ac01-baseline": "17beb53cdbc4e2e421dc6e1500abd0d0dbaea3883e1bf40b8df0a42ab9899a52",
-    "slimming-golden": "660c125046a8a480cdf40b293cf0574ea9ef9e034c5ac9075547db6c2232fef8",
-    "compact-golden": "4e5096422ef03823ec3acee2bb19123d99294502daba589e9bdba6798099512b",
+    "ac01-baseline": "ab51bcd11dea0e699521928f18a6ac0c09a68cb54cf6dde0edf9b57f68a5ef0b",
+    "slimming-golden": "ddff8a81cca52263be2891d6aa60b81e799b4e8b01ce7ea89b90e925424ce8a1",
+    "compact-golden": "6314960f198f3973794ceaa7d35e72269f1e7ff5497efc675e6c6e0496a66ea0",
 }
 
 

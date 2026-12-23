@@ -39,6 +39,12 @@ admin_server = _load_admin_server()
 
 def _make_handler(root: Path) -> Any:
     (root / ".meta-config").mkdir(parents=True, exist_ok=True)
+    schema_dst = root / "config" / "project-config.schema.json"
+    if not schema_dst.exists():
+        schema_dst.parent.mkdir(parents=True, exist_ok=True)
+        schema_dst.write_bytes(
+            (_PROJECT_ROOT / "config" / "project-config.schema.json").read_bytes()
+        )
     handler = admin_server.AdminRequestHandler.__new__(admin_server.AdminRequestHandler)
     admin_server.AdminRequestHandler.root = root
     admin_server.AdminRequestHandler.config_manager = admin_server.ConfigManager(

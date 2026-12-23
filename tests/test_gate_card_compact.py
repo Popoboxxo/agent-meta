@@ -104,6 +104,17 @@ Rebaseline log:
   ``agent-meta v...`` version string in the compact gate-card header changed
   (line 4). Re-derived from the real compact render through ``_render``; no
   substantive render change.
+- Issue #1713 (orchestrator dispatch guard): the ``use-orchestrator``
+  gate-card section carries the Direct-Dispatch-Ausnahmen and the
+  orchestrator-routing skill-loop sentence; the same rule text was condensed
+  to keep the shared Codex/Gemini entry file below the 32,768 B hard cap.
+  Re-derived from the real compact render through ``_render``.
+- PR #1719 (Direct-Dispatch wording): the prohibition no longer names roles
+  literally (the inactive ``senior-developer`` tripped the active-set dangling
+  check); it now reads "Verboten: direkter Dispatch an Worker-Rollen (Dev-Tiers,
+  Reviewer, Test-Rollen) statt an ``orchestrator``/``git``." Exactly that one
+  gate-card line changed. Re-derived from the real compact render through
+  ``_render``.
 """
 from __future__ import annotations
 

@@ -125,6 +125,13 @@ def test_release_checklist_emptied_items_are_persisted_server_side(tmp_path):
     """The section write replaces (not merges) the block, so ``{mode}`` clears items."""
     admin_server = _load_admin_server()
     (tmp_path / ".meta-config").mkdir(exist_ok=True)
+    schema_dst = tmp_path / "config" / "project-config.schema.json"
+    if not schema_dst.exists():
+        schema_dst.parent.mkdir(parents=True, exist_ok=True)
+        schema_dst.write_bytes(
+            (Path(__file__).resolve().parent.parent
+             / "config" / "project-config.schema.json").read_bytes()
+        )
     admin_server.AdminRequestHandler.root = tmp_path
     admin_server.AdminRequestHandler.config_manager = admin_server.ConfigManager(
         tmp_path, mode="project_admin")

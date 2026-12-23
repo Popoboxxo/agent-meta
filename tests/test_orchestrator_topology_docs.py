@@ -1213,6 +1213,22 @@ _AC26_ALLOWED_NEW_PROPERTY_PREFIXES = (
     "sync.backup-retention",  # #1388/#1391: sync config family
     "provider-options.Gemini.surface-profile",  # #1411: Gemini surface profiles (ADR-B)
     "provider-options.Gemini.validate-allowed-keys",  # #1418: Gemini --validate frontmatter allow-list
+    # #1700: project opt-in capability overlay under provider-options.<P>.capabilities
+    "provider-options.Claude.capabilities",
+    "provider-options.Gemini.capabilities",
+    "provider-options.Continue.capabilities",
+    "provider-options.Opencode.capabilities",
+    "provider-options.Mammouth.capabilities",
+    "provider-options.Copilot",
+    "provider-options.Codex",
+    "provider-options.ZCode",
+    "provider-options.KimiCode",
+    "provider-options.Hermes",
+    "provider-options.Copilot.capabilities",
+    "provider-options.Codex.capabilities",
+    "provider-options.ZCode.capabilities",
+    "provider-options.KimiCode.capabilities",
+    "provider-options.Hermes.capabilities",
     "repo_containment.allow-harness-scratchpad",  # #1415: containment scratchpad opt-out
     "repo_containment.extra-roots-sources",  # #1415: containment extra-root settings sources
     "repo_containment.allow-protected-write",  # #1637: protected-path override opt-in (audited)

@@ -64,6 +64,13 @@ def _bare_handler(
 ):
     """Build a bare handler wired to ``root`` with stubbed body/JSON output."""
     root.mkdir(parents=True, exist_ok=True)
+    schema_dst = root / "config" / "project-config.schema.json"
+    if not schema_dst.exists():
+        schema_dst.parent.mkdir(parents=True, exist_ok=True)
+        schema_dst.write_bytes(
+            (Path(__file__).resolve().parent.parent
+             / "config" / "project-config.schema.json").read_bytes()
+        )
     cls = admin_server.AdminRequestHandler
     handler = cls.__new__(cls)
     monkeypatch.setattr(cls, "root", root, raising=False)

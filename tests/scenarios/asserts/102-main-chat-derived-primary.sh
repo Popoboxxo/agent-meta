@@ -15,8 +15,9 @@
 #   1. The fixture is POS-1 and really omits the topology key (guards fixture
 #      drift — an explicit key would turn the case into the hard validator ERROR).
 #   2. No orchestrator role is emitted: `.opencode/agents/orchestrator.md` absent,
-#      no `default_agent` and no gate (neither `permissions[]` nor `permission`)
-#      in `opencode.json` (AC-34).
+#      no `default_agent`, no gate triples in `permissions[]` and no gate keys
+#      in the v1 `permission` map (MCP deny entries are allowed) in
+#      `opencode.json` (AC-34).
 #   3. The sync log records the derivation source (`derived from
 #      providers.Opencode.primary-role`) — the precondition of the D-Q1 finding.
 #   4. EXACTLY ONE `orchestrator-topology.main-chat-derived-primary` WARNING, no
@@ -77,12 +78,29 @@ assert "default_agent" not in doc, (
     "POS-1 writes no default_agent (AC-34), got "
     f"{doc.get('default_agent')!r}"
 )
-assert not doc.get("permissions"), (
-    f"POS-1 writes no v2 permissions[] triples, got {doc.get('permissions')!r}"
+GATE_TRIPLES = {("edit", "**", "deny"), ("shell", "**", "deny")}
+permissions = doc.get("permissions") or []
+assert isinstance(permissions, list), (
+    f"v2 permissions[] must be a list when present, got {permissions!r}"
 )
-assert not doc.get("permission"), (
-    f"POS-1 writes no v1 permission map, got {doc.get('permission')!r}"
+triples = {
+    (entry.get("action"), entry.get("resource"), entry.get("effect"))
+    for entry in permissions
+    if isinstance(entry, dict)
+}
+assert not (triples & GATE_TRIPLES), (
+    "POS-1 writes no gate triples, got "
+    f"{sorted(triples & GATE_TRIPLES)!r}"
 )
+permission = doc.get("permission")
+if permission is not None:
+    assert isinstance(permission, dict), (
+        f"v1 permission map must be an object, got {permission!r}"
+    )
+    gate_keys = {"edit", "bash"} & set(permission)
+    assert not gate_keys, (
+        f"POS-1 writes no v1 gate permission keys, got {sorted(gate_keys)!r}"
+    )
 PY
 
 # --- 3. The derivation actually happened (precondition of the D-Q1 check). --
@@ -138,4 +156,4 @@ PY
 validate_rc="$(cat "$LOG_DIR/validate.rc" 2>/dev/null || echo missing)"
 [ "$validate_rc" = "0" ] || fail "sync.py --validate must exit 0 (recorded rc: $validate_rc)"
 
-echo "ASSERT OK (102-main-chat-derived-primary): POS-1 — no orchestrator role, no default_agent, no gate, derivation to primary reported as exactly one warning (consistency channel), --validate rc 0"
+echo "ASSERT OK (102-main-chat-derived-primary): POS-1 — no orchestrator role, no default_agent, no gate denies, derivation to primary reported as exactly one warning (consistency channel), --validate rc 0"

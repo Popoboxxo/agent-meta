@@ -1923,6 +1923,18 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
   ``--write`` helper; ``AC01_EXCEPTIONS`` is NOT extended. AC-T4 digest
   re-derived from the fixture bytes (``48563430..`` -> ``3d3aea9c..``);
   ``slimming-golden`` and ``compact-golden`` unchanged.
+- Issues #1683 (minimal-config standard variables) and #1713 (workers route
+  dispatch through the orchestrator): **80 hashes changed; 0 added/removed**
+  -- the five roles that render TEST_COMMAND(S) (``tester``, ``documenter``,
+  ``e2e-tester``, ``test-executor``, ``release``) per provider, plus the
+  context entry files / ``context-hashes.json`` (and Continue
+  ``project-context.md``) whose metadata no longer carries a literal
+  ``{{TEST_COMMAND}}`` (#1683), and the ``planner`` agent render of all ten
+  providers plus the ``use-orchestrator`` rule renders (Claude/Continue rules,
+  Copilot instructions and the six AGENTS.md embedders) (#1713). The six
+  AGENTS.md renders overlap both changes. ``AC01_EXCEPTIONS`` is NOT extended.
+  AC-T4 digest re-derived from the fixture bytes (``94952d90..`` -> ``80a43efc..``).
+
 - Issue #1695 (sanctioned managed-block regeneration allow entries in the
   Claude settings template): **1 of 1385 hashes moved; 0 added/removed** --
   ``Claude/.claude/settings.json``. No other provider artifact,
@@ -1946,6 +1958,58 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
   ``ac01-baseline`` tree in ``tests/test_opencode_v2_surface.py`` recomputed
   from the fixture bytes (``3d3aea9c..`` -> ``329b9fa6..``); ``slimming-golden``
   and ``compact-golden`` unchanged.
+
+- Merge of origin/main (#1695/#1680) into fix/next-critical-bugs-1713-1707-1700-1681-1685-1683-1675
+  (#1683/#1713): the combined manifest carries both intents -- the branch drift
+  (80 changed keys of the old 1385-key matrix; 0 added/removed) plus main's
+  Gemini surface-profile rework (45 removed, 44 added, 76 changed; 1385 ->
+  1384) and the 1 Claude settings.json hash from #1695. Manifest regenerated
+  with this harness's own ``--write`` helper; ``AC01_EXCEPTIONS`` is NOT
+  extended. AC-T4 digest of the ``ac01-baseline`` tree re-derived from the
+  final fixture bytes (``80a43efc..`` / ``17beb53c..`` -> ``482b1437..``);
+  ``slimming-golden``/``compact-golden`` follow the branch values
+  (planner/agents-managed goldens moved by #1713).
+- #1713 post-merge hard-cap repair: the ``use-orchestrator`` and
+  ``no-worktree-isolation`` rule texts were condensed to keep the shared
+  Codex/Gemini AGENTS.md below the 32,768 B hard cap (the new Direct-Dispatch
+  block plus the #1713 routing text pushed the bootstrap render over it).
+  **12 of 1384 hashes changed; 0 added/removed**: the ``use-orchestrator`` and
+  ``no-worktree-isolation`` rule renders (Claude/Continue rules, Copilot
+  instructions) and the six AGENTS.md embedders. Manifest regenerated from a
+  clean HEAD + rule diff with this harness's own ``--write`` helper (the
+  concurrent admin/worker edits in the working tree are deliberately not
+  absorbed); ``AC01_EXCEPTIONS`` is NOT extended. AC-T4 digests re-derived
+  from the fixture bytes (``ac01-baseline`` ``482b1437..`` -> ``92d36c4c..``,
+  ``compact-golden`` -> ``56a16201..``; ``slimming-golden`` unchanged).
+
+- PR #1719 working tree, final-tree re-pin (replaces the ``clean HEAD + rule diff``
+  interim of the entry above): **73 of 1384 hashes changed; 0 added/removed**. Two
+  known working-tree fixes, nothing else:
+  (a) ``scripts/lib/config.py`` now applies the #1683 fallbacks of TEST_COMMAND,
+  TEST_COMMANDS and PROJECT_DESCRIPTION only to configs declaring the
+  schema-required ``project:`` block (partial/legacy configs must keep them
+  undefined so the unresolved-placeholder diagnostic still fires). The AC-01
+  matrix project is a deliberately partial config with no ``project:`` block, so
+  these variables stay unresolved there and the renders carry the literal
+  ``{{TEST_COMMAND}}``/``{{TEST_COMMANDS}}``/``{{PROJECT_DESCRIPTION}}`` tokens
+  again -- the reverse direction of the #1683 entry above. This is a
+  partial-config-only effect: every schema-valid project.yaml declares
+  ``project:`` and keeps the self-documenting fallback markers. Affected: the
+  five roles that render those variables (``tester``, ``documenter``,
+  ``e2e-tester``, ``test-executor``, ``release``) of all ten providers, the
+  ``CLAUDE.md``/``AGENTS.md``/``copilot-instructions.md``/Continue
+  ``project-context.md`` entry renders and the dependent
+  ``.meta-config/context-hashes.json``.
+  (b) the Direct-Dispatch prohibition in the ``use-orchestrator`` rule no longer
+  names roles literally (the inactive ``senior-developer`` was flagged by
+  ``test_active_set_dangling``); it now points at "Worker-Rollen (Dev-Tiers,
+  Reviewer, Test-Rollen)". Affected: the Claude/Continue/Copilot rule renders and
+  its six ``AGENTS.md`` embedders (which overlap (a)).
+  Manifest regenerated with this harness's own ``--write`` helper;
+  ``AC01_EXCEPTIONS`` is NOT extended. AC-T4 digest of the ``ac01-baseline`` tree
+  in ``tests/test_opencode_v2_surface.py`` re-derived from the fixture bytes
+  (``92d36c4c..`` -> ``ab51bcd1..``); ``slimming-golden`` unchanged,
+  ``compact-golden`` follows the rule line (see ``tests/test_gate_card_compact.py``).
 
 Run: python -m pytest tests/test_ac01_render_identity.py -q
 """

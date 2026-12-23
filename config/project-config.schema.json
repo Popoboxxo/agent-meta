@@ -1204,7 +1204,7 @@
     },
     "provider-options": {
       "type": "object",
-      "description": "Provider-specific options. Each key is a provider name (Claude, Gemini, Continue, Opencode, Copilot, Mammouth).",
+      "description": "Provider-specific options. Each key is a provider name (Claude, Gemini, Continue, Opencode, Copilot, Mammouth, Codex, ZCode, KimiCode, Hermes).",
       "properties": {
         "Claude": {
           "type": "object",
@@ -1232,6 +1232,13 @@
             "agent-discovery": {
               "type": "boolean",
               "description": "Provider-neutral discovery-surface opt-in. Default: false."
+            },
+            "capabilities": {
+              "type": "object",
+              "description": "Opt-in capability overlay (#1700). Map of capability flag -> boolean; only allow-listed opt-in flags (default false in config/provider-capabilities.yaml) are applied, factual capabilities stay non-overridable. Default: empty.",
+              "additionalProperties": {
+                "type": "boolean"
+              }
             }
           }
         },
@@ -1312,6 +1319,13 @@
                 }
               },
               "description": "Rolle -> dokumentierte Antigravity-Subagent-Frontmatter-Felder (mainAgent, subagent, commandExecutionPolicy); jedes Feld einzeln capability-gated und nur im Surface-Profil antigravity emittiert."
+            },
+            "capabilities": {
+              "type": "object",
+              "description": "Opt-in capability overlay (#1700). Map of capability flag -> boolean; only allow-listed opt-in flags (default false in config/provider-capabilities.yaml) are applied, factual capabilities stay non-overridable. Default: empty.",
+              "additionalProperties": {
+                "type": "boolean"
+              }
             }
           }
         },
@@ -1354,6 +1368,13 @@
             "agent-discovery": {
               "type": "boolean",
               "description": "Provider-neutral discovery-surface opt-in. Default: false."
+            },
+            "capabilities": {
+              "type": "object",
+              "description": "Opt-in capability overlay (#1700). Map of capability flag -> boolean; only allow-listed opt-in flags (default false in config/provider-capabilities.yaml) are applied, factual capabilities stay non-overridable. Default: empty.",
+              "additionalProperties": {
+                "type": "boolean"
+              }
             }
           }
         },
@@ -1478,6 +1499,13 @@
             "skill-disable-model-invocation": {
               "type": "boolean",
               "description": "SKILL.md disable-model-invocation (nur mit Capability opencode-skill-disable-model-invocation)."
+            },
+            "capabilities": {
+              "type": "object",
+              "description": "Opt-in capability overlay (#1700). Map of capability flag -> boolean; only allow-listed opt-in flags (default false in config/provider-capabilities.yaml) are applied, factual capabilities stay non-overridable. Default: empty.",
+              "additionalProperties": {
+                "type": "boolean"
+              }
             }
           }
         },
@@ -1507,6 +1535,83 @@
             "agent-discovery": {
               "type": "boolean",
               "description": "Provider-neutral discovery-surface opt-in. Default: false."
+            },
+            "capabilities": {
+              "type": "object",
+              "description": "Opt-in capability overlay (#1700). Map of capability flag -> boolean; only allow-listed opt-in flags (default false in config/provider-capabilities.yaml) are applied, factual capabilities stay non-overridable. Default: empty.",
+              "additionalProperties": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "Copilot": {
+          "type": "object",
+          "description": "Options for the Copilot provider.",
+          "additionalProperties": false,
+          "properties": {
+            "capabilities": {
+              "type": "object",
+              "description": "Opt-in capability overlay (#1700). Map of capability flag -> boolean; only allow-listed opt-in flags (default false in config/provider-capabilities.yaml) are applied, factual capabilities stay non-overridable. Default: empty.",
+              "additionalProperties": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "Codex": {
+          "type": "object",
+          "description": "Options for the Codex provider.",
+          "additionalProperties": false,
+          "properties": {
+            "capabilities": {
+              "type": "object",
+              "description": "Opt-in capability overlay (#1700). Map of capability flag -> boolean; only allow-listed opt-in flags (default false in config/provider-capabilities.yaml) are applied, factual capabilities stay non-overridable. Default: empty.",
+              "additionalProperties": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "ZCode": {
+          "type": "object",
+          "description": "Options for the ZCode provider.",
+          "additionalProperties": false,
+          "properties": {
+            "capabilities": {
+              "type": "object",
+              "description": "Opt-in capability overlay (#1700). Map of capability flag -> boolean; only allow-listed opt-in flags (default false in config/provider-capabilities.yaml) are applied, factual capabilities stay non-overridable. Default: empty.",
+              "additionalProperties": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "KimiCode": {
+          "type": "object",
+          "description": "Options for the KimiCode provider.",
+          "additionalProperties": false,
+          "properties": {
+            "capabilities": {
+              "type": "object",
+              "description": "Opt-in capability overlay (#1700). Map of capability flag -> boolean; only allow-listed opt-in flags (default false in config/provider-capabilities.yaml) are applied, factual capabilities stay non-overridable. Default: empty.",
+              "additionalProperties": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "Hermes": {
+          "type": "object",
+          "description": "Options for the Hermes provider.",
+          "additionalProperties": false,
+          "properties": {
+            "capabilities": {
+              "type": "object",
+              "description": "Opt-in capability overlay (#1700). Map of capability flag -> boolean; only allow-listed opt-in flags (default false in config/provider-capabilities.yaml) are applied, factual capabilities stay non-overridable. Default: empty.",
+              "additionalProperties": {
+                "type": "boolean"
+              }
             }
           }
         }

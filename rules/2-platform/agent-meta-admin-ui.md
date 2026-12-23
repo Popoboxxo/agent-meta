@@ -8,9 +8,15 @@ YAML/JSON-Configs des Frameworks bereitstellt.
 ## Zwei Modi
 
 - `super_admin` — Server läuft im agent-meta-Repo selbst (`agents/1-generic/`
-  existiert); alle Super-Admin-Configs sind editierbar.
+  existiert); alle Super-Admin-Configs sind editierbar. Die Pipelines-Seite
+  schreibt in die Framework-Config `config/role-defaults.yaml`.
 - `project_admin` — Server läuft in einem Ziel-Repo mit agent-meta als
-  Submodul; nur `.meta-config/project.yaml` ist exponiert.
+  Submodul; nur `.meta-config/project.yaml` ist editierbar. Framework-Configs
+  (u. a. `config/role-defaults.yaml` / `.agent-meta/config/role-defaults.yaml`)
+  sind strikt read-only; `PUT`/`DELETE /api/pipelines*` und
+  `/api/reflection-pairs*` antworten mit HTTP 403 und lassen
+  `.agent-meta/config` byte-identisch. Projekt-Overrides gehören in
+  `.meta-config/project.yaml` (`quality-pipelines`).
 
 ## Setup-Modus (REQ-ADM-01..03)
 

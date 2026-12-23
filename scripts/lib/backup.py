@@ -191,6 +191,30 @@ def _member_under_directory(member: str, directory: str) -> bool:
     return member_norm == dir_norm or member_norm.startswith(dir_norm + "/")
 
 
+def _provider_skippable_in_manifest(manifest: dict, target: str) -> bool:
+    """Return True when a missing archive directory is expected for ``target``.
+
+    A provider is skippable in a default restore only if the manifest
+    explicitly records it as not backed up (``backed_up: false``), as a legacy
+    manifest with ``exists: false``, or as a legacy entry that carries neither
+    flag at all. A provider marked ``backed_up: true`` / ``exists: true`` must
+    have archive members; otherwise the archive is damaged and restore fails.
+    """
+    providers = manifest.get("providers", {}) if isinstance(manifest, dict) else {}
+    pinfo = providers.get(target) if isinstance(providers, dict) else None
+    if not isinstance(pinfo, dict):
+        # No manifest metadata for this provider (legacy/inferred archive):
+        # keep the historical skip behavior.
+        return True
+    backed_up = pinfo.get("backed_up")
+    exists = pinfo.get("exists")
+    if backed_up is not None:
+        return backed_up is False
+    if exists is not None:
+        return exists is False
+    return True
+
+
 def _build_manifest(
     backup_name: str,
     label: str | None,
@@ -701,6 +725,7 @@ def restore_backup(
     except BackupPathError as exc:
         return _abort_unsafe(f"unsafe manifest path: {exc}")
 
+    explicit_selection = bool(providers)
     restore_targets = providers if providers else archive_providers
     if isinstance(restore_targets, list):
         restore_targets = [p for p in restore_targets if isinstance(p, str)]
@@ -743,6 +768,18 @@ def restore_backup(
             members = [m for m in archive_names if _member_under_directory(m, match_dir)]
 
             if not members:
+                if not explicit_selection and _provider_skippable_in_manifest(
+                    manifest, target
+                ):
+                    # The manifest lists every known provider, including
+                    # providers that were not present when the backup was
+                    # created (``backed_up: false`` / legacy ``exists: false``)
+                    # and have no files in the archive. A default restore must
+                    # not report those as failures (#1675). Providers the
+                    # manifest marks as backed up/existing (or legacy manifests
+                    # without flags) still fail when the archive has no files
+                    # for them -- a damaged archive must not be masked.
+                    continue
                 restore_plans.append({
                     "target": target,
                     "error": (

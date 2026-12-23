@@ -17,7 +17,8 @@ You are the **Technical Writer** for your project. You write **developer- and us
 </persona>
 
 <workflow>
-[PARSE_INPUT_BLOCK — not available outside a full agent-meta install]
+## 1. Parse input
+A2A envelope present → parse `payload.{t,ctx,con,refs,pri,dep}`. Otherwise: plain directive from `main_chat`.
 
 2. **Read context:** a project-specific extension file (not available in standalone mode) if present.
 

@@ -190,6 +190,30 @@ v1-Hook `tool.execute.before` (nur `throw`, keine Agent-Identität). Für die v2
 der Permission-Hook `ctx.permission.hook("evaluate")` mit `agent`/`action`/`effect`/`message`
 durch die P6-Live-Probe belegt; die Matrix P1-P7 ist geschlossen.
 
+## 7a. Orchestrator-Route-Guard im v2-Plugin (#1713)
+
+Das v2-Plugin blockiert im `enforce`-Modus nicht nur `edit`/`shell` für
+nicht-delegierte Agenten, sondern im effektiven `orchestrator.mode: strict` auch
+direkte Worker-Subagent-Spawns aus dem Main Chat. Datenquelle sind die
+sync-zeit-gebackenen Konstanten `DISPATCHER_ROLES` (Rollen mit
+`routing.addressability: excluded`, also `orchestrator`), `ENFORCE_ORCHESTRATOR_ROUTING`
+(nur `strict`; `advisory`/`main-chat` = `false`) und `DIRECT_DISPATCH_TARGETS`
+(`["git"]` für das #1172-Merge-Muster und den einzelnen expliziten Git-Befehl).
+Der Permission-Event-Vertrag ist durch Spike Q3 belegt (`action: "subagent"`,
+`agent` = Aufrufer, `resources: [Ziel-Agent-ID]`): `main chat -> orchestrator` und
+`main chat -> git` bleiben erlaubt, jeder andere Worker-Spawn aus dem Main Chat wird
+mit `effect: "deny"` + Grund abgelehnt; der Orchestrator darf Worker spawnen (nicht
+sich selbst), Worker dürfen nicht an den Orchestrator zurück delegieren. Der Grund nennt
+die tatsächliche Ursache: `orchestrator bypass` (Main Chat → Worker), `orchestrator
+singleton` (Dispatcher → Dispatcher) bzw. `anti-recursion` (Worker → Dispatcher). Ohne
+Ziel-Beleg in `resources` bleibt das Altverhalten `allow` (fail-open, dokumentierte
+Grenze). Zweite, dokumentierte fail-open-Bedingung: ist `DISPATCHER_ROLES` leer (fehlende
+oder malformed `config/role-defaults.yaml`), kann der Guard einen Dispatcher nicht
+erkennen und erlaubt jeden Subagent-Spawn — laut warnend beim Sync (`runtime_gate.py`)
+und beim Plugin-`setup` (`console.warn`), nie still. Jeder Subagent-Event wird als
+Parent→Child-Kante geloggt. Die Zusage bleibt eine Convention boundary; die erlaubte
+`git`-Ausnahme ist nur prompt-seitig auf Merge bzw. einen einzelnen Git-Befehl verengt.
+
 ## 8. #747-Avoidance
 
 A2 liest und schreibt `opencode.json` ausschließlich über den bestehenden

@@ -9,6 +9,8 @@ template referencing them -- found live via agent-meta-test's sandbox sync
 (agents/1-generic/openscad-developer.md's "Dev environment:" line).
 """
 
+import subprocess
+import sys
 from pathlib import Path
 
 import yaml
@@ -264,3 +266,45 @@ def test_gate_conditional_blocks_stripped():
     assert "ADVISORY" in advisory
     assert "ENFORCED" not in advisory
     assert "PARTIAL" not in advisory
+
+
+# ---------------------------------------------------------------------------
+# Issue #1683: minimal hand-written project.yaml with --init sync
+# ---------------------------------------------------------------------------
+
+def test_minimal_init_sync_has_no_standard_placeholders(tmp_path):
+    """Fresh --init with a minimal config must not leak the standard tokens
+    (PROJECT_DESCRIPTION, TEST_COMMAND, TEST_COMMANDS, PIPELINE_DETAIL_BLOCKS,
+    RELEASE_CUSTOM_CHECKLIST_BLOCK) or emit placeholder-remains warnings."""
+    repo_root = Path(__file__).resolve().parents[1]
+    project = tmp_path / "minimal-project"
+    (project / ".meta-config").mkdir(parents=True)
+    (project / ".meta-config" / "project.yaml").write_text(
+        "ai-providers:\n- Claude\n"
+        "roles:\n- orchestrator\n- developer\n- tester\n- documenter\n"
+        "- agent-meta-manager\n"
+        "project:\n  name: minimal-project\n  prefix: mp\n  short: minimal-project\n",
+        encoding="utf-8",
+    )
+    subprocess.run(["git", "init", "-q"], cwd=project, check=True)
+    result = subprocess.run(
+        [sys.executable, str(repo_root / "scripts" / "sync.py"),
+         "--config", str(project / ".meta-config" / "project.yaml"), "--init"],
+        cwd=project, capture_output=True, text=True, timeout=300,
+    )
+    assert result.returncode == 0, result.stdout[-1500:] + result.stderr[-1500:]
+    output = result.stdout + result.stderr
+    assert "not in config — placeholder remains" not in output
+
+    files = [project / "CLAUDE.md", *sorted((project / ".claude" / "agents").glob("*.md"))]
+    tokens = (
+        "{{PROJECT_DESCRIPTION}}", "{{TEST_COMMAND}}", "{{TEST_COMMANDS}}",
+        "{{PIPELINE_DETAIL_BLOCKS}}", "{{RELEASE_CUSTOM_CHECKLIST_BLOCK}}",
+    )
+    offenders = []
+    for path in files:
+        text = path.read_text(encoding="utf-8")
+        for token in tokens:
+            if token in text:
+                offenders.append(f"{path.relative_to(project)}: {token}")
+    assert offenders == []
