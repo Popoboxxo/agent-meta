@@ -34,6 +34,16 @@ def test_dod_preset_enum_includes_concept_driven():
     assert "concept-driven" in schema["properties"]["dod-preset"]["enum"]
 
 
+def test_dod_schema_defaults_match_full_preset():
+    """--fill-defaults writes these next to an explicit ``dod-preset: full``."""
+    from lib.dod import load_dod_presets
+    full = load_dod_presets(REPO_ROOT)["full"]
+    props = _schema()["properties"]["dod"]["properties"]
+    defaults = {key: prop["default"] for key, prop in props.items() if "default" in prop}
+    assert {"ai-security-review", "prompt-governance", "lifecycle-ownership"} <= set(defaults)
+    assert defaults == {key: full[key] for key in defaults}
+
+
 def test_dod_properties_accept_spec_plan_flags():
     jsonschema = pytest.importorskip("jsonschema")
     jsonschema.validate(
