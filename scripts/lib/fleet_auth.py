@@ -1,4 +1,7 @@
-"""OIDC (Zitadel) bearer-JWT authentication for the fleet server (issue #1518).
+"""OIDC bearer-JWT authentication for the fleet server (issue #1518).
+
+Works with any OIDC provider that issues RS256-signed JWTs; providers differ in
+configuration only.
 
 Stdlib only: RS256 verification is RSASSA-PKCS1-v1_5 over
 ``pow(signature, e, n)`` with the ``n``/``e`` numbers of the matching JWKS key;
@@ -10,7 +13,9 @@ Security rules implemented here:
 * only ``RS256`` is accepted -- ``alg: none`` and symmetric algorithms are
   rejected *before* any key lookup (algorithm confusion);
 * the ``kid`` must resolve to an RSA signing key; on a miss the injected
-  refresh callable is invoked exactly once, then the token is rejected;
+  refresh callable is invoked exactly once, then the token is rejected; a
+  token without ``kid`` is accepted only when exactly one key is usable;
+* RSA keys below 2048 bits are rejected (RFC 7518, section 3.3);
 * ``exp``/``iat``/``iss``/``aud`` are mandatory, ``nbf`` is checked when
   present, all time checks use a small leeway for clock skew;
 * every failure maps to one of the stable codes ``invalid_token``,
@@ -49,7 +54,7 @@ ERROR_INSUFFICIENT_ROLE = "insufficient_role"
 ERROR_CONFIG_INVALID = "config_invalid"
 ERROR_JWKS_UNAVAILABLE = "jwks_unavailable"
 
-#: Default Zitadel claim carrying project roles. It is a *role-keyed* map
+#: Default role claim (Zitadel project roles). It is a *role-keyed* map
 #: (``{"fleet-admin": {...}}``); collecting its values instead of its keys
 #: silently yields an empty role set (documented 403 trap, issue #1518 §8).
 DEFAULT_ROLE_CLAIM = "urn:zitadel:iam:org:project:roles"
@@ -76,6 +81,9 @@ _REQUIRED_CLAIMS = ("exp", "iat", "iss", "aud")
 #: at most one refresh (AC 5); the monotonic cooldown additionally caps how
 #: often a forged token with a random kid can trigger a network fetch.
 MIN_REFRESH_INTERVAL = 5.0
+
+#: Minimum RSA modulus size for RS256 (RFC 7518, section 3.3).
+MIN_RSA_BITS = 2048
 
 #: Upper bound for one discovery/JWKS response body.
 MAX_DOCUMENT_BYTES = 1 << 20
@@ -159,16 +167,22 @@ def _rsa_numbers(key: Mapping[str, Any]) -> tuple[int, int]:
             ERROR_INVALID_TOKEN, "JWKS RSA key has no usable n/e") from exc
     if modulus <= 0 or exponent < 3 or exponent % 2 == 0:
         raise FleetAuthError(ERROR_INVALID_TOKEN, "JWKS RSA key is invalid")
+    if modulus.bit_length() < MIN_RSA_BITS:
+        raise FleetAuthError(ERROR_INVALID_TOKEN,
+                             f"JWKS RSA key is shorter than {MIN_RSA_BITS} bits")
     return modulus, exponent
 
 
-def _select_key(jwks: Any, kid: str) -> Mapping[str, Any] | None:
-    """Return the first RSA signing key with ``kid`` or ``None``."""
+def _select_key(jwks: Any, kid: str | None) -> Mapping[str, Any] | None:
+    """Return the first usable key with ``kid``; without one, the only key."""
     keys = jwks.get("keys") if isinstance(jwks, Mapping) else None
     if not isinstance(keys, list):
         raise FleetAuthError(ERROR_INVALID_TOKEN, "JWKS document has no keys")
+    usable = []
     for key in keys:
-        if not isinstance(key, Mapping) or key.get("kid") != kid:
+        if not isinstance(key, Mapping):
+            continue
+        if kid is not None and key.get("kid") != kid:
             continue
         if key.get("kty") != "RSA":
             continue
@@ -179,8 +193,10 @@ def _select_key(jwks: Any, kid: str) -> Mapping[str, Any] | None:
         key_ops = key.get("key_ops")
         if isinstance(key_ops, list) and "verify" not in key_ops:
             continue
-        return key
-    return None
+        usable.append(key)
+    if not usable or (kid is None and len(usable) > 1):
+        return None
+    return usable[0]
 
 
 def _verify_rs256(signing_input: bytes, signature: bytes,
@@ -191,8 +207,6 @@ def _verify_rs256(signing_input: bytes, signature: bytes,
     if len(signature) != size:
         raise FleetAuthError(ERROR_INVALID_TOKEN, "signature length mismatch")
     digest_info = _SHA256_DIGEST_INFO + hashlib.sha256(signing_input).digest()
-    if size < len(digest_info) + 11:  # 3 header bytes + >= 8 padding bytes
-        raise FleetAuthError(ERROR_INVALID_TOKEN, "RSA key is too small")
     expected = (b"\x00\x01" + b"\xff" * (size - len(digest_info) - 3)
                 + b"\x00" + digest_info)
     recovered = pow(int.from_bytes(signature, "big"), exponent, modulus)
@@ -325,15 +339,18 @@ class OidcValidator:
             raise FleetAuthError(ERROR_INVALID_TOKEN,
                                  "unsupported critical JWT header")
         kid = header.get("kid")
-        if not isinstance(kid, str) or not kid:
-            raise FleetAuthError(ERROR_INVALID_TOKEN, "JWT header has no kid")
+        if kid is not None and (not isinstance(kid, str) or not kid):
+            raise FleetAuthError(ERROR_INVALID_TOKEN, "JWT header has an invalid kid")
         if self._current is not None:
             self._jwks = self._current()
         key = _select_key(self._jwks, kid)
-        if key is None and self._refresh is not None:
+        if key is None and kid is not None and self._refresh is not None:
             key = self._refresh_once(kid)
         if key is None:
-            raise FleetAuthError(ERROR_INVALID_TOKEN, "unknown kid")
+            raise FleetAuthError(
+                ERROR_INVALID_TOKEN,
+                "unknown kid" if kid is not None
+                else "JWT has no kid and the JWKS has no single usable key")
         signature = _b64url_decode(parts[2])
         signing_input = f"{parts[0]}.{parts[1]}"
         try:

@@ -1,9 +1,9 @@
 """Shared fixtures for the fleet OIDC tests (issue #1518).
 
-The validator is stdlib-only, so the tests are too: a deterministic 512-bit
-RSA key is generated with Miller-Rabin (fast enough at that size, never used
+The validator is stdlib-only, so the tests are too: deterministic 2048-bit
+RSA keys are generated with Miller-Rabin (a few seconds per process, never used
 outside tests) and tokens are signed with plain modular exponentiation. No
-third-party crypto/JWT package and no live Zitadel instance is involved.
+third-party crypto/JWT package and no live IdP is involved.
 
 The module is named with a leading underscore so pytest does not collect it.
 """
@@ -26,7 +26,7 @@ KID = "test-kid"
 _SHA256_DIGEST_INFO = bytes.fromhex("3031300d060960864801650304020105000420")
 
 
-# -- deterministic small RSA keys (test-only) -----------------------------
+# -- deterministic RSA keys (test-only) -----------------------------
 
 
 def _is_probable_prime(value: int, rng: random.Random, rounds: int = 8) -> bool:
@@ -59,7 +59,7 @@ def _prime(bits: int, rng: random.Random) -> int:
             return candidate
 
 
-def generate_rsa_key(bits: int = 512, seed: int = 1518) -> dict[str, int]:
+def generate_rsa_key(bits: int = 2048, seed: int = 1518) -> dict[str, int]:
     """Return ``{"n", "e", "d"}`` for a deterministic test-only RSA key."""
     rng, exponent = random.Random(seed), 65537
     while True:

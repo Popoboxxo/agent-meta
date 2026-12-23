@@ -14,6 +14,8 @@ from __future__ import annotations
 import http.client
 import io
 import json
+import shutil
+import subprocess
 import sys
 import urllib.error
 import urllib.request
@@ -36,6 +38,7 @@ from tests._fleet_auth_helpers import (  # noqa: E402
     CountingFetch,
     b64url,
     claims,
+    generate_rsa_key,
     jwk,
     make_jwks,
     make_jwt,
@@ -125,15 +128,62 @@ def test_malformed_tokens_are_rejected(token: str) -> None:
     assert _code(exc_info) == "invalid_token"
 
 
-@pytest.mark.parametrize("header_extra", [
-    {"kid": None}, {"kid": ""}, {"kid": 7},
-])
-def test_missing_or_invalid_kid_is_rejected(header_extra: dict) -> None:
+@pytest.mark.parametrize("header_extra", [{"kid": ""}, {"kid": 7}])
+def test_invalid_kid_is_rejected(header_extra: dict) -> None:
     token = make_jwt(claims(), header=header_extra)
     with pytest.raises(fleet_auth.FleetAuthError) as exc_info:
         _validator().verify(token)
     assert _code(exc_info) == "invalid_token"
     assert "kid" in str(exc_info.value)
+
+
+def test_kidless_token_needs_exactly_one_usable_key() -> None:
+    token = make_jwt(claims(), kid=None)
+    assert _validator().verify(token)["sub"] == "user-42"
+    unusable = jwk(OTHER_KEY, kid="enc", use="enc")
+    assert _validator(make_jwks(unusable, jwk())).verify(token)
+
+    calls: list[int] = []
+    ambiguous = _validator(make_jwks(jwk(), jwk(OTHER_KEY, kid="b")),
+                           refresh=lambda: calls.append(1) or make_jwks())
+    with pytest.raises(fleet_auth.FleetAuthError) as exc_info:
+        ambiguous.verify(token)
+    assert _code(exc_info) == "invalid_token"
+    assert calls == []  # only an unknown kid justifies a forced refresh
+
+
+def test_small_rsa_key_is_rejected() -> None:
+    small = generate_rsa_key(bits=1024, seed=7)
+    with pytest.raises(fleet_auth.FleetAuthError) as exc_info:
+        _validator(make_jwks(jwk(small))).verify(make_jwt(claims(), small))
+    assert _code(exc_info) == "invalid_token"
+    assert "2048" in str(exc_info.value)
+
+
+def test_openssl_signature_is_accepted(tmp_path: Path) -> None:
+    """Cross-check the own RS256 code against an independent implementation."""
+    openssl = shutil.which("openssl")
+    if openssl is None:
+        pytest.skip("openssl is not installed")
+
+    def run(*args: Any) -> str:
+        return subprocess.run([openssl, *map(str, args)], check=True, timeout=120,
+                              capture_output=True, text=True).stdout
+
+    pem, data, sig = tmp_path / "k.pem", tmp_path / "data", tmp_path / "sig"
+    run("genrsa", "-out", pem, "2048")
+    modulus = run("rsa", "-in", pem, "-noout", "-modulus").strip().split("=")[1]
+    signing_input = make_jwt(claims()).rsplit(".", 1)[0]
+    data.write_bytes(signing_input.encode())
+    run("dgst", "-sha256", "-sign", pem, "-out", sig, data)
+
+    validator = _validator(make_jwks(jwk({"n": int(modulus, 16), "e": 65537})))
+    signature = b64url(sig.read_bytes())
+    assert validator.verify(f"{signing_input}.{signature}") == claims()
+    head, _ = signing_input.split(".")
+    forged = make_jwt(claims(sub="someone-else")).split(".")[1]
+    with pytest.raises(fleet_auth.FleetAuthError, match="signature"):
+        validator.verify(f"{head}.{forged}.{signature}")
 
 
 def test_non_integer_signature_bytes_rejected() -> None:
