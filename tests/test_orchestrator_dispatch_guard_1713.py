@@ -461,8 +461,8 @@ def test_strict_rule_names_mandatory_dispatcher_and_precise_exceptions():
     assert "**1-Step** = ein lesender Tool-Call" in rendered
     assert "`Read`/`Glob`/`Grep`" in rendered
     assert "**User-Override** nur `advisory`/`main-chat`, nie `strict`" in rendered
-    assert "Verboten: direkte Spawns: `developer`, `senior-developer`" in rendered
-    assert "`*-reviewer`, `tester`, `code-reviewer`" in rendered
+    assert "Verboten: direkter Dispatch an Worker-Rollen" in rendered
+    assert "(Dev-Tiers, Reviewer, Test-Rollen) statt an `orchestrator`/`git`" in rendered
     assert "Einzige Ausnahmen: Direct-Dispatch-Ausnahmen (oben)." in rendered
     # The strict gate sentence itself stays intact (byte-stable prefix).
     assert rendered.startswith(

@@ -1288,12 +1288,17 @@ def test_compact_multi_provider_entry_file_below_hard_cap(measured_compact_multi
 #: re-measured on the working tree, 32,606 B of 32,768 B = 99.5 %, 162 B
 #: headroom (near_cap_violations in the `full` matrix). The pin follows the
 #: measured Ist, not extrapolated; #1514 stays open.
-NEAR_CAP_CODEX_ENTRY_BYTES = 32606
+#: 2026-12-23 (#1713 post-merge hard-cap repair): the Direct-Dispatch block and
+#: the routing prose in use-orchestrator plus the no-worktree-isolation body
+#: were condensed, so the shared Codex/Gemini render (incl. the compact Gemini
+#: bootstrap fallback) fits the 32,768 B cap with margin. Re-measured Codex
+#: entry file: 31,893 B of 32,768 B = 97.3 %, 875 B headroom.
+NEAR_CAP_CODEX_ENTRY_BYTES = 31893
 #: Jitter allowance for the render (scratch root path + date stamp). Measured
 #: drift between two --basetemp roots of different lengths
 #: (/var/tmp/pytest-1514g vs /var/tmp/pytest-1514g-longer-basetemp-name): 0 B --
 #: the Codex entry file does not embed the scratch path. 32 B covers a
-#: date-stamp length change and stays far below the 836 B headroom.
+#: date-stamp length change and stays far below the 875 B headroom.
 NEAR_CAP_RENDER_SLACK = 32
 
 #: Providers allowed to sit in the near-hard-cap band. Deliberately test-only:
@@ -1304,7 +1309,7 @@ NEAR_HARD_CAP_ACKNOWLEDGED: Dict[str, Dict[str, object]] = {
     "Codex": {
         "max_bytes": NEAR_CAP_CODEX_ENTRY_BYTES + NEAR_CAP_RENDER_SLACK,
         "issue": "#1514",
-        "reason": "32 KiB project_doc_max_bytes hard cap; always-on block at ~99.5 %",
+        "reason": "32 KiB project_doc_max_bytes hard cap; always-on block at ~97.3 %",
     },
 }
 

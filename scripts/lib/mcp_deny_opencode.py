@@ -165,15 +165,29 @@ def _remove_last_v2_triple(permissions: list, triple: tuple) -> bool:
     return False
 
 
-def _v2_last_effective(permissions: list, action: str) -> str | None:
-    """Last ``resource: "*"`` effect for *action* (last match wins)."""
-    effect: str | None = None
-    for entry in permissions:
+def _has_v2_triple(permissions: list, triple: tuple) -> bool:
+    """True when an exact *triple* occurrence exists in *permissions*."""
+    return any(_permission_triple(item) == triple for item in permissions)
+
+
+def _v2_deny_effective(permissions: list, action: str) -> bool:
+    """True when a global deny for *action* survives last-match-wins.
+
+    A later entry for the same action overrides the deny: with resource
+    ``*``/``**`` for every resource, with a narrower resource at least for
+    that one. The deny therefore only counts as effective while it is the
+    last entry for the action.
+    """
+    last_deny: int | None = None
+    last_any: int | None = None
+    for index, entry in enumerate(permissions):
         triple = _permission_triple(entry)
-        if triple is None or triple[0] != action or triple[1] != _DENY_RESOURCE:
+        if triple is None or triple[0] != action:
             continue
-        effect = triple[2]
-    return effect
+        last_any = index
+        if triple[1] in (_DENY_RESOURCE, "**") and triple[2] == _DENY_EFFECT:
+            last_deny = index
+    return last_deny is not None and last_deny == last_any
 
 
 def _remove_v2_rules(existing: dict, actions: list[str]) -> bool:
@@ -238,11 +252,14 @@ def _merge_v2(
 ) -> tuple[bool, list[str] | None]:
     """Merge the ordered v2 ``permissions[]`` list; ``None`` rules = skip.
 
-    Managed deny triples are removed if stale and re-appended at the END of the
-    global list on every sync so no later global rule overrides them (last
-    match wins), even when a user appended an allow after an earlier managed
-    deny. Unmanaged user triples are preserved; an identical user deny is only
-    claimed when a later rule would otherwise cancel it.
+    Merge is idempotent: a managed deny triple that is already present and
+    still effective (no later rule overrides its action) stays in place, so a
+    second sync or a dry-run does not reorder the list. Stale managed triples
+    are removed, missing triples are appended once, and a managed triple that a
+    later allow (or a removed/overridden occurrence) cancelled is re-appended
+    at the END of the global list (last match wins). Unmanaged user triples are
+    preserved; an identical user deny is only claimed when a later rule would
+    otherwise cancel it.
     """
     permissions = existing.get(_PERMISSIONS_KEY)
     if permissions is None:
@@ -263,10 +280,27 @@ def _merge_v2(
         (action, _DENY_RESOURCE, _DENY_EFFECT) for action in previous_actions
     ]
     previous_set = set(previous_triples)
-    # Remove stale managed triples and re-home recorded wanted triples: the
-    # tracked occurrence is dropped here and re-appended below at the list end.
+    wanted_set = set(wanted_triples)
+
+    # Remove stale managed triples (rules no longer wanted).
     for triple in previous_triples:
-        _remove_last_v2_triple(permissions, triple)
+        if triple not in wanted_set:
+            _remove_last_v2_triple(permissions, triple)
+
+    # Keep still-wanted managed triples in place when their deny is effective;
+    # drop the tracked occurrence when missing or cancelled by a later rule so
+    # the loop below re-appends it at the list end.
+    kept_managed: set[tuple] = set()
+    for triple in wanted_triples:
+        if triple not in previous_set:
+            continue
+        if (
+            _has_v2_triple(permissions, triple)
+            and _v2_deny_effective(permissions, triple[0])
+        ):
+            kept_managed.add(triple)
+        else:
+            _remove_last_v2_triple(permissions, triple)
 
     present = {
         triple for triple in (_permission_triple(item) for item in permissions)
@@ -274,10 +308,12 @@ def _merge_v2(
     }
     appended: set[tuple] = set()
     for triple in wanted_triples:
+        if triple in kept_managed:
+            continue
         if triple not in previous_set and triple in present:
             # Unmanaged user deny: keep it untouched when it is already
             # effective; otherwise append a managed deny at the list end.
-            if _v2_last_effective(permissions, triple[0]) == _DENY_EFFECT:
+            if _v2_deny_effective(permissions, triple[0]):
                 continue
         permissions.append({
             "action": triple[0],
@@ -293,9 +329,10 @@ def _merge_v2(
     else:
         existing.pop(_PERMISSIONS_KEY, None)
 
+    claimed = appended | kept_managed
     managed_rules = [
         rule for rule, action in pairs
-        if (action, _DENY_RESOURCE, _DENY_EFFECT) in appended
+        if (action, _DENY_RESOURCE, _DENY_EFFECT) in claimed
     ]
     return changed, managed_rules
 
@@ -377,18 +414,19 @@ def validate_opencode_deny(
     if opencode_v2_active(provider_config, provider):
         permissions = existing.get(_PERMISSIONS_KEY)
         if isinstance(permissions, list):
-            # Last matching rule wins: only the final effect for the exact
-            # action at resource ``*`` decides whether the deny is effective.
+            # Last matching rule wins: a global deny only counts while it is
+            # the last entry for the action (a later ``**``/narrower allow
+            # overrides it).
             actions = {
                 triple[0]
                 for triple in (
                     _permission_triple(entry) for entry in permissions
                 )
-                if triple is not None and triple[1] == _DENY_RESOURCE
+                if triple is not None
             }
             denied_actions = {
                 action for action in actions
-                if _v2_last_effective(permissions, action) == _DENY_EFFECT
+                if _v2_deny_effective(permissions, action)
             }
     else:
         permission = existing.get(_PERMISSION_KEY)

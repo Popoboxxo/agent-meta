@@ -5956,10 +5956,19 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # -> 482b1437..). slimming-golden (planner golden, #1713) and compact-golden
 # (agents-managed, #1713) keep the branch values. Log:
 # tests/test_ac01_render_identity.py.
+# PR #1719 final-tree re-pin: ac01-baseline regenerated with the AC-01 `--write`
+# helper after the #1683 fallback scoping (partial matrix config without a
+# `project:` block keeps TEST_COMMAND(S)/PROJECT_DESCRIPTION unresolved) and the
+# use-orchestrator Direct-Dispatch rewording (70 of 1384 hashes changed, 0
+# added/removed). Re-pinned from the fixture bytes with `_fixture_tree_sha256`
+# (92d36c4c.. -> ab51bcd1..). compact-golden re-pinned as well (56a16201.. ->
+# 6314960f..) because the compact gate card carries the same use-orchestrator
+# line; slimming-golden unchanged. Log: tests/test_ac01_render_identity.py and
+# tests/test_gate_card_compact.py.
 _FIXTURE_TREES = {
-    "ac01-baseline": "482b143784d3f712c9664647bddf9244054e9412282f7117ee2604af2a31d02b",
+    "ac01-baseline": "ab51bcd11dea0e699521928f18a6ac0c09a68cb54cf6dde0edf9b57f68a5ef0b",
     "slimming-golden": "ddff8a81cca52263be2891d6aa60b81e799b4e8b01ce7ea89b90e925424ce8a1",
-    "compact-golden": "b27138e7e4a018abfaad591d82907567a156e7dbac1aec4b7f2c996dbad5fb40",
+    "compact-golden": "6314960f198f3973794ceaa7d35e72269f1e7ff5497efc675e6c6e0496a66ea0",
 }
 
 

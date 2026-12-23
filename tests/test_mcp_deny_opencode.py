@@ -98,11 +98,13 @@ def _sync(
     provider_config: dict = _V1_PC,
     caps: dict = _CAPS,
     dry_run: bool = False,
-) -> None:
+) -> SyncLog:
+    log = SyncLog()
     sync_mcp_deny(
         tmp_path, "Opencode", provider_config, _REGISTRY, active,
-        SyncLog(), dry_run, capabilities=caps,
+        log, dry_run, capabilities=caps,
     )
+    return log
 
 
 def _rules(active: list[str]) -> list[str]:
@@ -248,16 +250,95 @@ def test_v2_resync_reappends_managed_deny_after_later_allow(tmp_path):
     permissions = _read_json(settings_path)["permissions"]
     assert permissions == [
         user_entry,
-        later_allow,
         {"action": "alpha_admin_restore", "resource": "*", "effect": "deny"},
-        {"action": "alpha_delete", "resource": "*", "effect": "deny"},
         {"action": "alpha_workspace_delete", "resource": "*", "effect": "deny"},
+        later_allow,
+        {"action": "alpha_delete", "resource": "*", "effect": "deny"},
     ]
     assert validate_mcp_deny(
         tmp_path, "Opencode", _V2_PC, _REGISTRY, ["alpha"],
         capabilities=_CAPS,
     ) == []
     assert _read_json(_state_path(tmp_path))[MCP_DENY_STATE_KEY] == _rules(["alpha"])
+
+
+def test_v2_resync_reappends_managed_deny_after_later_non_star_allow(tmp_path):
+    _settings(tmp_path, {})
+    _sync(tmp_path, ["alpha"], provider_config=_V2_PC)
+
+    settings_path = tmp_path / "opencode.json"
+    document = _read_json(settings_path)
+    later_allow = {"action": "alpha_delete", "resource": "**", "effect": "allow"}
+    document["permissions"].append(later_allow)
+    settings_path.write_text(
+        json.dumps(document, indent=2) + "\n", encoding="utf-8",
+    )
+
+    _sync(tmp_path, ["alpha"], provider_config=_V2_PC)
+
+    permissions = _read_json(settings_path)["permissions"]
+    assert permissions.count(later_allow) == 1
+    assert permissions[-1] == {
+        "action": "alpha_delete", "resource": "*", "effect": "deny",
+    }
+    assert validate_mcp_deny(
+        tmp_path, "Opencode", _V2_PC, _REGISTRY, ["alpha"],
+        capabilities=_CAPS,
+    ) == []
+
+    log = _sync(tmp_path, ["alpha"], provider_config=_V2_PC)
+    assert log.actions == [], "third sync must be stable after the re-append"
+    assert _read_json(settings_path)["permissions"] == permissions
+
+
+def test_v2_resync_keeps_managed_denies_before_later_gate_triples(tmp_path):
+    gate_tail = [
+        {"action": "edit", "resource": "**", "effect": "deny"},
+        {"action": "shell", "resource": "**", "effect": "deny"},
+    ]
+    _settings(tmp_path, {})
+    _sync(tmp_path, ["alpha"], provider_config=_V2_PC)
+
+    settings_path = tmp_path / "opencode.json"
+    document = _read_json(settings_path)
+    document["permissions"].extend(gate_tail)
+    settings_path.write_text(
+        json.dumps(document, indent=2) + "\n", encoding="utf-8",
+    )
+    expected = [
+        {"action": "alpha_admin_restore", "resource": "*", "effect": "deny"},
+        {"action": "alpha_delete", "resource": "*", "effect": "deny"},
+        {"action": "alpha_workspace_delete", "resource": "*", "effect": "deny"},
+        *gate_tail,
+    ]
+    state_before = _read_json(_state_path(tmp_path))
+
+    log = _sync(tmp_path, ["alpha"], provider_config=_V2_PC)
+    assert _read_json(settings_path)["permissions"] == expected
+    assert log.actions == [], "second sync must not rewrite/reorder the list"
+    assert _read_json(_state_path(tmp_path)) == state_before
+
+    dry_log = _sync(tmp_path, ["alpha"], provider_config=_V2_PC, dry_run=True)
+    assert _read_json(settings_path)["permissions"] == expected
+    assert dry_log.actions == [], "dry-run must be stable on the synced tree"
+
+
+def test_v2_unmanaged_deny_overridden_by_later_wildcard_allow_is_repaired(tmp_path):
+    user_deny = {"action": "alpha_delete", "resource": "*", "effect": "deny"}
+    later_allow = {"action": "alpha_delete", "resource": "**", "effect": "allow"}
+    _settings(tmp_path, {"permissions": [user_deny, later_allow]})
+    _sync(tmp_path, ["alpha"], provider_config=_V2_PC)
+
+    permissions = _read_json(tmp_path / "opencode.json")["permissions"]
+    assert permissions[:2] == [user_deny, later_allow]
+    assert permissions.count(user_deny) == 2, "managed deny must be re-appended"
+    assert validate_mcp_deny(
+        tmp_path, "Opencode", _V2_PC, _REGISTRY, ["alpha"],
+        capabilities=_CAPS,
+    ) == []
+
+    log = _sync(tmp_path, ["alpha"], provider_config=_V2_PC)
+    assert log.actions == [], "second sync must be stable after the re-append"
 
 
 def test_v2_unmanaged_deny_overridden_by_later_allow_is_repaired(tmp_path):
@@ -410,6 +491,18 @@ def test_validate_v2_flags_deny_overridden_by_later_allow(tmp_path):
     _settings(tmp_path, {"permissions": [
         {"action": "alpha_delete", "resource": "*", "effect": "deny"},
         {"action": "alpha_delete", "resource": "*", "effect": "allow"},
+    ]})
+    findings = validate_mcp_deny(
+        tmp_path, "Opencode", _V2_PC, _REGISTRY, ["alpha"],
+        capabilities=_CAPS,
+    )
+    assert any("mcp__alpha__delete" in message for message in findings)
+
+
+def test_validate_v2_flags_deny_overridden_by_later_wildcard_allow(tmp_path):
+    _settings(tmp_path, {"permissions": [
+        {"action": "alpha_delete", "resource": "*", "effect": "deny"},
+        {"action": "alpha_delete", "resource": "**", "effect": "allow"},
     ]})
     findings = validate_mcp_deny(
         tmp_path, "Opencode", _V2_PC, _REGISTRY, ["alpha"],

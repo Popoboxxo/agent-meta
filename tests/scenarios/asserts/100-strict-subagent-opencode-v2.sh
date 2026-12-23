@@ -14,7 +14,8 @@
 # Parts:
 #   1. The fixture really declares the POS-2 pair (guards fixture drift).
 #   2. `opencode.json` carries NO entry point and NO gate: no `default_agent`,
-#      no v2 `permissions[]` list and no v1 `permission` map (§3.8.3 Nr. 2).
+#      no managed gate triples in the v2 `permissions[]` list (MCP deny
+#      entries are allowed) and no v1 `permission` map (§3.8.3 Nr. 2).
 #   3. The emitted `orchestrator` agent is a subagent: `mode: subagent`, never
 #      `mode: primary`. (The role-level write-scope lock inside the agent
 #      frontmatter is a ROLE property and stays — this assert is about the
@@ -74,8 +75,19 @@ assert "default_agent" not in doc, (
     "POS-2 writes no entry point (AC-35): default_agent must be absent, got "
     f"{doc.get('default_agent')!r}"
 )
-assert not doc.get("permissions"), (
-    f"POS-2 withholds the v2 permissions[] deny (AC-35), got {doc.get('permissions')!r}"
+GATE_TRIPLES = {("edit", "**", "deny"), ("shell", "**", "deny")}
+permissions = doc.get("permissions") or []
+assert isinstance(permissions, list), (
+    f"v2 permissions[] must be a list when present, got {permissions!r}"
+)
+triples = {
+    (entry.get("action"), entry.get("resource"), entry.get("effect"))
+    for entry in permissions
+    if isinstance(entry, dict)
+}
+assert not (triples & GATE_TRIPLES), (
+    "POS-2 withholds the v2 gate deny (AC-35), got gate triples "
+    f"{sorted(triples & GATE_TRIPLES)!r}"
 )
 assert not doc.get("permission"), (
     f"the v2 surface must not carry the v1 permission map, got {doc.get('permission')!r}"
@@ -159,4 +171,4 @@ if printf '%s\n' "$list10" | grep -q "blocked-103"; then
     fail "'run.sh --list 10' must NOT select blocked-103-advisory-subagent (prefix gap is the guard)"
 fi
 
-echo "ASSERT OK (100-strict-subagent-opencode-v2): POS-2 — no default_agent, no permissions[] (v2) / permission (v1), mode: subagent, exactly one cause-aware gate warning, no gate-inactive finding, blocked-103 outside the 10* match"
+echo "ASSERT OK (100-strict-subagent-opencode-v2): POS-2 — no default_agent, no gate triples in permissions[] (v2) / no permission map (v1), mode: subagent, exactly one cause-aware gate warning, no gate-inactive finding, blocked-103 outside the 10* match"

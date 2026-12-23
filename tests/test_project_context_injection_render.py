@@ -947,7 +947,7 @@ def test_all_prose_matches_golden(tmp_path):
 #: the legitimate rebaseline lands in the same commit as the change that
 #: causes it, so a `base..HEAD` diff cannot distinguish an approved rebaseline
 #: from later drift. A content pin keeps the guard meaningful in both layouts.
-_GOLDEN_CORPUS_SHA256 = "b4c6df9195aff3480cb0a12500a06e43a01a2d51cb9abb25c8d78bb02c8e0337"
+_GOLDEN_CORPUS_SHA256 = "cc4026ec351e119482d07a2177dd23c65e9168d1e2f8ade6ca40d470ba5cd1e9"
 
 
 def _golden_corpus_paths():
@@ -1101,6 +1101,10 @@ def test_golden_gate_file_untouched_by_this_issue():
     golden gains §19 plus its version pins, plus the equivalence-harness reason
     log and the golden README manifest entry, so the corpus pin follows
     `c03cd63c..` -> `b4c6df91..`.
+    #1713 (planner 1.10.0 orchestrator-routing contract): the planner golden
+    gains the Global Constraints routing bullet, the hand-off routing sentence
+    and the constraints routing bullet (plus the 1.9.0 -> 1.10.0 version pins),
+    so the corpus pin follows `b4c6df91..` -> `cc4026ec..`.
     Unapproved drift still fails loudly.
     """
     actual = _golden_corpus_digest()

@@ -277,35 +277,34 @@ _DOD_FIELD_DEFAULTS: dict = {
 # below when one is available.
 #
 # Issue #1683: the two command aliases (TEST_COMMAND is rendered by the context
-# metadata/release templates, TEST_COMMANDS by the tester/documenter templates)
-# and PROJECT_DESCRIPTION are standard variables of the minimal project set too.
-# They fall back to explicit, self-documenting markers instead of empty strings
-# or leaked tokens: a minimal hand-written project.yaml must neither ship a
-# literal {{VAR}} nor abort at the 2.1.0 D3(a) grace deadline. An explicit
-# variables: entry (or project.description for PROJECT_DESCRIPTION) always wins.
+# metadata/release templates, TEST_COMMANDS by the tester/documenter templates),
+# PROJECT_DESCRIPTION and RELEASE_CUSTOM_CHECKLIST_BLOCK are standard variables
+# of a minimal project set. They fall back to explicit, self-documenting markers
+# instead of empty strings or leaked tokens: a minimal hand-written
+# project.yaml must neither ship a literal {{VAR}} nor abort at the 2.1.0 D3(a)
+# grace deadline. An explicit variables: entry (or project.description for
+# PROJECT_DESCRIPTION) always wins.
+#
+# Deliberately NOT part of _VARIABLE_FALLBACKS: the optimizer reads that dict
+# as "build_variables always resolves this name", and partial/legacy configs
+# without a `project:` block (test fixtures, pre-project configs) must keep
+# TEST_COMMAND(S)/PROJECT_DESCRIPTION undefined so the
+# active-set.unresolved-placeholder check still reports them. They are applied
+# below only when the config declares a schema-required `project:` section
+# (the shape of a real hand-written/minimal project.yaml).
 _TEST_COMMAND_UNSET_MARKER = (
     "(not configured — set variables.TEST_COMMAND in .meta-config/project.yaml)"
 )
 _TEST_COMMANDS_UNSET_MARKER = (
     "(not configured — set variables.TEST_COMMANDS in .meta-config/project.yaml)"
 )
-_VARIABLE_FALLBACKS: dict[str, str] = {
-    "COMMUNICATION_LANGUAGE": "Deutsch",
-    "USER_INPUT_LANGUAGE": "Deutsch",
-    "DOCS_LANGUAGE": "Englisch",
-    "INTERNAL_DOCS_LANGUAGE": "Deutsch",
-    "CODE_LANGUAGE": "Englisch",
-    "PROJECT_GOAL": "",
-    # Issue #1683: empty fallback (same neutral-field policy as #733/#1517) so
-    # a minimal config without project.description never leaks the token or
-    # aborts at the 2.1.0 D3(a) grace deadline. project.description and an
-    # explicit variables.PROJECT_DESCRIPTION still win; the setup wizard now
-    # writes project.description.
+_PROJECT_VARIABLE_FALLBACKS: dict[str, str] = {
+    # Empty fallback (same neutral-field policy as #733/#1517) so a minimal
+    # config without project.description never leaks the token or aborts at
+    # the 2.1.0 D3(a) grace deadline. project.description and an explicit
+    # variables.PROJECT_DESCRIPTION still win; the setup wizard writes
+    # project.description.
     "PROJECT_DESCRIPTION": "",
-    "COMMIT_TRAILERS": "",
-    "COMMIT_TRAILERS_SET": "false",
-    "PROJECT_LANGUAGES": "",
-    "CODE_CONVENTIONS": "",
     "TEST_COMMAND": _TEST_COMMAND_UNSET_MARKER,
     "TEST_COMMANDS": _TEST_COMMANDS_UNSET_MARKER,
     # Conventions are role-gated and omitted entirely when the role is inactive;
@@ -314,6 +313,18 @@ _VARIABLE_FALLBACKS: dict[str, str] = {
     # aborts (issue #1683). The release convention renderer overwrites this with
     # the real block when the release role is active.
     "RELEASE_CUSTOM_CHECKLIST_BLOCK": "",
+}
+_VARIABLE_FALLBACKS: dict[str, str] = {
+    "COMMUNICATION_LANGUAGE": "Deutsch",
+    "USER_INPUT_LANGUAGE": "Deutsch",
+    "DOCS_LANGUAGE": "Englisch",
+    "INTERNAL_DOCS_LANGUAGE": "Deutsch",
+    "CODE_LANGUAGE": "Englisch",
+    "PROJECT_GOAL": "",
+    "COMMIT_TRAILERS": "",
+    "COMMIT_TRAILERS_SET": "false",
+    "PROJECT_LANGUAGES": "",
+    "CODE_CONVENTIONS": "",
     # Issue #1517: the always-generated project-metadata partial
     # (templates/context/partials/project-metadata.md) renders these five in
     # the root context file (AGENTS.md/CLAUDE.md/...) of every consumer. A
@@ -3650,7 +3661,8 @@ def _build_core_variables(
     # project that set just `project: {name, description}` shipped the literal
     # token into CLAUDE.md/AGENTS.md. An explicit variables.PROJECT_DESCRIPTION
     # (loaded below) still wins. Issue #1683: a minimal config without either
-    # source gets the explicit marker from _VARIABLE_FALLBACKS below, so it no
+    # source gets the explicit marker from _PROJECT_VARIABLE_FALLBACKS below
+    # (applied only when the config declares a `project:` block), so it no
     # longer leaks the token or aborts at the 2.1.0 D3(a) grace deadline.
     _project_description = project.get("description")
     if _project_description:
@@ -3694,10 +3706,15 @@ def _build_core_variables(
     # project setting. If the project set only one, mirror it to the other
     # before the fallback pass so the generated output is consistent; an
     # explicitly present empty value still counts as set (no overwrite).
-    if "TEST_COMMAND" not in variables and "TEST_COMMANDS" in variables:
-        variables["TEST_COMMAND"] = variables["TEST_COMMANDS"]
-    if "TEST_COMMANDS" not in variables and "TEST_COMMAND" in variables:
-        variables["TEST_COMMANDS"] = variables["TEST_COMMAND"]
+    # Scoped to configs with a schema-required `project:` block: partial/legacy
+    # configs keep the two names independent so active-set/optimizer scans see
+    # only the template references that actually exist (no alias echo).
+    _has_project_block = isinstance(config.get("project"), dict)
+    if _has_project_block:
+        if "TEST_COMMAND" not in variables and "TEST_COMMANDS" in variables:
+            variables["TEST_COMMAND"] = variables["TEST_COMMANDS"]
+        if "TEST_COMMANDS" not in variables and "TEST_COMMAND" in variables:
+            variables["TEST_COMMANDS"] = variables["TEST_COMMAND"]
     # Guarantee placeholder resolution for the minimal-project variable set
     # (issue #733): an explicit `variables:` entry above wins; otherwise the
     # framework fallback is used. Placed before the PROJECT_GOAL-from-description
@@ -3705,6 +3722,13 @@ def _build_core_variables(
     # PROJECT_DESCRIPTION exists.
     for _fallback_var, _fallback_value in _VARIABLE_FALLBACKS.items():
         variables.setdefault(_fallback_var, _fallback_value)
+    # Issue #1683 render defaults: only a config with a `project:` section (the
+    # schema-required block of a real project.yaml) receives the standard
+    # project-variable markers. Partial/legacy configs without it keep those
+    # names undefined so unresolved-placeholder diagnostics still fire.
+    if _has_project_block:
+        for _fallback_var, _fallback_value in _PROJECT_VARIABLE_FALLBACKS.items():
+            variables.setdefault(_fallback_var, _fallback_value)
     # GIT_* fallbacks from the top-level `git` repo-settings section (Feature B).
     # Precedence: an explicit `variables.GIT_*` entry (loaded above) wins over
     # the `git` section, which wins over the historic hardcoded default — hence

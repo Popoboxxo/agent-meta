@@ -94,6 +94,26 @@
       "action": "edit",
       "resource": "**/.gemini/settings.local.json",
       "effect": "deny"
+    },
+    {
+      "action": "playwright_browser_evaluate",
+      "resource": "*",
+      "effect": "deny"
+    },
+    {
+      "action": "playwright_browser_file_upload",
+      "resource": "*",
+      "effect": "deny"
+    },
+    {
+      "action": "playwright_browser_handle_dialog",
+      "resource": "*",
+      "effect": "deny"
+    },
+    {
+      "action": "playwright_browser_run_code_unsafe",
+      "resource": "*",
+      "effect": "deny"
     }
   ]
 }
