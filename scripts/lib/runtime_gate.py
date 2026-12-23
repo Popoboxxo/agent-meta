@@ -465,6 +465,21 @@ def sync_runtime_gate_plugins(
                     f"{pc.get('plugin_protocol')!r}; nothing written"
                 )
             else:
+                dispatcher_roles = _plugin_dispatcher_roles(agent_meta_root)
+                enforce_routing = _plugin_enforce_orchestrator_routing(
+                    config, provider,
+                )
+                if enforce_routing == "true" and not dispatcher_roles:
+                    # Fail-open condition (#1713 review): without a dispatcher
+                    # role the plugin cannot tell a dispatcher from the Main
+                    # Chat and allows every subagent spawn. The plugin warns
+                    # again at runtime; this makes the sync output loud too.
+                    log.warning(
+                        "runtime-gate plugin: no dispatcher roles "
+                        "(routing.addressability: excluded) in "
+                        "config/role-defaults.yaml; orchestrator route guard "
+                        "fails open for all subagent spawns"
+                    )
                 content = _render_plugin_template(
                     template_path.read_text(encoding="utf-8"),
                     _baked_plugin_mode(),
@@ -472,10 +487,8 @@ def sync_runtime_gate_plugins(
                     optional_hooks=_scoped_capabilities(
                         provider_capabilities, provider,
                     ),
-                    dispatcher_roles=_plugin_dispatcher_roles(agent_meta_root),
-                    enforce_orchestrator_routing=_plugin_enforce_orchestrator_routing(
-                        config, provider,
-                    ),
+                    dispatcher_roles=dispatcher_roles,
+                    enforce_orchestrator_routing=enforce_routing,
                     direct_dispatch_targets=list(MAIN_CHAT_DIRECT_DISPATCH_TARGETS),
                 )
                 target_path = safe_path(target_dir, output_name)

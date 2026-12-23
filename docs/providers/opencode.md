@@ -450,10 +450,15 @@ registriert über `async setup(ctx, decide = decidePermission)` genau einen Hook
   direkte Worker-Spawns aus dem Main Chat (jedes Ziel weder Dispatcher noch `git`), lässt
   `main chat -> orchestrator` und die dokumentierten `git`-Ausnahmen (#1172-Merge, ein
   einzelner explizit angeforderter Git-Befehl) zu, erlaubt dem Orchestrator Worker-Spawns
-  (aber keinen Selbst-Spawn) und verbietet Worker → Orchestrator (Anti-Recursion). In
-  `advisory`/`main-chat` bleibt `ENFORCE_ORCHESTRATOR_ROUTING = false` (direkter Dispatch
-  bzw. Main Chat als Router+Worker erlaubt). Fehlt `resources` (kein Ziel-Beleg), bleibt
-  das Altverhalten `allow`. Jeder Subagent-Permission-Event wird als
+  (aber keinen Selbst-Spawn) und verbietet Worker → Orchestrator (Anti-Recursion). Die
+  Deny-Meldung nennt die tatsächliche Ursache (`orchestrator bypass` für Main Chat →
+  Worker, `orchestrator singleton` für Dispatcher → Dispatcher, `anti-recursion` für
+  Worker → Dispatcher). In `advisory`/`main-chat` bleibt `ENFORCE_ORCHESTRATOR_ROUTING =
+  false` (direkter Dispatch bzw. Main Chat als Router+Worker erlaubt). Fehlt `resources`
+  (kein Ziel-Beleg), bleibt das Altverhalten `allow`. Ist `DISPATCHER_ROLES` leer (fehlende
+  oder malformed `config/role-defaults.yaml`), erlaubt der Guard jeden Subagent-Spawn
+  (fail-open) und warnt laut: einmal beim Sync (`runtime_gate.py`) und einmal beim
+  Plugin-`setup` (`console.warn`). Jeder Subagent-Permission-Event wird als
   `caller=… target=… session=… verdict=…` geloggt (Parent→Child-Observability).
 
 **P6-Ergebnis (2026-12-16, opencode v2.5.1, node v22.22.1):** alle sieben Punkte
@@ -548,4 +553,7 @@ umgesetzt.
     Beschränkung auf Merge bzw. einen einzelnen expliziten Git-Befehl ist Prompt-Regel
     (`use-orchestrator.md`) und Convention boundary. Der Guard greift nur, wenn die
     Runtime `resources` mit dem Ziel-Agent liefert (Spike Q3, opencode v2.1.3); ohne
-    Ziel-Beleg bleibt er fail-open.
+    Ziel-Beleg bleibt er fail-open. Zweite fail-open-Bedingung: ein leeres
+    `DISPATCHER_ROLES` (fehlende/malformed `config/role-defaults.yaml`) lässt jeden
+    Subagent-Spawn zu; Sync (`runtime_gate.py`) und Plugin-`setup` (`console.warn`)
+    warnen laut, damit das nicht still passiert.

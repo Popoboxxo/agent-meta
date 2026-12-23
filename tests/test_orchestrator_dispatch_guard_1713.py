@@ -284,6 +284,20 @@ def test_runtime_guard_denies_main_chat_worker_spawns_and_allows_routes(tmp_path
     # Worker -> orchestrator is anti-recursion denied.
     assert strict["workerToOrchestrator"]["effect"] == "deny"
 
+    # Review finding 1: the deny reason names the actual cause per branch, not
+    # one generic "bypass" label for every subagent deny.
+    bypass_msg = strict["mainToDeveloper"]["message"]
+    singleton_msg = strict["orchestratorToOrchestrator"]["message"]
+    recursion_msg = strict["workerToOrchestrator"]["message"]
+    assert "orchestrator bypass" in bypass_msg
+    assert "orchestrator singleton" in singleton_msg
+    assert "orchestrator bypass" not in singleton_msg
+    assert 'agent="orchestrator"' in singleton_msg
+    assert "anti-recursion" in recursion_msg
+    assert "orchestrator bypass" not in recursion_msg
+    assert 'agent="developer"' in recursion_msg
+    assert len({bypass_msg, singleton_msg, recursion_msg}) == 3
+
     # Backward compatibility: no target evidence / action alias / tool form.
     assert strict["noResources"]["effect"] is None
     assert strict["taskAlias"]["effect"] == "deny"
@@ -299,6 +313,96 @@ def test_runtime_guard_denies_main_chat_worker_spawns_and_allows_routes(tmp_path
         "mainToGit": "allow",
         "orchestratorToDeveloper": "allow",
     }
+
+
+_EMPTY_WARN_DRIVER = r"""
+import plugin from "./empty.mjs";
+
+const warnings = [];
+const originalWarn = console.warn;
+console.warn = (...args) => { warnings.push(args.join(" ")); };
+const hooks = [];
+const ctx = {
+  tool: { hook: async (name, cb) => { hooks.push([name, cb]); } },
+  permission: { hook: async (name, cb) => { hooks.push([name, cb]); } },
+};
+await plugin.setup(ctx);
+console.warn = originalWarn;
+const evaluate = hooks.find(([name]) => name === "evaluate")[1];
+const event = { agent: "build", action: "subagent", resources: ["developer"] };
+await evaluate(event);
+console.log(JSON.stringify({
+  warnings,
+  effect: event.effect ?? null,
+  message: event.message ?? null,
+  unmutated: event.effect === undefined && event.message === undefined,
+}));
+"""
+
+
+@pytest.mark.skipif(NODE is None, reason="node not available")
+def test_empty_dispatcher_roles_warns_at_setup_and_fails_open(tmp_path):
+    """Review finding 2: empty DISPATCHER_ROLES must not fail open silently."""
+    (tmp_path / "empty.mjs").write_text(
+        _render(enforce=True, dispatchers=[]), encoding="utf-8"
+    )
+    (tmp_path / "driver.mjs").write_text(_EMPTY_WARN_DRIVER, encoding="utf-8")
+    completed = subprocess.run(
+        [NODE, "driver.mjs"], cwd=tmp_path, capture_output=True, text=True,
+        timeout=120,
+    )
+    assert completed.returncode == 0, completed.stderr
+    result = json.loads(completed.stdout.strip().splitlines()[-1])
+    # Runtime warning fires exactly once at setup and names the condition.
+    assert len(result["warnings"]) == 1, result["warnings"]
+    assert "DISPATCHER_ROLES is empty" in result["warnings"][0]
+    assert "fails open" in result["warnings"][0]
+    # Behaviour is unchanged: the guard fails open (allows) without mutating.
+    assert result["effect"] is None
+    assert result["unmutated"] is True
+
+
+@pytest.mark.skipif(NODE is None, reason="node not available")
+def test_non_empty_dispatcher_roles_emits_no_warning(tmp_path):
+    (tmp_path / "strict.mjs").write_text(_render(enforce=True), encoding="utf-8")
+    (tmp_path / "driver.mjs").write_text(
+        _EMPTY_WARN_DRIVER.replace('./empty.mjs', './strict.mjs'),
+        encoding="utf-8",
+    )
+    completed = subprocess.run(
+        [NODE, "driver.mjs"], cwd=tmp_path, capture_output=True, text=True,
+        timeout=120,
+    )
+    assert completed.returncode == 0, completed.stderr
+    result = json.loads(completed.stdout.strip().splitlines()[-1])
+    assert result["warnings"] == []
+    # Normal strict behavior: Main Chat -> worker is denied.
+    assert result["effect"] == "deny"
+    assert "orchestrator bypass" in result["message"]
+
+
+def test_writer_warns_when_dispatcher_roles_are_empty(tmp_path, monkeypatch):
+    """Review finding 2, sync-time counterpart: the generator warns loudly."""
+    monkeypatch.setattr(runtime_gate, "_plugin_dispatcher_roles", lambda _root: [])
+    log = SyncLog()
+    runtime_gate.sync_runtime_gate_plugins(
+        _REPO_ROOT, tmp_path, {"orchestrator": {"mode": "strict"}}, log,
+        dry_run=False, provider="Opencode", provider_config=_PC,
+    )
+    assert any(
+        "no dispatcher roles" in w and "fails open" in w for w in log.warnings
+    ), log.warnings
+    artifact = tmp_path / ".opencode" / "plugins" / "agent-meta-runtime-gate.js"
+    assert "DISPATCHER_ROLES = []" in artifact.read_text(encoding="utf-8")
+
+
+def test_writer_does_not_warn_when_dispatcher_roles_present(tmp_path):
+    log = SyncLog()
+    runtime_gate.sync_runtime_gate_plugins(
+        _REPO_ROOT, tmp_path, {"orchestrator": {"mode": "strict"}}, log,
+        dry_run=False, provider="Opencode", provider_config=_PC,
+    )
+    assert not any("no dispatcher roles" in w for w in log.warnings), log.warnings
 
 
 # ---------------------------------------------------------------------------

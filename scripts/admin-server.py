@@ -477,16 +477,83 @@ def _dereference_schema(schema: Any, root_schema: dict, *, subset: bool = False)
     return resolved
 
 
+def _json_equal(left: Any, right: Any) -> bool:
+    """JSON-schema equality (booleans stay distinct from numbers)."""
+    if isinstance(left, bool) or isinstance(right, bool):
+        return (
+            isinstance(left, bool)
+            and isinstance(right, bool)
+            and left == right
+        )
+    if isinstance(left, (int, float)) and isinstance(right, (int, float)):
+        return left == right
+    if isinstance(left, dict) and isinstance(right, dict):
+        return left.keys() == right.keys() and all(
+            _json_equal(left[key], right[key]) for key in left
+        )
+    if isinstance(left, list) and isinstance(right, list):
+        return len(left) == len(right) and all(
+            _json_equal(a, b) for a, b in zip(left, right)
+        )
+    return type(left) is type(right) and left == right
+
+
+def _schema_number(value: Any) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _schema_bound(schema: dict, keyword: str, *, integer: bool = False) -> Any:
+    """Return a validated numeric keyword bound, or ``None`` when absent."""
+    if keyword not in schema:
+        return None
+    raw = schema[keyword]
+    if integer:
+        if not isinstance(raw, int) or isinstance(raw, bool) or raw < 0:
+            raise ValueError(
+                f"invalid schema: {keyword} must be a non-negative integer"
+            )
+    elif not _schema_number(raw):
+        raise ValueError(f"invalid schema: {keyword} must be a number")
+    return raw
+
+
+def _compile_schema_pattern(pattern: Any, keyword: str) -> re.Pattern:
+    """Compile a schema regex; malformed schemas fail closed as ``ValueError``."""
+    if not isinstance(pattern, str):
+        raise ValueError(f"invalid schema: {keyword} must be a string")
+    try:
+        return re.compile(pattern)
+    except re.error as exc:
+        raise ValueError(
+            f"invalid schema: {keyword} contains an invalid regex"
+        ) from exc
+
+
+def _validate_subschema(
+    value: Any, schema: Any, root_schema: dict, path: str
+) -> list[str]:
+    """Validate against a nested subschema (object or boolean schema)."""
+    if isinstance(schema, bool):
+        return [] if schema else [f"{path}: value not allowed"]
+    if not isinstance(schema, dict):
+        raise ValueError("invalid schema: subschema must be an object or boolean")
+    return _validate_schema_node(value, schema, root_schema, path)
+
+
 def _validate_schema_extra(
     value: Any, schema: dict, root_schema: dict, path: str
 ) -> list[str]:
     """Validate schema keywords ``validate_schema_subset`` does not cover.
 
-    Adds local ``$ref``, ``allOf``/``oneOf``, dynamic ``additionalProperties``
-    schemas, ``patternProperties``, ``propertyNames.pattern`` and ``items`` so
-    dynamic sections (hooks, provider-options, rules, plugins, ...) are checked
-    too. Type/required/enum/properties/additionalProperties:false stay in the
-    shared :func:`lib.doctor_formats.validate_schema_subset`.
+    Adds local ``$ref``, ``allOf``/``anyOf``/``oneOf``, ``not``,
+    ``if``/``then``/``else``, ``const``, ``pattern``, string/array/object
+    length and numeric bounds (``minimum``/``maximum``/``exclusive*``/
+    ``multipleOf``), ``uniqueItems``, ``contains``, dynamic
+    ``additionalProperties`` schemas, ``patternProperties``, ``propertyNames``
+    and ``items`` so dynamic sections (hooks, provider-options, rules,
+    plugins, ...) are checked too. Type/required/enum/properties/
+    additionalProperties:false stay in the shared
+    :func:`lib.doctor_formats.validate_schema_subset`.
     """
     errors: list[str] = []
     if not isinstance(schema, dict):
@@ -515,9 +582,110 @@ def _validate_schema_extra(
         elif matches > 1:
             errors.append(f"{path}: matches multiple allowed shapes")
 
+    any_of = schema.get("anyOf")
+    if isinstance(any_of, list):
+        any_errors: list[str] = []
+        matched_any = False
+        for sub in any_of:
+            sub_errors = _validate_subschema(value, sub, root_schema, path)
+            if sub_errors:
+                any_errors.extend(sub_errors)
+            else:
+                matched_any = True
+                break
+        if not matched_any:
+            detail = f" ({any_errors[0]})" if any_errors else ""
+            errors.append(f"{path}: does not match any allowed shape{detail}")
+
+    if "const" in schema and not _json_equal(value, schema["const"]):
+        errors.append(f"{path}: value does not match const")
+
+    if "not" in schema:
+        if not _validate_subschema(value, schema["not"], root_schema, path):
+            errors.append(f"{path}: value must not match schema")
+
+    if "if" in schema:
+        if not _validate_subschema(value, schema["if"], root_schema, path):
+            if "then" in schema:
+                errors.extend(_validate_subschema(
+                    value, schema["then"], root_schema, path))
+        elif "else" in schema:
+            errors.extend(_validate_subschema(
+                value, schema["else"], root_schema, path))
+
+    if "pattern" in schema:
+        pattern_re = _compile_schema_pattern(schema["pattern"], "pattern")
+        if isinstance(value, str) and pattern_re.search(value) is None:
+            errors.append(f"{path}: does not match pattern")
+
+    min_length = _schema_bound(schema, "minLength", integer=True)
+    if min_length is not None and isinstance(value, str) and len(value) < min_length:
+        errors.append(f"{path}: shorter than minLength {min_length}")
+    max_length = _schema_bound(schema, "maxLength", integer=True)
+    if max_length is not None and isinstance(value, str) and len(value) > max_length:
+        errors.append(f"{path}: longer than maxLength {max_length}")
+
+    min_items = _schema_bound(schema, "minItems", integer=True)
+    if min_items is not None and isinstance(value, list) and len(value) < min_items:
+        errors.append(f"{path}: fewer than minItems {min_items}")
+    max_items = _schema_bound(schema, "maxItems", integer=True)
+    if max_items is not None and isinstance(value, list) and len(value) > max_items:
+        errors.append(f"{path}: more than maxItems {max_items}")
+
+    if "uniqueItems" in schema:
+        if not isinstance(schema["uniqueItems"], bool):
+            raise ValueError("invalid schema: uniqueItems must be a boolean")
+        if schema["uniqueItems"] and isinstance(value, list):
+            for index, item in enumerate(value):
+                if any(_json_equal(item, other) for other in value[:index]):
+                    errors.append(f"{path}: duplicate items are not allowed")
+                    break
+
+    if "contains" in schema and isinstance(value, list):
+        if not any(
+            not _validate_subschema(
+                item, schema["contains"], root_schema, f"{path}.{index}")
+            for index, item in enumerate(value)
+        ):
+            errors.append(f"{path}: no item matches contains schema")
+
+    if _schema_number(value):
+        minimum = _schema_bound(schema, "minimum")
+        if minimum is not None and value < minimum:
+            errors.append(f"{path}: below minimum {minimum}")
+        maximum = _schema_bound(schema, "maximum")
+        if maximum is not None and value > maximum:
+            errors.append(f"{path}: above maximum {maximum}")
+        excl_min = _schema_bound(schema, "exclusiveMinimum")
+        if excl_min is not None and value <= excl_min:
+            errors.append(f"{path}: not above exclusiveMinimum {excl_min}")
+        excl_max = _schema_bound(schema, "exclusiveMaximum")
+        if excl_max is not None and value >= excl_max:
+            errors.append(f"{path}: not below exclusiveMaximum {excl_max}")
+        if "multipleOf" in schema:
+            multiple = _schema_bound(schema, "multipleOf")
+            if multiple <= 0:
+                raise ValueError("invalid schema: multipleOf must be positive")
+            quotient = value / multiple
+            if abs(quotient - round(quotient)) > 1e-9:
+                errors.append(f"{path}: not a multiple of {multiple}")
+
+    min_props = _schema_bound(schema, "minProperties", integer=True)
+    if min_props is not None and isinstance(value, dict) and len(value) < min_props:
+        errors.append(f"{path}: fewer than minProperties {min_props}")
+    max_props = _schema_bound(schema, "maxProperties", integer=True)
+    if max_props is not None and isinstance(value, dict) and len(value) > max_props:
+        errors.append(f"{path}: more than maxProperties {max_props}")
+
     if isinstance(value, dict):
         properties = schema.get("properties") or {}
         patterns = schema.get("patternProperties") or {}
+        if not isinstance(patterns, dict):
+            raise ValueError("invalid schema: patternProperties must be an object")
+        compiled_patterns = [
+            (_compile_schema_pattern(pattern, "patternProperties"), sub)
+            for pattern, sub in patterns.items()
+        ]
         additional = schema.get("additionalProperties", True)
         for key, item in value.items():
             key_str = str(key)
@@ -526,12 +694,8 @@ def _validate_schema_extra(
             if key in properties and isinstance(properties[key], dict):
                 errors.extend(_validate_schema_node(
                     item, properties[key], root_schema, child_path))
-            for pattern, sub in patterns.items():
-                try:
-                    hit = re.search(pattern, key_str) is not None
-                except re.error:
-                    hit = False
-                if hit:
+            for pattern_re, sub in compiled_patterns:
+                if pattern_re.search(key_str) is not None:
                     matched_pattern = True
                     if isinstance(sub, dict):
                         errors.extend(_validate_schema_node(
@@ -543,21 +707,24 @@ def _validate_schema_extra(
                     errors.extend(_validate_schema_node(
                         item, additional, root_schema, child_path))
         prop_names = schema.get("propertyNames")
-        if isinstance(prop_names, dict) and isinstance(prop_names.get("pattern"), str):
-            try:
-                pattern_re = re.compile(prop_names["pattern"])
-            except re.error:
-                pattern_re = None
-            if pattern_re is not None:
-                for key in value:
-                    if pattern_re.search(str(key)) is None:
-                        errors.append(f"{path}: invalid property name {key}")
+        if isinstance(prop_names, (dict, bool)):
+            for key in value:
+                key_path = f"{path}.{key}" if path else str(key)
+                if _validate_subschema(
+                    str(key), prop_names, root_schema, key_path
+                ):
+                    errors.append(f"{path}: invalid property name {key}")
     elif isinstance(value, list):
         items_schema = schema.get("items")
         if isinstance(items_schema, dict):
             for index, item in enumerate(value):
                 errors.extend(_validate_schema_node(
                     item, items_schema, root_schema, f"{path}.{index}"))
+        elif isinstance(items_schema, list):
+            for index, sub in enumerate(items_schema):
+                if index < len(value):
+                    errors.extend(_validate_subschema(
+                        value[index], sub, root_schema, f"{path}.{index}"))
 
     return errors
 

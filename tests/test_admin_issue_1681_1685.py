@@ -386,6 +386,304 @@ def test_full_document_put_allows_unchanged_readonly_section(
 
 
 # --------------------------------------------------------------------------- #
+# Issue #1681 review F-02 — remaining JSON-schema keywords                    #
+# --------------------------------------------------------------------------- #
+
+
+def _write_synthetic_schema(framework_root: Path, section_schema: dict) -> None:
+    schema_path = framework_root / "config" / "project-config.schema.json"
+    schema_path.parent.mkdir(parents=True, exist_ok=True)
+    schema = {
+        "type": "object",
+        "properties": {"dod-preset": section_schema},
+    }
+    schema_path.write_text(json.dumps(schema), encoding="utf-8")
+
+
+_SYNTHETIC_SECTION_SCHEMA: dict = {
+    "type": "object",
+    "additionalProperties": False,
+    "properties": {
+        "pattern": {"type": "string", "pattern": "^ok-[a-z]+$"},
+        "range": {"type": "integer", "minimum": 10, "maximum": 20},
+        "exclusive": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "exclusiveMaximum": 5,
+        },
+        "multiple": {"type": "number", "multipleOf": 0.5},
+        "text": {"type": "string", "minLength": 2, "maxLength": 4},
+        "list": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 2,
+            "items": {"type": "string"},
+        },
+        "unique": {
+            "type": "array",
+            "uniqueItems": True,
+            "items": {"type": "string"},
+        },
+        "const": {"const": "fixed"},
+        "not": {"not": {"const": "forbidden"}},
+        "conditional": {
+            "type": "object",
+            "required": ["mode"],
+            "properties": {
+                "mode": {"type": "string", "enum": ["a", "b"]},
+                "value": {"type": "string"},
+            },
+            "if": {
+                "properties": {"mode": {"const": "a"}},
+                "required": ["mode"],
+            },
+            "then": {
+                "required": ["value"],
+                "properties": {"value": {"minLength": 1}},
+            },
+            "else": {"properties": {"value": {"maxLength": 2}}},
+        },
+        "nested": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "label": {"type": "string", "pattern": "^[a-z]+$"},
+                        },
+                        "additionalProperties": False,
+                    },
+                },
+            },
+            "patternProperties": {
+                "^x-": {"type": "string", "minLength": 2},
+            },
+            "additionalProperties": {"type": "integer", "minimum": 0},
+        },
+    },
+}
+
+
+def test_validate_schema_node_enforces_pattern_ranges_and_lengths() -> None:
+    schema = json.loads(
+        (REPO_ROOT / "config" / "project-config.schema.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    fleet = schema["properties"]["fleet"]
+    assert admin_server._validate_schema_node(
+        {"url": "ftp://bad"}, fleet, schema, "fleet"
+    )
+    assert not admin_server._validate_schema_node(
+        {"url": "https://fleet.example"}, fleet, schema, "fleet"
+    )
+    assert admin_server._validate_schema_node(
+        {"heartbeat-interval": 5}, fleet, schema, "fleet"
+    )
+    assert admin_server._validate_schema_node(
+        {"heartbeat-interval": 301}, fleet, schema, "fleet"
+    )
+    assert not admin_server._validate_schema_node(
+        {"heartbeat-interval": 30}, fleet, schema, "fleet"
+    )
+    assert admin_server._validate_schema_node(
+        {"cert-fingerprint": []}, fleet, schema, "fleet"
+    )
+    assert admin_server._validate_schema_node(
+        {"cert-fingerprint": ["a", "b", "c"]}, fleet, schema, "fleet"
+    )
+    assert admin_server._validate_schema_node(
+        {"model": ""},
+        schema["properties"]["orchestrator"],
+        schema,
+        "orchestrator",
+    )
+    assert admin_server._validate_schema_node(
+        {"port": 80}, schema["properties"]["admin-ui"], schema, "admin-ui"
+    )
+    assert admin_server._validate_schema_node(
+        {"items": [{"id": "a", "task": "t", "verification": "v",
+                    "check": "script"}]},
+        schema["properties"]["release-checklist"],
+        schema,
+        "release-checklist",
+    )
+    assert admin_server._validate_schema_node(
+        {"my-rule": {"text": "x", "paths": []}},
+        schema["properties"]["rules"],
+        schema,
+        "rules",
+    )
+    assert admin_server._validate_schema_node(
+        {"my-rule": {"text": "x", "source": "a.md"}},
+        schema["properties"]["rules"],
+        schema,
+        "rules",
+    )
+
+
+@pytest.mark.parametrize(
+    "bad_value",
+    [
+        {"pattern": "bad"},
+        {"range": 9},
+        {"range": 21},
+        {"exclusive": 0},
+        {"exclusive": 5},
+        {"multiple": 0.3},
+        {"text": "a"},
+        {"text": "abcde"},
+        {"list": []},
+        {"list": ["a", "b", "c"]},
+        {"unique": ["a", "a"]},
+        {"const": "other"},
+        {"not": "forbidden"},
+        {"conditional": {"mode": "a"}},
+        {"conditional": {"mode": "b", "value": "abc"}},
+        {"nested": {"x-ok": "a"}},
+        {"nested": {"other": -1}},
+        {"nested": {"x-ok": 3}},
+        {"nested": {"items": [{"label": "BAD"}]}},
+    ],
+)
+def test_put_section_rejects_schema_keyword_violations(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, bad_value: dict
+) -> None:
+    framework_root = tmp_path / "framework"
+    _write_synthetic_schema(framework_root, _SYNTHETIC_SECTION_SCHEMA)
+    project_root = tmp_path / "project"
+    cfg = _seed_project(project_root)
+    before = cfg.read_bytes()
+    handler = _make_handler(
+        monkeypatch, project_root, framework_root=framework_root
+    )
+    reply = _http_request(
+        handler,
+        "do_PUT",
+        "/api/config/project/section",
+        {"section": "dod-preset", "data": bad_value},
+    )
+    assert reply["status"] == 400
+    assert cfg.read_bytes() == before
+    assert list((project_root / ".meta-config").glob("*.bak*")) == []
+
+
+@pytest.mark.parametrize(
+    "good_value",
+    [
+        {
+            "pattern": "ok-abc",
+            "range": 10,
+            "exclusive": 1,
+            "multiple": 1.5,
+            "text": "ab",
+            "list": ["x"],
+            "unique": ["a", "b"],
+            "const": "fixed",
+            "not": "allowed",
+            "conditional": {"mode": "a", "value": "x"},
+            "nested": {"x-ok": "ab", "other": 0},
+        },
+        {
+            "pattern": "ok-z",
+            "range": 20,
+            "exclusive": 4,
+            "multiple": 2,
+            "text": "abcd",
+            "list": ["x", "y"],
+            "unique": [],
+            "const": "fixed",
+            "conditional": {"mode": "b"},
+            "nested": {"x-ok": "zz", "items": [{"label": "ok"}]},
+        },
+    ],
+)
+def test_put_section_accepts_valid_schema_keyword_values(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, good_value: dict
+) -> None:
+    framework_root = tmp_path / "framework"
+    _write_synthetic_schema(framework_root, _SYNTHETIC_SECTION_SCHEMA)
+    project_root = tmp_path / "project"
+    cfg = _seed_project(project_root)
+    handler = _make_handler(
+        monkeypatch, project_root, framework_root=framework_root
+    )
+    reply = _http_request(
+        handler,
+        "do_PUT",
+        "/api/config/project/section",
+        {"section": "dod-preset", "data": good_value},
+    )
+    assert reply["status"] == 200
+    persisted = handler.config_manager.read("project")
+    assert persisted["dod-preset"] == good_value
+
+
+def test_validate_schema_node_invalid_regex_or_keyword_type_fails_closed() -> None:
+    with pytest.raises(ValueError, match="pattern"):
+        admin_server._validate_schema_node(
+            "x", {"type": "string", "pattern": "("}, {}, "x"
+        )
+    with pytest.raises(ValueError, match="patternProperties"):
+        admin_server._validate_schema_node(
+            {"a": 1},
+            {"type": "object", "patternProperties": {"(": {}}},
+            {},
+            "x",
+        )
+    with pytest.raises(ValueError, match="minLength"):
+        admin_server._validate_schema_node(
+            "x", {"type": "string", "minLength": "bad"}, {}, "x"
+        )
+    with pytest.raises(ValueError, match="subschema"):
+        admin_server._validate_schema_node(
+            "x", {"type": "string", "not": "bad"}, {}, "x"
+        )
+
+
+@pytest.mark.parametrize(
+    "section,data",
+    [
+        ("admin-ui", {"port": 80}),
+        ("admin-ui", {"port": 70000}),
+        ("orchestrator", {"model": ""}),
+        ("auto_commit", {"triggers": ["task-boundary"], "mode": "off"}),
+        (
+            "auto_commit",
+            {
+                "authority_overrides": {
+                    "developer": {
+                        "authority": "direct",
+                        "acknowledge_full_shell": False,
+                    }
+                }
+            },
+        ),
+        ("rules", {"my-rule": {"text": "x", "paths": []}}),
+        ("commit", {"trailers": ["bad trailer"]}),
+        ("commit", {"trailers": ["Token: a", "Token: a"]}),
+    ],
+)
+def test_put_real_section_rejects_keyword_violations_unchanged(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, section: str, data: Any
+) -> None:
+    cfg = _seed_project(tmp_path)
+    before = cfg.read_bytes()
+    handler = _make_handler(monkeypatch, tmp_path)
+    reply = _http_request(
+        handler,
+        "do_PUT",
+        "/api/config/project/section",
+        {"section": section, "data": data},
+    )
+    assert reply["status"] == 400
+    assert cfg.read_bytes() == before
+    assert list((tmp_path / ".meta-config").glob("*.bak*")) == []
+
+
+# --------------------------------------------------------------------------- #
 # Issue #1685 — project_admin pipeline write boundary                         #
 # --------------------------------------------------------------------------- #
 

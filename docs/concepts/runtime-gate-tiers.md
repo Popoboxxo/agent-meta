@@ -203,11 +203,16 @@ Der Permission-Event-Vertrag ist durch Spike Q3 belegt (`action: "subagent"`,
 `agent` = Aufrufer, `resources: [Ziel-Agent-ID]`): `main chat -> orchestrator` und
 `main chat -> git` bleiben erlaubt, jeder andere Worker-Spawn aus dem Main Chat wird
 mit `effect: "deny"` + Grund abgelehnt; der Orchestrator darf Worker spawnen (nicht
-sich selbst), Worker dürfen nicht an den Orchestrator zurück delegieren. Ohne
+sich selbst), Worker dürfen nicht an den Orchestrator zurück delegieren. Der Grund nennt
+die tatsächliche Ursache: `orchestrator bypass` (Main Chat → Worker), `orchestrator
+singleton` (Dispatcher → Dispatcher) bzw. `anti-recursion` (Worker → Dispatcher). Ohne
 Ziel-Beleg in `resources` bleibt das Altverhalten `allow` (fail-open, dokumentierte
-Grenze). Jeder Subagent-Event wird als Parent→Child-Kante geloggt. Die Zusage bleibt
-eine Convention boundary; die erlaubte `git`-Ausnahme ist nur prompt-seitig auf Merge
-bzw. einen einzelnen Git-Befehl verengt.
+Grenze). Zweite, dokumentierte fail-open-Bedingung: ist `DISPATCHER_ROLES` leer (fehlende
+oder malformed `config/role-defaults.yaml`), kann der Guard einen Dispatcher nicht
+erkennen und erlaubt jeden Subagent-Spawn — laut warnend beim Sync (`runtime_gate.py`)
+und beim Plugin-`setup` (`console.warn`), nie still. Jeder Subagent-Event wird als
+Parent→Child-Kante geloggt. Die Zusage bleibt eine Convention boundary; die erlaubte
+`git`-Ausnahme ist nur prompt-seitig auf Merge bzw. einen einzelnen Git-Befehl verengt.
 
 ## 8. #747-Avoidance
 

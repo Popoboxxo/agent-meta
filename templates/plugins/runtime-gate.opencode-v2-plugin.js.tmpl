@@ -189,9 +189,14 @@ function subagentTargets(norm) {
  * explicit direct-dispatch targets (git: #1172 merge / single explicit git
  * request), but any direct worker spawn is denied. Without target evidence in
  * `resources` (older runtime / synthetic event) or outside strict mode the
- * legacy allow is kept.
+ * legacy allow is kept. An empty `DISPATCHER_ROLES` also fails open; `setup`
+ * warns loudly once when that happens in enforce mode (review #1713).
+ *
+ * Returns ``"allow"`` or the denial kind (``"singleton"`` |
+ * ``"anti-recursion"`` | ``"bypass"``) so `reasonFor` can name the actual
+ * cause instead of labelling every subagent deny as a bypass (#1713 review).
  */
-function classifySubagent(norm) {
+function subagentVerdict(norm) {
   if (!ENFORCE_ORCHESTRATOR_ROUTING) return "allow";
   if (!Array.isArray(DISPATCHER_ROLES) || DISPATCHER_ROLES.length === 0) {
     return "allow";
@@ -208,18 +213,25 @@ function classifySubagent(norm) {
   for (const target of targets) {
     const targetIsDispatcher = DISPATCHER_ROLES.includes(target);
     if (callerIsDispatcher) {
-      if (targetIsDispatcher) return "deny";
+      // A dispatcher (orchestrator) is a singleton: never spawn itself.
+      if (targetIsDispatcher) return "singleton";
       continue;
     }
     if (targetIsDispatcher) {
-      if (callerIsWorker) return "deny";
+      // A worker may not delegate back to the dispatcher (anti-recursion).
+      if (callerIsWorker) return "anti-recursion";
       continue;
     }
     if (callerIsWorker) continue;
     if (directTargets.includes(target)) continue;
-    return "deny";
+    // Non-dispatcher caller (Main Chat) spawning a worker directly.
+    return "bypass";
   }
   return "allow";
+}
+
+function classifySubagent(norm) {
+  return subagentVerdict(norm) === "allow" ? "allow" : "deny";
 }
 
 /**
@@ -258,7 +270,17 @@ export function reasonFor(norm) {
   }
   if (norm.action === "subagent") {
     const targets = subagentTargets(norm).join(",") || "unknown";
-    return `orchestrator bypass: agent="${agent}" may not spawn worker subagent "${targets}" directly; delegate via orchestrator`;
+    const kind = subagentVerdict(norm);
+    if (kind === "singleton") {
+      return `orchestrator singleton: agent="${agent}" may not spawn dispatcher subagent "${targets}"; dispatcher roles do not delegate to each other`;
+    }
+    if (kind === "anti-recursion") {
+      return `anti-recursion: worker agent="${agent}" may not spawn dispatcher subagent "${targets}"; workers must not delegate to a dispatcher`;
+    }
+    if (kind === "bypass") {
+      return `orchestrator bypass: agent="${agent}" may not spawn worker subagent "${targets}" directly; delegate via orchestrator`;
+    }
+    return `subagent action: agent="${agent}" target="${targets}"`;
   }
   if (norm.action === "edit" || norm.action === "shell") {
     return `not a delegated role: agent="${agent}" action="${action}"`;
@@ -314,6 +336,20 @@ export default {
   id: "agent-meta-runtime-gate",
   // `decide` is a parameter so tests can inject a double (default: kernel).
   async setup(ctx, decide = decidePermission) {
+    // Fail-open warning (#1713 review): with an empty DISPATCHER_ROLES the
+    // route guard cannot identify a dispatcher and allows every subagent
+    // spawn. The writer already warns at sync time; this is the runtime
+    // counterpart so a malformed/missing role registry is never silent.
+    if (
+      MODE === "enforce" &&
+      STRICT &&
+      ENFORCE_ORCHESTRATOR_ROUTING &&
+      (!Array.isArray(DISPATCHER_ROLES) || DISPATCHER_ROLES.length === 0)
+    ) {
+      console.warn(
+        `${MARKER} WARNING: DISPATCHER_ROLES is empty; orchestrator route guard fails open for all subagent spawns`
+      );
+    }
     // The tool hook always normalizes the event but never mutates it and
     // never blocks: v2 has no blocking channel here (blocking belongs to the
     // permission hook below).
