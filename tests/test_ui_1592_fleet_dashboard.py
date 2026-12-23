@@ -85,3 +85,13 @@ def test_fleet_polling_stops_on_401_until_token_saved():
     assert "pollBusy || authFailed" in html
     assert "res.status === 401" in html and "authFailed = true;" in html
     assert "authFailed = false;" in html
+
+
+def test_fleet_ui_supports_proxy_sessions():
+    html = FLEET_UI.read_text(encoding="utf-8")
+    assert 'href="/logout"' in html
+    assert "var proxyMode = false;" in html
+    assert html.count("!getToken() && !proxyMode") == 2
+    assert 'if (getToken()) { headers["Authorization"]' in html
+    # Both failure texts (reads and write commands) name the expired session.
+    assert html.count("proxyMode && !getToken()) {") == 2

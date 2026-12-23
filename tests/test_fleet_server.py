@@ -1416,7 +1416,7 @@ def test_fleet_ui_has_no_dom_html_injection_or_eval() -> None:
     assert re.search(r"sessionStorage\s*\.", source) is None, "credentials are memory-only (#1593)"
     assert re.search(r"localStorage\s*\.", source) is None, "credentials are memory-only (#1593)"
     assert "var adminToken = \"\";" in source
-    assert '"Authorization": "Bearer "' in source, "token only in a header"
+    assert 'headers["Authorization"] = "Bearer "' in source, "token only in a header"
 
     # No external resources: the CSP forbids them and the file has no URLs.
     assert re.search(r"(src|href)\s*=\s*[\"']https?://", source) is None
