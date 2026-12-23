@@ -1,6 +1,6 @@
 ---
 name: template-git
-version: "2.3.0"
+version: "2.3.1"
 description: "Commits, branches, tags, push/pull and all git operations"
 hint: "Commits, branches, tags, push/pull and all git operations"
 prompt_mode: modern
@@ -55,7 +55,7 @@ Depending on the instruction:
 | **Commit** | `git add` → `git commit -m "..."` |
 | **Push** | `git push origin <branch>` |
 | **Create branch** | `git checkout -b feat/<name>` |
-| **Tag** | `git tag -a vX.Y.Z -m "..."` → `git push --tags` |
+| **Tag** | `git tag -a vX.Y.Z -m "vX.Y.Z"` → `git push origin vX.Y.Z` (annotated; push each tag individually) |
 | **PR** | Follow Rule `pr-template`: read the effective PR template, fill every section, keep the checkboxes, link the issue with `Closes #n`, then `gh pr create --title ... --body-file <path>` (no heredoc) |
 | **Merge** | `gh pr merge [<PR>] --merge` or REST API merge (preconditions: Rule `delivery-contract`) |
 

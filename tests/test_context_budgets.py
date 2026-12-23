@@ -597,17 +597,27 @@ _PROVIDERS = ALL_PROVIDERS
 #   * Mammouth: always-loaded 680,711 -> 685,184, harness-roster 648,628 -> 653,252.
 #   * Opencode: always-loaded 686,292 -> 690,793, harness-roster 653,287 -> 657,911.
 #   * ZCode: always-loaded 683,376 -> 688,865, harness-roster 650,394 -> 656,034.
+# RE-PIN (release defaults, release 1.15.0 + default `advisory` checklist, 2026-12-23):
+# measured fresh with `scripts/measure_context_repin.py --profile full`. The
+# release agent grows by ~6.6 KB per provider; only the `EXCEEDS_TOLERANCE`
+# entries are re-pinned.
+#   * Claude: always-loaded 684,708 -> 693,653, harness-roster 655,231 -> 664,834.
+#   * Codex: always-loaded 681,365 -> 690,142, harness-roster 648,759 -> 658,222.
+#   * KimiCode: always-loaded 691,053 -> 697,622, harness-roster 659,117 -> 665,686.
+#   * Mammouth: always-loaded 685,184 -> 691,753, harness-roster 653,252 -> 659,821.
+#   * Opencode: always-loaded 690,793 -> 697,362, harness-roster 657,911 -> 664,480.
+#   * ZCode: always-loaded 688,865 -> 695,434, harness-roster 656,034 -> 662,603.
 _IST_FULL: Dict[str, Dict[str, int]] = {
-    "Claude": {"always-loaded": 684708, "entry-file": 2573, "harness-roster": 655231, "orchestrator": 40700, "rules": 26867},
-    "Codex": {"always-loaded": 681365, "entry-file": 32683, "harness-roster": 648759, "orchestrator": 40242},
+    "Claude": {"always-loaded": 693653, "entry-file": 2573, "harness-roster": 664834, "orchestrator": 40700, "rules": 26867},
+    "Codex": {"always-loaded": 690142, "entry-file": 32683, "harness-roster": 658222, "orchestrator": 40242},
     "Continue": {"always-loaded": 31043, "entry-file": 443, "orchestrator": 46349, "rules": 29955},
     "Copilot": {"always-loaded": 41000, "entry-file": 10887, "orchestrator": 46218, "rules": 29674},
     "Gemini": {"always-loaded": 41325, "entry-file": 41325, "orchestrator": 48110},
     "Hermes": {"orchestrator": 46967},
-    "KimiCode": {"always-loaded": 691053, "entry-file": 32696, "harness-roster": 659117, "orchestrator": 40863},
-    "Mammouth": {"always-loaded": 685184, "entry-file": 32693, "harness-roster": 653252, "orchestrator": 39251},
-    "Opencode": {"always-loaded": 690793, "entry-file": 33615, "harness-roster": 657911, "orchestrator": 44390},
-    "ZCode": {"always-loaded": 688865, "entry-file": 33595, "harness-roster": 656034, "orchestrator": 39498},
+    "KimiCode": {"always-loaded": 697622, "entry-file": 32696, "harness-roster": 665686, "orchestrator": 40863},
+    "Mammouth": {"always-loaded": 691753, "entry-file": 32693, "harness-roster": 659821, "orchestrator": 39251},
+    "Opencode": {"always-loaded": 697362, "entry-file": 33615, "harness-roster": 664480, "orchestrator": 44390},
+    "ZCode": {"always-loaded": 695434, "entry-file": 33595, "harness-roster": 662603, "orchestrator": 39498},
 }
 
 
@@ -1053,17 +1063,27 @@ def test_ac07_missing_ceiling_is_a_violation():
 #   * Mammouth: always-loaded 650,750 -> 655,351, harness-roster 646,252 -> 650,876.
 #   * Opencode: always-loaded 656,355 -> 660,984, harness-roster 650,939 -> 655,563.
 #   * ZCode: always-loaded 653,376 -> 658,993, harness-roster 647,973 -> 653,613.
+# RE-PIN (release defaults, release 1.15.0 + default `advisory` checklist, 2026-12-23):
+# measured fresh with `scripts/measure_context_repin.py --profile compact`. The
+# release agent grows by ~6.6 KB per provider; only the `EXCEEDS_TOLERANCE`
+# entries are re-pinned.
+#   * Claude: always-loaded 682,280 -> 691,225, harness-roster 652,853 -> 662,456.
+#   * Codex: always-loaded 651,307 -> 660,212, harness-roster 646,282 -> 655,745.
+#   * KimiCode: always-loaded 661,177 -> 667,746, harness-roster 656,700 -> 663,269.
+#   * Mammouth: always-loaded 655,351 -> 661,920, harness-roster 650,876 -> 657,445.
+#   * Opencode: always-loaded 660,984 -> 667,553, harness-roster 655,563 -> 662,132.
+#   * ZCode: always-loaded 658,993 -> 665,562, harness-roster 653,613 -> 660,182.
 _IST_COMPACT: Dict[str, Dict[str, int]] = {
-    "Claude": {"always-loaded": 682280, "entry-file": 2523, "harness-roster": 652853, "orchestrator": 38310, "rules": 26867},
-    "Codex": {"always-loaded": 651307, "entry-file": 5025, "harness-roster": 646282, "orchestrator": 37753},
+    "Claude": {"always-loaded": 691225, "entry-file": 2523, "harness-roster": 662456, "orchestrator": 38310, "rules": 26867},
+    "Codex": {"always-loaded": 660212, "entry-file": 5025, "harness-roster": 655745, "orchestrator": 37753},
     "Continue": {"always-loaded": 31043, "entry-file": 443, "orchestrator": 39946, "rules": 29955},
     "Copilot": {"always-loaded": 41000, "entry-file": 10887, "orchestrator": 39813, "rules": 29674},
     "Gemini": {"always-loaded": 12654, "entry-file": 12654, "orchestrator": 41435},
     "Hermes": {"orchestrator": 40146},
-    "KimiCode": {"always-loaded": 661177, "entry-file": 5035, "harness-roster": 656700, "orchestrator": 38434},
-    "Mammouth": {"always-loaded": 655351, "entry-file": 5033, "harness-roster": 650876, "orchestrator": 36863},
-    "Opencode": {"always-loaded": 660984, "entry-file": 5951, "harness-roster": 655563, "orchestrator": 42030},
-    "ZCode": {"always-loaded": 658993, "entry-file": 5938, "harness-roster": 653613, "orchestrator": 37065},
+    "KimiCode": {"always-loaded": 667746, "entry-file": 5035, "harness-roster": 663269, "orchestrator": 38434},
+    "Mammouth": {"always-loaded": 661920, "entry-file": 5033, "harness-roster": 657445, "orchestrator": 36863},
+    "Opencode": {"always-loaded": 667553, "entry-file": 5951, "harness-roster": 662132, "orchestrator": 42030},
+    "ZCode": {"always-loaded": 665562, "entry-file": 5938, "harness-roster": 660182, "orchestrator": 37065},
 }
 
 COMPACT_BUDGET_CEILINGS: Dict[str, Dict[str, int]] = {

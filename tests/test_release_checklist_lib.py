@@ -128,9 +128,10 @@ def test_resolve_defaults():
     assert r["items"][0]["check"] == "agent" and r["items"][0]["phase"] == "precondition" and r["items"][0]["required"] is True
 
 
-def test_resolve_absent_null_empty_is_off():                                # R1
-    for cfg in ({}, {"release-checklist": None}, {"release-checklist": {}}):
-        assert rc.resolve_release_checklist(cfg) == {"mode": "off", "items": []}
+def test_resolve_absent_null_empty_is_advisory():                           # R1
+    for cfg in ({}, {"release-checklist": None}, {"release-checklist": {}},
+                {"release-checklist": {"items": []}}):
+        assert rc.resolve_release_checklist(cfg) == {"mode": "advisory", "items": []}
     assert rc.resolve_release_checklist({"release-checklist": {"mode": False}})["mode"] == "off"
 
 
@@ -160,7 +161,8 @@ def test_render_script_item_row():
 
 def test_reserved_items_flags_and_template_rowcount():                      # AC-REL-21, b10
     flags = {i: f for i, _, f in rc.RESERVED_DEFAULT_ITEMS}
-    assert {i for i, f in flags.items() if f} == {"dod-met", "readme-current"}
+    assert {i for i, f in flags.items() if f} == {
+        "dod-met", "readme-current", "build-created", "github-release", "release-verified"}
     assert {p for _, p, _ in rc.RESERVED_DEFAULT_ITEMS} == {"precondition", "step"}
     tpl = (REPO_ROOT / "agents" / "1-generic" / "release.md").read_text(encoding="utf-8")
     head = tpl.split("## 1. Pre-release checklist", 1)[1].split("{{RELEASE_CUSTOM_CHECKLIST_BLOCK}}", 1)[0]
@@ -175,8 +177,9 @@ def test_strict_block_na_rules():                                           # AC
 
 
 def test_build_variables():
-    off = rc.build_release_checklist_variables({})
+    off = rc.build_release_checklist_variables({"release-checklist": {"mode": "off"}})
     assert off == {"RELEASE_CHECKLIST_MODE": "off", "RELEASE_CHECKLIST_ENABLED": "false", "RELEASE_CHECKLIST_BLOCK": ""}
+    assert rc.build_release_checklist_variables({})["RELEASE_CHECKLIST_MODE"] == "advisory"
     on = rc.build_release_checklist_variables({"release-checklist": {"mode": "strict"}})
     assert on["RELEASE_CHECKLIST_ENABLED"] == "true" and on["RELEASE_CHECKLIST_BLOCK"]
 

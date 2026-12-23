@@ -444,7 +444,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 |---|---|---|---|
 | [adr/0001-pyyaml-runtime-ausnahme.md](adr/0001-pyyaml-runtime-ausnahme.md) | ADR 0001: PyYAML als dokumentierte Runtime-Ausnahme | Accepted | 2026-10-30 |
 | [adr/0002-orchestrator-mode-topology.md](adr/0002-orchestrator-mode-topology.md) | ADR 0002: Orchestrator 'mode' × 'topology' — Positionen, Gate-Zusagen und Defaults | Accepted | 2026-11-09 |
-| [adr/0003-entry-prefix-ic4-ausnahme.md](adr/0003-entry-prefix-ic4-ausnahme.md) | ADR 0003: `entry_prefix` — Ausnahme von IC-4 (byte-identische Migrations-Invariante) | Accepted | 2026-11-23 |
+| [adr/0003-entry-prefix-ic4-ausnahme.md](adr/0003-entry-prefix-ic4-ausnahme.md) | ADR 0003: `entry_prefix` — Ausnahme von IC-4 (byte-identische Migrations-Invariante) | Superseded by ADR 0021 (2026-12-23) | 2026-11-23 |
 | [adr/0004-gemini-frontmatter-foreign-keys.md](adr/0004-gemini-frontmatter-foreign-keys.md) | ADR 0004: Gemini-Fremd-Keys im Frontmatter — Strip über `frontmatter_strip_fields` plus `--validate`-Allowlist | Accepted | 2026-12-01 |
 | [adr/0005-opencode-surface-version-default.md](adr/0005-opencode-surface-version-default.md) | ADR 0005: OpenCode-Default `surface-version` bleibt v1 — SDK-Paketnamen V1 vs. V2 | Accepted | 2026-12-01 |
 | [adr/0006-containment-extra-roots.md](adr/0006-containment-extra-roots.md) | ADR 0006: Containment-Zusatzwurzeln (Harness-Scratchpad / `additionalDirectories`) | Accepted (2026-12-01) | 2026-12-01 |
@@ -461,6 +461,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [adr/0018-hermes-fleet-speaker.md](adr/0018-hermes-fleet-speaker.md) | ADR 0018: Fleet-Sprecher bleibt der Admin-Server-Client — Hermes nur als `providers`-String (#800) | Accepted (Gate 1, 2026-12-20) | 2026-12-20 |
 | [adr/0019-hermes-model-range-routing.md](adr/0019-hermes-model-range-routing.md) | ADR 0019: Delegation-Routen tragen `model_range`-geklemmte abstrakte Tiers, keine Modell-IDs (#800) | Accepted (Gate 1, 2026-12-20) | 2026-12-20 |
 | [adr/0020-hermes-plugin-install-contract.md](adr/0020-hermes-plugin-install-contract.md) | ADR 0020: Plugin-Installation als separater Schritt — `$HERMES_HOME/plugins/agent-meta` (#800) | Accepted (Gate 1, 2026-12-20) | 2026-12-20 |
+| [adr/0021-changelog-default-ebenen.md](adr/0021-changelog-default-ebenen.md) | ADR 0021: CHANGELOG-Default in drei Ebenen — `entry_prefix` folgt der REQ-Traceability | Accepted | 2026-12-23 |
 
 ## reviews (31)
 

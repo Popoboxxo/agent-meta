@@ -897,12 +897,12 @@
     "conventions-preset": {
       "x-local-overlay": true,
       "type": "string",
-      "description": "The active naming/versioning conventions preset, matched against config/conventions-presets.yaml. Individual overrides via 'conventions' block. Precedence: conventions > conventions-preset > 'default'.",
+      "description": "The active naming/versioning conventions preset, matched against config/conventions-presets.yaml. Individual overrides via 'conventions' block. Precedence: conventions > conventions-preset (project > platform-configs default) > 'default'.",
       "default": "default"
     },
     "conventions": {
       "type": "object",
-      "description": "Override individual naming/versioning convention fields on top of the selected conventions-preset. Structure mirrors config/conventions-presets.yaml presets.<name> (release.versioning, release.changelog, issues.*). 'issues.language' (default: 'english') sets the language for GitHub issues the feedback agent creates for this project — free-form string, not enum-constrained, same as every other nested conventions field (e.g. 'deutsch', 'français'); meta-feedback is unaffected and always stays English.",
+      "description": "Override individual naming/versioning convention fields on top of the selected conventions-preset. Structure mirrors config/conventions-presets.yaml presets.<name> (release.versioning, release.changelog, issues.*). Mappings are deep-merged, lists (release.changelog.sections, bump_rules, custom_checklist) replace the preset list. 'release.changelog.entry_prefix' null/unset = 'REQ-xxx: ' only with active REQ traceability, no prefix otherwise. 'issues.language' (default: 'english') sets the language for GitHub issues the feedback agent creates for this project — free-form string, not enum-constrained, same as every other nested conventions field (e.g. 'deutsch', 'français'); meta-feedback is unaffected and always stays English.",
       "additionalProperties": true
     },
     "issue-conventions": {
@@ -2486,7 +2486,7 @@
     },
     "release-checklist": {
       "type": "object",
-      "description": "Structured release checklist. Absent block or mode 'off' = zero behavior change. Script items MUST be side-effect free (they also run in check-only mode). Not to be confused with 'release-gates'.",
+      "description": "Structured release checklist. Absent block or missing mode = 'advisory'; mode 'off' renders no checklist. Script items MUST be side-effect free (they also run in check-only mode). Not to be confused with 'release-gates'.",
       "properties": {
         "mode": {
           "type": "string",
@@ -2495,7 +2495,7 @@
             "advisory",
             "off"
           ],
-          "description": "Quote the value: unquoted off/on are YAML booleans."
+          "description": "Default: advisory. Quote the value: unquoted off/on are YAML booleans."
         },
         "items": {
           "type": "array",

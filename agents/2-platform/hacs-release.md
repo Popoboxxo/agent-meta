@@ -1,12 +1,18 @@
 ---
 name: release
-version: "1.3.1"
-based-on: "1-generic/release.md@1.14.0"
+version: "1.4.0"
+based-on: "1-generic/release.md@1.15.0"
 description: "HACS Integration Release — Versioning, Release-Naming (Tag-Format, Pre-Release, Immutabilität), Tag↔manifest-Sync, VERSION nur mit Migrator, GitHub Release."
 hint: "Versioning, changelog, Build-Artifact und GitHub Release für HACS-Integrationen"
 prompt_mode: modern
 extends: "1-generic/release.md"
 patches:
+  - op: replace
+    anchor: "### Beta series"
+    content: |
+      ### Beta series
+
+      Mandatory: during a beta series both `manifest.json` `version` and the top `CHANGELOG.md` heading carry the exact pre-release identifier (`X.Y.Zb<N>`, tag `vX.Y.Zb<N>`, e.g. `v1.3.0b0`); the heading must match the manifest version. A pre-release sorts below its stable target (`X.Y.Zb<N>` < `X.Y.Z`). A stable version/heading is only valid for the release that creates the matching stable tag — until then the beta label stays.
   - op: append-after
     anchor: "<persona>"
     content: |

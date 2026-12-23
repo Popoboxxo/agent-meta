@@ -5,9 +5,9 @@
 # REPO_ROOT both carry the agent-meta checkout path. Exit 0 = all assertions
 # hold; non-zero = first violated assertion, printed to stdout/stderr.
 #
-# AC-REL-1: `mode: off` must be a hard no-op -- release.md carries no
-# CHECKLIST_MODE / RELEASE_CHECKLIST residue and is byte-identical to the
-# release.md generated from the same config WITHOUT the release-checklist block.
+# AC-REL-1: `mode: off` renders no checklist block -- release.md carries no
+# CHECKLIST_MODE / RELEASE_CHECKLIST residue. The same config WITHOUT the
+# release-checklist block renders the default mode `advisory`.
 set -u
 
 REPO_ROOT="${1:-${REPO_ROOT:-}}"
@@ -33,7 +33,7 @@ if grep -q "RELEASE_CHECKLIST" "$RELEASE_MD"; then
 fi
 
 # 2. Second sync of the same config WITHOUT the release-checklist block must
-#    produce a byte-identical release.md (block absence == mode off).
+#    render the default mode (block absence == advisory).
 tmp_dir="$(mktemp -d)"
 trap 'rm -rf "$tmp_dir"' EXIT
 mkdir -p "$tmp_dir/.meta-config"
@@ -52,7 +52,7 @@ rc=$?
 [ "$rc" = "0" ] || fail "reference sync (without the block) failed with rc=$rc"
 
 [ -f "$tmp_dir/$RELEASE_MD" ] || fail "reference sync produced no $RELEASE_MD"
-cmp -s "$RELEASE_MD" "$tmp_dir/$RELEASE_MD" \
-    || fail "$RELEASE_MD differs between mode: off and an absent release-checklist block"
+grep -q 'Release checklist (mode: `advisory`)' "$tmp_dir/$RELEASE_MD" \
+    || fail "an absent release-checklist block does not render the advisory default"
 
-echo "ASSERT OK (88-release-checklist-off): mode off is a byte-identical no-op"
+echo "ASSERT OK (88-release-checklist-off): mode off renders no block, absent means advisory"

@@ -739,14 +739,14 @@ _PLATFORM_BASED_ON_PINS = {
     "hacs-code-reviewer.md": "1-generic/code-reviewer.md@1.9.7",
     "hacs-developer.md": "1-generic/developer.md@4.9.1",
     "hacs-devops-engineer.md": "1-generic/devops-engineer.md@1.8.2",
-    "hacs-release.md": "1-generic/release.md@1.14.0",
+    "hacs-release.md": "1-generic/release.md@1.15.0",
     "hacs-tester.md": "1-generic/tester.md@2.10.6",
     "homeassistant-developer.md": "1-generic/developer.md@4.9.1",
     "homeassistant-documenter.md": "1-generic/documenter.md@1.11.4",
     "homeassistant-log-analyzer.md": "1-generic/log-analyzer.md@1.7.0",
     "sharkord-developer.md": "1-generic/developer.md@4.9.1",
     "sharkord-docker.md": "1-generic/docker.md@1.10.1",
-    "sharkord-release.md": "1-generic/release.md@1.14.0",
+    "sharkord-release.md": "1-generic/release.md@1.15.0",
 }
 
 

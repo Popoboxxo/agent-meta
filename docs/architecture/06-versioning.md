@@ -19,4 +19,5 @@ graph TD
 heading carry the exact pre-release identifier (`X.Y.Z-beta.N`); the heading
 must match `VERSION`. A pre-release sorts below the stable target
 (`X.Y.Z-beta.N` < `X.Y.Z`); only a stable `vX.Y.Z` tag closes the series and
-allows a stable `VERSION`/heading.
+allows a stable `VERSION`/heading. HACS integrations use `X.Y.Zb<N>` instead
+(`agents/2-platform/hacs-release.md`).

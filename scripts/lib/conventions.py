@@ -4,8 +4,8 @@ Generic foundation (preset resolution + role-gating) plus per-domain renderers
 that turn structured preset data into the exact markdown used in the release/git
 agent templates. Mirrors the rules.py preset+override pattern (resolve_rules).
 
-The 'default' preset reproduces today's hardcoded release.md/git.md text
-byte-for-byte — see tests/test_conventions_migration_invariant.py.
+The rendered output of the 'default' preset is pinned in
+tests/test_conventions_migration_invariant.py; change both deliberately.
 """
 from __future__ import annotations
 
@@ -32,15 +32,21 @@ RENDERED_CONVENTIONS_DOMAINS = ("release", "issues")
 CHANGELOG_FORMATS = ("keep-a-changelog", "angular")
 CHANGELOG_CUTOFF_METHODS = ("exact-timestamp", "calendar-day")
 
-# Per keep-a-changelog section: the descriptive example bullet used today in
-# release.md. Kept as an explicit map so the 'default' preset stays byte-
-# identical (each section has its own wording). Unknown sections fall back to a
-# generic placeholder.
+#: The one version heading used by every changelog format.
+_CHANGELOG_HEADING = "## [x.y.z] - YYYY-MM-DD"
+
+#: entry_prefix used when no layer sets one and REQ traceability is active.
+_REQ_ENTRY_PREFIX = "REQ-xxx: "
+
+# Per keep-a-changelog section: the example bullet. Unknown sections fall back
+# to a generic placeholder.
 _KEEP_A_CHANGELOG_EXAMPLES = {
     "Added": "[feature description]",
     "Fixed": "[bugfix description]",
     "Changed": "[change]",
+    "Deprecated": "[what will be removed, and its replacement]",
     "Removed": "[what was removed]",
+    "Security": "[vulnerability fix]",
 }
 
 
@@ -134,7 +140,8 @@ def resolve_conventions(config: dict, agent_meta_root: Path,
 
 
 def render_convention_block(
-    domain: str, spec: dict, active_roles: set | None, log: SyncLog
+    domain: str, spec: dict, active_roles: set | None, log: SyncLog,
+    req_traceability: bool = False,
 ) -> dict | None:
     """Generic layer: role-gate a domain against active_roles, then dispatch.
 
@@ -150,6 +157,9 @@ def render_convention_block(
     (versioning table, changelog code block, custom checklist rows, release-
     cutoff recipe) from separate renderers; the concept declares this dict
     return (Abschnitt 4B signature).
+
+    req_traceability: effective DoD flag; decides the changelog entry prefix
+    when no layer sets `changelog.entry_prefix`.
     """
     declared_roles = spec.get("applies_to_roles", [])
     role = declared_roles[0] if declared_roles else None
@@ -165,7 +175,7 @@ def render_convention_block(
     if domain == "release":
         return {
             "RELEASE_VERSIONING_BLOCK": _render_release_versioning(spec),
-            "RELEASE_CHANGELOG_BLOCK": _render_release_changelog(spec),
+            "RELEASE_CHANGELOG_BLOCK": _render_release_changelog(spec, req_traceability),
             "RELEASE_CUSTOM_CHECKLIST_BLOCK": _render_release_custom_checklist(spec),
             "RELEASE_CUTOFF_BLOCK": _render_release_cutoff(spec),
         }
@@ -202,7 +212,7 @@ def _format_bump_example(bump: str, example: str) -> str:
 
 
 def _render_release_versioning(spec: dict) -> str:
-    """Render spec['versioning'] into today's release.md '## 2. Versioning' table."""
+    """Render spec['versioning'] into the bump table plus the scheme rule."""
     versioning = spec.get("versioning", {})
     lines = ["| Change | Bump | Example |", "|--------|------|---------|"]
     for rule in versioning.get("bump_rules", []):
@@ -211,7 +221,25 @@ def _render_release_versioning(spec: dict) -> str:
             f"| {rule.get('trigger', '')} | {_bump_label(bump)} | "
             f"{_format_bump_example(bump, rule.get('example', ''))} |"
         )
-    return "\n".join(lines)
+    return "\n".join([*lines, "", _version_scheme_rule(versioning)])
+
+
+def _version_scheme_rule(versioning: dict) -> str:
+    """Mandatory rule for the configured scheme; SemVer text only for semver."""
+    scheme = versioning.get("scheme", "semver")
+    if scheme == "semver":
+        return (
+            "**SemVer (mandatory):** `MAJOR` = backward-incompatible, `MINOR` = new "
+            "backward-compatible feature, `PATCH` = backward-compatible fix; `0.y.z` = "
+            "unstable, anything may change. Mark an API `Deprecated` in a MINOR release; "
+            "remove it only in the next MAJOR. Build metadata (`+metadata`) never affects "
+            "precedence."
+        )
+    return (
+        f"**Scheme `{scheme}` (mandatory):** versions follow "
+        f"`{versioning.get('tag_format', '')}`. They carry no SemVer compatibility "
+        "promise: mark every breaking change and removal explicitly in the CHANGELOG."
+    )
 
 
 def _render_release_custom_checklist(spec: dict) -> str:
@@ -239,14 +267,13 @@ def _as_mapping(value) -> dict:
     return value if isinstance(value, dict) else {}
 
 
-def _render_release_changelog(spec: dict) -> str:
+def _render_release_changelog(spec: dict, req_traceability: bool = False) -> str:
     """Render spec['changelog'] into a markdown code block.
 
-    keep-a-changelog reproduces today's release.md '## 3. CHANGELOG.md format'
-    exactly (header '## [x.y.z] — YYYY-MM-DD', one '### <Section>' per section
-    with an example bullet; entry_prefix is prepended unless empty, but 'Removed'
-    never carries the prefix even when one is set). angular renders a compact
-    Angular-style changelog example.
+    keep-a-changelog: one '### <Section>' per section with an example bullet.
+    entry_prefix: a string from any layer (preset or project) is used verbatim;
+    unset/null derives it from REQ traceability. 'Removed' never carries it.
+    angular renders a compact Angular-style example.
     """
     changelog = _as_mapping(spec.get("changelog"))
     fmt = changelog.get("format", CHANGELOG_FORMATS[0])
@@ -254,7 +281,10 @@ def _render_release_changelog(spec: dict) -> str:
 
     if fmt == "angular":
         return _render_changelog_angular(sections)
-    return _render_changelog_keep_a_changelog(sections, changelog.get("entry_prefix", ""))
+    entry_prefix = changelog.get("entry_prefix")
+    if entry_prefix is None:
+        entry_prefix = _REQ_ENTRY_PREFIX if req_traceability else ""
+    return _render_changelog_keep_a_changelog(sections, entry_prefix)
 
 
 def _render_release_cutoff(spec: dict) -> str:
@@ -297,11 +327,10 @@ def _render_release_cutoff(spec: dict) -> str:
 
 
 def _render_changelog_keep_a_changelog(sections: list, entry_prefix: str) -> str:
-    lines = ["```markdown", "## [x.y.z] — YYYY-MM-DD", ""]
+    lines = ["```markdown", _CHANGELOG_HEADING, ""]
     for i, section in enumerate(sections):
         lines.append(f"### {section}")
-        # 'Removed' never carries the entry prefix, even when one is set — matches
-        # today's release.md ('- [what was removed]', no 'REQ-xxx: ').
+        # 'Removed' never carries the entry prefix, even when one is set.
         prefix = "" if section == "Removed" else entry_prefix
         example = _KEEP_A_CHANGELOG_EXAMPLES.get(section, "[...]")
         lines.append(f"- {prefix}{example}")
@@ -312,7 +341,7 @@ def _render_changelog_keep_a_changelog(sections: list, entry_prefix: str) -> str
 
 
 def _render_changelog_angular(sections: list) -> str:
-    lines = ["```markdown", "## [x.y.z] (YYYY-MM-DD)", ""]
+    lines = ["```markdown", _CHANGELOG_HEADING, ""]
     for i, section in enumerate(sections):
         lines.append(f"### {section}")
         lines.append("- <scope>: <description> (<commit-hash>)")

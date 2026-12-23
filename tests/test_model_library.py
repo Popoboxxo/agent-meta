@@ -426,7 +426,7 @@ def test_schema_contract():
 
 def test_ac16_manager_template_documents_the_library():
     text = (_ROOT / "agents/1-generic/agent-meta-manager.md").read_text(encoding="utf-8")
-    assert 'version: "2.3.0"' in text
+    assert 'version: "2.3.1"' in text
     section = text.split("## 8d. ", 1)[1].split("\n## 9. ", 1)[0]
     for word in ("**Explain**", "**Manage**", "**Diagnose**", "**Correct**",
                  "--adopt-upstream", "--health", "submodule-dirty", "confirmation", "back up"):

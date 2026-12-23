@@ -50,6 +50,28 @@ def test_platform_conventions_preset_wins_when_project_does_not_set_one(tmp_path
     assert resolved["release"]["versioning"]["scheme"] == "calver"  # platform default 'calver'
 
 
+def test_changelog_layers_framework_platform_project(tmp_path):
+    """Framework < platform < project; mappings merge, lists replace."""
+    root = _fake_agent_meta_root(tmp_path)
+    (root / "platform-configs" / "testplat.defaults.yaml").write_text(
+        "conventions-preset: conventional-strict\n", encoding="utf-8",
+    )
+    kac = ["Added", "Changed", "Deprecated", "Removed", "Fixed", "Security"]
+    assert resolve_conventions({}, root)["release"]["changelog"]["sections"] == kac
+
+    platform = {"platforms": ["testplat"]}
+    changelog = resolve_conventions(platform, root)["release"]["changelog"]
+    assert changelog["format"] == "angular" and "Features" in changelog["sections"]
+
+    project = {**platform, "conventions": {
+        "release": {"changelog": {"sections": ["Features"]}, "custom_checklist": [{"task": "t"}]},
+    }}
+    release = resolve_conventions(project, root)["release"]
+    assert release["changelog"]["sections"] == ["Features"]
+    assert release["changelog"]["format"] == "angular"
+    assert release["custom_checklist"] == [{"task": "t"}]
+
+
 def test_no_platforms_and_no_override_falls_back_to_default(tmp_path):
     root = _fake_agent_meta_root(tmp_path)
     config = {}

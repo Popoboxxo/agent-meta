@@ -1,6 +1,6 @@
 ---
 name: template-agent-meta-manager
-version: "2.3.0"
+version: "2.3.1"
 description: "Manage agent-meta: upgrades, sync, feedback, project agents, external-skill lifecycle, extensions."
 hint: "Manage agent-meta: upgrade, sync, feedback, create project-specific agents"
 reference_standards:
@@ -548,9 +548,12 @@ precedence as `model-override-all`: project override > preset > `default`):
 ```yaml
 conventions:
   release:
-    versioning:
-      tag_format: "v{major}.{minor}.{patch}"
+    changelog:
+      sections: [Added, Changed, Fixed]   # lists REPLACE the preset list, mappings merge
 ```
+
+A platform sets its default via `conventions-preset` in
+`platform-configs/<platform>.defaults.yaml`; an explicit project value wins.
 
 ### 14b. Auto GitHub-release on tag push (opt-in)
 
@@ -570,15 +573,15 @@ Mechanism: `hooks/1-generic/auto-github-release.sh` (PostToolUse) detects a
 `git push <remote> <tag>` matching the project's `versioning.tag_format` and
 runs `gh release create` automatically — idempotent (skips if a release
 already exists for the tag), never blocks the push (fail-open). `--prerelease`
-is set automatically when the tag carries one of `pre_release_suffixes`.
+is set automatically for `-alpha`/`-beta`/`-rc`/`-dev` and `aN`/`bN`/`rcN` tags
+(e.g. `v1.3.0b0`), plus any extra `pre_release_suffixes`.
 Re-sync after changing this key so the hook picks up the new config.
 
 ### 14c. Project-specific pre-release checklist (opt-in)
 
 Adds project-specific prose tasks to the release agent's pre-release
 checklist without touching `release.md` itself (renders into the existing
-`{{RELEASE_CUSTOM_CHECKLIST_BLOCK}}` placeholder — empty by default, byte-
-identical to today's output when unset):
+`{{RELEASE_CUSTOM_CHECKLIST_BLOCK}}` placeholder — empty by default):
 
 ```yaml
 conventions:
@@ -591,22 +594,22 @@ conventions:
 Re-sync (`sync.py`) is required after any `conventions:` change — the release
 agent template only picks up the new blocks on regeneration.
 
-### 14d. Structured release checklist (opt-in)
+### 14d. Structured release checklist
 
 Extends the release agent with project-specific, machine-readable checklist
-items (`mode: off | advisory | strict`, default `off`). At `off` the generated
-`release.md` is byte-identical to today's output. The block is additive to the
+items (`mode: off | advisory | strict`, default `advisory`). At `off` the generated
+`release.md` carries no checklist block. The block is additive to the
 prose items from 14c and is validated by `config/project-config.schema.json`.
 
 Recipe:
-1. Read the current block in `.meta-config/project.yaml` (it is optional — absent, empty or `mode: "off"` means disabled).
+1. Read the current block in `.meta-config/project.yaml` (it is optional — absent or empty means `advisory`, `mode: "off"` disables it).
 2. Ask the user for the desired mode (`off` | `advisory` | `strict`) — `strict` requires confirmation (see §3).
 3. Collect the items: each needs `id`, `task`, `verification`; optional `check` (`agent`|`script`, default `agent`), `script` (only for `check: script`, exit 0 = pass, must be side-effect free), `phase` (`precondition`|`step`), `required` and `applies-when`.
 4. Edit `project.yaml` — write the mode **quoted** (`mode: "off"`; an unquoted `off` is parsed as YAML boolean `false`), mirroring the schema's example:
 
 ```yaml
 release-checklist:
-  mode: advisory            # off | advisory | strict   (Default: off)
+  mode: advisory            # off | advisory | strict   (Default: advisory)
   items:
     - id: changelog-unreleased
       task: "CHANGELOG [Unreleased] hat Einträge"

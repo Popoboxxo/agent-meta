@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-2np4jYNHm0Kfdd/eIaVOkCQ0VAhDIjD7oPkLLPdCenw=' 'sha256-AVnipv0f3JUCzK5KKh8jjKCPpcV5oVxl7r85YMRupt4='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'self' http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-8cVXZ+La/8RtzJipayyai5qIp933nreskkgLErSchuw=' 'sha256-AVnipv0f3JUCzK5KKh8jjKCPpcV5oVxl7r85YMRupt4='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'self' http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>agent-meta Admin UI</title>
 <link rel="icon" type="image/png" href="/favicon.png">
 <style>
@@ -9685,8 +9685,8 @@ async function viewProjectReleaseChecklist() {
   wrap.appendChild(el("p", { class: "help-text" }, [
     "Optional release checklist for the generated release templates. The release agent evaluates a " +
     "prose block rendered from this section — Prompt convention only, no hook; gates stay hard in " +
-    "every mode (pre-release-check.sh, step 0). mode off = zero behaviour change, advisory reports " +
-    "findings without blocking, strict requires every required item to pass. Script items run as " +
+    "every mode (pre-release-check.sh, step 0). mode off = no checklist block, advisory (default) " +
+    "reports every item and asks for approval on findings, strict requires every required item to pass. Script items run as " +
     "plain shell commands (exit 0 = pass), must be side-effect free because they also run in " +
     "check-only mode — and this UI never executes them.",
   ]));
@@ -9695,7 +9695,7 @@ async function viewProjectReleaseChecklist() {
   const rc = (data["release-checklist"] && typeof data["release-checklist"] === "object")
     ? clone(data["release-checklist"]) : {};
   const items = Array.isArray(rc.items) ? clone(rc.items) : [];
-  let mode = typeof rc.mode === "string" ? rc.mode : "off";
+  let mode = typeof rc.mode === "string" ? rc.mode : (rc.mode === false ? "off" : "advisory");
 
   const status = el("p", {
     id: "release-checklist-status", class: "muted", role: "status", "aria-live": "polite",
@@ -9722,8 +9722,8 @@ async function viewProjectReleaseChecklist() {
     mode,
     v => { mode = v; },
     {
-      off: "off — no generated output changes (default)",
-      advisory: "advisory — report findings, never block",
+      off: "off — no checklist block in the release agent",
+      advisory: "advisory — report every item, ask for approval on findings (default)",
       strict: "strict — require every required item to pass",
     },
     "Prompt convention only, no hook; gates stay hard in every mode. " +
@@ -9735,8 +9735,8 @@ async function viewProjectReleaseChecklist() {
   const itemsPanel = el("div", { class: "panel" });
   itemsPanel.appendChild(el("h2", {}, ["Items"]));
   itemsPanel.appendChild(el("p", { class: "muted" }, [
-    "Custom items extend the built-in defaults (tests-green, dod-met, changelog-updated, " +
-    "readme-current, version-bumped, build-created, git-tag-push). Those ids are reserved and " +
+    "Custom items extend the built-in defaults (repo-ready, tests-green, dod-met, changelog-updated, " +
+    "readme-current, version-bumped, build-created, git-tag-push, github-release, release-verified). Those ids are reserved and " +
     "cannot be redefined here.",
   ]));
 

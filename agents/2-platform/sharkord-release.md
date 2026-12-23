@@ -1,7 +1,7 @@
 ---
 name: sharkord-release
-version: "1.3.7"
-based-on: "1-generic/release.md@1.14.0"
+version: "1.4.0"
+based-on: "1-generic/release.md@1.15.0"
 description: "Sharkord-Plattform Release-Agent. Baut auf template-release auf. Konsolidiert alle Erfahrungen aus sharkord-vid-with-friends und sharkord-hero-introducer: Versionierung, Bun-Build, Artifact-Packaging, GitHub Release via gh CLI, Required Binaries, Windows PATH-Fix."
 hint: "Sharkord Plugin Release: Bun-Build, ZIP/TAR, GitHub Release via gh CLI"
 tools:
@@ -57,11 +57,14 @@ Beta:    X.Y.Z-beta.N    (z.B. 0.1.0-beta.1)
 
 Sharkord erkennt Plugin und Version anhand des Dist-`package.json`.
 
-### 2. README aktualisieren
+### 2. README und CHANGELOG aktualisieren
 
 - Version im Alpha/Beta-Banner aktualisieren
 - Known Issues aktualisieren
 - Neue Features oder Commands dokumentieren
+- `CHANGELOG.md`: Einträge aus `[Unreleased]` unter die neue Version verschieben, leere Kategorien weglassen, veröffentlichte Abschnitte nicht umschreiben:
+
+{{RELEASE_CHANGELOG_BLOCK}}
 
 ### 3. Build erstellen
 
@@ -147,10 +150,10 @@ N. Sharkord neustarten
 Delegation an `git`-Agenten:
 
 ```
-Dateien:  package.json README.md
+Dateien:  package.json README.md CHANGELOG.md
 Commit:   "chore: prepare vX.Y.Z release"
-Tag:      vX.Y.Z (annotated) — "vX.Y.Z — [Release-Titel]"
-Push:     origin main + origin vX.Y.Z
+Tag:      git tag -a vX.Y.Z -m "vX.Y.Z"   (annotated)
+Push:     git push origin main, danach git push origin vX.Y.Z   (nur dieser Tag)
 ```
 
 ### 7. GitHub Release erstellen
@@ -158,12 +161,13 @@ Push:     origin main + origin vX.Y.Z
 ```bash
 gh release create vX.Y.Z \
   {{GH_ASSETS}} \
-  --title "vX.Y.Z — [Release-Titel]" \
+  --title "vX.Y.Z" \
   --prerelease \
   --notes-file dist/RELEASE_NOTES.md
 ```
 
 **Flags:**
+- `--title` → exakt der Tag, kein Zusatztext
 - `--prerelease` → Alpha/Beta
 - `--latest` → Stable (ersetzt `--prerelease`)
 - `--notes-file` → Release Notes aus Datei
@@ -230,18 +234,24 @@ Step 0: if a `pre-release-check.sh` gate hook exists, run it first; exit code !=
 {{/if}}
 ## Checkliste vor Release
 
-- [ ] Version in `package.json` gesetzt (**VOR** dem Build!)
-- [ ] README Alpha/Beta-Banner aktualisiert
-- [ ] Known Issues aktualisiert
-- [ ] `bun test` grün
-- [ ] `bun run build` erfolgreich
-- [ ] `dist/{{PLUGIN_DIR_NAME}}/package.json` enthält neue Versionsnummer — prüfen!
-- [ ] ZIP + tar.gz erstellt, Dateiname exakt `{{PLUGIN_DIR_NAME}}.zip/.tar.gz`
-- [ ] Release Notes in `dist/RELEASE_NOTES.md` geschrieben
-- [ ] git-Agent: Commit + Tag + Push (main + vX.Y.Z)
-- [ ] `gh release create` ausgeführt
-- [ ] Release-URL im Browser geprüft
-{{#if DOD_REQ_TRACEABILITY}}- [ ] REQ-Referenz (`REQ-<AREA>-<NN>`) im Release-Commit gesetzt{{/if}}
+| Prüfpunkt | Nachweis |
+|-----------|----------|
+| Arbeitsbaum sauber, Default-Branch, CI grün | `git status`, CI-Lauf |
+| Tests grün | `bun test` |
+| CHANGELOG aktualisiert | Alle Änderungen seit dem letzten Tag erfasst |
+| README aktualisiert | Alpha/Beta-Banner und Known Issues |
+| Version gesetzt (**VOR** dem Build!) | `package.json` = Zielversion, Tag existiert noch nicht |
+| Build erfolgreich | `bun run build` |
+| Dist-Version stimmt | `dist/{{PLUGIN_DIR_NAME}}/package.json` enthält die neue Versionsnummer |
+| ZIP + tar.gz erstellt | Dateiname exakt `{{PLUGIN_DIR_NAME}}.zip/.tar.gz` |
+| Release Notes geschrieben | `dist/RELEASE_NOTES.md` |
+| Commit + Tag + Push | git-Agent: annotierter Tag, main + nur dieser Tag gepusht |
+| GitHub Release erstellt | `gh release create`, Titel exakt der Tag |
+| Release geprüft | `gh release view vX.Y.Z --json name,isPrerelease,assets` |
+{{RELEASE_CUSTOM_CHECKLIST_BLOCK}}
+{{#if DOD_REQ_TRACEABILITY}}
+REQ-Referenz (`REQ-<AREA>-<NN>`) im Release-Commit setzen.
+{{/if}}
 
 ---
 

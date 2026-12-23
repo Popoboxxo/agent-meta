@@ -58,13 +58,19 @@ dod-preset: full
 rules-preset: default
 
 # Conventions-Preset steuert Namens-/Versionierungs-Konventionen (release.md, git.md):
+# Ein hier gesetzter Wert schlägt den Plattform-Default (platform-configs/<plattform>.defaults.yaml).
 conventions-preset: default  # oder: calver, conventional-strict — siehe config/conventions-presets.yaml
 
 # Einzelne Conventions überschreiben (optional) — z.B. Sprache für GitHub-Issues,
-# die der feedback-Agent für dieses Projekt erstellt (Default: english):
+# die der feedback-Agent für dieses Projekt erstellt (Default: english), oder das
+# CHANGELOG-Format. Listen ersetzen die Preset-Liste komplett:
 # conventions:
 #   issues:
 #     language: deutsch
+#   release:
+#     changelog:
+#       sections: [Added, Changed, Fixed]
+#       entry_prefix: ""         # unset = "REQ-xxx: " nur bei aktiver REQ-Traceability
 
 # ──────────────────────────────────────────────────────────────────────────────
 # Issue-Konventionen (optional, additiv) — SPEC issue-label-taxonomy (Issue #1188)
@@ -156,11 +162,11 @@ dod:
 #     dockerfile: Dockerfile          # gate-spezifischer Key, wird vom Gate-Skript gelesen
 #   my-custom-gate: false             # projekteigenes Gate: hooks/*/release-gates/my-custom-gate.sh
 
-# Release-Checkliste: strukturierte Punkte für den release-Agenten (opt-in, Default off).
+# Release-Checkliste: strukturierte Punkte für den release-Agenten (Default advisory).
 # Unabhängig von 'release-gates': Gates (Schritt 0) bleiben in JEDEM Modus hart, der Modus
-# steuert nur die Bewertung der Checklistenpunkte. Ohne diesen Block bleibt release.md
-# byte-identisch. Schema (Autorität für Felder/Enum): config/project-config.schema.json
-# / Structured release checklist, opt-in; the mode only affects item evaluation, never the
+# steuert nur die Bewertung der Checklistenpunkte. Ohne diesen Block gilt advisory;
+# mode: "off" schaltet die Checkliste ab. Schema (Autorität für Felder/Enum): config/project-config.schema.json
+# / Structured release checklist, default advisory; the mode only affects item evaluation, never the
 # hard pre-release gates. Script items must be side-effect free (they also run in check-only).
 # release-checklist:
 #   mode: "advisory"                # off | advisory | strict — quoten (unquoted off/on = YAML-Bool)

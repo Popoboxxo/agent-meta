@@ -72,14 +72,15 @@ HACS liest die Version aus den **GitHub Releases** und aus `{{VERSION_FILE}}` �
 
 ```bash
 # 1. Tag setzen (muss der Version in {{VERSION_FILE}} entsprechen)
-git tag -a v1.2.3 -m "Release v1.2.3"
+git tag -a v1.2.3 -m "v1.2.3"
 
-# 2. Tag pushen
+# 2. Nur diesen Tag pushen
 git push origin v1.2.3
 ```
 
 3. **GitHub Release erstellen** (aus dem Tag) mit den Changelog-Einträgen als
-   Release Notes — erst damit erkennt HACS die neue Version.
+   Release Notes — erst damit erkennt HACS die neue Version. Titel exakt der Tag;
+   Betas (`v1.3.0b0`) als Pre-Release markieren.
 4. **HACS-Sync abwarten:** HACS synchronisiert neue Releases mit Verzögerung
    (typischerweise bis zu ~24 h). Die Version erscheint nicht sofort bei den
    Nutzern.
