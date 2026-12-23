@@ -6,6 +6,7 @@ No live IdP is involved; the claim shapes follow the vendors' documentation.
 
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
@@ -15,6 +16,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
 from lib import fleet_auth  # noqa: E402
+from lib.config import _validate_fleet_auth  # noqa: E402
 
 from tests._fleet_auth_helpers import NOW, claims, make_jwks, make_jwt  # noqa: E402
 
@@ -89,3 +91,24 @@ def test_invalid_audience_is_config_error(bad) -> None:
     with pytest.raises(fleet_auth.FleetAuthError) as exc_info:
         fleet_auth.auth_config_from_mapping({"oidc": {"audience": bad}})
     assert exc_info.value.code == "config_invalid"
+
+
+@pytest.mark.parametrize("audience,warns", [
+    ("a", False), (["a", "b"], False), ("", True), ([], True), ([""], True), (5, True)])
+def test_sync_warning_accepts_audience_list(audience, warns, capsys) -> None:
+    _validate_fleet_auth({"auth": {"oidc": {
+        "enabled": True, "issuer": "https://idp.test", "audience": audience}}},
+        Path("p.yaml"))
+    assert ("auth.oidc.audience" in capsys.readouterr().err) is warns
+
+
+@pytest.mark.parametrize("name", ["audience", "role_claim"])
+def test_schema_accepts_string_or_non_empty_list(name) -> None:
+    jsonschema = pytest.importorskip("jsonschema")
+    schema = json.loads((REPO_ROOT / "config/project-config.schema.json")
+                        .read_text(encoding="utf-8"))
+    field = schema["properties"]["auth"]["properties"]["oidc"]["properties"][name]
+    validator = jsonschema.Draft7Validator(field)
+    assert validator.is_valid("a") and validator.is_valid(["a", "b"])
+    for bad in ([], [""], [1], 5, {"a": "b"}):
+        assert not validator.is_valid(bad)
