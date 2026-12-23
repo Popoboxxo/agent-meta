@@ -219,8 +219,50 @@ def test_fetch_opencode_go_models_namespaces_ids():
     for m in models:
         assert m["provider"] == "opencode-go"
         assert m["id"].startswith("opencode-go/")
-        assert m["input_cost_api"] == 0.0
-        assert m["output_cost_api"] == 0.0
+        # The sample payload carries no ``cost`` block: price stays unknown.
+        assert "input_cost_api" not in m
+        assert "output_cost_api" not in m
+
+
+def test_fetch_opencode_go_models_keeps_live_prices():
+    """Paid Go models keep their endpoint price; free ones stay at 0."""
+    payload = {
+        "data": [
+            {
+                "id": "deepseek-v4.1-flash",
+                "limit": {"context": 1000000},
+                "cost": {"text": {"input": {"price": 0.15}, "output": {"price": 0.6}}},
+            },
+            {
+                "id": "subq-savant-1.4-free",
+                "cost": {"text": {"input": {"price": 0}, "output": {"price": 0}}},
+            },
+        ]
+    }
+    with patch("urllib.request.urlopen", return_value=_make_urlopen_mock(payload)):
+        by_id = {m["id"]: m for m in fetch_opencode_go_models()}
+
+    paid = by_id["opencode-go/deepseek-v4.1-flash"]
+    assert (paid["input_cost_api"], paid["output_cost_api"]) == (0.15, 0.6)
+    assert paid["context_length"] == 1000000
+    free = by_id["opencode-go/subq-savant-1.4-free"]
+    assert (free["input_cost_api"], free["output_cost_api"]) == (0.0, 0.0)
+
+
+def test_pricing_overlay_prices_only_free_opencode_go_models():
+    """The overlay must not mask Go list prices with a blanket 0.0 (regression)."""
+    import yaml
+
+    overlay = yaml.safe_load(
+        (Path(__file__).resolve().parent.parent / "config" / "pricing-overlay.yaml")
+        .read_text(encoding="utf-8")
+    )
+    go = overlay["prices"].get("opencode-go", {})
+    assert set(go) == {
+        "opencode-go/beam-contributor",
+        "opencode-go/iceman-contributor-free",
+        "opencode-go/subq-savant-1.4-free",
+    }
 
 
 def test_fetch_opencode_go_models_blacklist_matches_both_forms():

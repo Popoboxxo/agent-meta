@@ -374,20 +374,42 @@ def fetch_opencode_zen_models(
                 continue
 
             display_name = raw_id.replace("-", " ").title()
-            context_length = m.get("context_length")
+            # The live endpoint reports the window as ``limit.context``.
+            context_length = m.get("context_length") or (m.get("limit") or {}).get("context")
 
-            models.append({
+            item: dict[str, Any] = {
                 "id": namespaced_id,
                 "name": display_name,
                 "provider": "opencode-zen",
-                "input_cost_api": 0.0,
-                "output_cost_api": 0.0,
                 "context_length": context_length,
                 "tier": "Standard",
-            })
+            }
+            input_cost, output_cost = _opencode_text_prices(m)
+            if input_cost is not None:
+                item["input_cost_api"] = input_cost
+            if output_cost is not None:
+                item["output_cost_api"] = output_cost
+            models.append(item)
     except Exception as e:  # noqa: BLE001
         return _fetch_failed("fetch_opencode_zen_models", e)
     return models
+
+
+def _opencode_text_prices(model: dict[str, Any]) -> tuple[float | None, float | None]:
+    """Base USD/MTok text prices from an OpenCode ``cost`` block (None = unknown).
+
+    shortcut: context overrides and time-of-day multipliers are ignored (base
+    price only), upgrade if the registry ever models tiered pricing.
+    """
+    text = (model.get("cost") or {}).get("text") or {}
+
+    def _price(side: str) -> float | None:
+        value = (text.get(side) or {}).get("price")
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return None
+        return float(value)
+
+    return _price("input"), _price("output")
 
 
 def fetch_opencode_go_models(
@@ -426,17 +448,25 @@ def fetch_opencode_go_models(
                 continue
 
             display_name = raw_id.replace("-", " ").title()
-            context_length = m.get("context_length")
+            # The live endpoint reports the window as ``limit.context``.
+            context_length = m.get("context_length") or (m.get("limit") or {}).get("context")
 
-            models.append({
+            item: dict[str, Any] = {
                 "id": namespaced_id,
                 "name": display_name,
                 "provider": "opencode-go",
-                "input_cost_api": 0.0,
-                "output_cost_api": 0.0,
                 "context_length": context_length,
                 "tier": "Standard",
-            })
+            }
+            # Go is a subscription whose usage is metered at list price, so the
+            # endpoint's base text price is kept; an absent price stays unknown
+            # (no key) instead of being faked as free.
+            input_cost, output_cost = _opencode_text_prices(m)
+            if input_cost is not None:
+                item["input_cost_api"] = input_cost
+            if output_cost is not None:
+                item["output_cost_api"] = output_cost
+            models.append(item)
     except Exception as e:  # noqa: BLE001
         return _fetch_failed("fetch_opencode_go_models", e)
     return models
