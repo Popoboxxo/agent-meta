@@ -197,8 +197,8 @@ def _verify_rs256(signing_input: bytes, signature: bytes,
         raise FleetAuthError(ERROR_INVALID_TOKEN, "signature verification failed")
 
 
-def _validate_claims(claims: Mapping[str, Any], issuer: str, audience: str,
-                     leeway: int, now: float) -> None:
+def _validate_claims(claims: Mapping[str, Any], issuer: str,
+                     accepted: tuple[str, ...], leeway: int, now: float) -> None:
     """Enforce required claims, issuer, audience and the time window."""
     for name in _REQUIRED_CLAIMS:
         if name not in claims:
@@ -219,7 +219,7 @@ def _validate_claims(claims: Mapping[str, Any], issuer: str, audience: str,
     if _normalize_issuer(claims["iss"]) != _normalize_issuer(issuer):
         raise FleetAuthError(ERROR_JWT_ISSUER_MISMATCH,
                              "token issuer does not match auth.oidc.issuer")
-    if audience not in audiences:
+    if not set(accepted) & set(audiences):
         raise FleetAuthError(ERROR_JWT_AUDIENCE_MISMATCH,
                              "token audience does not match auth.oidc.audience")
     nbf = claims.get("nbf")
@@ -246,8 +246,8 @@ class OidcValidator:
     unknown-kid flood cannot amplify into one network fetch per token.
     """
 
-    def __init__(self, issuer: str, audience: str, jwks: Mapping[str, Any],
-                 leeway: int = 30, *,
+    def __init__(self, issuer: str, audience: str | Sequence[str],
+                 jwks: Mapping[str, Any], leeway: int = 30, *,
                  role_claim: str | Sequence[str] = DEFAULT_ROLE_CLAIM,
                  role_map: Mapping[str, str] | None = None,
                  clock: Callable[[], float] = time.time,
@@ -256,10 +256,12 @@ class OidcValidator:
                  min_refresh_interval: float = MIN_REFRESH_INTERVAL) -> None:
         if not isinstance(issuer, str) or not issuer.strip():
             raise ValueError("issuer is required")
-        if not isinstance(audience, str) or not audience.strip():
+        audiences = (audience,) if isinstance(audience, str) else tuple(audience or ())
+        if not audiences or not all(
+                isinstance(item, str) and item.strip() for item in audiences):
             raise ValueError("audience is required")
         self._issuer = issuer.strip()
-        self._audience = audience.strip()
+        self._audiences = tuple(item.strip() for item in audiences)
         self._jwks = jwks
         self._leeway = max(0, int(leeway))
         self._role_claim = role_claim or DEFAULT_ROLE_CLAIM
@@ -331,7 +333,7 @@ class OidcValidator:
             raise FleetAuthError(ERROR_INVALID_TOKEN, "token is not a JWT") from exc
         _verify_rs256(signing_bytes, signature, key)
         claims = _json_object(_b64url_decode(parts[1]), "JWT payload")
-        _validate_claims(claims, self._issuer, self._audience,
+        _validate_claims(claims, self._issuer, self._audiences,
                          self._leeway, self._clock())
         return claims
 
@@ -504,7 +506,7 @@ class OidcConfig:
 
     enabled: bool = False
     issuer: str = ""
-    audience: str = ""
+    audience: str | tuple[str, ...] = ""
     jwks_uri: str = ""
     role_claim: str | tuple[str, ...] = DEFAULT_ROLE_CLAIM
     role_map: Mapping[str, str] = field(
@@ -599,7 +601,8 @@ def auth_config_from_mapping(auth: Any) -> AuthConfig:
     oidc = OidcConfig(
         enabled=_require_bool(raw_oidc.get("enabled"), "auth.oidc.enabled", False),
         issuer=_require_str(raw_oidc.get("issuer"), "auth.oidc.issuer"),
-        audience=_require_str(raw_oidc.get("audience"), "auth.oidc.audience"),
+        audience=_require_str_or_list(
+            raw_oidc.get("audience"), "auth.oidc.audience"),
         jwks_uri=_require_str(raw_oidc.get("jwks_uri"), "auth.oidc.jwks_uri"),
         role_claim=_require_str_or_list(
             raw_oidc.get("role_claim"), "auth.oidc.role_claim") or DEFAULT_ROLE_CLAIM,

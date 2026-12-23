@@ -16,7 +16,7 @@ sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
 from lib import fleet_auth  # noqa: E402
 
-from tests._fleet_auth_helpers import claims  # noqa: E402
+from tests._fleet_auth_helpers import NOW, claims, make_jwks, make_jwt  # noqa: E402
 
 ZITADEL = "urn:zitadel:iam:org:project:roles"
 CASES = [
@@ -59,4 +59,33 @@ def test_claim_path_through_a_non_object_grants_nothing(value) -> None:
 def test_invalid_role_claim_is_config_error(bad) -> None:
     with pytest.raises(fleet_auth.FleetAuthError) as exc_info:
         fleet_auth.auth_config_from_mapping({"oidc": {"role_claim": bad}})
+    assert exc_info.value.code == "config_invalid"
+
+
+@pytest.mark.parametrize("aud,ok", [
+    ("web", True), (["api", "x"], True), ("x", False), ([], False)])
+def test_audience_list(aud, ok) -> None:
+    config = fleet_auth.auth_config_from_mapping(
+        {"oidc": {"audience": ["web", "api"]}})
+    validator = fleet_auth.OidcValidator(
+        "https://idp.test", config.oidc.audience, make_jwks(), clock=lambda: NOW)
+    token = make_jwt(claims(aud=aud))
+    if ok:
+        assert validator.verify(token)["aud"] == aud
+    else:
+        with pytest.raises(fleet_auth.FleetAuthError) as exc_info:
+            validator.verify(token)
+        assert exc_info.value.code == "jwt_audience_mismatch"
+
+
+@pytest.mark.parametrize("bad", ["", " ", [], ["web", ""], ["web", 1], None])
+def test_empty_audience_is_refused_by_the_validator(bad) -> None:
+    with pytest.raises(ValueError, match="audience"):
+        fleet_auth.OidcValidator("https://idp.test", bad, make_jwks())
+
+
+@pytest.mark.parametrize("bad", [[], [""], [1], {"a": "b"}, 5])
+def test_invalid_audience_is_config_error(bad) -> None:
+    with pytest.raises(fleet_auth.FleetAuthError) as exc_info:
+        fleet_auth.auth_config_from_mapping({"oidc": {"audience": bad}})
     assert exc_info.value.code == "config_invalid"
