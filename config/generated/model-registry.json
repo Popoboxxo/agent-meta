@@ -1,17 +1,17 @@
 {
   "models": [
     {
-      "id": "claude-fable-5-1",
-      "name": "Claude Fable 5.1",
+      "id": "claude-fable-5-2",
+      "name": "Claude Fable 5.2",
       "provider": "anthropic",
-      "input_cost_api": 10.0,
-      "output_cost_api": 50.0,
+      "input_cost_api": 8.0,
+      "output_cost_api": 40.0,
       "context_length": 1000000,
       "tier": "Standard"
     },
     {
-      "id": "claude-opus-5-5",
-      "name": "Claude Opus 5.5",
+      "id": "claude-opus-5-6",
+      "name": "Claude Opus 5.6",
       "provider": "anthropic",
       "input_cost_api": 4.0,
       "output_cost_api": 20.0,
@@ -19,8 +19,8 @@
       "tier": "Standard"
     },
     {
-      "id": "claude-sonnet-5-5",
-      "name": "Claude Sonnet 5.5",
+      "id": "claude-sonnet-5-6",
+      "name": "Claude Sonnet 5.6",
       "provider": "anthropic",
       "input_cost_api": 2.0,
       "output_cost_api": 10.0,
@@ -37,11 +37,74 @@
       "tier": "Standard"
     },
     {
+      "id": "anthropic/claude-opus-5.6:batch",
+      "name": "Anthropic: Claude Opus 5.6 (batch)",
+      "provider": "anthropic",
+      "input_cost_api": 2.0,
+      "output_cost_api": 10.0,
+      "context_length": 1000000,
+      "tier": "Standard"
+    },
+    {
+      "id": "anthropic/claude-sonnet-5.6:batch",
+      "name": "Anthropic: Claude Sonnet 5.6 (batch)",
+      "provider": "anthropic",
+      "input_cost_api": 1.0,
+      "output_cost_api": 5.0,
+      "context_length": 1000000,
+      "tier": "Standard"
+    },
+    {
+      "id": "anthropic/claude-fable-5.2:batch",
+      "name": "Anthropic: Claude Fable 5.2 (batch)",
+      "provider": "anthropic",
+      "input_cost_api": 4.0,
+      "output_cost_api": 20.0,
+      "context_length": 1000000,
+      "tier": "Standard"
+    },
+    {
+      "id": "anthropic/claude-mythos-5.2",
+      "name": "Anthropic: Claude Mythos 5.2",
+      "provider": "anthropic",
+      "input_cost_api": 8.0,
+      "output_cost_api": 40.0,
+      "context_length": 1000000,
+      "tier": "Standard"
+    },
+    {
+      "id": "anthropic/claude-mythos-5",
+      "name": "Anthropic: Claude Mythos 5",
+      "provider": "anthropic",
+      "input_cost_api": 10.0,
+      "output_cost_api": 50.0,
+      "context_length": 1000000,
+      "tier": "Standard"
+    },
+    {
+      "id": "anthropic/claude-mythos-5.1",
+      "name": "Anthropic: Claude Mythos 5.1",
+      "provider": "anthropic",
+      "input_cost_api": 10.0,
+      "output_cost_api": 50.0,
+      "context_length": 1000000,
+      "tier": "Standard"
+    },
+    {
       "id": "anthropic/claude-haiku-5.5:batch",
       "name": "Anthropic: Claude Haiku 5.5 (batch)",
       "provider": "anthropic",
       "input_cost_api": 0.049999999999999996,
       "output_cost_api": 0.25,
+      "context_length": 1000000,
+      "tier": "Standard"
+    },
+    {
+      "id": "anthropic/claude-sonnet-5.5",
+      "name": "Anthropic: Claude Sonnet 5.5",
+      "provider": "anthropic",
+      "input_cost_api": 2.0,
+      "output_cost_api": 10.0,
       "context_length": 1000000,
       "tier": "Standard"
     },
@@ -55,11 +118,29 @@
       "tier": "Standard"
     },
     {
+      "id": "anthropic/claude-opus-5.5",
+      "name": "Anthropic: Claude Opus 5.5",
+      "provider": "anthropic",
+      "input_cost_api": 4.0,
+      "output_cost_api": 20.0,
+      "context_length": 1000000,
+      "tier": "Standard"
+    },
+    {
       "id": "anthropic/claude-opus-5.5:batch",
       "name": "Anthropic: Claude Opus 5.5 (batch)",
       "provider": "anthropic",
       "input_cost_api": 2.0,
       "output_cost_api": 10.0,
+      "context_length": 1000000,
+      "tier": "Standard"
+    },
+    {
+      "id": "anthropic/claude-fable-5.1",
+      "name": "Anthropic: Claude Fable 5.1",
+      "provider": "anthropic",
+      "input_cost_api": 10.0,
+      "output_cost_api": 50.0,
       "context_length": 1000000,
       "tier": "Standard"
     },
@@ -226,15 +307,6 @@
       "tier": "Standard"
     },
     {
-      "id": "anthropic/claude-sonnet-4.5:batch",
-      "name": "Anthropic: Claude Sonnet 4.5 (batch)",
-      "provider": "anthropic",
-      "input_cost_api": 1.5,
-      "output_cost_api": 7.5,
-      "context_length": 1000000,
-      "tier": "Standard"
-    },
-    {
       "id": "anthropic/claude-opus-4.1",
       "name": "Anthropic: Claude Opus 4.1",
       "provider": "anthropic",
@@ -253,418 +325,1159 @@
       "tier": "Standard"
     },
     {
-      "id": "anthropic/claude-sonnet-4",
-      "name": "Anthropic: Claude Sonnet 4",
-      "provider": "anthropic",
-      "input_cost_api": 3.0,
-      "output_cost_api": 15.0,
-      "context_length": 200000,
-      "tier": "Standard"
-    },
-    {
-      "id": "opencode-go/minimax-m3",
-      "name": "Minimax M3",
+      "id": "opencode-go/deepseek-v4.1-flash",
+      "name": "Deepseek V4.1 Flash",
       "provider": "opencode-go",
-      "input_cost_api": 0.0,
-      "output_cost_api": 0.0,
-      "context_length": null,
-      "tier": "Standard"
-    },
-    {
-      "id": "opencode-go/minimax-m2.7",
-      "name": "Minimax M2.7",
-      "provider": "opencode-go",
-      "input_cost_api": 0.0,
-      "output_cost_api": 0.0,
-      "context_length": null,
-      "tier": "Standard"
-    },
-    {
-      "id": "opencode-go/minimax-m2.5",
-      "name": "Minimax M2.5",
-      "provider": "opencode-go",
-      "input_cost_api": 0.0,
-      "output_cost_api": 0.0,
-      "context_length": null,
-      "tier": "Standard"
-    },
-    {
-      "id": "opencode-go/kimi-k3",
-      "name": "Kimi K3",
-      "provider": "opencode-go",
-      "input_cost_api": 0.0,
-      "output_cost_api": 0.0,
-      "context_length": null,
-      "tier": "Standard"
-    },
-    {
-      "id": "opencode-go/kimi-k2.7-code",
-      "name": "Kimi K2.7 Code",
-      "provider": "opencode-go",
-      "input_cost_api": 0.0,
-      "output_cost_api": 0.0,
-      "context_length": null,
-      "tier": "Standard"
-    },
-    {
-      "id": "opencode-go/kimi-k2.6",
-      "name": "Kimi K2.6",
-      "provider": "opencode-go",
-      "input_cost_api": 0.0,
-      "output_cost_api": 0.0,
-      "context_length": null,
-      "tier": "Standard"
-    },
-    {
-      "id": "opencode-go/longcat-2.0",
-      "name": "Longcat 2.0",
-      "provider": "opencode-go",
-      "input_cost_api": 0.0,
-      "output_cost_api": 0.0,
-      "context_length": null,
-      "tier": "Standard"
-    },
-    {
-      "id": "opencode-go/kimi-k2.5",
-      "name": "Kimi K2.5",
-      "provider": "opencode-go",
-      "input_cost_api": 0.0,
-      "output_cost_api": 0.0,
-      "context_length": null,
-      "tier": "Standard"
-    },
-    {
-      "id": "opencode-go/glm-5.2",
-      "name": "Glm 5.2",
-      "provider": "opencode-go",
-      "input_cost_api": 0.0,
-      "output_cost_api": 0.0,
-      "context_length": null,
-      "tier": "Standard"
-    },
-    {
-      "id": "opencode-go/glm-5.3-flash",
-      "name": "Glm 5.3 Flash",
-      "provider": "opencode-go",
-      "input_cost_api": 0.0,
-      "output_cost_api": 0.0,
-      "context_length": null,
-      "tier": "Standard"
-    },
-    {
-      "id": "opencode-go/glm-5.3",
-      "name": "Glm 5.3",
-      "provider": "opencode-go",
-      "input_cost_api": 0.0,
-      "output_cost_api": 0.0,
-      "context_length": null,
-      "tier": "Standard"
-    },
-    {
-      "id": "opencode-go/glm-5.1",
-      "name": "Glm 5.1",
-      "provider": "opencode-go",
-      "input_cost_api": 0.0,
-      "output_cost_api": 0.0,
-      "context_length": null,
-      "tier": "Standard"
-    },
-    {
-      "id": "opencode-go/glm-5",
-      "name": "Glm 5",
-      "provider": "opencode-go",
-      "input_cost_api": 0.0,
-      "output_cost_api": 0.0,
-      "context_length": null,
-      "tier": "Standard"
+      "context_length": 1000000,
+      "tier": "Standard",
+      "input_cost_api": 0.15,
+      "output_cost_api": 0.6
     },
     {
       "id": "opencode-go/deepseek-v4-pro",
       "name": "Deepseek V4 Pro",
       "provider": "opencode-go",
-      "input_cost_api": 0.0,
-      "output_cost_api": 0.0,
-      "context_length": null,
-      "tier": "Standard"
+      "context_length": 1000000,
+      "tier": "Standard",
+      "input_cost_api": 0.66,
+      "output_cost_api": 1.98
     },
     {
-      "id": "opencode-go/deepseek-v4-flash",
-      "name": "Deepseek V4 Flash",
+      "id": "opencode-go/glm-5.3",
+      "name": "Glm 5.3",
       "provider": "opencode-go",
-      "input_cost_api": 0.0,
-      "output_cost_api": 0.0,
-      "context_length": null,
-      "tier": "Standard"
-    },
-    {
-      "id": "opencode-go/deepseek-flash",
-      "name": "Deepseek Flash",
-      "provider": "opencode-go",
-      "input_cost_api": 0.0,
-      "output_cost_api": 0.0,
-      "context_length": null,
-      "tier": "Standard"
-    },
-    {
-      "id": "opencode-go/deepseek-v4.1-flash",
-      "name": "Deepseek V4.1 Flash",
-      "provider": "opencode-go",
-      "input_cost_api": 0.0,
-      "output_cost_api": 0.0,
-      "context_length": null,
-      "tier": "Standard"
-    },
-    {
-      "id": "opencode-go/deepseek-v4-flash-vision-exp",
-      "name": "Deepseek V4 Flash Vision Exp",
-      "provider": "opencode-go",
-      "input_cost_api": 0.0,
-      "output_cost_api": 0.0,
-      "context_length": null,
-      "tier": "Standard"
-    },
-    {
-      "id": "opencode-go/qwen3.7-max",
-      "name": "Qwen3.7 Max",
-      "provider": "opencode-go",
-      "input_cost_api": 0.0,
-      "output_cost_api": 0.0,
-      "context_length": null,
-      "tier": "Standard"
-    },
-    {
-      "id": "opencode-go/qwen3.8-max",
-      "name": "Qwen3.8 Max",
-      "provider": "opencode-go",
-      "input_cost_api": 0.0,
-      "output_cost_api": 0.0,
-      "context_length": null,
-      "tier": "Standard"
-    },
-    {
-      "id": "opencode-go/qwen3.8-flash",
-      "name": "Qwen3.8 Flash",
-      "provider": "opencode-go",
-      "input_cost_api": 0.0,
-      "output_cost_api": 0.0,
-      "context_length": null,
-      "tier": "Standard"
-    },
-    {
-      "id": "opencode-go/qwen3.7-plus",
-      "name": "Qwen3.7 Plus",
-      "provider": "opencode-go",
-      "input_cost_api": 0.0,
-      "output_cost_api": 0.0,
-      "context_length": null,
-      "tier": "Standard"
-    },
-    {
-      "id": "opencode-go/qwen3.6-plus",
-      "name": "Qwen3.6 Plus",
-      "provider": "opencode-go",
-      "input_cost_api": 0.0,
-      "output_cost_api": 0.0,
-      "context_length": null,
-      "tier": "Standard"
-    },
-    {
-      "id": "opencode-go/qwen3.5-plus",
-      "name": "Qwen3.5 Plus",
-      "provider": "opencode-go",
-      "input_cost_api": 0.0,
-      "output_cost_api": 0.0,
-      "context_length": null,
-      "tier": "Standard"
-    },
-    {
-      "id": "opencode-go/mimo-v2-pro",
-      "name": "Mimo V2 Pro",
-      "provider": "opencode-go",
-      "input_cost_api": 0.0,
-      "output_cost_api": 0.0,
-      "context_length": null,
-      "tier": "Standard"
-    },
-    {
-      "id": "opencode-go/mimo-v2-omni",
-      "name": "Mimo V2 Omni",
-      "provider": "opencode-go",
-      "input_cost_api": 0.0,
-      "output_cost_api": 0.0,
-      "context_length": null,
-      "tier": "Standard"
-    },
-    {
-      "id": "opencode-go/mimo-v2.6-pro",
-      "name": "Mimo V2.6 Pro",
-      "provider": "opencode-go",
-      "input_cost_api": 0.0,
-      "output_cost_api": 0.0,
-      "context_length": null,
-      "tier": "Standard"
-    },
-    {
-      "id": "opencode-go/mimo-v2.6-flash",
-      "name": "Mimo V2.6 Flash",
-      "provider": "opencode-go",
-      "input_cost_api": 0.0,
-      "output_cost_api": 0.0,
-      "context_length": null,
-      "tier": "Standard"
-    },
-    {
-      "id": "opencode-go/longcat-2.5-preview-free",
-      "name": "Longcat 2.5 Preview Free",
-      "provider": "opencode-go",
-      "input_cost_api": 0.0,
-      "output_cost_api": 0.0,
-      "context_length": null,
-      "tier": "Standard"
-    },
-    {
-      "id": "opencode-go/step-5-preview-free",
-      "name": "Step 5 Preview Free",
-      "provider": "opencode-go",
-      "input_cost_api": 0.0,
-      "output_cost_api": 0.0,
-      "context_length": null,
-      "tier": "Standard"
-    },
-    {
-      "id": "opencode-go/mimo-v2.5-pro",
-      "name": "Mimo V2.5 Pro",
-      "provider": "opencode-go",
-      "input_cost_api": 0.0,
-      "output_cost_api": 0.0,
-      "context_length": null,
-      "tier": "Standard"
-    },
-    {
-      "id": "opencode-go/mimo-v2.5",
-      "name": "Mimo V2.5",
-      "provider": "opencode-go",
-      "input_cost_api": 0.0,
-      "output_cost_api": 0.0,
-      "context_length": null,
-      "tier": "Standard"
-    },
-    {
-      "id": "opencode-go/hy4-preview",
-      "name": "Hy4 Preview",
-      "provider": "opencode-go",
-      "input_cost_api": 0.0,
-      "output_cost_api": 0.0,
-      "context_length": null,
-      "tier": "Standard"
-    },
-    {
-      "id": "opencode-go/hy3",
-      "name": "Hy3",
-      "provider": "opencode-go",
-      "input_cost_api": 0.0,
-      "output_cost_api": 0.0,
-      "context_length": null,
-      "tier": "Standard"
-    },
-    {
-      "id": "opencode-go/hy3-preview",
-      "name": "Hy3 Preview",
-      "provider": "opencode-go",
-      "input_cost_api": 0.0,
-      "output_cost_api": 0.0,
-      "context_length": null,
-      "tier": "Standard"
-    },
-    {
-      "id": "opencode-go/claude-haiku-5-5",
-      "name": "Claude Haiku 5 5",
-      "provider": "opencode-go",
-      "input_cost_api": 0.0,
-      "output_cost_api": 0.0,
-      "context_length": null,
-      "tier": "Standard"
-    },
-    {
-      "id": "opencode-go/gpt-5.6-luna",
-      "name": "Gpt 5.6 Luna",
-      "provider": "opencode-go",
-      "input_cost_api": 0.0,
-      "output_cost_api": 0.0,
-      "context_length": null,
-      "tier": "Standard"
-    },
-    {
-      "id": "opencode-go/grok-4.5",
-      "name": "Grok 4.5",
-      "provider": "opencode-go",
-      "input_cost_api": 0.0,
-      "output_cost_api": 0.0,
-      "context_length": null,
-      "tier": "Standard"
+      "context_length": 1000000,
+      "tier": "Standard",
+      "input_cost_api": 1.4,
+      "output_cost_api": 4.4
     },
     {
       "id": "opencode-go/grok-4.7",
       "name": "Grok 4.7",
       "provider": "opencode-go",
-      "input_cost_api": 0.0,
-      "output_cost_api": 0.0,
-      "context_length": null,
-      "tier": "Standard"
+      "context_length": 500000,
+      "tier": "Standard",
+      "input_cost_api": 2.0,
+      "output_cost_api": 6.0
     },
     {
-      "id": "opencode-go/grok-4.6",
-      "name": "Grok 4.6",
+      "id": "opencode-go/glm-5.3-flash",
+      "name": "Glm 5.3 Flash",
       "provider": "opencode-go",
-      "input_cost_api": 0.0,
-      "output_cost_api": 0.0,
-      "context_length": null,
-      "tier": "Standard"
+      "context_length": 1000000,
+      "tier": "Standard",
+      "input_cost_api": 0.15,
+      "output_cost_api": 0.5
     },
     {
-      "id": "opencode-go/muse-spark-1.3-contributor",
-      "name": "Muse Spark 1.3 Contributor",
+      "id": "opencode-go/gpt-5.6-luna",
+      "name": "Gpt 5.6 Luna",
       "provider": "opencode-go",
-      "input_cost_api": 0.0,
-      "output_cost_api": 0.0,
-      "context_length": null,
-      "tier": "Standard"
-    },
-    {
-      "id": "opencode-go/muse-spark-1.2-contributor",
-      "name": "Muse Spark 1.2 Contributor",
-      "provider": "opencode-go",
-      "input_cost_api": 0.0,
-      "output_cost_api": 0.0,
-      "context_length": null,
-      "tier": "Standard"
-    },
-    {
-      "id": "opencode-go/omen-alpha",
-      "name": "Omen Alpha",
-      "provider": "opencode-go",
-      "input_cost_api": 0.0,
-      "output_cost_api": 0.0,
-      "context_length": null,
-      "tier": "Standard"
+      "context_length": 1050000,
+      "tier": "Standard",
+      "input_cost_api": 0.2,
+      "output_cost_api": 1.2
     },
     {
       "id": "opencode-go/gpt-6-luna",
       "name": "Gpt 6 Luna",
       "provider": "opencode-go",
+      "context_length": 1050000,
+      "tier": "Standard",
+      "input_cost_api": 0.1,
+      "output_cost_api": 0.5
+    },
+    {
+      "id": "opencode-go/claude-haiku-5-5",
+      "name": "Claude Haiku 5 5",
+      "provider": "opencode-go",
+      "context_length": 1000000,
+      "tier": "Standard",
+      "input_cost_api": 0.1,
+      "output_cost_api": 0.5
+    },
+    {
+      "id": "opencode-go/kimi-k3",
+      "name": "Kimi K3",
+      "provider": "opencode-go",
+      "context_length": 1048576,
+      "tier": "Standard",
+      "input_cost_api": 3.0,
+      "output_cost_api": 15.0
+    },
+    {
+      "id": "opencode-go/mimo-v2.6-flash",
+      "name": "Mimo V2.6 Flash",
+      "provider": "opencode-go",
+      "context_length": 1048576,
+      "tier": "Standard",
+      "input_cost_api": 0.14,
+      "output_cost_api": 0.28
+    },
+    {
+      "id": "opencode-go/mimo-v2.6-pro",
+      "name": "Mimo V2.6 Pro",
+      "provider": "opencode-go",
+      "context_length": 1048576,
+      "tier": "Standard",
+      "input_cost_api": 0.435,
+      "output_cost_api": 0.87
+    },
+    {
+      "id": "opencode-go/minimax-m3",
+      "name": "Minimax M3",
+      "provider": "opencode-go",
+      "context_length": 1000000,
+      "tier": "Standard",
+      "input_cost_api": 0.3,
+      "output_cost_api": 1.2
+    },
+    {
+      "id": "opencode-go/minimax-m3.1-flash",
+      "name": "Minimax M3.1 Flash",
+      "provider": "opencode-go",
+      "context_length": 1000000,
+      "tier": "Standard",
+      "input_cost_api": 0.15,
+      "output_cost_api": 0.6
+    },
+    {
+      "id": "opencode-go/qwen3.8-max",
+      "name": "Qwen3.8 Max",
+      "provider": "opencode-go",
+      "context_length": 1000000,
+      "tier": "Standard",
+      "input_cost_api": 2.0,
+      "output_cost_api": 6.0
+    },
+    {
+      "id": "opencode-go/qwen3.8-flash",
+      "name": "Qwen3.8 Flash",
+      "provider": "opencode-go",
+      "context_length": 1000000,
+      "tier": "Standard",
+      "input_cost_api": 0.15,
+      "output_cost_api": 0.47
+    },
+    {
+      "id": "opencode-go/qwen3.7-plus",
+      "name": "Qwen3.7 Plus",
+      "provider": "opencode-go",
+      "context_length": 1000000,
+      "tier": "Standard",
+      "input_cost_api": 0.4,
+      "output_cost_api": 1.6
+    },
+    {
+      "id": "opencode-go/kimi-k3.1-pro",
+      "name": "Kimi K3.1 Pro",
+      "provider": "opencode-go",
+      "context_length": 1048576,
+      "tier": "Standard",
+      "input_cost_api": 2.0,
+      "output_cost_api": 10.0
+    },
+    {
+      "id": "opencode-go/iceman-contributor-free",
+      "name": "Iceman Contributor Free",
+      "provider": "opencode-go",
+      "context_length": 1048576,
+      "tier": "Standard",
       "input_cost_api": 0.0,
-      "output_cost_api": 0.0,
-      "context_length": null,
+      "output_cost_api": 0.0
+    },
+    {
+      "id": "opencode-go/gemini-4-argon",
+      "name": "Gemini 4 Argon",
+      "provider": "opencode-go",
+      "context_length": 1048576,
+      "tier": "Standard",
+      "input_cost_api": 4.0,
+      "output_cost_api": 20.0
+    },
+    {
+      "id": "opencode-go/hy4",
+      "name": "Hy4",
+      "provider": "opencode-go",
+      "context_length": 1048576,
+      "tier": "Standard",
+      "input_cost_api": 0.834,
+      "output_cost_api": 2.501
+    },
+    {
+      "id": "opencode-go/qwen4-max",
+      "name": "Qwen4 Max",
+      "provider": "opencode-go",
+      "context_length": 1000000,
+      "tier": "Standard",
+      "input_cost_api": 1.5,
+      "output_cost_api": 4.5
+    },
+    {
+      "id": "opencode-go/longcat-2.5",
+      "name": "Longcat 2.5",
+      "provider": "opencode-go",
+      "context_length": 1000000,
+      "tier": "Standard",
+      "input_cost_api": 0.3,
+      "output_cost_api": 1.2
+    },
+    {
+      "id": "opencode-go/step-5",
+      "name": "Step 5",
+      "provider": "opencode-go",
+      "context_length": 1000000,
+      "tier": "Standard",
+      "input_cost_api": 1.0,
+      "output_cost_api": 2.7
+    },
+    {
+      "id": "opencode-go/jev-1.14",
+      "name": "Jev 1.14",
+      "provider": "opencode-go",
+      "context_length": 64000,
+      "tier": "Standard",
+      "input_cost_api": 0.042,
+      "output_cost_api": 0.0
+    },
+    {
+      "id": "opencode-go/gemini-decision-1",
+      "name": "Gemini Decision 1",
+      "provider": "opencode-go",
+      "context_length": 262144,
+      "tier": "Standard",
+      "input_cost_api": 0.1,
+      "output_cost_api": 0.0
+    },
+    {
+      "id": "opencode-go/gpt-6-luna-decision",
+      "name": "Gpt 6 Luna Decision",
+      "provider": "opencode-go",
+      "context_length": 1050000,
+      "tier": "Standard",
+      "input_cost_api": 0.1,
+      "output_cost_api": 0.0
+    },
+    {
+      "id": "opencode-go/text-embedding-3-small",
+      "name": "Text Embedding 3 Small",
+      "provider": "opencode-go",
+      "context_length": 8192,
+      "tier": "Standard",
+      "input_cost_api": 0.02,
+      "output_cost_api": 0.0
+    },
+    {
+      "id": "opencode-go/qwen3-embedding-8b",
+      "name": "Qwen3 Embedding 8B",
+      "provider": "opencode-go",
+      "context_length": 32768,
+      "tier": "Standard",
+      "input_cost_api": 0.01,
+      "output_cost_api": 0.0
+    },
+    {
+      "id": "opencode-go/gemini-embedding-2",
+      "name": "Gemini Embedding 2",
+      "provider": "opencode-go",
+      "context_length": 8192,
+      "tier": "Standard",
+      "input_cost_api": 0.2,
+      "output_cost_api": 0.0
+    },
+    {
+      "id": "opencode-go/hy4-flash",
+      "name": "Hy4 Flash",
+      "provider": "opencode-go",
+      "context_length": 1048576,
+      "tier": "Standard",
+      "input_cost_api": 0.07,
+      "output_cost_api": 0.281
+    },
+    {
+      "id": "opencode-go/beam-contributor",
+      "name": "Beam Contributor",
+      "provider": "opencode-go",
+      "context_length": 1048576,
+      "tier": "Standard",
+      "input_cost_api": 0.0,
+      "output_cost_api": 0.0
+    },
+    {
+      "id": "opencode-go/glm-5.4",
+      "name": "Glm 5.4",
+      "provider": "opencode-go",
+      "context_length": 1000000,
+      "tier": "Standard",
+      "input_cost_api": 1.4,
+      "output_cost_api": 4.4
+    },
+    {
+      "id": "opencode-go/minimax-m4",
+      "name": "Minimax M4",
+      "provider": "opencode-go",
+      "context_length": 1000000,
+      "tier": "Standard",
+      "input_cost_api": 0.8,
+      "output_cost_api": 3.1
+    },
+    {
+      "id": "opencode-go/subq-savant-1.4-free",
+      "name": "Subq Savant 1.4 Free",
+      "provider": "opencode-go",
+      "context_length": 4194304,
+      "tier": "Standard",
+      "input_cost_api": 0.0,
+      "output_cost_api": 0.0
+    },
+    {
+      "id": "opencode-go/muse-ember-1.1",
+      "name": "Muse Ember 1.1",
+      "provider": "opencode-go",
+      "context_length": 1048576,
+      "tier": "Standard",
+      "input_cost_api": 0.07,
+      "output_cost_api": 0.35
+    },
+    {
+      "id": "opencode-go/deepseek-v4.1-flash-fast",
+      "name": "Deepseek V4.1 Flash Fast",
+      "provider": "opencode-go",
+      "context_length": 1000000,
+      "tier": "Standard",
+      "input_cost_api": 0.3,
+      "output_cost_api": 1.2
+    },
+    {
+      "id": "opencode-go/gemini-decision-2",
+      "name": "Gemini Decision 2",
+      "provider": "opencode-go",
+      "context_length": 262144,
+      "tier": "Standard",
+      "input_cost_api": 0.1,
+      "output_cost_api": 0.0
+    },
+    {
+      "id": "opencode-go/jev-1.16",
+      "name": "Jev 1.16",
+      "provider": "opencode-go",
+      "context_length": 64000,
+      "tier": "Standard",
+      "input_cost_api": 0.021,
+      "output_cost_api": 0.0
+    },
+    {
+      "id": "opencode-go/glm-5.3-fast",
+      "name": "Glm 5.3 Fast",
+      "provider": "opencode-go",
+      "context_length": 1000000,
+      "tier": "Standard",
+      "input_cost_api": 2.8,
+      "output_cost_api": 8.8
+    },
+    {
+      "id": "opencode-go/kimi-k3.1-pro-fast",
+      "name": "Kimi K3.1 Pro Fast",
+      "provider": "opencode-go",
+      "context_length": 1048576,
+      "tier": "Standard",
+      "input_cost_api": 4.0,
+      "output_cost_api": 20.0
+    },
+    {
+      "id": "opencode-go/kimi-k3.2-flash",
+      "name": "Kimi K3.2 Flash",
+      "provider": "opencode-go",
+      "context_length": 1048576,
+      "tier": "Standard",
+      "input_cost_api": 0.3,
+      "output_cost_api": 1.2
+    },
+    {
+      "id": "commandcode/amazon/ergo-1.0",
+      "name": "amazon/ergo-1.0",
+      "provider": "commandcode",
       "tier": "Standard"
     },
     {
-      "id": "opencode-go/space-bunny",
-      "name": "Space Bunny",
-      "provider": "opencode-go",
-      "input_cost_api": 0.0,
-      "output_cost_api": 0.0,
-      "context_length": null,
+      "id": "commandcode/claude-fable-5",
+      "name": "claude-fable-5",
+      "provider": "commandcode",
       "tier": "Standard"
+    },
+    {
+      "id": "commandcode/claude-fable-5-1",
+      "name": "claude-fable-5-1",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/claude-fable-5-2",
+      "name": "claude-fable-5-2",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/claude-haiku-4-5-20251001",
+      "name": "claude-haiku-4-5-20251001",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/claude-haiku-5-5",
+      "name": "claude-haiku-5-5",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/claude-opus-4-7",
+      "name": "claude-opus-4-7",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/claude-opus-4-8",
+      "name": "claude-opus-4-8",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/claude-opus-5",
+      "name": "claude-opus-5",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/claude-opus-5-5",
+      "name": "claude-opus-5-5",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/claude-sonnet-4-6",
+      "name": "claude-sonnet-4-6",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/claude-sonnet-5",
+      "name": "claude-sonnet-5",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/claude-sonnet-5-5",
+      "name": "claude-sonnet-5-5",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/deepseek/deepseek-v4-flash",
+      "name": "deepseek/deepseek-v4-flash",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/deepseek/deepseek-v4-flash-fast",
+      "name": "deepseek/deepseek-v4-flash-fast",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/deepseek/deepseek-v4-flash-vision-exp",
+      "name": "deepseek/deepseek-v4-flash-vision-exp",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/deepseek/deepseek-v4-pro",
+      "name": "deepseek/deepseek-v4-pro",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/deepseek/deepseek-v4.1-flash",
+      "name": "deepseek/deepseek-v4.1-flash",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/deepseek/deepseek-v4.1-flash-fast",
+      "name": "deepseek/deepseek-v4.1-flash-fast",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/deepseek/deepseek-v4.1-flash-ultrafast",
+      "name": "deepseek/deepseek-v4.1-flash-ultrafast",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/google/gemini-3.1-flash-lite",
+      "name": "google/gemini-3.1-flash-lite",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/google/gemini-3.5-flash",
+      "name": "google/gemini-3.5-flash",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/google/gemini-3.5-flash-lite",
+      "name": "google/gemini-3.5-flash-lite",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/google/gemini-3.6-flash",
+      "name": "google/gemini-3.6-flash",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/google/gemini-3.7-flash",
+      "name": "google/gemini-3.7-flash",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/google/gemini-3.8-flash",
+      "name": "google/gemini-3.8-flash",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/google/gemini-4-argon",
+      "name": "google/gemini-4-argon",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/google/gemini-4-carbon",
+      "name": "google/gemini-4-carbon",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/google/gemini-4-neon",
+      "name": "google/gemini-4-neon",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/gpt-5.3-codex",
+      "name": "gpt-5.3-codex",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/gpt-5.4",
+      "name": "gpt-5.4",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/gpt-5.4-mini",
+      "name": "gpt-5.4-mini",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/gpt-5.5",
+      "name": "gpt-5.5",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/gpt-5.6-luna",
+      "name": "gpt-5.6-luna",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/gpt-5.6-sol",
+      "name": "gpt-5.6-sol",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/gpt-5.6-terra",
+      "name": "gpt-5.6-terra",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/gpt-6-astra",
+      "name": "gpt-6-astra",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/gpt-6-luna",
+      "name": "gpt-6-luna",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/gpt-6-sol",
+      "name": "gpt-6-sol",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/gpt-6.1-sol",
+      "name": "gpt-6.1-sol",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/gpt-6.1-terra",
+      "name": "gpt-6.1-terra",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/gpt-6.2-astra",
+      "name": "gpt-6.2-astra",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/gpt-6.2-sol",
+      "name": "gpt-6.2-sol",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/gpt-6.3-astra",
+      "name": "gpt-6.3-astra",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/inclusionai/ling-3.1-flash",
+      "name": "inclusionai/ling-3.1-flash",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/inclusionai/ling-3.1-flash-1019",
+      "name": "inclusionai/ling-3.1-flash-1019",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/meituan/LongCat-2.0",
+      "name": "meituan/LongCat-2.0",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/meta/muse-ember",
+      "name": "meta/muse-ember",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/meta/muse-ember-1.1",
+      "name": "meta/muse-ember-1.1",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/meta/muse-spark-1.1",
+      "name": "meta/muse-spark-1.1",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/meta/muse-spark-1.2",
+      "name": "meta/muse-spark-1.2",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/meta/muse-spark-1.3",
+      "name": "meta/muse-spark-1.3",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/meta/muse-spark-open",
+      "name": "meta/muse-spark-open",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/meta/muse-wonder-1.0",
+      "name": "meta/muse-wonder-1.0",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/minimax/minimax-m3.1-flash",
+      "name": "minimax/minimax-m3.1-flash",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/minimax/minimax-m4",
+      "name": "minimax/minimax-m4",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/MiniMaxAI/MiniMax-M2.5",
+      "name": "MiniMaxAI/MiniMax-M2.5",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/MiniMaxAI/MiniMax-M2.7",
+      "name": "MiniMaxAI/MiniMax-M2.7",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/MiniMaxAI/MiniMax-M3",
+      "name": "MiniMaxAI/MiniMax-M3",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/mistral/mistral-large-4",
+      "name": "mistral/mistral-large-4",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/moonshotai/Kimi-K2.5",
+      "name": "moonshotai/Kimi-K2.5",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/moonshotai/Kimi-K2.6",
+      "name": "moonshotai/Kimi-K2.6",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/moonshotai/Kimi-K2.7-Code",
+      "name": "moonshotai/Kimi-K2.7-Code",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/moonshotai/Kimi-K2.7-Code-Highspeed",
+      "name": "moonshotai/Kimi-K2.7-Code-Highspeed",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/moonshotai/Kimi-K3",
+      "name": "moonshotai/Kimi-K3",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/moonshotai/Kimi-K3.1-Pro",
+      "name": "moonshotai/Kimi-K3.1-Pro",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/nvidia/nemotron-3-ultra-550b-a55b",
+      "name": "nvidia/nemotron-3-ultra-550b-a55b",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/nvidia/nemotron-3.5-super-vl",
+      "name": "nvidia/nemotron-3.5-super-vl",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/ornith/ornith-1.5-122b",
+      "name": "ornith/ornith-1.5-122b",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/Qwen/Qwen3.6-Max-Preview",
+      "name": "Qwen/Qwen3.6-Max-Preview",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/Qwen/Qwen3.6-Plus",
+      "name": "Qwen/Qwen3.6-Plus",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/Qwen/Qwen3.7-Flash",
+      "name": "Qwen/Qwen3.7-Flash",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/Qwen/Qwen3.7-Max",
+      "name": "Qwen/Qwen3.7-Max",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/Qwen/Qwen3.7-Plus",
+      "name": "Qwen/Qwen3.7-Plus",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/Qwen/Qwen3.8-27B",
+      "name": "Qwen/Qwen3.8-27B",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/Qwen/Qwen3.8-Flash",
+      "name": "Qwen/Qwen3.8-Flash",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/Qwen/Qwen3.8-Max",
+      "name": "Qwen/Qwen3.8-Max",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/Qwen/Qwen3.8-Max-0902",
+      "name": "Qwen/Qwen3.8-Max-0902",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/Qwen/Qwen3.8-Max-Prime",
+      "name": "Qwen/Qwen3.8-Max-Prime",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/Qwen/Qwen3.8-Omni-Flash",
+      "name": "Qwen/Qwen3.8-Omni-Flash",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/Qwen/Qwen4-Max",
+      "name": "Qwen/Qwen4-Max",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/recursive/flint-v1.1:free",
+      "name": "recursive/flint-v1.1:free",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/reflection/beam-contributor:free",
+      "name": "reflection/beam-contributor:free",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/sakana/fugu-ultra",
+      "name": "sakana/fugu-ultra",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/stealth/crux-alpha:free",
+      "name": "stealth/crux-alpha:free",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/stealth/glyph-cluster:free",
+      "name": "stealth/glyph-cluster:free",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/stepfun/Step-3.5-Flash",
+      "name": "stepfun/Step-3.5-Flash",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/stepfun/Step-3.7-Flash",
+      "name": "stepfun/Step-3.7-Flash",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/stepfun/Step-5",
+      "name": "stepfun/Step-5",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/stepfun/Step-5-Preview",
+      "name": "stepfun/Step-5-Preview",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/subquadratic/subq-savant-1.4",
+      "name": "subquadratic/subq-savant-1.4",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/subquadratic/subq-savant-1.4:free",
+      "name": "subquadratic/subq-savant-1.4:free",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/tencent/hy3-paid",
+      "name": "tencent/hy3-paid",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/tencent/hy4",
+      "name": "tencent/hy4",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/tencent/hy4-flash",
+      "name": "tencent/hy4-flash",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/tencent/hy4-preview",
+      "name": "tencent/hy4-preview",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/thinkingmachines/inkling",
+      "name": "thinkingmachines/inkling",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/thinkingmachines/inkling-2-mini",
+      "name": "thinkingmachines/inkling-2-mini",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/thinkingmachines/inkling-2-small",
+      "name": "thinkingmachines/inkling-2-small",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/thinkingmachines/inkling-small",
+      "name": "thinkingmachines/inkling-small",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/xai/grok-4.5",
+      "name": "xai/grok-4.5",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/xai/grok-4.6",
+      "name": "xai/grok-4.6",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/xai/grok-4.7",
+      "name": "xai/grok-4.7",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/xiaomi/mimo-v2.6-flash",
+      "name": "xiaomi/mimo-v2.6-flash",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/xiaomi/mimo-v2.6-pro",
+      "name": "xiaomi/mimo-v2.6-pro",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/xiaomi/mimo-v2.6-pro-ultraspeed",
+      "name": "xiaomi/mimo-v2.6-pro-ultraspeed",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/z-ai/glm-5.3-flash",
+      "name": "z-ai/glm-5.3-flash",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/z-ai/glm-5.3-flashx",
+      "name": "z-ai/glm-5.3-flashx",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/zai-org/GLM-5",
+      "name": "zai-org/GLM-5",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/zai-org/GLM-5.1",
+      "name": "zai-org/GLM-5.1",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/zai-org/GLM-5.2",
+      "name": "zai-org/GLM-5.2",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/zai-org/GLM-5.2-Fast",
+      "name": "zai-org/GLM-5.2-Fast",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/zai-org/GLM-5.3",
+      "name": "zai-org/GLM-5.3",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/zai-org/GLM-5.4",
+      "name": "zai-org/GLM-5.4",
+      "provider": "commandcode",
+      "tier": "Standard"
+    },
+    {
+      "id": "opencode/big-pickle",
+      "name": "big-pickle",
+      "provider": "opencode",
+      "tier": "Standard"
+    },
+    {
+      "id": "opencode/deepseek-v4.1-flash-free",
+      "name": "deepseek-v4.1-flash-free",
+      "provider": "opencode",
+      "tier": "Standard"
+    },
+    {
+      "id": "opencode/flint-v1.1-free",
+      "name": "flint-v1.1-free",
+      "provider": "opencode",
+      "tier": "Standard"
+    },
+    {
+      "id": "opencode/hy4-flash-free",
+      "name": "hy4-flash-free",
+      "provider": "opencode",
+      "tier": "Standard"
+    },
+    {
+      "id": "opencode/iceman-free",
+      "name": "iceman-free",
+      "provider": "opencode",
+      "tier": "Standard"
+    },
+    {
+      "id": "opencode/mimo-v2.6-flash-free",
+      "name": "mimo-v2.6-flash-free",
+      "provider": "opencode",
+      "tier": "Standard"
+    },
+    {
+      "id": "opencode/muse-ember-1.1-free",
+      "name": "muse-ember-1.1-free",
+      "provider": "opencode",
+      "tier": "Standard"
+    },
+    {
+      "id": "opencode/nemotron-3.5-lightning-free",
+      "name": "nemotron-3.5-lightning-free",
+      "provider": "opencode",
+      "tier": "Standard"
+    },
+    {
+      "id": "opencode/nemotron-3.5-super-vl-free",
+      "name": "nemotron-3.5-super-vl-free",
+      "provider": "opencode",
+      "tier": "Standard"
+    },
+    {
+      "id": "opencode/subq-savant-1.4-free",
+      "name": "subq-savant-1.4-free",
+      "provider": "opencode",
+      "tier": "Standard"
+    },
+    {
+      "id": "commandcode/claude-sonnet-5-6",
+      "name": "Claude Sonnet 5.6",
+      "provider": "commandcode",
+      "tier": "Standard",
+      "context_length": 1000000
+    },
+    {
+      "id": "commandcode/claude-opus-5-6",
+      "name": "Claude Opus 5.6",
+      "provider": "commandcode",
+      "tier": "Standard",
+      "context_length": 1000000
+    },
+    {
+      "id": "commandcode/google/gemini-helium",
+      "name": "Gemini Helium",
+      "provider": "commandcode",
+      "tier": "Standard",
+      "context_length": 1000000
+    },
+    {
+      "id": "commandcode/mistral/mistral-5-flash",
+      "name": "Mistral 5 Flash",
+      "provider": "commandcode",
+      "tier": "Standard",
+      "context_length": 1048576
+    },
+    {
+      "id": "commandcode/mistral/mistral-5-nano",
+      "name": "Mistral 5 Nano",
+      "provider": "commandcode",
+      "tier": "Standard",
+      "context_length": 1048576
+    },
+    {
+      "id": "commandcode/subquadratic/subq-savant-1.5",
+      "name": "SubQ Savant 1.5",
+      "provider": "commandcode",
+      "tier": "Standard",
+      "context_length": 4194304
     }
   ]
 }
