@@ -33,7 +33,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -128,6 +128,16 @@ def _is_number(value: Any) -> bool:
     """True for a finite JSON number (``bool`` is not a number)."""
     return (isinstance(value, (int, float)) and not isinstance(value, bool)
             and math.isfinite(value))
+
+
+def _claim_value(claims: Mapping[str, Any], claim: str | Sequence[str]) -> Any:
+    """Resolve a claim: a string is one literal key, a sequence walks objects."""
+    value: Any = claims
+    for part in (claim,) if isinstance(claim, str) else claim:
+        if not isinstance(value, Mapping):
+            return None
+        value = value.get(part)
+    return value
 
 
 def _normalize_issuer(value: str) -> str:
@@ -238,7 +248,7 @@ class OidcValidator:
 
     def __init__(self, issuer: str, audience: str, jwks: Mapping[str, Any],
                  leeway: int = 30, *,
-                 role_claim: str = DEFAULT_ROLE_CLAIM,
+                 role_claim: str | Sequence[str] = DEFAULT_ROLE_CLAIM,
                  role_map: Mapping[str, str] | None = None,
                  clock: Callable[[], float] = time.time,
                  refresh: Callable[[], Mapping[str, Any]] | None = None,
@@ -327,11 +337,11 @@ class OidcValidator:
 
     @staticmethod
     def roles(claims: Mapping[str, Any],
-              role_claim: str = DEFAULT_ROLE_CLAIM) -> set[str]:
-        """Extract role *names* from the role-keyed map (or a list) claim."""
+              role_claim: str | Sequence[str] = DEFAULT_ROLE_CLAIM) -> set[str]:
+        """Extract role *names* from a role-keyed map, list or string claim."""
         if not isinstance(claims, Mapping):
             return set()
-        value = claims.get(role_claim)
+        value = _claim_value(claims, role_claim)
         if isinstance(value, Mapping):
             return {str(name) for name in value}  # Zitadel: keys are the roles
         if isinstance(value, str):
@@ -496,7 +506,7 @@ class OidcConfig:
     issuer: str = ""
     audience: str = ""
     jwks_uri: str = ""
-    role_claim: str = DEFAULT_ROLE_CLAIM
+    role_claim: str | tuple[str, ...] = DEFAULT_ROLE_CLAIM
     role_map: Mapping[str, str] = field(
         default_factory=lambda: dict(DEFAULT_ROLE_MAP))
     leeway_seconds: int = 30
@@ -534,6 +544,18 @@ def _require_str(value: Any, name: str, fallback: str = "") -> str:
     if not isinstance(value, str):
         raise FleetAuthError(ERROR_CONFIG_INVALID, f"{name} must be a string")
     return value.strip()
+
+
+def _require_str_or_list(value: Any, name: str) -> str | tuple[str, ...]:
+    """Validate a string (``""`` when absent) or a non-empty list of strings."""
+    if value is None or isinstance(value, str):
+        return _require_str(value, name)
+    if isinstance(value, list) and value and all(
+            isinstance(item, str) and item.strip() for item in value):
+        return tuple(value)
+    raise FleetAuthError(
+        ERROR_CONFIG_INVALID,
+        f"{name} must be a string or a non-empty list of strings")
 
 
 def auth_config_from_mapping(auth: Any) -> AuthConfig:
@@ -579,8 +601,8 @@ def auth_config_from_mapping(auth: Any) -> AuthConfig:
         issuer=_require_str(raw_oidc.get("issuer"), "auth.oidc.issuer"),
         audience=_require_str(raw_oidc.get("audience"), "auth.oidc.audience"),
         jwks_uri=_require_str(raw_oidc.get("jwks_uri"), "auth.oidc.jwks_uri"),
-        role_claim=_require_str(raw_oidc.get("role_claim"), "auth.oidc.role_claim",
-                                DEFAULT_ROLE_CLAIM) or DEFAULT_ROLE_CLAIM,
+        role_claim=_require_str_or_list(
+            raw_oidc.get("role_claim"), "auth.oidc.role_claim") or DEFAULT_ROLE_CLAIM,
         role_map=role_map,
         leeway_seconds=_require_non_negative_int(
             raw_oidc.get("leeway_seconds"), "auth.oidc.leeway_seconds", 30),
