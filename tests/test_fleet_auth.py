@@ -395,6 +395,77 @@ def test_jwks_cache_wraps_fetch_failures() -> None:
     assert _code(exc_info) == "invalid_token"
 
 
+def test_removed_key_is_rejected_after_ttl_and_stale_keys_survive_outage() -> None:
+    clock, document = Clock(0.0), [make_jwks()]
+
+    def fetch(uri: str, timeout: float) -> bytes:
+        if document[0] is None:
+            raise OSError("down")
+        return json.dumps(document[0]).encode()
+
+    cache = fleet_auth.JwksCache("https://idp.test/keys", ttl=300,
+                                 fetch=fetch, clock=clock)
+    validator = _validator(cache.get(), current=cache.get)
+    token = make_jwt(claims())
+    document[0], clock.value = None, 301.0
+    assert validator.verify(token)["sub"] == "user-42"
+    document[0], clock.value = make_jwks(jwk(OTHER_KEY, kid="new")), 307.0
+    with pytest.raises(fleet_auth.FleetAuthError) as exc_info:
+        validator.verify(token)
+    assert _code(exc_info) == "invalid_token"
+
+
+@pytest.mark.parametrize("force", [False, True])
+def test_jwks_cache_keeps_stale_keys_on_unusable_responses(force: bool) -> None:
+    clock, fetch = Clock(0.0), CountingFetch(make_jwks())
+    cache = fleet_auth.JwksCache("https://idp.test/keys", ttl=300,
+                                 fetch=fetch, clock=clock)
+    first = cache.get()
+    fetch.document = {"keys": []}
+    clock.advance(301)
+    assert cache.get(force=force) is first
+    assert len(fetch.calls) == 2
+
+
+def test_jwks_cache_outage_retry_waits_after_a_slow_timeout() -> None:
+    """The cooldown starts when the failed fetch ends, not when it began."""
+    clock, calls = Clock(0.0), []
+
+    def fetch(uri: str, timeout: float) -> bytes:
+        calls.append(uri)
+        if len(calls) > 1:
+            clock.advance(fleet_auth.MIN_REFRESH_INTERVAL)
+            raise OSError("timed out")
+        return json.dumps(make_jwks()).encode()
+
+    cache = fleet_auth.JwksCache("https://idp.test/keys", ttl=300,
+                                 fetch=fetch, clock=clock)
+    cache.get()
+    clock.advance(301)
+    cache.get()
+    cache.get()  # still inside the cooldown
+    assert len(calls) == 2
+    clock.advance(fleet_auth.MIN_REFRESH_INTERVAL)
+    cache.get()
+    assert len(calls) == 3
+
+
+def test_built_validator_honours_the_jwks_ttl() -> None:
+    import time
+
+    fetch = CountingFetch(make_jwks())
+    config = fleet_auth.auth_config_from_mapping({"oidc": {
+        "enabled": True, "issuer": ISSUER, "audience": AUDIENCE,
+        "jwks_uri": "https://idp.test/keys", "jwks_ttl_seconds": 0}})
+    validator = fleet_auth.build_oidc_validator(config, fetch=fetch)
+    now = time.time()
+    token = make_jwt(claims(exp=now + 300, iat=now - 30))
+    validator.verify(token)
+    fetch.document = make_jwks(jwk(OTHER_KEY, kid="new"))
+    with pytest.raises(fleet_auth.FleetAuthError):
+        validator.verify(token)
+
+
 def test_jwks_cache_accepts_bytes_and_text() -> None:
     document = make_jwks()
     for raw in (json.dumps(document).encode(), json.dumps(document)):

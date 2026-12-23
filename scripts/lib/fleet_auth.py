@@ -244,6 +244,8 @@ class OidcValidator:
     (key rotation without a server restart, AC 5), and at most once per
     ``min_refresh_interval`` seconds (monotonic clock) across verifies so an
     unknown-kid flood cannot amplify into one network fetch per token.
+    ``current`` is an optional callable returning the key set to use for this
+    verify (:meth:`JwksCache.get`), so keys the IdP removed expire with the TTL.
     """
 
     def __init__(self, issuer: str, audience: str | Sequence[str],
@@ -252,6 +254,7 @@ class OidcValidator:
                  role_map: Mapping[str, str] | None = None,
                  clock: Callable[[], float] = time.time,
                  refresh: Callable[[], Mapping[str, Any]] | None = None,
+                 current: Callable[[], Mapping[str, Any]] | None = None,
                  monotonic: Callable[[], float] = time.monotonic,
                  min_refresh_interval: float = MIN_REFRESH_INTERVAL) -> None:
         if not isinstance(issuer, str) or not issuer.strip():
@@ -268,6 +271,7 @@ class OidcValidator:
         self._role_map = dict(DEFAULT_ROLE_MAP if role_map is None else role_map)
         self._clock = clock
         self._refresh = refresh
+        self._current = current
         self._monotonic = monotonic
         self._min_refresh_interval = max(0.0, float(min_refresh_interval))
         self._last_refresh: float | None = None
@@ -317,6 +321,8 @@ class OidcValidator:
         kid = header.get("kid")
         if not isinstance(kid, str) or not kid:
             raise FleetAuthError(ERROR_INVALID_TOKEN, "JWT header has no kid")
+        if self._current is not None:
+            self._jwks = self._current()
         key = _select_key(self._jwks, kid)
         if key is None and self._refresh is not None:
             key = self._refresh_once(kid)
@@ -435,6 +441,9 @@ class JwksCache:
     performs an HTTPS GET with certificate verification enabled. ``force``
     bypasses the TTL but never ``min_refresh_interval``: a forced call inside
     the cooldown returns the cached document without a network fetch.
+
+    Once keys were loaded, a failing or unusable response keeps them in use
+    and is retried after ``min_refresh_interval``.
     """
 
     def __init__(self, uri: str, ttl: int = 300, timeout: float = 5.0, *,
@@ -464,14 +473,19 @@ class JwksCache:
                 if force and age < self._min_refresh_interval:
                     return self._jwks
             try:
-                raw = self._fetch(self._uri, self._timeout)
-            except FleetAuthError:
-                raise
-            except (OSError, ValueError) as exc:
+                document = _parse_jwks(self._fetch(self._uri, self._timeout))
+            except (OSError, ValueError) as exc:  # includes FleetAuthError
+                if self._jwks is not None:
+                    if not force:
+                        # Fresh clock: a timed-out fetch must not eat the cooldown.
+                        self._fetched_at = (self._clock() - self._ttl
+                                            + self._min_refresh_interval)
+                    return self._jwks
+                if isinstance(exc, FleetAuthError):
+                    raise
                 raise FleetAuthError(
                     ERROR_INVALID_TOKEN,
                     f"cannot fetch {self._uri}: {exc}") from exc
-            document = _parse_jwks(raw)
             self._jwks, self._fetched_at = document, now
             return document
 
@@ -683,4 +697,5 @@ def build_oidc_validator(config: AuthConfig, *,
     return OidcValidator(
         issuer, oidc.audience, keys,
         leeway=oidc.leeway_seconds, role_claim=oidc.role_claim,
-        role_map=oidc.role_map, refresh=lambda: cache.get(force=True))
+        role_map=oidc.role_map, refresh=lambda: cache.get(force=True),
+        current=cache.get)
