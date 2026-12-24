@@ -312,7 +312,9 @@ class OidcValidator:
             now = self._monotonic()
             if (self._last_refresh is not None
                     and now - self._last_refresh < self._min_refresh_interval):
-                return _select_key(self._jwks, kid)
+                # Never fall back to keys ``current`` has already dropped.
+                return _select_key(
+                    self._current() if self._current else self._jwks, kid)
             self._last_refresh = now
             try:
                 refreshed = self._refresh()
@@ -346,9 +348,9 @@ class OidcValidator:
         kid = header.get("kid")
         if kid is not None and (not isinstance(kid, str) or not kid):
             raise FleetAuthError(ERROR_INVALID_TOKEN, "JWT header has an invalid kid")
-        if self._current is not None:
-            self._jwks = self._current()
-        key = _select_key(self._jwks, kid)
+        # Local: concurrent verifies must not mix key documents.
+        jwks = self._current() if self._current else self._jwks
+        key = _select_key(jwks, kid)
         if key is None and kid is not None and self._refresh is not None:
             key = self._refresh_once(kid)
         if key is None:
@@ -494,18 +496,21 @@ class JwksCache:
         if not isinstance(uri, str) or not uri.strip():
             raise ValueError("JWKS uri is required")
         self._uri = _require_https_uri(uri, "JWKS uri")
-        self._ttl = max(0, int(ttl))
         self._timeout = max(0.1, float(timeout))
         self._fetch = fetch or _http_fetch
         self._clock = clock
         self._min_refresh_interval = max(0.0, float(min_refresh_interval))
+        self._ttl = max(self._min_refresh_interval, int(ttl))
         self._lock = threading.Lock()
         self._jwks: dict[str, Any] | None = None
         self._fetched_at: float | None = None
 
     def get(self, force: bool = False) -> dict[str, Any]:
         """Return cached keys, refetching after the TTL or when ``force``."""
-        with self._lock:
+        # With keys loaded, only a forced call waits for a running fetch.
+        if not self._lock.acquire(blocking=force or self._jwks is None):
+            return self._jwks
+        try:
             now = self._clock()
             if self._jwks is not None and self._fetched_at is not None:
                 age = now - self._fetched_at
@@ -529,6 +534,8 @@ class JwksCache:
                     f"cannot fetch {self._uri}: {exc}") from exc
             self._jwks, self._fetched_at = document, now
             return document
+        finally:
+            self._lock.release()
 
 
 def _discovery_document(issuer: str, timeout: float,

@@ -17,6 +17,7 @@ import json
 import shutil
 import subprocess
 import sys
+import threading
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -423,10 +424,68 @@ def test_jwks_cache_ttl_and_force_refresh() -> None:
 
 def test_jwks_cache_zero_ttl_always_fetches() -> None:
     fetch = CountingFetch(make_jwks())
-    cache = fleet_auth.JwksCache("https://idp.test/keys", ttl=0, fetch=fetch)
+    cache = fleet_auth.JwksCache("https://idp.test/keys", ttl=0, fetch=fetch,
+                                 min_refresh_interval=0)
     cache.get()
     cache.get()
     assert len(fetch.calls) == 2
+
+
+def test_jwks_cache_ttl_has_a_floor() -> None:
+    clock, fetch = Clock(0.0), CountingFetch(make_jwks())
+    cache = fleet_auth.JwksCache("https://idp.test/keys", ttl=0,
+                                 fetch=fetch, clock=clock)
+    cache.get()
+    cache.get()
+    assert len(fetch.calls) == 1
+    clock.advance(fleet_auth.MIN_REFRESH_INTERVAL)
+    cache.get()
+    assert len(fetch.calls) == 2
+
+
+def test_verify_does_not_block_during_a_running_refresh() -> None:
+    clock, calls = Clock(0.0), []
+    started, release = threading.Event(), threading.Event()
+
+    def fetch(uri: str, timeout: float) -> bytes:
+        calls.append(uri)
+        if len(calls) > 1:
+            started.set()
+            release.wait(5)
+        return json.dumps(make_jwks()).encode()
+
+    cache = fleet_auth.JwksCache("https://idp.test/keys", ttl=300,
+                                 fetch=fetch, clock=clock)
+    validator = _validator(cache.get(), current=cache.get)
+    clock.advance(301)
+    refresher = threading.Thread(target=cache.get)
+    verifier = threading.Thread(
+        target=lambda: results.append(validator.verify(make_jwt(claims()))))
+    results: list = []
+    refresher.start()
+    try:
+        assert started.wait(5)
+        verifier.start()
+        verifier.join(2)
+        assert results and refresher.is_alive()
+    finally:
+        release.set()
+        refresher.join(5)
+
+
+def test_removed_key_is_rejected_inside_the_refresh_cooldown() -> None:
+    clock, fetch = Clock(0.0), CountingFetch(make_jwks())
+    cache = fleet_auth.JwksCache("https://idp.test/keys", ttl=300,
+                                 fetch=fetch, clock=clock)
+    validator = _validator(cache.get(), current=cache.get, monotonic=clock,
+                           refresh=lambda: cache.get(force=True))
+    with pytest.raises(fleet_auth.FleetAuthError):
+        validator.verify(make_jwt(claims(), OTHER_KEY, kid="nope"))  # arms it
+    fetch.document = make_jwks(jwk(OTHER_KEY, kid="new"))
+    clock.advance(301)
+    validator._last_refresh = clock.value  # cooldown active
+    with pytest.raises(fleet_auth.FleetAuthError):
+        validator.verify(make_jwt(claims()))
 
 
 @pytest.mark.parametrize("document", [
@@ -517,6 +576,7 @@ def test_built_validator_honours_the_jwks_ttl() -> None:
     token = make_jwt(claims(exp=now + 300, iat=now - 30))
     validator.verify(token)
     fetch.document = make_jwks(jwk(OTHER_KEY, kid="new"))
+    validator._current.__self__._fetched_at -= fleet_auth.MIN_REFRESH_INTERVAL
     with pytest.raises(fleet_auth.FleetAuthError):
         validator.verify(token)
 
