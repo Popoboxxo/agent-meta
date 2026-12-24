@@ -1481,6 +1481,9 @@ def cmd_serve(args: argparse.Namespace) -> int:
         print("OIDC logout: " + (
             mask_control(oidc_validator.end_session_endpoint)
             or "proxy session only (no end_session_endpoint)"))
+        if oidc_validator.end_session_error:
+            print("warning: OIDC end_session_endpoint discovery failed: "
+                  + mask_control(oidc_validator.end_session_error), file=sys.stderr)
     ensure_no_serve_running(state_dir)
     context = build_ssl_context(cert, key) if cert and key else None
     fingerprint = _cert_fingerprint_from_file(cert) if cert else ""

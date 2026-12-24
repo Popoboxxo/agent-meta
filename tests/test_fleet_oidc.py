@@ -434,6 +434,26 @@ def test_serve_with_invalid_auth_config_exits_1(
     assert "config_invalid" in capsys.readouterr().err
 
 
+def test_serve_warns_masked_when_logout_discovery_fails(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str],
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    validator = _validator()
+    validator.end_session_error = "idp\x1bdown"
+
+    def stop(_state_dir: Path) -> None:
+        raise SystemExit(0)  # stop before binding
+
+    monkeypatch.setattr(fleet_server, "build_oidc_validator", lambda _c: validator)
+    monkeypatch.setattr(fleet_server, "ensure_no_serve_running", stop)
+    config = tmp_path / "project.yaml"
+    config.write_text("auth:\n  oidc:\n    enabled: true\n", encoding="utf-8")
+    with pytest.raises(SystemExit):
+        fleet_server.main(["serve", "--state-dir", str(tmp_path / "state"),
+                           "--port", "0", "--config", str(config)])
+    assert ("end_session_endpoint discovery failed: idp\\x1bdown"
+            in capsys.readouterr().err)
+
+
 def test_serve_without_config_flag_keeps_oidc_off(tmp_path: Path) -> None:
     # The parser default is None; only an explicit --config reads auth.
     args = fleet_server.build_parser().parse_args(["serve"])

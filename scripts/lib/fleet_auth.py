@@ -268,6 +268,7 @@ class OidcValidator:
     """
 
     #: Logout targets, set by :func:`build_oidc_validator`; ``""`` means none.
+    end_session_error: str = ""  # why discovery gave no logout endpoint
     end_session_endpoint: str = ""
     post_logout_redirect_uri: str = ""
 
@@ -778,19 +779,23 @@ def build_oidc_validator(config: AuthConfig, *,
     except FleetAuthError as exc:
         raise FleetAuthError(ERROR_JWKS_UNAVAILABLE,
                              f"cannot load JWKS from {jwks_uri}: {exc}") from exc
+    end_session_error = ""
     if not end_session:
         try:
             if document is None:
                 document = _discovery_document(issuer, timeout, fetch)
-            end_session = _require_https_uri(
-                str(document.get("end_session_endpoint")), "end_session_endpoint")
-        except (OSError, ValueError):  # includes FleetAuthError
-            end_session = ""
+            advertised = document.get("end_session_endpoint")
+            if advertised is not None:
+                end_session = _require_https_uri(
+                    str(advertised), "end_session_endpoint")
+        except (OSError, ValueError) as exc:  # includes FleetAuthError
+            end_session, end_session_error = "", str(exc)
     validator = OidcValidator(
         issuer, oidc.audience, keys,
         leeway=oidc.leeway_seconds, role_claim=oidc.role_claim,
         role_map=oidc.role_map, refresh=lambda: cache.get(force=True),
         current=cache.get)
     validator.end_session_endpoint = end_session
+    validator.end_session_error = end_session_error
     validator.post_logout_redirect_uri = oidc.post_logout_redirect_uri
     return validator

@@ -95,3 +95,12 @@ def test_fleet_ui_supports_proxy_sessions():
     assert 'if (getToken()) { headers["Authorization"]' in html
     # Both failure texts (reads and write commands) name the expired session.
     assert html.count("proxyMode && !getToken()) {") == 2
+
+
+def test_fleet_ui_keeps_logout_for_proxy_session_without_role():
+    html = FLEET_UI.read_text(encoding="utf-8")
+    probe = _slice(html, "// Behind an auth proxy", "window.setInterval")
+    assert 'res.status === 403 && errorField(res.payload, "code") === "insufficient_role"' in probe
+    assert "Angemeldet, aber ohne Fleet-Rolle." in probe
+    clear = _slice(html, "function clearToken()", "function saveWriteToken()")
+    assert re.search(r"if \(proxyMode\) \{\s*refreshInstances\(\);\s*loadModelCatalogs\(\);", clear)

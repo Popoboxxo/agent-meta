@@ -896,7 +896,9 @@ def test_logout_discovery_failure_does_not_prevent_the_start(error: Exception) -
     config = fleet_auth.auth_config_from_mapping({"oidc": {
         "enabled": True, "issuer": ISSUER, "audience": "a",
         "jwks_uri": "https://idp.test/keys"}})
-    assert fleet_auth.build_oidc_validator(config, fetch=fetch).end_session_endpoint == ""
+    validator = fleet_auth.build_oidc_validator(config, fetch=fetch)
+    assert validator.end_session_endpoint == ""
+    assert str(error) in validator.end_session_error
 
 
 def test_configured_end_session_endpoint_must_be_https() -> None:
