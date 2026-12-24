@@ -2,7 +2,7 @@
 
 Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-plan-workflow` (`.meta-config/project.yaml`, Schlüssel `fallback-index`).
 
-- Stand: 2026-12-24 — 672 Dateien unter `docs/`, davon 579 Markdown-Dateien (Zuwachs seit 2026-12-17: +7 Markdown, +33 Rohlogs).
+- Stand: 2026-12-24 — 673 Dateien unter `docs/`, davon 580 Markdown-Dateien (Zuwachs seit 2026-12-17: +7 Markdown, +33 Rohlogs).
 - Pflege: neue Datei unter `docs/` -> hier eintragen. Titel, Status und Datum nur aus dem Dateikopf übernehmen; fehlender Status = „—“.
 - Weitere Übersichten: [plans/README.md](plans/README.md), [concepts/archive/README.md](concepts/archive/README.md).
 - `knowledge/wiki/index.md` ist ein separater (Wiki-)Index und hier nicht enthalten.
@@ -641,6 +641,13 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [concepts/planned/orchestrator-routing-test-suite.md](concepts/planned/orchestrator-routing-test-suite.md) | Konzept: Multi-Provider-Test-Suite für Orchestrator-Intent-Routing | Konzept-Entwurf v1.1 \| 2026-08-15 | — |
 | [concepts/planned/review-agent-fleet.md](concepts/planned/review-agent-fleet.md) | Concept: Review-Agent Fleet (Frontend / Backend / Database / UI / Security) | PLANNED · Source: content audit (#528) + web research (2026-… | — |
 | [concepts/planned/ui-expert-agents.md](concepts/planned/ui-expert-agents.md) | Konzept: UI-Experten-Rollen (Design-System & Frontend-Komponenten) | Konzept-Entwurf v1.2 (Owner-Override, siehe Abschnitt 10) \|… | — |
+
+## reports (2)
+
+| Datei | Titel | Status | Datum |
+|---|---|---|---|
+| [reports/2026-11-21-intent-routing-eval-baseline.md](reports/2026-11-21-intent-routing-eval-baseline.md) | Intent-Routing Eval — Baseline (separate artefact, P27 / Task 16) | DRAFT — NOT RUN | 2026-11-21 |
+| [reports/fleet-oidc-acceptance.md](reports/fleet-oidc-acceptance.md) | Fleet-Server OIDC — Abnahmebericht (task-14) | unvollständig (Keycloak bestanden, Zitadel offen) | 2026-12-24 |
 
 ## Weitere Verzeichnisse
 
