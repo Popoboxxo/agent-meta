@@ -164,3 +164,22 @@ def test_dockerignore_covers_nested_bytecode_and_secrets() -> None:
     for bare in ("__pycache__", "*.pyc", "*.pyo", "certs", ".env", "*.env",
                  "*.token", "admin.token"):
         assert bare not in patterns, f"bare pattern {bare!r} leaks nested matches"
+
+
+def test_oidc_deployment_contract() -> None:
+    """Browser login stack: Caddy routes, oauth2-proxy session, fleet server loopback."""
+    import yaml
+
+    from lib.fleet_auth import auth_config_from_project
+
+    base = _PROJECT_ROOT / "deploy" / "fleet"
+    compose = (base / "docker-compose.oidc.yml").read_text(encoding="utf-8")
+    assert compose.count('network_mode: "service:proxy"') == 2
+    assert "--pass-authorization-header=true" in compose
+    assert "--write-token-file" in compose and "/config/fleet.yaml" in compose
+    caddy = (base / "Caddyfile").read_text(encoding="utf-8")
+    assert "header Authorization Bearer*" in caddy and "/v1/* /healthz /logged-out" in caddy
+    env = (base / "oauth2-proxy.env.example").read_text(encoding="utf-8")
+    assert "OAUTH2_PROXY_WHITELIST_DOMAINS=" in env
+    example = yaml.safe_load((base / "fleet.yaml.example").read_text(encoding="utf-8"))
+    assert auth_config_from_project(example).oidc.enabled
