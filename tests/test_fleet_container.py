@@ -121,8 +121,10 @@ def test_dockerfile_contract() -> None:
     assert '"--state-dir", "/data"' in dockerfile
     # TLS terminates inside the container by default: certs come from a mount.
     assert "/certs/tls.crt" in dockerfile and "/certs/tls.key" in dockerfile
-    # No dependency install: the server is stdlib-only (PyYAML is client-side).
-    assert "pip install" not in dockerfile
+    # PyYAML is installed hash-pinned; the image must not resolve floating versions.
+    assert "--require-hashes" in dockerfile and "requirements-fleet.txt" in dockerfile
+    pin = (_PROJECT_ROOT / "requirements-fleet.txt").read_text(encoding="utf-8")
+    assert "PyYAML==6.0.3" in pin and "--hash=sha256:" in pin
 
 
 def test_compose_contract() -> None:
@@ -162,3 +164,28 @@ def test_dockerignore_covers_nested_bytecode_and_secrets() -> None:
     for bare in ("__pycache__", "*.pyc", "*.pyo", "certs", ".env", "*.env",
                  "*.token", "admin.token"):
         assert bare not in patterns, f"bare pattern {bare!r} leaks nested matches"
+
+
+def test_oidc_deployment_contract() -> None:
+    """Browser login stack: Caddy routes, oauth2-proxy session, fleet server loopback."""
+    import yaml
+
+    from lib.fleet_auth import auth_config_from_project
+
+    base = _PROJECT_ROOT / "deploy" / "fleet"
+    compose = (base / "docker-compose.oidc.yml").read_text(encoding="utf-8")
+    assert compose.count('network_mode: "service:proxy"') == 2
+    assert "--pass-authorization-header=true" in compose
+    assert "--write-token-file" in compose and "/config/fleet.yaml" in compose
+    caddy = (base / "Caddyfile").read_text(encoding="utf-8")
+    # Shared netns: Caddy must not listen on the fleet server's port.
+    services = yaml.safe_load(compose)["services"]
+    assert services["proxy"]["ports"] == ["7430:8443"]
+    assert "https://:8443 {" in caddy and "https://:7430" not in caddy
+    assert "http://127.0.0.1:7430/healthz" in services["fleet-server"]["healthcheck"]["test"][-1]
+    assert "https://" not in services["fleet-server"]["healthcheck"]["test"][-1]
+    assert "header Authorization Bearer*" in caddy and "/v1/* /healthz /logged-out" in caddy
+    env = (base / "oauth2-proxy.env.example").read_text(encoding="utf-8")
+    assert "OAUTH2_PROXY_WHITELIST_DOMAINS=" in env
+    example = yaml.safe_load((base / "fleet.yaml.example").read_text(encoding="utf-8"))
+    assert auth_config_from_project(example).oidc.enabled

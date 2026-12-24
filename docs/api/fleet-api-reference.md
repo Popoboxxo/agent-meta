@@ -46,6 +46,7 @@ Ein Token in der Query (wie bei Admin-UI-SSE) wird **nicht** akzeptiert.
 |---|---|---|---|
 | Instanz-Token (`amf_…`) | ausschließlich `/v1/*` | `token_matches` (SHA-256-Hash, `hmac.compare_digest`) über alle Registry-Einträge | Registry `<state-dir>/registry.json` |
 | Fleet-Admin-Token | ausschließlich `/api/*` | `hmac.compare_digest` gegen den In-Memory-Wert | `<state-dir>/admin.token` (0600) oder `--admin-token-file`; nie Env, nie URL |
+| OIDC-Bearer-JWT (nur mit `auth.oidc.enabled: true`) | ausschließlich `/api/*` | Signatur (RS256, JWKS), `iss`, `aud`, `exp`/`iat`/`nbf`, dann `role_map` → Stufe 1–3 | IdP über JWKS; Konfiguration und Provider-Matrix: Howto Abschnitt 12 |
 
 - `GET /` und `GET /healthz` sind **öffentlich**: das Dashboard-HTML enthält keine Instanzdaten, die
   Health-Antwort ist ein fester `{"status": "ok"}` ohne Registry-Zugriff (Abschnitt 3).
@@ -58,6 +59,13 @@ Ein Token in der Query (wie bei Admin-UI-SSE) wird **nicht** akzeptiert.
   den **Token** (unbekannter `/api`-Pfad ohne gültigen Token → 401, nicht 404).
 - Fehlgeschlagene Authentisierungen werden aggregiert auditiert (`auth_failed`, höchstens eine Zeile
   pro Minute und Ereignistyp, IC-9).
+- Mit OIDC: ein ungültiges JWT ergibt `401` mit `jwt_expired`, `jwt_issuer_mismatch`,
+  `jwt_audience_mismatch` oder `invalid_token`; ein gültiges JWT ohne gemappte Rolle ergibt
+  `403 insufficient_role`. Das Admin-Token bleibt nur bei `break_glass_token: true` gültig.
+  Der Server wertet keine `X-Forwarded-*`- oder `X-Auth-*`-Header aus.
+- **CSRF-Schutz (`POST /api/*`):** `403 cross_origin`, wenn `Sec-Fetch-Site` vorhanden und nicht
+  `same-origin` oder `none` ist, oder wenn `Origin` vorhanden und sein Host ungleich `Host` ist.
+  Clients ohne diese Header (CLI, curl) sind nicht betroffen.
 
 **Write-Token (nur Schreibkommandos, ab Phase 3):** Startet der Server mit
 `--write-token-file PATH`, verlangt jedes Schreibkommando zusätzlich den Header
@@ -90,6 +98,8 @@ Hex-Zeichen).
 | 10 | `GET` | `/api/commands/<command_id>` | Admin | — | `200` Kommandozustand |
 | 11 | `GET` | `/api/model-catalog[?instance=<id>]` | Admin/Viewer (Level 2) | — | `200` `{"catalog": [...], "instances": [{"instance_id", "model_catalog"}], "generated_at"}` (Katalog-Heartbeats, #1609) |
 | E1 | `GET` | `/healthz` | öffentlich | — | `200` `{"status": "ok"}` (**Health-Extension**, nicht Teil der IC-7-Routen) |
+| E2 | `GET` | `/logout` | Proxy-Sitzung (nur mit OIDC) | — | `302` auf `/oauth2/sign_out?rd=…` (Ziel: `end_session_endpoint` des IdP oder Hinweisseite); ohne OIDC `404` |
+| E3 | `GET` | `/logged-out` | öffentlich (nur mit OIDC) | — | `200` `text/html` (Abmeldehinweis mit Link auf `/`); ohne OIDC `404` |
 
 Falsche Methode auf einem bekannten Pfad (z. B. `GET /v1/enroll`, `POST /healthz`) und jeder
 unbekannte Pfad → `404 unknown_route`.
@@ -608,6 +618,10 @@ erstmals auftritt.
 | `enroll_expired` | 403 | Enroll-Deadline überschritten | 1 |
 | `write_disabled` | 403 | Instanz meldet `allow_remote_write: false` (Default; fail closed) | 3 |
 | `insufficient_role` | 403 | Token/OIDC-Rolle unter dem geforderten Level (Katalog-Route Level 2, Schreibkommandos Level 3) | 4 |
+| `cross_origin` | 403 | `POST /api/*` mit fremdem `Sec-Fetch-Site` oder `Origin`-Host ungleich `Host` (Abschnitt 2) | SPEC-fleet-oidc-generic |
+| `jwt_expired` | 401 | OIDC: `exp` überschritten (außerhalb des Leeway) | OIDC (#1518) |
+| `jwt_issuer_mismatch` | 401 | OIDC: `iss` ungleich der konfigurierten `issuer` | OIDC (#1518) |
+| `jwt_audience_mismatch` | 401 | OIDC: keine konfigurierte Audience im `aud` | OIDC (#1518) |
 | `unknown_instance` | 404 | unbekannte oder leere `instance`-Auswahl in `GET /api/model-catalog?instance=` | 4 |
 | `unknown_route` | 404 | Pfad/Methode unbekannt; ebenso unbekannte `<id>` bzw. `<command_id>` — auch im Schreibpfad | 1 |
 | `not_enrolled` | 409 | Heartbeat/Poll/Ack/Deregister vor dem Enroll | 1 |

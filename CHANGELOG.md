@@ -4,6 +4,8 @@
 
 ### Added
 - **Model library per project (SPEC-model-library-update-models):** consumers own their models, prices and curation in `.meta-config/`. `model-library.source: local | global` picks the layers, `model-library.entries` adds own models that always win. `sync.py --update-models --adopt-upstream` imports the framework library once and keeps user values. New health check `doctor.health.model-library`, known issue `model-library-submodule-dirty`, library selector on the Admin UI Models page, howto `docs/howto/model-library.md`.
+- **Fleet OIDC is provider-neutral (SPEC-fleet-oidc-generic):** Zitadel, Keycloak, Authentik, Entra ID, Okta and Dex are configured through `auth.oidc` alone. `role_claim` accepts a nested path and `audience` a list. Browser login runs through oauth2-proxy (`deploy/fleet/docker-compose.oidc.yml`); `GET /logout` ends the proxy session and, where the IdP offers an end-session endpoint, the IdP session. Howto section 12 holds the provider matrix and the break-glass runbook. Live acceptance with Zitadel and Keycloak is still pending.
+- **Fleet image published on `v*` tags:** `ghcr.io/<owner>/agent-meta-fleet:<version>` (linux/amd64, SBOM, provenance, Trivy gate); PyYAML is hash-pinned in the image.
 
 ### Changed
 - **Release checklist defaults to `advisory` (behaviour change):** without a `release-checklist.mode` the release agent reports every item and asks for approval on findings; set `mode: "off"` for the old behaviour. The core list gains `repo-ready`, `github-release` and `release-verified`; these ids are now reserved, so a project item using one must be renamed.
@@ -16,6 +18,11 @@
 - **`agent-meta-manager` 2.3.0:** new §8d explains, manages, diagnoses and corrects the model library; it may reset modified model files in the submodule after confirmation and a value backup.
 - **tmp-sink alias no longer in defaults (#1692):** the default `repo_containment` block and `project.yaml.example` no longer carry the deprecated `tmp-sink.path` (scratch path comes from `artifact-locations.classes.scratch.path`); an explicit `tmp-sink.path` is still accepted with the deprecation warning. `*.sync-backup-*` files are covered by a regression test (agent loaders only match `*.md`).
 - **`agent-meta-manager` 2.2.0 (#1690):** compact topic index (hooks, fleet, admin-UI, DoD, pipelines, knowledge, providers), YAML-parse rule for config reads, flag answers from `sync.py --help`; new test checks template flags against argparse; `upgrade-guide.md` bannered as outdated.
+- **Fleet OIDC: RSA keys under 2048 bits are rejected (behaviour change):** a token signed with a shorter key fails with `invalid_token`.
+- **Fleet OIDC: discovery must advertise the configured issuer (behaviour change):** a discovery document without `issuer`, or with a different one, aborts the server start with `config_invalid`.
+- **Fleet OIDC: `jwks_ttl_seconds` is honoured (behaviour change):** keys are reloaded after the TTL (minimum 5 s); a failed refresh keeps the last loaded keys in use.
+- **Fleet API: cross-origin browser POSTs are refused (behaviour change):** `POST /api/*` with a foreign `Sec-Fetch-Site` or `Origin` returns `403 cross_origin`; clients without these headers (CLI, curl) are unchanged.
+- **Fleet audit: fewer `auth_oidc ok` lines (behaviour change):** a GET is audited at most once per subject and role level every 15 minutes; every POST is still audited.
 
 ### Fixed
 - **Auto GitHub release never publishes a pre-release tag as stable:** `v1.3.0b0`, `v1.3.0rc1` and `v1.3.0-rc1` are flagged as pre-release regardless of `pre_release_suffixes`.

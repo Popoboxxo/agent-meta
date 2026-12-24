@@ -1,0 +1,23 @@
+{
+	auto_https off
+	servers {
+		timeouts {
+			read_header 10s
+			read_body 30s
+		}
+	}
+}
+https://:8443 {
+	tls /certs/tls.crt /certs/tls.key
+	@direct path /v1/* /healthz /logged-out
+	@bearer header Authorization Bearer*
+	handle @direct {
+		reverse_proxy 127.0.0.1:7430
+	}
+	handle @bearer {
+		reverse_proxy 127.0.0.1:7430
+	}
+	handle {
+		reverse_proxy 127.0.0.1:4180
+	}
+}
