@@ -121,8 +121,10 @@ def test_dockerfile_contract() -> None:
     assert '"--state-dir", "/data"' in dockerfile
     # TLS terminates inside the container by default: certs come from a mount.
     assert "/certs/tls.crt" in dockerfile and "/certs/tls.key" in dockerfile
-    # No dependency install: the server is stdlib-only (PyYAML is client-side).
-    assert "pip install" not in dockerfile
+    # PyYAML is installed hash-pinned; the image must not resolve floating versions.
+    assert "--require-hashes" in dockerfile and "requirements-fleet.txt" in dockerfile
+    pin = (_PROJECT_ROOT / "requirements-fleet.txt").read_text(encoding="utf-8")
+    assert "PyYAML==6.0.3" in pin and "--hash=sha256:" in pin
 
 
 def test_compose_contract() -> None:
