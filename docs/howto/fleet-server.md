@@ -176,10 +176,9 @@ Die Datei enthält den Token und hat ab Erzeugung Modus `0600`.
 > **Reihenfolge: Token vor dem Serverstart.** `issue-token`, `rotate-token` und `revoke` sind
 > **Offline**-Kommandos. Die Registry wird ausschließlich beim `serve`-Start von Platte geladen und
 > danach aus dem Speicher persistiert (gedrosselt, siehe Abschnitt 9). Ein Aufruf gegen ein laufendes
-> `--state-dir` wird entweder mit `serve_running` abgelehnt (PID-Datei im selben PID-Namespace
-> sichtbar) oder — in getrennten Container-/PID-Namespaces, z. B. `docker compose run` — er schreibt
-> in die Datei, die der laufende Server beim nächsten Flush überschreibt: der neue Eintrag ist dann
-> weg, ohne Fehlermeldung. Immer: Server stoppen → Token ausstellen → Server starten.
+> `--state-dir` wird mit `serve_running` abgelehnt, auch aus einem anderen Container-/PID-Namespace
+> (z. B. `docker compose run`): `serve` hält eine exklusive Sperre auf `serve.lock`.
+> Immer: Server stoppen → Token ausstellen → Server starten.
 
 ```bash
 # 1. Server stoppen
@@ -196,10 +195,8 @@ python3 scripts/fleet-server.py issue-token \
 systemctl start agent-meta-fleet
 ```
 
-Wird der Token trotzdem gegen einen laufenden Server ausgestellt, ist er erst nach einem
-**Neustart** des Servers sichtbar — und auch dann nur, wenn zwischen Ausstellung und dem nächsten
-Flush des laufenden Servers kein Überschreiben stattgefunden hat. Verlässlich ist nur die Reihenfolge
-oben.
+Gegen einen laufenden Server wird nichts ausgestellt: der Aufruf endet mit `serve_running`
+(Exit `1`), die Registry bleibt unverändert.
 
 ### 3.2 Übergabe out-of-band
 
@@ -460,8 +457,10 @@ Hinweise:
   (Exit `1`). PID-Datei und Admin-Token liegen im State-Dir.
 - `SIGTERM` (z. B. `docker stop`) beendet den Server wie `Ctrl-C`: Registry-Flush, PID-Datei weg.
   Eine liegengebliebene PID-Datei mit der eigenen PID (Container-Neustart: wieder PID 1) gilt als
-  veraltet. Die Sperre erkennt damit auch keinen Zweitprozess mit gleicher PID aus einem anderen
-  PID-Namespace.
+  veraltet. Einen Server in einem anderen PID-Namespace erkennt die `flock`-Sperre auf
+  `serve.lock` (bleibt liegen, nicht löschen). Grenzen: ohne POSIX-`fcntl` gilt nur die PID-Prüfung;
+  die Sperre wirkt nur, wenn alle Prozesse denselben Kernel und ein Dateisystem mit
+  `flock`-Unterstützung nutzen (nicht zuverlässig auf Netzwerk-Dateisystemen oder über VM-Grenzen).
 - Das Fleet-Admin-Token für das Dashboard kommt aus `--admin-token-file` oder
   `<state-dir>/admin.token`; fehlt beides, wird `<state-dir>/admin.token` beim ersten `serve`
   mit `0600` erzeugt. Eine Umgebungsvariable wird **nicht** gelesen. `serve` gibt nur den Pfad
@@ -1419,11 +1418,8 @@ setzt **keine** Token-Umgebungsvariable.
   **immer mit `--state-dir /data`**, sonst schreibt die CLI nach ihrem Default
   `~/.agent-meta-fleet` (im Container) und die Instanz landet in einem Registry, das
   der laufende Server nie liest.
-- **Erst Token, dann Server.** Ein `run`/`exec` gegen einen **laufenden** Container ist
-  wirkungslos: der Server hat `registry.json` beim Start geladen und schreibt danach seinen
-  Speicherzustand zurück (Flush alle 60 s und beim Beenden), also wird der neue Eintrag beim
-  nächsten Flush überschrieben. Die `serve_running`-Sperre hilft hier nicht — `docker compose
-  run`/`exec` laufen in einem eigenen PID-Namespace und sehen die PID-Datei des Servers nicht.
+- **Erst Token, dann Server.** `issue-token`, `rotate-token` und `revoke` per `run`/`exec` gegen
+  einen **laufenden** Container werden mit `serve_running` abgelehnt (Sperre auf `/data/serve.lock`).
 - **Offline-Fall (empfohlen): Container stoppen → Token ausstellen → Container starten.**
 
   ```bash
@@ -1448,11 +1444,6 @@ setzt **keine** Token-Umgebungsvariable.
 
   `--out` liegt bewusst unter `/data`: der Rootfs ist read-only, und nur `/data`
   überlebt den Container.
-- **Neustart-Fall:** Wird ein Token doch gegen den laufenden Container ausgestellt, ist es erst
-  nach `docker compose -f docker-compose.fleet.yml restart fleet-server` sichtbar — und nur, wenn
-  der alte Prozess vorher gestoppt wurde (sonst kann sein Flush den Eintrag überschreiben).
-  `exec`/`run` allein genügt nie.
-
 ### Read-only Rootfs
 
 Der Container läuft mit `read_only: true`; einzig beschreibbar sind `/data` (State)

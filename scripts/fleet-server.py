@@ -38,6 +38,11 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
+try:
+    import fcntl
+except ImportError:  # non-POSIX: only the pid check guards the state dir
+    fcntl = None
+
 _SCRIPTS_DIR = Path(__file__).resolve().parent
 if str(_SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS_DIR))
@@ -56,6 +61,7 @@ RESERVED_SLOTS = 32             # kept free for /api/*, heartbeat, ack, enroll
 REGISTRY_SCHEMA, INSTANCES_SCHEMA = "fleet-registry-v1", "fleet-instances-v1"
 STATE_DIR_DEFAULT = "~/.agent-meta-fleet"
 SERVE_PID_FILE, REGISTRY_FILE = "serve.pid", "registry.json"
+SERVE_LOCK_FILE = "serve.lock"
 AUDIT_FILE, ADMIN_TOKEN_FILE = "audit.log", "admin.token"
 DEFAULT_ENROLL_HOURS, DEFAULT_GRACE_HOURS = 24, 24
 DEFAULT_HEARTBEAT_INTERVAL = 30
@@ -1254,16 +1260,34 @@ def _process_alive(pid: int) -> bool:
     return True
 
 
-def ensure_no_serve_running(state_dir: Path) -> None:
-    """Refuse a CLI mutation while ``serve`` holds the state directory (IC-8)."""
+def ensure_no_serve_running(state_dir: Path) -> io.IOBase:
+    """Refuse while ``serve`` holds the state directory, else lock it (IC-8).
+
+    The returned handle owns an exclusive flock until it is closed; keep it open
+    for as long as the registry is used. The flock also sees a server in another
+    PID namespace (``docker run`` against its volume), which the pid cannot.
+    """
+    state_dir = Path(state_dir)
     try:
-        pid = int((Path(state_dir) / SERVE_PID_FILE).read_text(encoding="utf-8").strip())
+        pid = int((state_dir / SERVE_PID_FILE).read_text(encoding="utf-8").strip())
     except (OSError, ValueError):
-        return
+        pid = None
     # Our own pid is a leftover: a restarted container is PID 1 again.
-    if pid != os.getpid() and _process_alive(pid):
+    if pid is not None and pid != os.getpid() and _process_alive(pid):
         raise RegistryError("serve_running",
                             f"fleet server is running (pid {pid}); stop it first")
+    if fcntl is None:
+        return io.BytesIO()
+    ensure_state_dir(state_dir)
+    handle = os.fdopen(os.open(state_dir / SERVE_LOCK_FILE, os.O_RDWR | os.O_CREAT, 0o600),
+                       "r+b")
+    try:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError as exc:
+        handle.close()
+        raise RegistryError("serve_running", "state directory is locked by a running "
+                            "fleet server or CLI command; stop it first") from exc
+    return handle
 
 
 def ensure_admin_token(state_dir: Path, cli_file: Path | None = None) -> str:
@@ -1346,22 +1370,22 @@ def cmd_issue_token(args: argparse.Namespace) -> int:
         raise RegistryError("out_exists", f"refusing to overwrite {out}")
     fingerprint = _cert_fingerprint_from_file(Path(args.tls_cert).expanduser()) \
         if args.tls_cert else None
-    ensure_no_serve_running(state_dir)
-    fd = _prepare_token_file(out)
-    try:
-        token, instance_id, deadline = _open_registry(state_dir).issue(
-            args.name, args.enroll_hours)
-    except BaseException:
-        os.close(fd)
-        out.unlink(missing_ok=True)
-        raise
-    _finish_token_file(fd, out, token)
-    print(f"instance_id: {instance_id}")
-    print(f"enroll_deadline: {deadline}")
-    print(f"token_file: {out}")
-    if fingerprint:
-        print(f"fingerprint: {fingerprint}")
-    return 0
+    with ensure_no_serve_running(state_dir):
+        fd = _prepare_token_file(out)
+        try:
+            token, instance_id, deadline = _open_registry(state_dir).issue(
+                args.name, args.enroll_hours)
+        except BaseException:
+            os.close(fd)
+            out.unlink(missing_ok=True)
+            raise
+        _finish_token_file(fd, out, token)
+        print(f"instance_id: {instance_id}")
+        print(f"enroll_deadline: {deadline}")
+        print(f"token_file: {out}")
+        if fingerprint:
+            print(f"fingerprint: {fingerprint}")
+        return 0
 
 
 def cmd_rotate_token(args: argparse.Namespace) -> int:
@@ -1369,28 +1393,28 @@ def cmd_rotate_token(args: argparse.Namespace) -> int:
     state_dir, out = _state_dir(args.state_dir), Path(args.out).expanduser()
     if out.exists():
         raise RegistryError("out_exists", f"refusing to overwrite {out}")
-    ensure_no_serve_running(state_dir)
-    fd = _prepare_token_file(out)
-    try:
-        token = _open_registry(state_dir).rotate(
-            args.instance, args.grace_hours, bool(args.immediate))
-    except BaseException:
-        os.close(fd)
-        out.unlink(missing_ok=True)
-        raise
-    _finish_token_file(fd, out, token)
-    mode = "immediate" if args.immediate else "grace_hours: %d" % args.grace_hours
-    print(f"instance_id: {args.instance}\nrotation: {mode}\ntoken_file: {out}")
-    return 0
+    with ensure_no_serve_running(state_dir):
+        fd = _prepare_token_file(out)
+        try:
+            token = _open_registry(state_dir).rotate(
+                args.instance, args.grace_hours, bool(args.immediate))
+        except BaseException:
+            os.close(fd)
+            out.unlink(missing_ok=True)
+            raise
+        _finish_token_file(fd, out, token)
+        mode = "immediate" if args.immediate else "grace_hours: %d" % args.grace_hours
+        print(f"instance_id: {args.instance}\nrotation: {mode}\ntoken_file: {out}")
+        return 0
 
 
 def cmd_revoke(args: argparse.Namespace) -> int:
     """Revoke an instance; the entry stays as a tombstone."""
     state_dir = _state_dir(args.state_dir)
-    ensure_no_serve_running(state_dir)
-    _open_registry(state_dir).revoke(args.instance, "server")
-    print(f"revoked: {args.instance}")
-    return 0
+    with ensure_no_serve_running(state_dir):
+        _open_registry(state_dir).revoke(args.instance, "server")
+        print(f"revoked: {args.instance}")
+        return 0
 
 
 def _status_text(status: Any, *path: str, fallback: str = "-") -> str:
@@ -1486,7 +1510,7 @@ def cmd_serve(args: argparse.Namespace) -> int:
         if oidc_validator.end_session_error:
             print("warning: OIDC end_session_endpoint discovery failed: "
                   + mask_control(oidc_validator.end_session_error), file=sys.stderr)
-    ensure_no_serve_running(state_dir)
+    serve_lock = ensure_no_serve_running(state_dir)  # held until shutdown is done
     context = build_ssl_context(cert, key) if cert and key else None
     fingerprint = _cert_fingerprint_from_file(cert) if cert else ""
     audit = AuditLog(state_dir / AUDIT_FILE, "server")
@@ -1530,6 +1554,7 @@ def cmd_serve(args: argparse.Namespace) -> int:
             pid_file.unlink()
         except OSError:
             pass
+        serve_lock.close()
     return 0
 
 

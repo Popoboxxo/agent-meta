@@ -452,6 +452,23 @@ def test_stored_own_pid_is_stale_but_another_live_pid_blocks(tmp_path: Path) -> 
     assert excinfo.value.code == "serve_running"
 
 
+def test_held_state_lock_blocks_even_with_own_pid(tmp_path: Path) -> None:
+    """A server in another PID namespace is seen through the flock, not the pid."""
+    state_dir = tmp_path / "state"
+    holder = fleet_server.ensure_no_serve_running(state_dir)
+    (state_dir / fleet_server.SERVE_PID_FILE).write_text(f"{os.getpid()}\n",
+                                                        encoding="utf-8")
+
+    with pytest.raises(fleet_server.RegistryError) as excinfo:
+        fleet_server.ensure_no_serve_running(state_dir)
+    assert excinfo.value.code == "serve_running"
+    assert fleet_server.main(["revoke", "--instance", "x",
+                              "--state-dir", str(state_dir)]) == 1
+
+    holder.close()
+    fleet_server.ensure_no_serve_running(state_dir).close()
+
+
 def test_sigterm_shuts_serve_down_cleanly(tmp_path: Path) -> None:
     """SIGTERM runs the same shutdown as SIGINT: exit 0 and no ``serve.pid`` left."""
     state_dir = tmp_path / "state"
