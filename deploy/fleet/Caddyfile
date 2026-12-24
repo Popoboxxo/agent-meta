@@ -7,7 +7,7 @@
 		}
 	}
 }
-https://:7430 {
+https://:8443 {
 	tls /certs/tls.crt /certs/tls.key
 	@direct path /v1/* /healthz /logged-out
 	@bearer header Authorization Bearer*

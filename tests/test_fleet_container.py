@@ -178,6 +178,12 @@ def test_oidc_deployment_contract() -> None:
     assert "--pass-authorization-header=true" in compose
     assert "--write-token-file" in compose and "/config/fleet.yaml" in compose
     caddy = (base / "Caddyfile").read_text(encoding="utf-8")
+    # Shared netns: Caddy must not listen on the fleet server's port.
+    services = yaml.safe_load(compose)["services"]
+    assert services["proxy"]["ports"] == ["7430:8443"]
+    assert "https://:8443 {" in caddy and "https://:7430" not in caddy
+    assert "http://127.0.0.1:7430/healthz" in services["fleet-server"]["healthcheck"]["test"][-1]
+    assert "https://" not in services["fleet-server"]["healthcheck"]["test"][-1]
     assert "header Authorization Bearer*" in caddy and "/v1/* /healthz /logged-out" in caddy
     env = (base / "oauth2-proxy.env.example").read_text(encoding="utf-8")
     assert "OAUTH2_PROXY_WHITELIST_DOMAINS=" in env

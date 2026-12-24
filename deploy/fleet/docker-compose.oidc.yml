@@ -11,13 +11,16 @@ services:
   proxy:
     image: caddy:2-alpine
     restart: unless-stopped
-    ports: ["7430:7430"]
+    ports: ["7430:8443"]
     volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "./certs:/certs:ro"]
   fleet-server:
     image: ${FLEET_IMAGE:-agent-meta-fleet:local}
     restart: unless-stopped
     network_mode: "service:proxy"
     read_only: true
+    # Plain HTTP only: the image default probes HTTPS first and logs a 400 on every run here.
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:7430/healthz', timeout=5)"]
     tmpfs: [/tmp]
     security_opt: ["no-new-privileges:true"]
     volumes: ["fleet-data:/data", "./fleet.yaml:/config/fleet.yaml:ro", "./write.token:/run/secrets/write.token:ro"]

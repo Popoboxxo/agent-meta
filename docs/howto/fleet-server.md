@@ -666,6 +666,8 @@ Browser / Instanz --TLS--> Caddy
 Die Dateien liegen in `deploy/fleet/`: `docker-compose.oidc.yml` (drei Dienste),
 `Caddyfile`, `fleet.yaml.example`, `oauth2-proxy.env.example`.
 
+- Caddy lauscht im Netz-Namespace auf `8443` (Port `7430` belegt der Fleet-Server); Compose
+  veröffentlicht ihn als Host-Port `7430` (`7430:8443`). Die externen URLs bleiben bei `:7430`.
 - Alle drei Dienste teilen einen Netz-Namespace (`network_mode: service:proxy`). Der Server bindet
   nur Loopback, daher gibt es kein internes TLS und kein Per-IP-Limit für den Proxy. Caddy liefert
   die Slowloris-Timeouts.
