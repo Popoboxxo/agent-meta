@@ -798,6 +798,7 @@ def _apply_agent_transform(
                 agent_meta_root=agent_meta_root,
                 capabilities=_isolation_caps,
                 log=log,
+                bare_file_forms=(mechanism == 'opencode-native-v2'),
             )
             isolation_edit_globs = tuple(_isolation_globs.get("edit", ()))
         # Data-driven branch (SPEC 3.7): only the resolved v2 mechanism gets the

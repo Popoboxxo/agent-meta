@@ -645,6 +645,12 @@ def _dir_to_glob(directory: str) -> str:
     return f"**/{directory}"
 
 
+def _opencode_file_globs(path: str) -> list[str]:
+    """Emit the bare and the nested form of a file path."""
+    glob = _dir_to_glob(path)
+    return [glob] if path.endswith("/") else [path, glob]
+
+
 def _permission_mapping(value) -> dict:
     """Normalise an Opencode permission family to a glob->decision mapping.
 
@@ -903,20 +909,25 @@ def _opencode_isolation_glob_groups(
     hard_dirs: list[str],
     analysis_dirs: list[str],
     private_paths: list[str],
+    *,
+    bare_file_forms: bool = False,
 ) -> dict[str, list[str]]:
     """Build the glob groups shared by the global block and the agent append.
 
     Returns ``{"analysis": [...], "full_deny": [...], "edit": [...]}``. The
     insertion order of ``edit`` matches the global ``permission.edit`` mapping
     (analysis first, then hard + private), so the agent-level append uses the
-    exact same rules.
+    exact same rules. ``bare_file_forms`` selects which pattern forms are
+    emitted for file paths.
     """
+    forms = _opencode_file_globs if bare_file_forms else (lambda p: [_dir_to_glob(p)])
     analysis_globs = list(dict.fromkeys(_dir_to_glob(d) for d in analysis_dirs))
     full_deny_globs = list(dict.fromkeys(
-        [_dir_to_glob(d) for d in hard_dirs]
-        + [_dir_to_glob(p) for p in private_paths]
+        g for p in [*hard_dirs, *private_paths] for g in forms(p)
     ))
-    edit_globs = list(dict.fromkeys(analysis_globs + full_deny_globs))
+    edit_globs = list(dict.fromkeys(
+        [g for d in analysis_dirs for g in forms(d)] + full_deny_globs
+    ))
     return {
         "analysis": analysis_globs,
         "full_deny": full_deny_globs,
@@ -933,6 +944,7 @@ def opencode_isolation_globs(
     capabilities: dict | None = None,
     exceptions: dict[str, list[str]] | None = None,
     log: SyncLog | None = None,
+    bare_file_forms: bool = False,
 ) -> dict[str, list[str]]:
     """Resolve the OpenCode isolation globs for *provider* from the same source.
 
@@ -940,7 +952,8 @@ def opencode_isolation_globs(
     :func:`_opencode_isolation_glob_groups`: returns the exact glob groups the
     global ``_sync_opencode_isolation`` writer uses for this provider. Empty
     groups when the provider does not declare ``opencode-permissions`` (e.g. a
-    fork without a global isolation mechanism, #1697).
+    fork without a global isolation mechanism, #1697). ``bare_file_forms``
+    selects which pattern forms are emitted for file paths.
     """
     if _provider_entry_of(provider_config, provider).get("isolation-mechanism") != (
         _OPENCODE_ISOLATION_MECHANISM
@@ -953,7 +966,9 @@ def opencode_isolation_globs(
         exceptions=exceptions,
         log=log,
     )
-    return _opencode_isolation_glob_groups(hard_dirs, analysis_dirs, private_paths)
+    return _opencode_isolation_glob_groups(
+        hard_dirs, analysis_dirs, private_paths, bare_file_forms=bare_file_forms,
+    )
 
 
 def _sync_opencode_isolation(
@@ -1012,18 +1027,17 @@ def _sync_opencode_isolation(
 
         wanted: list[dict] = []
         for d in hard_dirs:
-            glob = _dir_to_glob(d)
-            wanted.append({"action": "read", "resource": glob, "effect": _RUNTIME_GATE_DECISION})
-            wanted.append({"action": "edit", "resource": glob, "effect": _RUNTIME_GATE_DECISION})
+            for glob in _opencode_file_globs(d):
+                wanted.append({"action": "read", "resource": glob, "effect": _RUNTIME_GATE_DECISION})
+                wanted.append({"action": "edit", "resource": glob, "effect": _RUNTIME_GATE_DECISION})
         for d in analysis_dirs:
             # Read stays allowed: only the write actions are denied.
-            wanted.append(
-                {"action": "edit", "resource": _dir_to_glob(d), "effect": _RUNTIME_GATE_DECISION}
-            )
+            for glob in _opencode_file_globs(d):
+                wanted.append({"action": "edit", "resource": glob, "effect": _RUNTIME_GATE_DECISION})
         for p in private_paths:
-            glob = _dir_to_glob(p)
-            wanted.append({"action": "read", "resource": glob, "effect": _RUNTIME_GATE_DECISION})
-            wanted.append({"action": "edit", "resource": glob, "effect": _RUNTIME_GATE_DECISION})
+            for glob in _opencode_file_globs(p):
+                wanted.append({"action": "read", "resource": glob, "effect": _RUNTIME_GATE_DECISION})
+                wanted.append({"action": "edit", "resource": glob, "effect": _RUNTIME_GATE_DECISION})
         _merge_v2_permission_triples(
             settings_path, state_path, _STATE_ISOLATION_V2_KEY, wanted,
             log, dry_run, "provider-isolation",

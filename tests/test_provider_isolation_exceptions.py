@@ -632,3 +632,97 @@ def test_declared_secrets_files_are_private_below_exempt_dir(tmp_path: Path):
             assert f"`{path.rstrip('/')}`" in soft, (name, path, soft)
 
     assert {"Claude", "Gemini", "Opencode", "Continue", "Mammouth"} <= covered_names
+
+
+# ---------------------------------------------------------------------------
+# Opencode v2: file entries are emitted in bare and nested form
+# ---------------------------------------------------------------------------
+
+def _sync_v2(root: Path, exception_dirs: list[str], v2: bool = True) -> None:
+    isolation.sync_provider_isolation(
+        root, ["Claude", "Opencode"],
+        {"Claude": _claude_entry(), "Opencode": _opencode_entry(v2=v2)},
+        SyncLog(), False,
+        exceptions={"claude-expert": exception_dirs} if exception_dirs else {},
+    )
+
+
+def _triples(root: Path) -> list[tuple[str, str, str]]:
+    return [
+        (e["action"], e["resource"], e["effect"])
+        for e in _read_json(root / "opencode.json")["permissions"]
+    ]
+
+
+def _both_forms(path: str, *actions: str) -> set[tuple[str, str, str]]:
+    return {(a, r, "deny") for a in actions for r in (path, f"**/{path}")}
+
+
+def test_opencode_v2_file_forms_without_exception(tmp_path: Path):
+    _sync_v2(tmp_path, [])
+
+    assert _both_forms("CLAUDE.md", "read", "edit") <= set(_triples(tmp_path))
+
+
+def test_opencode_v2_file_forms_with_exception(tmp_path: Path):
+    _sync_v2(tmp_path, [".claude/", "CLAUDE.md"])
+
+    triples = set(_triples(tmp_path))
+    assert _both_forms("CLAUDE.md", "edit") <= triples
+    assert not _both_forms("CLAUDE.md", "read") & triples
+    for private in (".claude/settings.local.json", ".claude/agent-meta-state.json"):
+        assert _both_forms(private, "read", "edit") <= triples
+
+
+def test_opencode_v2_existing_state_gets_root_forms_appended(tmp_path: Path):
+    old = [[a, "**/CLAUDE.md", "deny"] for a in ("read", "edit")]
+    (tmp_path / "opencode.json").write_text(
+        json.dumps({"permissions": [
+            {"action": a, "resource": r, "effect": e} for a, r, e in old
+        ]}),
+        encoding="utf-8",
+    )
+    (tmp_path / ".opencode").mkdir()
+    (tmp_path / _OPENCODE_STATE).write_text(
+        json.dumps({"isolation-v2": {"triples": old}}), encoding="utf-8"
+    )
+
+    _sync_v2(tmp_path, [])
+    document = (tmp_path / "opencode.json").read_text(encoding="utf-8")
+    state = (tmp_path / _OPENCODE_STATE).read_text(encoding="utf-8")
+    triples = _triples(tmp_path)
+    recorded = [tuple(t) for t in json.loads(state)["isolation-v2"]["triples"]]
+    for action in ("read", "edit"):
+        new = (action, "CLAUDE.md", "deny")
+        assert triples.index(new) > triples.index((action, "**/CLAUDE.md", "deny"))
+        assert new in recorded
+
+    _sync_v2(tmp_path, [])
+    assert (tmp_path / "opencode.json").read_text(encoding="utf-8") == document
+    assert (tmp_path / _OPENCODE_STATE).read_text(encoding="utf-8") == state
+
+
+@pytest.mark.parametrize("leave", ["rollback", "v1"])
+def test_opencode_v2_keeps_identical_user_triple(tmp_path: Path, leave: str):
+    user = {"action": "read", "resource": "CLAUDE.md", "effect": "deny"}
+    (tmp_path / "opencode.json").write_text(
+        json.dumps({"permissions": [user]}), encoding="utf-8"
+    )
+    _sync_v2(tmp_path, [])
+    _sync_v2(tmp_path, [])
+    assert _triples(tmp_path).count(("read", "CLAUDE.md", "deny")) == 1
+    assert ("edit", "CLAUDE.md", "deny") in _triples(tmp_path)
+
+    if leave == "rollback":
+        isolation._rollback_opencode_isolation_v2(
+            tmp_path, _full_registry(v2=True), SyncLog(), False,
+        )
+    else:
+        _sync_v2(tmp_path, [], v2=False)
+
+    document = _read_json(tmp_path / "opencode.json")
+    assert document["permissions"] == [user]
+    assert "isolation-v2" not in _state(tmp_path / _OPENCODE_STATE)
+    if leave == "v1":
+        for family in ("read", "edit"):
+            assert "CLAUDE.md" not in document["permission"][family]

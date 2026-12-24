@@ -18,6 +18,7 @@
 - **`agent-meta-manager` 2.2.0 (#1690):** compact topic index (hooks, fleet, admin-UI, DoD, pipelines, knowledge, providers), YAML-parse rule for config reads, flag answers from `sync.py --help`; new test checks template flags against argparse; `upgrade-guide.md` bannered as outdated.
 
 ### Fixed
+- **OpenCode v2 isolation now covers files in the project root:** `**/X` does not match a root-level `X` (reproduced with OpenCode 2.6.6), so root `CLAUDE.md` and `.claude/settings.local.json` stayed editable. File entries are now emitted as `X` and `**/X`, globally and in agent frontmatter; the next sync appends the root forms. The v1 `permission` map is unchanged and was not probed.
 - **Auto GitHub release never publishes a pre-release tag as stable:** `v1.3.0b0`, `v1.3.0rc1` and `v1.3.0-rc1` are flagged as pre-release regardless of `pre_release_suffixes`.
 - **`--update-models` and Admin UI saves no longer modify the `.agent-meta` submodule;** the catalog hot-write opt-in is now read from the project instead of the framework.
 - **Host-local providers stay out of the framework registry:** the master run no longer feeds `opencode models` of the local machine into it; the ten `opencode/*` entries added that way are removed.

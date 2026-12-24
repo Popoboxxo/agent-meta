@@ -140,7 +140,7 @@ def test_every_generated_agent_effective_isolation_rules_match_global(
     capabilities = load_provider_capabilities(_REPO_ROOT)
     globs = isolation.opencode_isolation_globs(
         PROVIDER, registry, _CONFIG, agent_meta_root=_REPO_ROOT,
-        capabilities=capabilities,
+        capabilities=capabilities, bare_file_forms=(surface == "v2"),
     )
     assert globs["edit"], "precondition: isolation rules exist for Opencode"
     paths = sorted({_concrete_path(g) for g in globs["edit"]})
@@ -190,6 +190,7 @@ def test_write_agent_gets_isolation_denies_after_blanket_edit_allow(
     globs = isolation.opencode_isolation_globs(
         PROVIDER, registry, _CONFIG, agent_meta_root=_REPO_ROOT,
         capabilities=load_provider_capabilities(_REPO_ROOT),
+        bare_file_forms=(surface == "v2"),
     )["edit"]
 
     if surface == "v1":
@@ -290,3 +291,94 @@ def test_mechanism_less_active_provider_gets_no_agent_isolation_denies():
     assert fm["permission"]["edit"] == "allow", (
         "mechanism-less provider must not get isolation deny globs appended"
     )
+
+
+# ---------------------------------------------------------------------------
+# v1 output is frozen: permission map, agent frontmatter and state literals
+# ---------------------------------------------------------------------------
+
+_V1_GLOBS_EXCEPTION = [
+    ".claude/**", "**/CLAUDE.md", ".gemini/**", ".claude/agent-memory/**",
+    ".claude/agent-memory-local/**", "**/.claude/settings.local.json",
+    "**/.claude/agent-meta-state.json",
+]
+_V1_GLOBS_PLAIN = [".claude/**", "**/CLAUDE.md", ".gemini/**"]
+_USER_PERMISSION = {"read": {"CLAUDE.md": "deny"}}
+
+
+def _json_text(document: dict) -> str:
+    return json.dumps(document, indent=2, ensure_ascii=False) + "\n"
+
+
+@pytest.mark.parametrize("exception, user_entry", [(True, True), (False, False)])
+def test_v1_output_is_unchanged(
+    tmp_path: Path, monkeypatch, exception: bool, user_entry: bool,
+):
+    if not exception:
+        monkeypatch.delitem(_CONFIG, "provider-isolation-exceptions")
+    globs = _V1_GLOBS_EXCEPTION if exception else _V1_GLOBS_PLAIN
+    settings = tmp_path / "opencode.json"
+    state_path = tmp_path / ".opencode" / "agent-meta-state.json"
+    if user_entry:
+        settings.write_text(_json_text({"permission": _USER_PERMISSION}), encoding="utf-8")
+
+    read = dict(_USER_PERMISSION["read"]) if user_entry else {}
+    if exception:
+        read[".claude/**"] = "allow"
+    read.update({g: "deny" for g in globs if not (exception and g == ".claude/**")})
+    expected_settings = _json_text(
+        {"permission": {"read": read, "edit": {g: "deny" for g in globs}}}
+    )
+    expected_state = {
+        "isolation-deny": globs,
+        "_agent-meta": "agent-meta managed — do not edit manually",
+    }
+    if exception:
+        expected_state["isolation-read-allow"] = [".claude/**"]
+    writer = (
+        "---\nname: template-developer\ndescription: d\n"
+        "tools:\n  - Read\n  - Write\n  - Edit\n  - Bash\n---\nbody\n"
+    )
+
+    for _ in range(2):
+        _global_doc(tmp_path, "v1")
+        assert settings.read_text(encoding="utf-8") == expected_settings
+        assert state_path.read_text(encoding="utf-8") == _json_text(expected_state)
+        permission = _parse_frontmatter_yaml(_render(writer, "developer", "v1"))["permission"]
+        assert list(permission) == ["edit", "bash"]
+        assert list(permission["edit"].items()) == (
+            [("*", "allow")] + [(g, "deny") for g in globs]
+        )
+
+    isolation._rollback_opencode_isolation_deny(tmp_path, SyncLog(), False)
+
+    remaining = json.loads(settings.read_text(encoding="utf-8"))
+    assert remaining.get("permission", {}) == (_USER_PERMISSION if user_entry else {})
+    state = json.loads(state_path.read_text(encoding="utf-8"))
+    assert "isolation-deny" not in state
+    assert "isolation-read-allow" not in state
+
+
+# ---------------------------------------------------------------------------
+# v2 file entries apply at the root and nested, globally and per agent
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("resource, read, edit", [
+    ("CLAUDE.md", "deny", "deny"),
+    ("sub/CLAUDE.md", "deny", "deny"),
+    (".claude/settings.local.json", "deny", "deny"),
+    ("MY_CLAUDE.md", None, None),
+    ("docs/CLAUDE.md.bak", None, None),
+    (".claude/settings.json", None, "deny"),
+])
+def test_v2_effective_file_rules(tmp_path: Path, resource: str, read, edit):
+    global_doc = _global_doc(tmp_path, "v2")
+    writer = (
+        "---\nname: template-developer\ndescription: d\n"
+        "tools:\n  - Read\n  - Write\n  - Edit\n  - Bash\n---\nbody\n"
+    )
+    fm = _parse_frontmatter_yaml(_render(writer, "developer", "v2"))
+
+    assert _effective_v2(global_doc, {}, "read", resource) == read
+    assert _effective_v2(global_doc, {}, "edit", resource) == edit
+    assert _effective_v2(global_doc, fm, "edit", resource) == (edit or "allow")
