@@ -458,6 +458,10 @@ Hinweise:
   Aufruf mit Exit `2` und dem Hinweis `chmod 700 <dir>`.
 - Pro State-Dir darf nur **ein** `serve` laufen; ein zweiter Start endet mit `serve_running`
   (Exit `1`). PID-Datei und Admin-Token liegen im State-Dir.
+- `SIGTERM` (z. B. `docker stop`) beendet den Server wie `Ctrl-C`: Registry-Flush, PID-Datei weg.
+  Eine liegengebliebene PID-Datei mit der eigenen PID (Container-Neustart: wieder PID 1) gilt als
+  veraltet. Die Sperre erkennt damit auch keinen Zweitprozess mit gleicher PID aus einem anderen
+  PID-Namespace.
 - Das Fleet-Admin-Token für das Dashboard kommt aus `--admin-token-file` oder
   `<state-dir>/admin.token`; fehlt beides, wird `<state-dir>/admin.token` beim ersten `serve`
   mit `0600` erzeugt. Eine Umgebungsvariable wird **nicht** gelesen. `serve` gibt nur den Pfad

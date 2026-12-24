@@ -440,6 +440,40 @@ def test_admin_token_file_argument_never_falls_back(tmp_path: Path,
     assert state_token.read_text(encoding="utf-8").strip() == "state-EXAMPLE_NOT_A_TOKEN"
 
 
+def test_stored_own_pid_is_stale_but_another_live_pid_blocks(tmp_path: Path) -> None:
+    """A restarted container reuses its pid; only a different live process owns the lock."""
+    pid_file = tmp_path / fleet_server.SERVE_PID_FILE
+    pid_file.write_text(f"{os.getpid()}\n", encoding="utf-8")
+    fleet_server.ensure_no_serve_running(tmp_path)
+
+    pid_file.write_text(f"{os.getppid()}\n", encoding="utf-8")
+    with pytest.raises(fleet_server.RegistryError) as excinfo:
+        fleet_server.ensure_no_serve_running(tmp_path)
+    assert excinfo.value.code == "serve_running"
+
+
+def test_sigterm_shuts_serve_down_cleanly(tmp_path: Path) -> None:
+    """SIGTERM runs the same shutdown as SIGINT: exit 0 and no ``serve.pid`` left."""
+    state_dir = tmp_path / "state"
+    proc = subprocess.Popen(
+        [sys.executable, "-u", str(_FLEET_SERVER_PATH), "serve", "--port", "0",
+         "--state-dir", str(state_dir)],
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    watchdog = threading.Timer(30, proc.kill)  # bounds the blocking read below
+    watchdog.start()
+    try:
+        assert proc.stdout is not None
+        assert any("listening on" in line for line in iter(proc.stdout.readline, ""))
+        assert (state_dir / fleet_server.SERVE_PID_FILE).is_file()
+        proc.terminate()
+        assert proc.wait(timeout=20) == 0
+        assert not (state_dir / fleet_server.SERVE_PID_FILE).exists()
+    finally:
+        watchdog.cancel()
+        proc.kill()
+        proc.wait()
+
+
 def test_serve_exits_one_without_a_usable_admin_token_file(
         tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """``serve --admin-token-file`` on a missing file ends with Exit 1 and no token."""

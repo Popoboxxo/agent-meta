@@ -25,6 +25,7 @@ import io
 import json
 import os
 import secrets
+import signal
 import ssl
 import sys
 import threading
@@ -1259,7 +1260,8 @@ def ensure_no_serve_running(state_dir: Path) -> None:
         pid = int((Path(state_dir) / SERVE_PID_FILE).read_text(encoding="utf-8").strip())
     except (OSError, ValueError):
         return
-    if _process_alive(pid):
+    # Our own pid is a leftover: a restarted container is PID 1 again.
+    if pid != os.getpid() and _process_alive(pid):
         raise RegistryError("serve_running",
                             f"fleet server is running (pid {pid}); stop it first")
 
@@ -1497,24 +1499,26 @@ def cmd_serve(args: argparse.Namespace) -> int:
         ssl_context=context, write_token=write_token,
         oidc_validator=oidc_validator, break_glass_token=break_glass_token)
     pid_file = state_dir / SERVE_PID_FILE
-    try:
-        pid_file.unlink()  # stale file: ensure_no_serve_running proved no owner
-    except OSError:
-        pass
-    with os.fdopen(create_private_file(pid_file), "w", encoding="utf-8") as handle:
-        handle.write(f"{os.getpid()}\n")
-    print(f"fleet server listening on {'https' if context else 'http'}://{host}:"
-          f"{server.server_address[1]} (state-dir {state_dir})")
-    if fingerprint:
-        print(f"fingerprint: {fingerprint}")
     stop = threading.Event()
 
     def flush() -> None:
         while not stop.wait(FLUSH_INTERVAL):
             registry.save(force=True)
 
-    threading.Thread(target=flush, name="fleet-flush", daemon=True).start()
+    # SIGTERM (container stop) shuts down like Ctrl-C; PID 1 would otherwise ignore it.
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
     try:
+        try:
+            pid_file.unlink()  # stale file: ensure_no_serve_running proved no owner
+        except OSError:
+            pass
+        with os.fdopen(create_private_file(pid_file), "w", encoding="utf-8") as handle:
+            handle.write(f"{os.getpid()}\n")
+        print(f"fleet server listening on {'https' if context else 'http'}://{host}:"
+              f"{server.server_address[1]} (state-dir {state_dir})")
+        if fingerprint:
+            print(f"fingerprint: {fingerprint}")
+        threading.Thread(target=flush, name="fleet-flush", daemon=True).start()
         server.serve_forever(poll_interval=0.5)
     except KeyboardInterrupt:
         pass
