@@ -5,8 +5,8 @@ generated context files still carry derived values inside their managed block.
 The sanctioned narrow path is ``scripts/sync.py --regenerate-managed-blocks``.
 
 Covered here:
-* Claude settings get the four exact, wildcard-free ``permissions.allow`` entries
-  for the regeneration command while the isolation deny rules stay intact;
+* Claude settings get the exact, wildcard-free ``permissions.allow`` entries
+  for the regeneration command and the consumer full sync (#1735) while the isolation deny rules stay intact;
 * existing user allow entries survive, are never duplicated or claimed, and the
   managed list is tracked in the companion state file (migration/idempotency);
 * the Claude settings template carries the same exact allow entries for new
@@ -31,6 +31,7 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_REPO_ROOT / "scripts"))
 
 from lib import isolation, provider_transform, runtime_gate  # noqa: E402
+from lib.config import substitute  # noqa: E402
 from lib.frontmatter import _parse_frontmatter_yaml  # noqa: E402
 from lib.log import SyncLog  # noqa: E402
 from lib.providers import (  # noqa: E402
@@ -44,6 +45,13 @@ _EXPECTED_ALLOW = [
     "Bash(python3 scripts/sync.py --regenerate-managed-blocks)",
     "Bash(python .agent-meta/scripts/sync.py --regenerate-managed-blocks)",
     "Bash(python3 .agent-meta/scripts/sync.py --regenerate-managed-blocks)",
+    # #1735: plain full sync, consumer submodule path only.
+    "Bash(python .agent-meta/scripts/sync.py)",
+    "Bash(python .agent-meta/scripts/sync.py --config .meta-config/project.yaml)",
+    "Bash(python .agent-meta/scripts/sync.py --only-variables)",
+    "Bash(python3 .agent-meta/scripts/sync.py)",
+    "Bash(python3 .agent-meta/scripts/sync.py --config .meta-config/project.yaml)",
+    "Bash(python3 .agent-meta/scripts/sync.py --only-variables)",
 ]
 
 _CLAUDE = {
@@ -110,8 +118,13 @@ def test_claude_allow_is_narrow_and_isolation_deny_stays_active(tmp_path: Path):
 
     # Narrowness: no wildcard command, no broad read/edit/write allow, no path allow.
     for entry in allow:
-        assert re.fullmatch(r"Bash\(python3? (?:\.agent-meta/)?scripts/sync\.py "
-                            r"--regenerate-managed-blocks\)", entry), entry
+        assert re.fullmatch(
+            r"Bash\(python3? (?:(?:\.agent-meta/)?scripts/sync\.py "
+            r"--regenerate-managed-blocks|\.agent-meta/scripts/sync\.py"
+            r"(?: --config \.meta-config/project\.yaml| --only-variables)?)\)",
+            entry,
+        ), entry
+        assert "--force" not in entry and "--restore" not in entry
         assert "*" not in entry
         assert "AGENTS.md" not in entry
         assert not entry.startswith(("Edit(", "Read(", "Write("))
@@ -219,6 +232,21 @@ def test_claude_settings_template_carries_same_narrow_allow_entries():
     assert allow == _EXPECTED_ALLOW
     assert not any(entry.startswith(("Edit(", "Read(", "Write(")) for entry in allow)
     assert not any("*" in entry or "AGENTS.md" in entry for entry in allow)
+
+
+@pytest.mark.parametrize("rel_path", [".agent-meta/", ""])
+def test_update_meta_render_matches_allow_strings(rel_path: str):
+    """#1735: the consumer render is allow-listed, the self-host one is not."""
+    template = (_REPO_ROOT / "commands" / "1-generic" / "update-meta.md").read_text(
+        encoding="utf-8"
+    )
+    rendered = substitute(
+        template, {"AGENT_META_REL_PATH": rel_path}, "update-meta.md", SyncLog()
+    )
+    command = f"python3 {rel_path}scripts/sync.py"
+    assert f"{command} $ARGUMENTS" in rendered
+    assert not re.search(r"\bpython (\S*/)?scripts/sync\.py", rendered)
+    assert (f"Bash({command})" in _EXPECTED_ALLOW) is bool(rel_path)
 
 
 # ---------------------------------------------------------------------------

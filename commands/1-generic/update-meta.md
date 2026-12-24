@@ -27,8 +27,14 @@ Re-sync all agents, rules, commands, and hooks from the current agent-meta templ
 
 1. Run sync:
    ```bash
-   python scripts/sync.py $ARGUMENTS
+   python3 {{AGENT_META_REL_PATH}}scripts/sync.py $ARGUMENTS
    ```
+
+   Run it exactly like this, as a single command: no chaining, redirects or extra
+   flags, and drop the trailing space when there are no arguments. Only the exact
+   command is pre-approved (consumer projects, Claude). `sync.py` is the intended
+   writer of the generated files; hand edits to them stay blocked. If the call is
+   denied, stop and report it; never work around the denial.
 
 2. Review sync.log for warnings or errors:
    ```bash
@@ -72,7 +78,7 @@ backup only appears when the rest of the static part actually changed.
 
 ### `--validate` is not a test gate
 
-`python scripts/sync.py --validate` validates configuration and template
+`python3 {{AGENT_META_REL_PATH}}scripts/sync.py --validate` validates configuration and template
 consistency (placeholders, roles, references). It does **not** run the test
 suite — run the tests separately when code changed:
 

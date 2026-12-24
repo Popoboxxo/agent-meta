@@ -511,8 +511,8 @@ Der freigegebene, enge Pfad ist der CLI-Befehl:
 
 Auflösung je Provider, ohne die Isolation aufzuweichen:
 
-- **Claude:** `.claude/settings.json` erhält exakt die vier `Bash(python[…] …)`
-  Allow-Einträge für `--regenerate-managed-blocks` (verwaltet im Companion-State
+- **Claude:** `.claude/settings.json` erhält exakte `Bash(python[…] …)`
+  Allow-Einträge für `--regenerate-managed-blocks` und den vollen Consumer-Sync (siehe unten) (verwaltet im Companion-State
   `.claude/agent-meta-state.json`, Namespace `claude-allow`; bestehende
   User-Allow-Einträge bleiben erhalten und werden nicht dupliziert). Die
   Isolation-Denys bleiben unverändert. Es gibt kein pauschales `Bash(*)` und
@@ -525,6 +525,37 @@ Auflösung je Provider, ohne die Isolation aufzuweichen:
   Runtime-Gate-Plugin-Allowlist enthält delegierte Rollen, aber nicht den
   Orchestrator/Entry-Point; dieser bleibt für Shell/Edit gesperrt. Die
   Isolation-Denys für fremde Provider-Pfade bleiben aktiv.
+
+##### Voller Sync per `/update-meta` (#1735)
+
+Claude erhält zusätzlich Allows für den normalen, schreibenden Sync, nur für den
+Submodul-Pfad und jeweils mit `python` und `python3`:
+
+- `python3 .agent-meta/scripts/sync.py`
+- `python3 .agent-meta/scripts/sync.py --config .meta-config/project.yaml`
+- `python3 .agent-meta/scripts/sync.py --only-variables`
+
+Nur die exakte Zeichenfolge passt: keine Verkettung, Umleitung oder Zusatzflags.
+`--dry-run`, `--force`, `--restore` usw. sind nicht freigegeben. Die Edit-/Read-Denys
+bleiben unverändert; `sync.py` ist der vorgesehene Schreiber der generierten Dateien.
+
+Grenzen:
+
+- Projekt-Allows greifen erst nach bestätigtem Workspace-Trust.
+- `autoMode.classifyAllShell` hebt Bash-Allows auf; der Classifier entscheidet dann wieder.
+- Eine aktive Sandbox kann Schreibzugriffe unabhängig davon blockieren.
+- Die Einträge entstehen durch den Isolation-Sync (ab zwei aktiven Providern) bzw.
+  aus dem Settings-Template neuer Projekte. Bestehende Projekte brauchen dafür
+  einen ersten, manuell gestarteten Sync.
+- Nicht live im Auto Mode getestet.
+- Self-Hosting (`scripts/sync.py`) ist bewusst ausgenommen: ein Agent könnte das
+  Skript ändern und danach ungeprüft ausführen.
+
+Manueller Weg bei Ablehnung: Der Nutzer führt den Befehl selbst aus (`! python3
+scripts/sync.py`, im Consumer `! python3 .agent-meta/scripts/sync.py`) oder
+ergänzt in `~/.claude/settings.json` eine Regel unter `autoMode.allow` (Liste mit
+`"$defaults"` als erstem Eintrag, sonst entfallen die Standardregeln).
+`autoMode` in Projekt-Settings wird vom Classifier ignoriert.
 
 ---
 

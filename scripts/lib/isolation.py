@@ -685,6 +685,15 @@ _CLAUDE_SANCTIONED_REGEN_COMMANDS = (
     f"python .agent-meta/scripts/sync.py {_CLAUDE_SANCTIONED_REGEN_FLAG}",
     f"python3 .agent-meta/scripts/sync.py {_CLAUDE_SANCTIONED_REGEN_FLAG}",
 )
+# Exact full-sync commands of /update-meta in consumer projects (issue #1735).
+# Only the submodule path: in the self-hosted checkout scripts/sync.py is the
+# code under development, so it is deliberately not auto-approved. Never add
+# destructive flags (--force, --restore, ...).
+_CLAUDE_SANCTIONED_SYNC_COMMANDS = tuple(
+    f"{python} .agent-meta/scripts/sync.py{args}"
+    for python in ("python", "python3")
+    for args in ("", " --config .meta-config/project.yaml", " --only-variables")
+)
 
 
 def validate_claude_deny_entries(entries: object) -> list[str]:
@@ -738,14 +747,17 @@ def validate_managed_claude_deny(
 
 
 def claude_sanctioned_allow_entries() -> list[str]:
-    """Exact Claude ``permissions.allow`` entries for #1695 regeneration.
+    """Exact Claude ``permissions.allow`` entries for sync.py (#1695, #1735).
 
-    Only the narrow managed-block refresh command is allow-listed, in the four
-    supported invocation variants (``python``/``python3`` × ``scripts/sync.py``
-    and the ``.agent-meta/scripts/sync.py`` submodule path). No wildcards and
-    no Edit/Read allow on ``AGENTS.md``.
+    The narrow managed-block refresh (``python``/``python3`` × ``scripts/sync.py``
+    and the ``.agent-meta/scripts/sync.py`` submodule path) plus the plain full
+    sync of consumer projects (submodule path only). No wildcards and no
+    Edit/Read allow on ``AGENTS.md``.
     """
-    return [f"Bash({command})" for command in _CLAUDE_SANCTIONED_REGEN_COMMANDS]
+    return [
+        f"Bash({command})"
+        for command in _CLAUDE_SANCTIONED_REGEN_COMMANDS + _CLAUDE_SANCTIONED_SYNC_COMMANDS
+    ]
 
 
 def _merge_claude_managed_allow(

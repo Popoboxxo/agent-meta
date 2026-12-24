@@ -5965,8 +5965,12 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # 6314960f..) because the compact gate card carries the same use-orchestrator
 # line; slimming-golden unchanged. Log: tests/test_ac01_render_identity.py and
 # tests/test_gate_card_compact.py.
+# Issue #1735 (/update-meta path and exact full-sync allows): ac01-baseline
+# regenerated with the AC-01 `--write` helper (8 of 1384 hashes changed, 0
+# added/removed), re-pinned 48cf39d6.. -> d4a1e850... Log:
+# tests/test_ac01_render_identity.py.
 _FIXTURE_TREES = {
-    "ac01-baseline": "48cf39d652d9183cb97dfdacaec089f29becb4f870e72eec725d1578a7f9f14b",
+    "ac01-baseline": "d4a1e850091ac899fbd4b644b10dcbc88c5566d7ec9ac02fb05cb9c71d5a4a99",
     "slimming-golden": "f390705e230835709fb8c9e83fde4c20f21997e7d73b44acb3549ae20eb09185",
     "compact-golden": "3ac0e9b0dca2c19f2b693932672a5682b6f5439aa0b665fb9130d3f1bad1d92e",
 }
