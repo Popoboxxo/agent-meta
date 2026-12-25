@@ -947,7 +947,7 @@ def test_all_prose_matches_golden(tmp_path):
 #: the legitimate rebaseline lands in the same commit as the change that
 #: causes it, so a `base..HEAD` diff cannot distinguish an approved rebaseline
 #: from later drift. A content pin keeps the guard meaningful in both layouts.
-_GOLDEN_CORPUS_SHA256 = "435dca8e5b46d7aaf38801a0c18923e1ca36d0e1a090a3f0f9507caf4fa67eb0"
+_GOLDEN_CORPUS_SHA256 = "de5fa18174f95b3f1048f9200082574062236c229c2e2bb699eb1c0d483812ca"
 
 
 def _golden_corpus_paths():
@@ -1119,6 +1119,10 @@ def test_golden_gate_file_untouched_by_this_issue():
     ``--validate`` output hint (manager 2.3.1 -> 2.3.2): the
     ``agent-meta-manager`` golden and its README manifest entry are rebaselined,
     so the corpus pin follows ``714c50e2..`` -> ``435dca8e..``.
+
+    Latest advance: the equivalence harness renders from the pinned
+    ``tests/fixtures/golden-config`` instead of the live project config;
+    no golden fixture byte changed.
     """
     actual = _golden_corpus_digest()
     assert actual == _GOLDEN_CORPUS_SHA256, (
