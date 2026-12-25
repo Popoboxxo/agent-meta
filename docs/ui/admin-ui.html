@@ -8132,7 +8132,7 @@ async function viewProjectOrchestrator() {
     ["Orchestrator mode. Replaces the deprecated strict/enabled checkboxes. main-chat = no orchestrator subagent, main chat routes. Default: strict."]));
   genPanel.appendChild(modeField);
   genPanel.appendChild(checkboxField("Direct dispatch enabled", orch["direct-dispatch-enabled"], v => { orch["direct-dispatch-enabled"] = v; }));
-  genPanel.appendChild(checkboxField("Checkpointing", orch.checkpointing, v => { orch.checkpointing = v; }));
+  genPanel.appendChild(checkboxField("Checkpointing", orch.checkpointing !== false, v => { orch.checkpointing = v; }));
   // ── Model routing (OMR, IC-10) ──────────────────────────────────────────
   // Orthogonal axis: model-routing selects HOW the orchestrator model is
   // chosen (static pin vs. orchestrator-decides over tiers/free/preferred).

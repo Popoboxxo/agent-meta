@@ -3612,8 +3612,8 @@
         },
         "checkpointing": {
           "type": "boolean",
-          "default": false,
-          "description": "Enable persistent session checkpoints in .meta-viz/checkpoint-<timestamp>.json. Allows resuming long orchestrations after context reset. Default: false."
+          "default": true,
+          "description": "Enable persistent session checkpoints in .meta-viz/checkpoint-<timestamp>.json. Allows resuming long orchestrations after context reset. Default: true."
         },
         "native-extensions": {
           "type": "object",
