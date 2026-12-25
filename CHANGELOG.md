@@ -25,6 +25,7 @@
 - **Fleet audit: fewer `auth_oidc ok` lines (behaviour change):** a GET is audited at most once per subject and role level every 15 minutes; every POST is still audited.
 
 ### Fixed
+- **OpenCode v2 sync keeps `mcp.timeout` (#1731):** the documented server default is no longer dropped when MCP servers are managed, and the validator accepts it (and checks its object shape). A v1 server that happens to be named `timeout` is still dropped.
 - **OpenCode v2 isolation now covers files in the project root:** `**/X` does not match a root-level `X` (reproduced with OpenCode 2.6.6), so root `CLAUDE.md` and `.claude/settings.local.json` stayed editable. File entries are now emitted as `X` and `**/X`, globally and in agent frontmatter; the next sync appends the root forms. The v1 `permission` map is unchanged and was not probed.
 - **`/update-meta` under Claude auto mode (#1735):** exact, wildcard-free allows for the plain full sync `python|python3 .agent-meta/scripts/sync.py` (also with `--config .meta-config/project.yaml` or `--only-variables`); the command now renders the submodule path. The root path `scripts/sync.py` is allowed only in the agent-meta self-host checkout (ADR-0022), never in consumer projects; this also applies to the root `--regenerate-managed-blocks` allow (#1695). Deny rules are unchanged. Not yet live-tested.
 - **Auto GitHub release never publishes a pre-release tag as stable:** `v1.3.0b0`, `v1.3.0rc1` and `v1.3.0-rc1` are flagged as pre-release regardless of `pre_release_suffixes`.

@@ -59,8 +59,12 @@ import test_ac01_render_identity as render_harness  # noqa: E402
 from tests.changelog_sections import release_section  # noqa: E402
 
 import lib.sync_pipeline as sync_pipeline
-from lib import isolation, opencode_v2_config, provider_transform, runtime_gate
-from lib.artifact_validate import resolve_artifact_contract, validate_frontmatter
+from lib import isolation, mcp_provider_config, opencode_v2_config, provider_transform, runtime_gate
+from lib.artifact_validate import (
+    resolve_artifact_contract,
+    validate_frontmatter,
+    validate_json_document,
+)
 from lib.consistency.artifact_contracts import check_artifact_contracts
 from lib.consistency.model_contracts import check_model_contracts
 from lib.context import apply_settings_surface_shape
@@ -3048,6 +3052,49 @@ def test_qa_c04_flat_v1_keys_dropped_with_one_warning_per_key(tmp_path):
     assert not any("'mcp.servers'" in w for w in dropped), (
         "the managed container itself is never reported as dropped"
     )
+
+
+@pytest.mark.parametrize("timeout, kept", [
+    ({"catalog": 5000, "execution": 60000}, True),
+    ({"type": "local", "command": ["old"]}, False),  # v1 server named "timeout"
+    ({"enabled": False}, False),
+])
+def test_1731_mcp_timeout_default_survives_both_v2_writers(tmp_path, timeout, kept):
+    """#1731: the documented ``mcp.timeout`` is kept, a v1 server of that name is not."""
+    framework = tmp_path / "fw"
+    project = tmp_path / "project"
+    path = project / "opencode.json"
+    _write_mcp_catalog(framework, {"managed": _managed_server()})
+    _write_json(path, {"mcp": {"timeout": timeout, "servers": {}}})
+
+    _sync_mcp(
+        project,
+        {"mcp-servers": ["managed"], "platforms": []},
+        {"Opencode": _v2_pc()},
+        framework,
+    )
+
+    doc = _read_json(path)
+    assert "managed" in doc["mcp"]["servers"]
+    assert doc["mcp"].get("timeout") == (timeout if kept else None)
+    assert validate_json_document(json.dumps(doc), "opencode-json-v2", "opencode.json") == []
+
+    # the secrets-file writer replaces ``mcp`` and must keep the default too
+    _write_json(path, {"mcp": {"timeout": timeout, "servers": {}}})
+    mcp_provider_config._update_opencode_v2_json_config(
+        path, {}, SyncLog(), dry_run=False, allow_secrets=True
+    )
+    assert _read_json(path)["mcp"].get("timeout") == (timeout if kept else None)
+
+
+def test_1731_validator_accepts_timeout_without_servers_and_checks_shape():
+    def findings(mcp):
+        return validate_json_document(
+            json.dumps({"mcp": mcp}), "opencode-json-v2", "opencode.json"
+        )
+
+    assert findings({"timeout": {"catalog": 5000}}) == []
+    assert "'timeout' is invalid" in findings({"timeout": 30000, "servers": {}})[0].message
 
 
 def test_ac_b7_v2_to_v1_with_active_servers_removes_managed_server_paths(tmp_path):
