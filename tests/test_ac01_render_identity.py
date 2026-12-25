@@ -1948,19 +1948,12 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
   ``AC01_EXCEPTIONS`` is NOT extended. AC-T4 ``ac01-baseline`` digest
   ``48cf39d6..`` -> ``d4a1e850..``.
 
-- ADR-0022 / Issue #1735 self-host root full-sync (Option B APPROVED 2026-12-25 via
-  OpenCode main chat, Q1=B "Governte Root-Freigabe", Q2=Claude Code Auto Mode;
-  accepted self-modification/TOCTOU + provider-isolation-disabled auto-run risk):
-  the six exact root ``scripts/sync.py`` allow literals join the Claude managed
-  allow list and settings template, and ``update-meta.md`` gains the self-host
-  note. **8 of 1384 hashes changed; 0 added/removed** -- the same key set as the
-  consumer #1735 rebaseline (7 ``update-meta`` command renders and
-  ``Claude/.claude/settings.json``); no other provider render drifted. Manifest
-  regenerated with ``--write``; ``AC01_EXCEPTIONS`` is NOT extended. AC-T4
-  ``ac01-baseline`` digest ``d4a1e850..`` -> ``20e33555..``; ``slimming-golden``
-  and ``compact-golden`` unchanged. The uncommitted-baseline guard
-  ``test_t9_rebaseline_scope`` is red while this rebaseline is uncommitted and
-  returns green after the git worker commits the owned files.
+- ADR-0022 / Issue #1735 (root ``scripts/sync.py`` allows only in the self-host
+  checkout; none in the settings template, including the root #1695 entries):
+  **8 of 1384 hashes changed; 0 added/removed** -- the same key set as the #1735
+  rebaseline above. ``AC01_EXCEPTIONS`` is NOT extended. AC-T4 ``ac01-baseline``
+  digest ``d4a1e850..`` -> ``35ff6b93..``. ``test_t9_rebaseline_scope`` is red
+  until the manifest is committed.
 
 - Issue #1680 (hook-target enforcement status; ``fix/1680-hook-target-enforcement``):
   ``--init``/``--fill-defaults`` now materialize the deterministic

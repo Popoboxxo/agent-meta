@@ -512,7 +512,8 @@ Der freigegebene, enge Pfad ist der CLI-Befehl:
 Auflösung je Provider, ohne die Isolation aufzuweichen:
 
 - **Claude:** `.claude/settings.json` erhält exakte `Bash(python[…] …)`
-  Allow-Einträge für `--regenerate-managed-blocks` und den vollen Consumer-Sync (siehe unten) (verwaltet im Companion-State
+  Allow-Einträge für `--regenerate-managed-blocks` und den vollen Sync (siehe unten;
+  Root-Pfad `scripts/sync.py` nur im Self-Host; verwaltet im Companion-State
   `.claude/agent-meta-state.json`, Namespace `claude-allow`; bestehende
   User-Allow-Einträge bleiben erhalten und werden nicht dupliziert). Die
   Isolation-Denys bleiben unverändert. Es gibt kein pauschales `Bash(*)` und
@@ -529,16 +530,27 @@ Auflösung je Provider, ohne die Isolation aufzuweichen:
 ##### Voller Sync per `/update-meta` (#1735)
 
 Claude erhält zusätzlich Allows für den normalen, schreibenden Sync, jeweils mit
-`python` und `python3`. In Consumer-Projekten ist nur der Submodul-Pfad
-`.agent-meta/scripts/sync.py` freigegeben:
+`python` und `python3`. Consumer-Projekte erhalten ausschließlich den Submodul-Pfad
+`.agent-meta/scripts/sync.py`, denn ein `scripts/sync.py` in ihrer Wurzel wäre ein
+eigenes, ungeprüftes Skript:
 
 - `python3 .agent-meta/scripts/sync.py`
 - `python3 .agent-meta/scripts/sync.py --config .meta-config/project.yaml`
 - `python3 .agent-meta/scripts/sync.py --only-variables`
 
-Nur die exakte Zeichenfolge passt: keine Verkettung, Umleitung oder Zusatzflags.
-`--dry-run`, `--force`, `--restore` usw. sind nicht freigegeben. Die Edit-/Read-Denys
-bleiben unverändert; `sync.py` ist der vorgesehene Schreiber der generierten Dateien.
+Die Einträge enthalten keine Wildcards; `--dry-run`, `--force`, `--restore` usw. sind
+nicht freigegeben. Die Edit-/Read-Denys bleiben unverändert; `sync.py` ist der
+vorgesehene Schreiber der generierten Dateien.
+
+Was ein Eintrag abdeckt, entscheidet der Matcher von Claude Code, nicht die
+Zeichenfolge allein ([Doku](https://code.claude.com/docs/en/permissions)):
+
+- Verkettungen (`&&`, `;`, `|` …) werden zerlegt; jeder Teilbefehl braucht eine eigene
+  Freigabe oder muss als rein lesend gelten.
+- `cd` in ein Verzeichnis innerhalb des Arbeitsbereichs gilt als rein lesend. Der
+  relative Pfad kann danach auf ein anderes `sync.py` zeigen.
+- Wrapper wie `timeout`, `time`, `nice` und `nohup` werden vor dem Abgleich entfernt.
+- Umleitungsziele prüft Claude Code getrennt vom Befehl.
 
 Grenzen:
 
@@ -548,20 +560,18 @@ Grenzen:
 - Die Einträge entstehen durch den Isolation-Sync (ab zwei aktiven Providern) bzw.
   aus dem Settings-Template neuer Projekte. Bestehende Projekte brauchen dafür
   einen ersten, manuell gestarteten Sync.
+- Der `orchestrator-guard`-Hook gilt zusätzlich: Im Strict-Modus bleibt der Befehl im
+  Main Chat trotz Allow blockiert und muss über den `orchestrator` laufen.
 - Nicht live im Auto Mode getestet.
-- Self-Hosting im Ursprungsrepo (`scripts/sync.py`) ist seit dem governten
-  Option-B-Beschluss (ADR-0022, APPROVED 2026-12-25 über den OpenCode-Main-Chat,
-  strukturierte Frage, Q1=B "Governte Root-Freigabe", Q2=Claude Code Auto Mode)
-  in den sechs exakten Formen freigegeben (`python`/`python3` × keine Argumente,
-  `--config .meta-config/project.yaml`, `--only-variables`). Die damit
-  verbundene Selbstmodifikations-/TOCTOU-Gefahr ist ausdrücklich akzeptiert: der
-  live editierbare `scripts/sync.py`-Code mitsamt importierter Module kann von
-  einem Agenten oder injizierten Prompt geändert oder `provider-isolation:
-  disabled` gesetzt werden, sodass ein voller Sync ohne Classifier- oder
-  Mensch-Freigabe läuft. Die Freigabe gilt nur für Claude Code (Auto Mode); die
-  OpenCode-Topologie, der strikte Gate und `opencode.json` bleiben unverändert.
-  Vor dem ersten gemanagten Sync bootstrappt der Eintrag über die gitignorierte
-  `.claude/settings.json` des Ursprungsrepos (siehe ADR-0022).
+- Self-Hosting (ADR-0022): Nur wenn das Framework-Verzeichnis selbst die Projekt-Wurzel
+  ist, schreibt der Isolation-Sync zusätzlich dieselben Formen für `scripts/sync.py`.
+  Das Settings-Template enthält sie nicht. Akzeptiertes Risiko: Ein Agent oder
+  injizierter Prompt kann `scripts/sync.py` oder importierte Module ändern und den
+  vollen Sync danach ohne Classifier- oder Mensch-Freigabe starten. Die Freigabe gilt
+  nur für Claude Code; OpenCode-Topologie, Strict-Gate und `opencode.json` bleiben
+  unverändert. Der erste Sync im Ursprungsrepo muss manuell laufen.
+- Ein früher aus dem Template kopierter Root-Eintrag gilt als Nutzer-Eintrag und bleibt
+  stehen; Consumer entfernen ihn bei Bedarf von Hand.
 
 Manueller Weg bei Ablehnung: Der Nutzer führt den Befehl selbst aus (`! python3
 scripts/sync.py`, im Consumer `! python3 .agent-meta/scripts/sync.py`) oder

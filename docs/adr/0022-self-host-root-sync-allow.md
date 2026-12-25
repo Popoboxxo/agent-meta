@@ -3,11 +3,12 @@
 - **Status:** Accepted / APPROVED — maintainer risk acceptance recorded 2026-12-25
 - **Datum:** 2026-12-25
 - **Issue:** #1735 (open)
-- **PR:** #1736 (OPEN / unmerged; head commit `deb9a6d1`, branch `fix/sync-allow-auto-mode`; local unpushed regen chore `95ead289`)
+- **PR:** #1736 (branch `fix/sync-allow-auto-mode`)
 - **Vorgänger:** #1695 (narrow managed-block regen allow), PR #1736 / commit `deb9a6d1` (consumer `.agent-meta/` full-sync allow)
 - **Approver:** dduchrow (Daniel Duchrow / Popoboxxo), maintainer of the agent-meta origin checkout `/home/hermes/repos/agent-meta`
 - **Entscheidung:** Q1 = **B — "Governte Root-Freigabe"** (governed root self-host full-sync allow); Q2 = **Claude Code (Auto Mode)** only
 - **Kanal:** OpenCode main chat, structured question tool; final question *"Finale Entscheidung Self-Host Sync im Ursprungsrepo"*. Relayed to this worker via the main-chat orchestrator hand-off with `main_chat` / user-proxy authority. The approval and the already-accepted TOCTOU/self-modification risk are recorded here as given; they were not re-litigated by the implementation worker.
+- **Nachtrag 2026-12-25 (scope):** self-host only. Asked how the allow should look, the maintainer chose *"Nur Self-Host"* in the Claude Code main chat (AskUserQuestion). The main chat relayed the answer to the implementation worker; it also answers #1735's request for direct maintainer confirmation.
 
 > Nummern-Hinweis: `0015` ist für das Complexity-Tier-Routing-ADR reserviert
 > (`docs/specs/2026-12-15-complexity-tier-routing-spec.md`, ADR 0016
@@ -47,10 +48,9 @@ checkout for Claude Code Auto Mode.
 
 ## Decision
 
-**Option B — governed root release.** Add the six exact, literal,
-wildcard-free root full-sync commands to the Claude sanctioned allowlist
-(`_CLAUDE_SANCTIONED_ROOT_SYNC_COMMANDS` in `scripts/lib/isolation.py`, combined
-into `claude_sanctioned_allow_entries()`):
+**Option B — governed root release, self-host only.** In the self-host checkout,
+`claude_sanctioned_allow_entries(self_host=True)` in `scripts/lib/isolation.py`
+adds the six exact, literal, wildcard-free root full-sync commands:
 
 - `Bash(python scripts/sync.py)`
 - `Bash(python scripts/sync.py --config .meta-config/project.yaml)`
@@ -59,10 +59,21 @@ into `claude_sanctioned_allow_entries()`):
 - `Bash(python3 scripts/sync.py --config .meta-config/project.yaml)`
 - `Bash(python3 scripts/sync.py --only-variables)`
 
+Self-host means that the framework root and the project root resolve to the same
+directory, the same path comparison that makes `AGENT_META_REL_PATH` empty. There
+the root `scripts/sync.py` is the framework sync itself. An unknown framework root
+counts as consumer. There is no project-name or provider-name check, so forks and
+clones of agent-meta count as self-host too.
+
+Consumers never get a root entry, neither from the managed merge nor from the
+settings template. This includes the root `--regenerate-managed-blocks` entries
+from #1695, which were on `main` but in no release: a consumer's own
+`scripts/sync.py` would run unreviewed with that flag as well.
+
 Scope and invariants that do **not** change:
 
-- The consumer `.agent-meta/scripts/sync.py` entries and the narrow
-  `--regenerate-managed-blocks` regen path are kept exactly as they were.
+- The consumer `.agent-meta/scripts/sync.py` entries, including
+  `--regenerate-managed-blocks`, are kept as they were.
 - No wildcards, no shell chaining/redirects/substitution, no
   `--force`/`--restore`/`--init` or other destructive/extra flags, no
   guard/deny/secret-scan disablement, and no `Edit`/`Read`/`Write` allow on
@@ -129,17 +140,12 @@ unit/allow-entry test suite and the rendered settings/template equality.
   give the framework-managed, exact, idempotent allowlist that the managed
   merge and template provide; chosen as complement/bootstrap, not the primary
   mechanism.
-- **Config/env-gated, origin-only opt-in.** Scope root allows to the
-  self-host origin via a config key or environment gate so consumer projects
-  never receive them. Considered; the existing managed allow merge
-  (`_merge_claude_managed_allow` → `claude_sanctioned_allow_entries()`) is
-  unconditional and already ships root `--regenerate-managed-blocks` entries
-  to every synced project (the #1695 precedent). Introducing origin scoping
-  would be a new mechanism beyond the governed narrow change; the exact root
-  literals are inert in consumer checkouts because the root
-  `scripts/sync.py` path does not exist there (the functional consumer path
-  remains `.agent-meta/`). The precedent is therefore mirrored and the
-  propagation is documented rather than newly origin-scoped.
+- **Root entries for every project.** The first version of PR #1736 also shipped
+  them to consumers and called them inert there because the path does not exist.
+  That was wrong: a consumer can have its own `scripts/sync.py`, which would then
+  run unreviewed. Rejected by the maintainer's "Nur Self-Host".
+- **Config key or environment gate.** Rejected: the path comparison already
+  identifies the self-host, and a key could be set in a consumer.
 - **Keep the prior exclusion (status quo).** Safest, but explicitly overridden
   by the direct maintainer approval Q1=B after informed risk acceptance.
 
@@ -154,14 +160,13 @@ unit/allow-entry test suite and the rendered settings/template equality.
   unreviewed full sync is therefore within the accepted residual risk. This is
   a Convention boundary, not a Security boundary (same class as the
   self-deactivation / Bash-indirection limits recorded in ADR 0006).
-- **Managed-entry propagation (consumer blast radius):** because the managed
-  allow merge is unconditional and the curated consumer template already
-  contained root origin `--regenerate-managed-blocks` literals (the existing
-  root-regen precedent), the six new root full-sync literals also ship to
-  synced consumer projects through the managed list and the settings template.
-  In a consumer checkout the root `scripts/sync.py` path is absent, so these
-  entries are inert exact literals there; the consumer functional path stays
-  `.agent-meta/scripts/sync.py`. No wildcard or destructive ability is granted.
+- **Consumers:** the next sync removes root entries that an earlier sync recorded
+  as managed. Entries that a project copied from the earlier template count as user
+  entries and stay until removed by hand.
+- **Matching is done by Claude Code:** the literal list does not by itself rule out
+  chaining, a preceding `cd`, wrappers or redirects; see
+  `docs/providers/multi-provider.md`.
+- **Strict mode:** `orchestrator-guard` still blocks the command in the main chat.
 - **Claude-only / OpenCode gap:** the OpenCode delegated-worker/orchestrator
   permission topology is unchanged; this approval does not extend to
   OpenCode strict mode or `opencode.json`.
@@ -177,11 +182,11 @@ unit/allow-entry test suite and the rendered settings/template equality.
   pinning in `tests/test_issue_1695_isolation_regeneration_allow.py` rejects
   wildcards, `--force`/`--restore`/`--init`, shell chaining/redirect/
   substitution, `AGENTS.md` access and `Edit`/`Read`/`Write` allows; an
-  explicit assertion pins the root allows to exactly the six sanctioned forms.
+  explicit assertion pins the self-host root allows to the sanctioned forms.
 - Main-chat/orchestrator deny gate and the pre-commit secret scan
   (`python3 scripts/sync.py --scan-staged`, no `--no-verify`) remain active.
-- Consumer `.agent-meta/` boundary and the narrow regen path are preserved;
-  the consumer template change mirrors the pre-existing root-regen entries.
+- Tests pin that consumers and the settings template get no root entry, that the
+  self-host does, and that a consumer sync removes earlier managed root entries.
 - If a call is denied: stop and report; never work around the denial or disable
   the guard (recorded in `commands/1-generic/update-meta.md` and
   `docs/providers/multi-provider.md`).

@@ -5969,15 +5969,10 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # regenerated with the AC-01 `--write` helper (8 of 1384 hashes changed, 0
 # added/removed), re-pinned 48cf39d6.. -> d4a1e850... Log:
 # tests/test_ac01_render_identity.py.
-# ADR-0022 / #1735 self-host root full-sync (Option B APPROVED 2026-12-25,
-# Q1=B/Q2=Claude Code): ac01-baseline regenerated with `--write` after the six
-# root scripts/sync.py allow literals and the update-meta self-host note -- the
-# same 8 keys as the consumer #1735 rebaseline (7 update-meta renders + Claude
-# settings.json), 0 added/removed. Re-pinned d4a1e850.. -> 20e33555...;
-# slimming-golden and compact-golden unchanged. Log:
-# tests/test_ac01_render_identity.py.
+# ADR-0022 / #1735 (root sync.py allows only in the self-host checkout): the same
+# 8 keys, re-pinned d4a1e850.. -> 35ff6b93... Log: tests/test_ac01_render_identity.py.
 _FIXTURE_TREES = {
-    "ac01-baseline": "20e33555da0d26901eec8f64b08e99fbdf822efde2ce886e41a13bb2a5d2f2a5",
+    "ac01-baseline": "35ff6b93f1214b364615848aacd98af925e7344ce99cc6af947ece714fb7af9f",
     "slimming-golden": "f390705e230835709fb8c9e83fde4c20f21997e7d73b44acb3549ae20eb09185",
     "compact-golden": "3ac0e9b0dca2c19f2b693932672a5682b6f5439aa0b665fb9130d3f1bad1d92e",
 }

@@ -30,14 +30,13 @@ Re-sync all agents, rules, commands, and hooks from the current agent-meta templ
    python3 {{AGENT_META_REL_PATH}}scripts/sync.py $ARGUMENTS
    ```
 
-   Run it exactly like this, as a single command: no chaining, redirects or extra
-   flags, and drop the trailing space when there are no arguments. Only the exact
-   command is pre-approved for Claude Code Auto Mode: the consumer submodule path
-   `.agent-meta/scripts/sync.py`, and in the agent-meta self-host checkout the root
-   `scripts/sync.py` full sync too under the recorded maintainer risk acceptance
-   (ADR-0022, 2026-12-25, Q1=B/Q2=Claude Code). `sync.py` is the intended writer of
-   the generated files; hand edits to them stay blocked. If the call is denied,
-   stop and report it; never work around the denial or disable the guard.
+   Run it as a single command: no chaining, redirects or extra flags, and drop the
+   trailing space when there are no arguments. In Claude Code only this path without
+   arguments, with `--only-variables` or with `--config .meta-config/project.yaml`
+   is pre-approved; anything else, such as `--dry-run`, goes through the normal
+   permission check. `sync.py` is the intended writer of the generated files; hand
+   edits to them stay blocked. If the call is denied, stop and report it; never work
+   around the denial or disable the guard.
 
 2. Review sync.log for warnings or errors:
    ```bash
