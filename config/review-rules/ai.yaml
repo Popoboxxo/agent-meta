@@ -163,3 +163,46 @@ rules:
       artifacts such as placeholder passwords, example API keys in production
       code, and TODO comments with sensitive context; each match is a concrete
       code location.
+  - id: AI-15
+    title: Broken identity propagation in agent tool execution
+    severity_hint: high
+    blocking: true
+    claim_type: verifiable
+    standard_ref: []
+    source: >-
+      AI Security Engineering (Rajan) ch. 9, "Delegated Identity Collapse in
+      Agent Workflows": the request identity must reach tool execution; an agent
+      running under a shared service account or dropping the caller identity
+      between runtime and tool call is checkable in code and call path.
+  - id: AI-16
+    title: Tool or action call without authorization policy
+    severity_hint: high
+    blocking: true
+    claim_type: verifiable
+    standard_ref: []
+    source: >-
+      Practical Multi-Agent AI Systems (Kashaboina) ch. 7, "Control 2: Tool and
+      Action Authorization": every tool call needs a policy check and read and
+      write permissions must be distinguishable; checkable against the tool
+      handler and its policy source.
+  - id: AI-17
+    title: High-impact agent action without approval gate or circuit breaker
+    severity_hint: high
+    blocking: false
+    claim_type: judgment
+    standard_ref: []
+    source: >-
+      Practical Multi-Agent AI Systems (Kashaboina) ch. 7, "Control 5: Circuit
+      Breaker and Human-in-the-Loop Approval": actions classified by impact
+      level, high-impact actions gated for review, plus an emergency stop.
+      Whether an action counts as high-impact is an expert judgement.
+  - id: AI-18
+    title: Agent actions without a structured audit trail
+    severity_hint: medium
+    blocking: false
+    claim_type: verifiable
+    standard_ref: []
+    source: >-
+      Practical Multi-Agent AI Systems (Kashaboina) ch. 7, "Control 7: Audit
+      Logging": agent actions must emit a structured, append-only audit trail;
+      the presence of the log call is checkable, its adequacy is a judgement.
