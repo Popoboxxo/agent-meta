@@ -1,0 +1,291 @@
+---
+plan-id: config-defaults-followup
+pipeline_stages:
+  implement: 1
+---
+# Config-Defaults-Folgearbeiten Implementation Plan
+
+**Spec:** docs/specs/2026-12-25-config-defaults-followup-spec.md
+
+> Status: Entwurf
+> Datum: 2026-12-25 · Branch `fix/secret-scan-hook-and-first-sync-overwrite`
+> **Trace-Anker:** `spec-id: SPEC-config-defaults-followup`
+> Klasse: Phase 1a **M** · Phase 1b **XL** · Phase 2 offen · Phase 3 **XL** (5 PRs) · Phase 4 **XL**
+
+**Goal:** Die in Phase 1 benannten Datenverlust-Pfade beim Sync schließen (Agent- und Command-Dateien, inaktive Skills, Legacy-Cleanup, Skill-Repos) und kein fremdes Anfassen des Git-Hooks, danach die Nutzerentscheidungen E-1 bis E-6. Aktive externe Skills, Hooks und Snippets bleiben bis Phase 2 ungeschützt.
+
+**Architecture:** Besitzprüfung an der Schreib- und Löschstelle mit einer gemeinsamen Sicherungsfunktion; Toplevel-Vergleich in `hook_target`; Default-Änderungen jeweils an ihrer einen Auflösungsstelle.
+
+**Tech Stack:** Python 3 (Stdlib, PyYAML), pytest, `scripts/sync.py --validate`, Markdown.
+
+## Global Constraints
+
+- Rot vor grün; ein Commit je Task; Conventional Commits, Englisch, erste Zeile höchstens 72 Zeichen.
+- Keine neuen Dependencies, keine Provider-Namens-Verzweigungen.
+- Module-Grenze 600 Zeilen nur für neue Module (E-13); hier entsteht keines.
+- Tests legen Git-Repos nur unter `tmp_path` an.
+- Phase 1 wird allein freigegeben und ausgeliefert; Phase 3 und 4 ändern sie nicht.
+- Vor Änderungen an `config/` und `templates/` den Stand der parallel laufenden Arbeit prüfen.
+- Testläufe, die den Szenario-Test enthalten, erst nach Task 1 starten (sonst wird der Hook gelöscht).
+
+## File Structure
+
+- Phase 1a: `scripts/lib/{secret_scan,sync_pipeline,config}.py`, zwei Testdateien, `CHANGELOG.md`.
+- Phase 1b: `scripts/lib/{generated_file_drift,external_tools_drift,artifact_status,artifact_locations,measure_coverage,sync_pipeline,commands,agent_sync,skills,gitignore,io}.py`, `tests/`, `docs/guides/features/{sync-concept,commands}.md`, `CHANGELOG.md`.
+- Phase 3: `scripts/lib/{roles,dod,variables,config,delegation_table,cli_commands,backup}.py`, `scripts/lib/consistency/orchestrator_strict.py`, `config/project-config.schema.json`, `agents/1-generic/meta-feedback.md`.
+- Phase 4: `scripts/admin-server.py`.
+
+## Phase 1 — H-01 und H-02 Teil A
+
+Reihenfolge 1a: Task 1 (eigener PR, sofort lieferbar, hängt an nichts aus 1b). Reihenfolge 1b: 2, 2a, 3, 4, 4a, 5.
+
+### Task 1: Hook nur an der Repo-Wurzel (eigener PR)
+
+**Files:**
+- Modify: `scripts/lib/secret_scan.py`
+- Modify: `scripts/lib/sync_pipeline.py`
+- Modify: `tests/test_secret_scan_modes.py`
+- Modify: `tests/test_artifact_locations_scenario.py`
+- Modify: `scripts/lib/config.py`
+- Modify: `CHANGELOG.md`
+
+**Interfaces:** IC-5, IC-6, IC-7, IC-8 · AC-10 bis AC-14, AC-35, AC-36
+
+**Agent:** developer · **Depends on:** none · vorher O-3 entscheiden
+
+- [ ] Test (rot): Unterprojekt in `tmp_path`-Repo mit verwaltetem Hook, alle drei Modi liefern `skipped`, Hook byte-gleich; externes `core.hooksPath`; gesetztes `GIT_DIR`.
+- [ ] `repo_scope`, bereinigte Git-Umgebung, Warnungen nach IC-6 und IC-7, Prompt-Text in `build_variables`.
+- [ ] Szenario-Test auf `tmp_path`; andere Tests suchen, die Projekte innerhalb des Repos ohne eigenes `.git` syncen.
+- [ ] CHANGELOG mit Hinweis zu verwaisten Eltern-Hooks und verwaisten Hooks in externem `core.hooksPath`.
+- [ ] Commit `fix: manage pre-commit hook only at the git root`.
+
+### Task 2: Sicherungsfunktion verschieben
+
+**Files:**
+- Modify: `scripts/lib/generated_file_drift.py`
+- Modify: `scripts/lib/commands.py`
+- Modify: `scripts/lib/gitignore.py`
+- Modify: `tests/test_commands_hard_error.py`
+- Modify: `tests/test_continue_command_hash_registration.py`
+
+- Modify: `scripts/lib/{external_tools_drift,artifact_status,artifact_locations,measure_coverage,sync_pipeline}.py`
+
+**Interfaces:** IC-1, IC-2 · AC-5, AC-9, AC-32, AC-4 (Commands)
+
+**Agent:** developer · **Depends on:** none · vorher O-1, O-2 entscheiden
+
+- [ ] Test (rot): 60 Tage alte `.user-backup-*` übersteht den Prune; Command-Sicherung trägt den neuen Suffix; fehlgeschlagene Command-Sicherung über zwei Läufe; keine Injection-Drift-Warnung.
+- [ ] `_backup_project_owned_command` als `backup_user_original(..., label)` verschieben, Rückgabe `bool`; keine fremde Sicherung überschreiben; Commands bei `False` nicht schreiben und nicht indizieren.
+- [ ] `is_backup_name` einführen und alle Leser nach IC-2 umstellen, Gitignore-Zeile ergänzen, betroffene Gitignore-Tests nachziehen.
+- [ ] `tests/test_continue_command_hash_registration.py` nur ändern, wenn die Sicherung dort aus dem Command-Pfad stammt.
+- [ ] Commit `fix: keep user original backups out of pruning`.
+
+### Task 2a: Legacy-Cleanup nur mit Besitznachweis (vor Task 3)
+
+**Files:**
+- Modify: `scripts/lib/sync_pipeline.py`
+- Create: `tests/test_legacy_cleanup_ownership.py`
+- Modify: `tests/test_security_1592_containment.py`
+- Modify: `tests/test_issue_1020_gate_rollback.py` (falls betroffen)
+
+**Interfaces:** IC-15 · AC-26 bis AC-30
+
+**Agent:** senior-developer · **Depends on:** Task 2 · vorher O-11 entscheiden
+
+- [ ] Test (rot): nie konfigurierter Provider mit eigenen Dateien, entfernter Provider, `AGENTS.md` mit Nutzertext, beide Symlink-Richtungen, `dry_run`.
+- [ ] `rmtree`/`unlink` nach IC-15 ersetzen.
+- [ ] Commit `fix: keep user files when cleaning up inactive providers`.
+
+### Task 3: Agent-Dateien vor dem Überschreiben sichern
+
+**Files:**
+- Modify: `scripts/lib/agent_sync.py`
+- Modify: `scripts/lib/io.py`
+- Modify: `tests/test_agent_sync_helpers.py`
+
+**Interfaces:** IC-3 · AC-1 bis AC-4, AC-33, AC-34
+
+**Agent:** senior-developer · **Depends on:** Task 2a · vorher O-2 entscheiden
+
+- [ ] Test (rot): fremd, indiziert aber markerlos, mit Marker, Nicht-UTF-8, `dry_run`, fehlgeschlagene Sicherung über zwei Läufe.
+- [ ] Markertest über alle Provider.
+- [ ] Besitzregel in `_write_agent_file` und `plan_agent_cleanup`; `is_unchanged` tolerant; betroffene Cleanup-Tests nachziehen.
+- [ ] Ein Ende-zu-Ende-Sync auf `tmp_path` mit vorab angelegter eigener `developer.md`, zweiter Lauf ohne neue Sicherung.
+- [ ] Commit `fix: back up user agents before first overwrite`.
+
+### Task 4: Inaktive Skills löschen nur Eigenes
+
+**Files:**
+- Modify: `scripts/lib/skills.py`
+- Create: `tests/test_inactive_skill_ownership.py`
+
+**Interfaces:** IC-4 · AC-6 bis AC-8, AC-23 bis AC-25, AC-39
+
+**Agent:** senior-developer · **Depends on:** Task 3 (gleiches Testmuster; nutzt `backup_user_original` aus Task 2)
+
+- [ ] Test (rot): eigene Datei und eigener Ordner bleiben; unveränderte generierte werden mit Sicherung entfernt, Ordner bleibt wegen der Sicherungen; Zusatzdatei; geänderte `SKILL.md`; vorab angelegter Altstand aus Index und Hash; fehlgeschlagene Sicherung; aktiver Skill ohne Repo; `dry_run` gleich; Skill-`role` gleich aktiver Rolle.
+- [ ] Zweig `not _skill_is_active` umstellen: Wrapper über `cleanup_stale_managed_files(backup=True)`, Entry und `additional_files` erst nach `backup_user_original(..., label="skills")` löschen; `now_managed.add` hinter den Entry-Write.
+- [ ] Commit `fix: delete only owned files of inactive skills`.
+
+### Task 4a: Skill-Repo mit lokalen Änderungen behalten
+
+**Files:**
+- Modify: `scripts/lib/skills.py`
+- Create: `tests/test_deinit_skill_repo_guard.py`
+
+**Interfaces:** IC-16 · AC-31, AC-40
+
+**Agent:** developer · **Depends on:** Task 4 (gleiche Datei)
+
+- [ ] Test (rot): geänderte Datei, Stash, ungepushter Commit, sauberer Checkout, sauberer detached Pin ohne Remote-Ref.
+- [ ] Guard in `deinit_skill_repo` (`pinned_commit` von beiden Aufrufern), Commit `fix: keep skill repos with local work`.
+
+### Task 5: Doku und Abnahme
+
+**Files:**
+- Modify: `docs/guides/features/sync-concept.md`
+- Modify: `docs/guides/features/commands.md`
+- Modify: `CHANGELOG.md`
+
+**Interfaces:** AC-1 bis AC-14, AC-23 bis AC-36, AC-39, AC-40
+
+**Agent:** documenter, danach validator · **Depends on:** Tasks 2 bis 4a (Task 1 bringt eigene Doku und Abnahme mit: volle Suite, `--validate`, Hook vor und nach dem Lauf prüfen)
+
+- [ ] `sync-concept.md`: Tabelle "Immer überschreiben" um Sicherung fremder Dateien und die Regel für inaktive Skills ergänzen; Grenzen aus Phase 2 benennen.
+- [ ] CHANGELOG `[Unreleased]` → `### Fixed`.
+- [ ] Volle Suite und `python3 scripts/sync.py --validate`.
+- [ ] In diesem Checkout einmal syncen, Hook prüfen, Suite erneut, Hook erneut prüfen.
+- [ ] Commit `docs: describe user file protection during sync`.
+
+## Phase 2 — H-02 Teil B
+
+### Task 6: Detail-Spec für die übrigen Schreib- und Löschstellen
+
+**Files:**
+- Create: `docs/specs/2027-01-05-sync-user-file-protection-spec.md`
+
+**Interfaces:** Umriss "Phase 2" der Spec (Inventur aller Schreib- und Löschstellen; Hooks, Release-Gates, Skill-Channel, aktive externe Skills, `ensure_skill_repo`, Snippets, Continue-Prompts, `remove_provider_dir`)
+
+**Agent:** concept-specifier · **Depends on:** Phase 1 · Dateiname am Erstellungstag anpassen
+
+- [ ] Stellen lesen, Verträge und Kriterien schreiben, Review, Freigabe.
+
+## Phase 3 — E-1 bis E-5
+
+Je Task ein PR; untereinander unabhängig bis auf die gemeinsame `CHANGELOG.md` (nacheinander mergen).
+
+### Task 7: E-1 alle Rollen ohne `roles`
+
+**Files:**
+- Modify: `scripts/lib/roles.py`
+- Modify: `scripts/lib/dod.py`
+- Modify: `tests/test_active_set.py`
+- Modify: `README.md`
+- Modify: `CHANGELOG.md`
+
+**Interfaces:** IC-9 · AC-15, AC-16
+
+**Agent:** developer · **Depends on:** O-4, O-5
+
+- [ ] Test (rot), Umsetzung, README "omit for all roles" angleichen, Commit `feat!: activate all roles when roles is omitted`.
+
+### Task 8: E-2 Default `advisory`
+
+**Files:**
+- Modify: `scripts/lib/variables.py`
+- Modify: `scripts/lib/config.py`
+- Modify: `scripts/lib/consistency/orchestrator_strict.py`
+- Modify: `scripts/lib/sync_pipeline.py`
+- Modify: `config/project-config.schema.json`
+- Modify: `tests/test_opencode_runtime_gate.py`
+- Modify: `CHANGELOG.md`
+
+**Interfaces:** IC-10 · AC-17
+
+**Agent:** senior-developer · **Depends on:** Phase 1
+
+- [ ] Paritätstest Text gegen Hook (rot), Umsetzung, Grace-Mechanik entfernen.
+- [ ] Golden-Dateien und Matrix-Tests bewusst neu erzeugen, Diff prüfen.
+- [ ] Doku nach "default strict" durchsuchen und angleichen.
+- [ ] Commit `feat!: default orchestrator mode to advisory`.
+
+### Task 9: E-3 `meta-feedback` mit Anonymisierung und Bestätigung
+
+**Files:**
+- Modify: `agents/1-generic/meta-feedback.md`
+- Modify: `CHANGELOG.md`
+
+**Interfaces:** IC-11 · AC-18
+
+**Agent:** developer · **Depends on:** none · Klasse S
+
+- [ ] Workflow-Schritt und Constraint ergänzen, Version anheben, `--validate`, Commit `feat: require anonymized, confirmed meta feedback`.
+
+### Task 10: E-4 Sprach-Default Englisch
+
+**Files:**
+- Modify: `scripts/lib/config.py`
+- Modify: `scripts/lib/delegation_table.py`
+- Create: `tests/test_language_defaults.py`
+- Modify: `CHANGELOG.md`
+
+**Interfaces:** IC-12 · AC-19
+
+**Agent:** developer · **Depends on:** O-8, nach Task 8 (gleiche Datei `config.py`, gleiche Goldens)
+
+- [ ] Test (rot), Umsetzung, Goldens neu erzeugen, `standalone.py` und Doku auf "Deutsch"-Default prüfen, Commit `feat!: default project languages to English`.
+
+### Task 10a: Kontextdateien ins Backup (O-10, Voraussetzung für Task 11)
+
+**Files:**
+- Modify: `scripts/lib/backup.py`
+- Create: `tests/test_backup_context_files.py`
+- Modify: `CHANGELOG.md`
+
+**Interfaces:** IC-13 (Voraussetzung) · AC-37
+
+**Agent:** developer · **Depends on:** O-10
+
+- [ ] Test (rot): Archiv enthält die Kontextdateien, Restore stellt sie her; Umsetzung; Commit `feat: include context files in backups`.
+
+### Task 11: E-5 Auto-Backup anschließen
+
+**Files:**
+- Modify: `scripts/lib/cli_commands.py`
+- Create: `tests/test_auto_backup_before_sync.py`
+- Modify: `docs/guides/features/sync-concept.md`
+- Modify: `CHANGELOG.md`
+
+**Interfaces:** IC-13 · AC-20, AC-21
+
+**Agent:** developer · **Depends on:** Phase 1, Task 10a, O-6
+
+- [ ] Backup vor `_sync_stage_config_and_presets` einhängen; belegen, dass vor `_handle_sync` nichts Projektdateien schreibt.
+- [ ] Prüfen, ob `backup.dir` gitignored ist (das Archiv kann `secrets.local.yaml` enthalten); sonst Eintrag ergänzen.
+- [ ] Test (rot), Umsetzung, Commit `feat: run configured auto backup before sync`.
+
+## Phase 4 — E-6
+
+### Task 12: `admin-ui.port` anschließen
+
+**Files:**
+- Modify: `scripts/admin-server.py`
+- Create: `tests/test_admin_port_from_config.py`
+- Modify: `CHANGELOG.md`
+
+**Interfaces:** IC-14 · AC-22, AC-38
+
+**Agent:** developer · **Depends on:** none
+
+- [ ] Test (rot), Umsetzung, Doku `docs/howto/admin-ui-remote-access.md` prüfen, Commit `fix: honor admin-ui.port from project config`.
+
+### Task 13: Specs für die übrigen E-6-Cluster
+
+**Files:**
+- Create: `docs/specs/2027-01-05-inert-options-wiring-spec.md`
+
+**Interfaces:** Liste "Übrige Optionen" der Spec, O-7
+
+**Agent:** concept-specifier · **Depends on:** Nutzerentscheidung zu O-7 · Dateiname am Erstellungstag anpassen
+
+- [ ] Je Option gewolltes Verhalten benennen oder dem Nutzer erneut vorlegen; bei Bedarf in Cluster-Specs teilen.

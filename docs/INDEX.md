@@ -86,7 +86,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [analysis/runbooks/antigravity-runtime-probe.md](analysis/runbooks/antigravity-runtime-probe.md) | Antigravity-Runtime-Runbook — Restgates für einen Hermes-Host (#1432, #860) | WIP — Runbook vollständig; Gates R-1…R-7 auf keinem Host ausgeführt | 2026-12-21 |
 | [analysis/runbooks/hermes-o19-runtime-probe.md](analysis/runbooks/hermes-o19-runtime-probe.md) | Hermes-O19-Runtime-Probe — Runbook (P1–P8, Evidenzpfad, Gate-2-Abnahme) | AUSGEFÜHRT (2026-12-21) — Lauf Hermes 1.0.6, Evidenz `TEILWEISE`/W0b-Freigabe ja | 2026-12-21 |
 
-## plans (143)
+## plans (144)
 
 ### 2026-12
 
@@ -135,6 +135,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [plans/2026-12-20-planner-parallel-plan-contract-plan.md](plans/2026-12-20-planner-parallel-plan-contract-plan.md) | Planner-Parallelitäts- und Plan-Vertrag (#1004) Implementation Plan | APPROVED (2026-12-20) — Gate 1 geschlossen; Umsetzung Tasks 1–12 komplett, Commit/PR offen (Plan Rev. 3) | 2026-12-20 |
 | [plans/2026-12-20-secret-scan-allowlist-plan.md](plans/2026-12-20-secret-scan-allowlist-plan.md) | Secret-Scan-Allowlists (`security.secret-scan-allow`) Implementation Plan | APPROVED (2026-12-20, user decision) | 2026-12-20 |
 | [plans/2026-12-23-fleet-oidc-generic-plan.md](plans/2026-12-23-fleet-oidc-generic-plan.md) | Fleet-OIDC generisch Implementation Plan | APPROVED (2026-12-23) | 2026-12-23 |
+| [plans/2026-12-25-config-defaults-followup-plan.md](plans/2026-12-25-config-defaults-followup-plan.md) | Config-Defaults-Folgearbeiten Implementation Plan | Entwurf | 2026-12-25 |
 
 ### 2026-09
 
@@ -259,7 +260,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [plans/issue-540-baseline.md](plans/issue-540-baseline.md) | Issue #540 — Context-Baseline (Phase A2) | — | — |
 | [plans/issue-540-context-compression.md](plans/issue-540-context-compression.md) | Implementation Plan: #540 Context-File-Overhead Compression | — | — |
 
-## specs (153)
+## specs (154)
 
 ### 2026-12
 
@@ -311,6 +312,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [specs/2026-12-20-secret-scan-allowlist-spec.md](specs/2026-12-20-secret-scan-allowlist-spec.md) | Konfigurierbare Secret-Scan-Allowlists (`security.secret-scan-allow`) — Spec | APPROVED (2026-12-20, user decision) | 2026-12-20 |
 | [specs/2026-12-23-model-library-spec.md](specs/2026-12-23-model-library-spec.md) | Modell-Bibliothek: --update-models Master/Consumer — Spec | APPROVED (2026-12-23) | 2026-12-23 |
 | [specs/2026-12-23-fleet-oidc-generic-spec.md](specs/2026-12-23-fleet-oidc-generic-spec.md) | Fleet-Server: generisches OIDC, Browser-Login, Image-Publish — Spec | APPROVED (2026-12-23, mit Änderung: Abmelden beendet auch die IdP-Sitzung) | 2026-12-23 |
+| [specs/2026-12-25-config-defaults-followup-spec.md](specs/2026-12-25-config-defaults-followup-spec.md) | Config-Defaults-Folgearbeiten (H-01, H-02, E-1 bis E-6) — Spec | Entwurf | 2026-12-25 |
 
 ### 2026-09
 
