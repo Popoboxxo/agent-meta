@@ -1,6 +1,7 @@
 # Config-Defaults-Folgearbeiten (H-01, H-02, E-1 bis E-6) — Spec
 
 > Status: Entwurf
+> Freigabe: NUR Phase 1a (H-01, Task 1, O-3 = ja) am 2026-12-25 APPROVED; Phase 1b und alle späteren Phasen bleiben Entwurf.
 > Datum: 2026-12-25 · Branch `fix/secret-scan-hook-and-first-sync-overwrite`
 > Quelle: `docs/analysis/2026-12-25-config-defaults-audit.md` (Befunde Abschnitt 2, Entscheidungen Abschnitt 7.3)
 > Freigabe je Phase möglich; Phase 1 ist allein lieferbar.

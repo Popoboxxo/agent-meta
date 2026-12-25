@@ -8,6 +8,7 @@ pipeline_stages:
 **Spec:** docs/specs/2026-12-25-config-defaults-followup-spec.md
 
 > Status: Entwurf
+> Freigabe: NUR Phase 1a (H-01, Task 1, O-3 = ja) am 2026-12-25 APPROVED; Phase 1b und alle späteren Phasen bleiben Entwurf.
 > Datum: 2026-12-25 · Branch `fix/secret-scan-hook-and-first-sync-overwrite`
 > **Trace-Anker:** `spec-id: SPEC-config-defaults-followup`
 > Klasse: Phase 1a **M** · Phase 1b **XL** · Phase 2 offen · Phase 3 **XL** (5 PRs) · Phase 4 **XL**
