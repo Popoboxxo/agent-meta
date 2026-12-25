@@ -6,7 +6,8 @@ The sanctioned narrow path is ``scripts/sync.py --regenerate-managed-blocks``.
 
 Covered here:
 * Claude settings get the exact, wildcard-free ``permissions.allow`` entries
-  for the regeneration command and the consumer full sync (#1735) while the isolation deny rules stay intact;
+  for the regeneration command and the consumer + root self-host full sync
+  (#1735, ADR-0022) while the isolation deny rules stay intact;
 * existing user allow entries survive, are never duplicated or claimed, and the
   managed list is tracked in the companion state file (migration/idempotency);
 * the Claude settings template carries the same exact allow entries for new
@@ -40,19 +41,36 @@ from lib.providers import (  # noqa: E402
 )
 
 _REGEN_COMMAND = "python3 scripts/sync.py --regenerate-managed-blocks"
+# #1735 / ADR-0022: the six origin/self-host root full-sync literals. Governed
+# Option B APPROVED 2026-12-25 via OpenCode main-chat structured question
+# (session 2026-12-24/25; approver dduchrow / Daniel Duchrow, maintainer):
+# Q1=B "governed root release" reverses the earlier deliberate root exclusion;
+# Q2=Claude Code (Auto Mode) scopes this to the Claude allowlist only. The
+# self-modification/TOCTOU and provider-isolation-disabled auto-run risk was
+# explicitly presented and accepted with the Q1=B choice (see ADR-0022).
+_ROOT_FULL_SYNC_ALLOW = [
+    "Bash(python scripts/sync.py)",
+    "Bash(python scripts/sync.py --config .meta-config/project.yaml)",
+    "Bash(python scripts/sync.py --only-variables)",
+    "Bash(python3 scripts/sync.py)",
+    "Bash(python3 scripts/sync.py --config .meta-config/project.yaml)",
+    "Bash(python3 scripts/sync.py --only-variables)",
+]
 _EXPECTED_ALLOW = [
     "Bash(python scripts/sync.py --regenerate-managed-blocks)",
     "Bash(python3 scripts/sync.py --regenerate-managed-blocks)",
     "Bash(python .agent-meta/scripts/sync.py --regenerate-managed-blocks)",
     "Bash(python3 .agent-meta/scripts/sync.py --regenerate-managed-blocks)",
-    # #1735: plain full sync, consumer submodule path only.
+    # #1735: plain full sync, consumer submodule path.
     "Bash(python .agent-meta/scripts/sync.py)",
     "Bash(python .agent-meta/scripts/sync.py --config .meta-config/project.yaml)",
     "Bash(python .agent-meta/scripts/sync.py --only-variables)",
     "Bash(python3 .agent-meta/scripts/sync.py)",
     "Bash(python3 .agent-meta/scripts/sync.py --config .meta-config/project.yaml)",
     "Bash(python3 .agent-meta/scripts/sync.py --only-variables)",
-]
+    # #1735 / ADR-0022: root self-host full sync, now sanctioned (Q1=B/Q2); the
+    # six exact literals are appended via _ROOT_FULL_SYNC_ALLOW.
+] + _ROOT_FULL_SYNC_ALLOW
 
 _CLAUDE = {
     "isolation-dirs": [".claude/", "CLAUDE.md"],
@@ -116,18 +134,33 @@ def test_claude_allow_is_narrow_and_isolation_deny_stays_active(tmp_path: Path):
                   "Read(.opencode/**)", "Edit(.opencode/**)"):
         assert entry in deny, deny
 
-    # Narrowness: no wildcard command, no broad read/edit/write allow, no path allow.
+    # Narrowness: exact anchored literals only -- regen or full sync, root or
+    # .agent-meta/ path, with at most the one sanctioned arg. No wildcard, no
+    # destructive/extra flag, no shell chaining/redirect/substitution, no broad
+    # read/edit/write allow and no AGENTS.md path allow (ADR-0022).
     for entry in allow:
         assert re.fullmatch(
-            r"Bash\(python3? (?:(?:\.agent-meta/)?scripts/sync\.py "
-            r"--regenerate-managed-blocks|\.agent-meta/scripts/sync\.py"
-            r"(?: --config \.meta-config/project\.yaml| --only-variables)?)\)",
+            r"Bash\(python3? (?:\.agent-meta/)?scripts/sync\.py"
+            r"(?: --regenerate-managed-blocks"
+            r"| --config \.meta-config/project\.yaml"
+            r"| --only-variables)?\)",
             entry,
         ), entry
-        assert "--force" not in entry and "--restore" not in entry
+        for forbidden in ("--force", "--restore", "--init"):
+            assert forbidden not in entry, entry
         assert "*" not in entry
+        assert not re.search(r"[;|&><`]|\$\(", entry), entry
         assert "AGENTS.md" not in entry
         assert not entry.startswith(("Edit(", "Read(", "Write("))
+
+    # ADR-0022 governed root self-host full sync: the non-.agent-meta,
+    # non-regen allows are exactly the six sanctioned root literals.
+    root_entries = {
+        entry for entry in allow
+        if ".agent-meta/" not in entry
+        and "--regenerate-managed-blocks" not in entry
+    }
+    assert root_entries == set(_ROOT_FULL_SYNC_ALLOW), sorted(root_entries)
 
     state = _state(tmp_path)
     assert state["isolation-deny"] == deny
@@ -236,7 +269,23 @@ def test_claude_settings_template_carries_same_narrow_allow_entries():
 
 @pytest.mark.parametrize("rel_path", [".agent-meta/", ""])
 def test_update_meta_render_matches_allow_strings(rel_path: str):
-    """#1735: the consumer render is allow-listed, the self-host one is not."""
+    """#1735 / ADR-0022: consumer and origin/self-host renders are allow-listed.
+
+    Governed Option B, APPROVED 2026-12-25 via OpenCode main-chat structured
+    question (session 2026-12-24/25; approver dduchrow / Daniel Duchrow,
+    maintainer of agent-meta). Q1=B "governed root release" reverses the earlier
+    deliberate exclusion of the root ``scripts/sync.py`` full sync in the
+    self-hosted origin; Q2=Claude Code (Auto Mode) scopes the allowlist to the
+    Claude ``_CLAUDE_SANCTIONED`` entries / ``~/.claude/settings.json`` -- the
+    OpenCode topology, strict gate and ``opencode.json`` permissions are
+    unchanged. The approval accepts the self-modification/TOCTOU risk: live
+    root ``sync.py`` and its imported modules are editable, and an agent or
+    injected prompt could also set ``provider-isolation: disabled``, so an
+    unreviewed full sync may run without classifier/human prompting. Only the
+    exact base command allow entry is pinned here; the ``--config`` /
+    ``--only-variables`` forms are in ``_EXPECTED_ALLOW``. No wildcards,
+    chaining, redirects or destructive flags.
+    """
     template = (_REPO_ROOT / "commands" / "1-generic" / "update-meta.md").read_text(
         encoding="utf-8"
     )
@@ -246,7 +295,9 @@ def test_update_meta_render_matches_allow_strings(rel_path: str):
     command = f"python3 {rel_path}scripts/sync.py"
     assert f"{command} $ARGUMENTS" in rendered
     assert not re.search(r"\bpython (\S*/)?scripts/sync\.py", rendered)
-    assert (f"Bash({command})" in _EXPECTED_ALLOW) is bool(rel_path)
+    # ADR-0022 (Q1=B/Q2): the exact rendered base command is pre-approved for
+    # BOTH the consumer submodule path and the origin/self-host root path.
+    assert f"Bash({command})" in _EXPECTED_ALLOW
 
 
 # ---------------------------------------------------------------------------

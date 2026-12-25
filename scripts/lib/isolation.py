@@ -685,12 +685,37 @@ _CLAUDE_SANCTIONED_REGEN_COMMANDS = (
     f"python .agent-meta/scripts/sync.py {_CLAUDE_SANCTIONED_REGEN_FLAG}",
     f"python3 .agent-meta/scripts/sync.py {_CLAUDE_SANCTIONED_REGEN_FLAG}",
 )
-# Exact full-sync commands of /update-meta in consumer projects (issue #1735).
-# Only the submodule path: in the self-hosted checkout scripts/sync.py is the
-# code under development, so it is deliberately not auto-approved. Never add
-# destructive flags (--force, --restore, ...).
+# Exact full-sync commands of /update-meta (issue #1735). Consumer projects use
+# the .agent-meta submodule path; the self-hosted origin additionally allows
+# the root scripts/sync.py full sync under explicit maintainer approval.
+#
+# Root reversal (ADR-0022, APPROVED 2026-12-25 via the OpenCode main-chat
+# structured question, session 2026-12-24/25, approver dduchrow / Daniel
+# Duchrow; Q1=B "governed root release", Q2=Claude Code Auto Mode): the root
+# full sync may agent-auto-run in the origin despite the accepted
+# self-modification/TOCTOU risk -- live root sync.py and its imported modules
+# are editable, and an agent or injected prompt could also set
+# provider-isolation: disabled, so an unreviewed full sync can run without the
+# classifier or a human prompt. That risk was presented and accepted with the
+# Q1=B choice; the approval is Claude-Code-only (the OpenCode permission
+# topology, strict gate and opencode.json are out of scope and unchanged).
+# The consumer .agent-meta/ boundary, the narrow --regenerate-managed-blocks
+# path and every deny/secret-scan protection stay in place. Never add
+# wildcards, shell chaining/redirects, guard/deny/secret-scan disablement,
+# Edit/Read/Write on AGENTS.md, or destructive flags
+# (--force, --restore, --init, ...).
 _CLAUDE_SANCTIONED_SYNC_COMMANDS = tuple(
     f"{python} .agent-meta/scripts/sync.py{args}"
+    for python in ("python", "python3")
+    for args in ("", " --config .meta-config/project.yaml", " --only-variables")
+)
+# Origin/self-host root full sync (ADR-0022). These exact literals also reach
+# consumer projects through the unconditional managed-allow merge, mirroring
+# the pre-existing root --regenerate-managed-blocks entries above; in a
+# consumer checkout the root scripts/sync.py path does not exist, so the
+# entries are inert there and the functional consumer path stays .agent-meta/.
+_CLAUDE_SANCTIONED_ROOT_SYNC_COMMANDS = tuple(
+    f"{python} scripts/sync.py{args}"
     for python in ("python", "python3")
     for args in ("", " --config .meta-config/project.yaml", " --only-variables")
 )
@@ -747,16 +772,22 @@ def validate_managed_claude_deny(
 
 
 def claude_sanctioned_allow_entries() -> list[str]:
-    """Exact Claude ``permissions.allow`` entries for sync.py (#1695, #1735).
+    """Exact Claude ``permissions.allow`` entries for sync.py (#1695, #1735, ADR-0022).
 
     The narrow managed-block refresh (``python``/``python3`` × ``scripts/sync.py``
-    and the ``.agent-meta/scripts/sync.py`` submodule path) plus the plain full
-    sync of consumer projects (submodule path only). No wildcards and no
-    Edit/Read allow on ``AGENTS.md``.
+    and the ``.agent-meta/scripts/sync.py`` submodule path), the plain full sync
+    of consumer projects (submodule path), and -- by explicit maintainer
+    approval (ADR-0022, 2026-12-25, Q1=B/Q2=Claude Code) -- the origin/self-host
+    root full sync. No wildcards, no shell chaining, no destructive flags and
+    no Edit/Read allow on ``AGENTS.md``.
     """
     return [
         f"Bash({command})"
-        for command in _CLAUDE_SANCTIONED_REGEN_COMMANDS + _CLAUDE_SANCTIONED_SYNC_COMMANDS
+        for command in (
+            _CLAUDE_SANCTIONED_REGEN_COMMANDS
+            + _CLAUDE_SANCTIONED_SYNC_COMMANDS
+            + _CLAUDE_SANCTIONED_ROOT_SYNC_COMMANDS
+        )
     ]
 
 

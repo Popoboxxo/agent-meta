@@ -528,8 +528,9 @@ Auflösung je Provider, ohne die Isolation aufzuweichen:
 
 ##### Voller Sync per `/update-meta` (#1735)
 
-Claude erhält zusätzlich Allows für den normalen, schreibenden Sync, nur für den
-Submodul-Pfad und jeweils mit `python` und `python3`:
+Claude erhält zusätzlich Allows für den normalen, schreibenden Sync, jeweils mit
+`python` und `python3`. In Consumer-Projekten ist nur der Submodul-Pfad
+`.agent-meta/scripts/sync.py` freigegeben:
 
 - `python3 .agent-meta/scripts/sync.py`
 - `python3 .agent-meta/scripts/sync.py --config .meta-config/project.yaml`
@@ -548,8 +549,19 @@ Grenzen:
   aus dem Settings-Template neuer Projekte. Bestehende Projekte brauchen dafür
   einen ersten, manuell gestarteten Sync.
 - Nicht live im Auto Mode getestet.
-- Self-Hosting (`scripts/sync.py`) ist bewusst ausgenommen: ein Agent könnte das
-  Skript ändern und danach ungeprüft ausführen.
+- Self-Hosting im Ursprungsrepo (`scripts/sync.py`) ist seit dem governten
+  Option-B-Beschluss (ADR-0022, APPROVED 2026-12-25 über den OpenCode-Main-Chat,
+  strukturierte Frage, Q1=B "Governte Root-Freigabe", Q2=Claude Code Auto Mode)
+  in den sechs exakten Formen freigegeben (`python`/`python3` × keine Argumente,
+  `--config .meta-config/project.yaml`, `--only-variables`). Die damit
+  verbundene Selbstmodifikations-/TOCTOU-Gefahr ist ausdrücklich akzeptiert: der
+  live editierbare `scripts/sync.py`-Code mitsamt importierter Module kann von
+  einem Agenten oder injizierten Prompt geändert oder `provider-isolation:
+  disabled` gesetzt werden, sodass ein voller Sync ohne Classifier- oder
+  Mensch-Freigabe läuft. Die Freigabe gilt nur für Claude Code (Auto Mode); die
+  OpenCode-Topologie, der strikte Gate und `opencode.json` bleiben unverändert.
+  Vor dem ersten gemanagten Sync bootstrappt der Eintrag über die gitignorierte
+  `.claude/settings.json` des Ursprungsrepos (siehe ADR-0022).
 
 Manueller Weg bei Ablehnung: Der Nutzer führt den Befehl selbst aus (`! python3
 scripts/sync.py`, im Consumer `! python3 .agent-meta/scripts/sync.py`) oder

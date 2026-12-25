@@ -10,7 +10,13 @@
       "Bash(python .agent-meta/scripts/sync.py --only-variables)",
       "Bash(python3 .agent-meta/scripts/sync.py)",
       "Bash(python3 .agent-meta/scripts/sync.py --config .meta-config/project.yaml)",
-      "Bash(python3 .agent-meta/scripts/sync.py --only-variables)"
+      "Bash(python3 .agent-meta/scripts/sync.py --only-variables)",
+      "Bash(python scripts/sync.py)",
+      "Bash(python scripts/sync.py --config .meta-config/project.yaml)",
+      "Bash(python scripts/sync.py --only-variables)",
+      "Bash(python3 scripts/sync.py)",
+      "Bash(python3 scripts/sync.py --config .meta-config/project.yaml)",
+      "Bash(python3 scripts/sync.py --only-variables)"
     ],
     "deny": [
       "Bash(rm -rf:*)",
