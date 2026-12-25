@@ -603,3 +603,40 @@ Es wurde noch kein Issue angelegt.
 - Vollständige inhaltliche Prüfung von `docs/guides/features/`; dort nur Links und Default-Aussagen.
 - Seit wann die Rolle `feature` fehlt.
 - Ob eine Prüfung in `--validate` den Fall N-32 (`strict` ohne Orchestrator) meldet.
+
+## Anhang: Vorschlag zur Rollenkürzung (E-14, nicht umgesetzt)
+
+Vorschlag zur Freigabe. Keine Rolle wurde geändert. Maßstab ist dieses Projekt (Python-CLI, Provider Claude, Opencode, Gemini), nicht das Framework-Default-Set (siehe Spannung zu E-1). Ausgangsbasis: 59 Einträge in `roles`, 58 aktiv. Nutzungsdaten je Rolle wurden nicht erhoben; die Auswahl ist eine Einschätzung. Referenzen aus Quality-Pipelines und Routing auf gestrichene Rollen sind vor der Umsetzung zu prüfen.
+
+**Behalten (30):**
+
+| Gruppe | Rollen |
+|---|---|
+| Steuerung und Planung | `orchestrator`, `planner`, `ideation`, `requirements` |
+| Entwicklung | `junior-developer`, `developer`, `senior-developer`, `explorer` |
+| Konzept und Review | `concept-specifier`, `concept-architect`, `concept-reviewer`, `code-reviewer` |
+| Test und Abnahme | `tester`, `validator` |
+| Betrieb und Doku | `git`, `release`, `documenter`, `log-analyzer` |
+| Feedback und Meta | `feedback`, `meta-feedback`, `agent-meta-manager`, `prompt-engineer` |
+| Provider | `claude-expert`, `gemini-expert`, `opencode-expert` |
+| Knowledge und UI | `knowledge-curator`, `knowledge-ingestor`, `knowledge-querier`, `ui-ux-designer`, `frontend-component-engineer` |
+
+**Streichen (29):**
+
+| Rolle | Begründung bzw. Ersatz |
+|---|---|
+| `continue-expert`, `copilot-expert`, `mammouth-expert` | Provider hier nicht aktiv |
+| `principal-developer` | `senior-developer` |
+| `intern-developer` | Scherzrolle |
+| `test-executor`, `e2e-tester` | `tester` |
+| `refactoring-specialist`, `performance-optimizer` | `senior-developer` |
+| `api-specialist` | `concept-architect` |
+| `design-system-architect`, `accessibility-specialist` | `ui-ux-designer` bzw. `frontend-component-engineer` |
+| `technical-writer` | `documenter` |
+| `knowledge-linter`, `knowledge-indexer`, `knowledge-gardener`, `knowledge-migrator` | `knowledge-curator` bzw. `knowledge-ingestor` |
+| `bug-feature-analyzer`, `effort-estimator`, `product-manager` | `requirements` bzw. `planner` |
+| `agent-meta-scout` | `agent-meta-manager` |
+| `export-manager` | kein Exportziel im Alltag |
+| `devops-engineer`, `docker` | kein Dev-Stack, kein Container |
+| `data-engineer`, `incident-responder`, `app-lifecycle-governor`, `dependency-auditor` | kein passender Anwendungsfall in diesem Repo |
+| `se-component-requirements` | bereits inaktiv (`systems-engineering.enabled: false`) |

@@ -213,6 +213,9 @@ rules:
 - Ein Eintrag **ohne** Content-Key bleibt ein Options-Override für eine bestehende Rule
   (Präzedenz: Projekt > `rules-preset` > Default; der Override ersetzt den ganzen
   Options-Dict, kein Merge).
+  Ein Projekt-Override ersetzt damit den **gesamten Preset-Eintrag** dieser Rule: Optionen,
+  die nur das Preset setzt (z. B. `channel`, `skill-description`), gehen ohne Meldung
+  verloren. Wer sie behalten will, wiederholt sie im Override.
 - `null` bleibt eine gültige Legacy-Option und verhält sich wie `{}`.
 
 ### Verteilen und Validieren
