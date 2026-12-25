@@ -59,8 +59,12 @@ import test_ac01_render_identity as render_harness  # noqa: E402
 from tests.changelog_sections import release_section  # noqa: E402
 
 import lib.sync_pipeline as sync_pipeline
-from lib import isolation, opencode_v2_config, provider_transform, runtime_gate
-from lib.artifact_validate import resolve_artifact_contract, validate_frontmatter
+from lib import isolation, mcp_provider_config, opencode_v2_config, provider_transform, runtime_gate
+from lib.artifact_validate import (
+    resolve_artifact_contract,
+    validate_frontmatter,
+    validate_json_document,
+)
 from lib.consistency.artifact_contracts import check_artifact_contracts
 from lib.consistency.model_contracts import check_model_contracts
 from lib.context import apply_settings_surface_shape
@@ -3050,6 +3054,49 @@ def test_qa_c04_flat_v1_keys_dropped_with_one_warning_per_key(tmp_path):
     )
 
 
+@pytest.mark.parametrize("timeout, kept", [
+    ({"catalog": 5000, "execution": 60000}, True),
+    ({"type": "local", "command": ["old"]}, False),  # v1 server named "timeout"
+    ({"enabled": False}, False),
+])
+def test_1731_mcp_timeout_default_survives_both_v2_writers(tmp_path, timeout, kept):
+    """#1731: the documented ``mcp.timeout`` is kept, a v1 server of that name is not."""
+    framework = tmp_path / "fw"
+    project = tmp_path / "project"
+    path = project / "opencode.json"
+    _write_mcp_catalog(framework, {"managed": _managed_server()})
+    _write_json(path, {"mcp": {"timeout": timeout, "servers": {}}})
+
+    _sync_mcp(
+        project,
+        {"mcp-servers": ["managed"], "platforms": []},
+        {"Opencode": _v2_pc()},
+        framework,
+    )
+
+    doc = _read_json(path)
+    assert "managed" in doc["mcp"]["servers"]
+    assert doc["mcp"].get("timeout") == (timeout if kept else None)
+    assert validate_json_document(json.dumps(doc), "opencode-json-v2", "opencode.json") == []
+
+    # the secrets-file writer replaces ``mcp`` and must keep the default too
+    _write_json(path, {"mcp": {"timeout": timeout, "servers": {}}})
+    mcp_provider_config._update_opencode_v2_json_config(
+        path, {}, SyncLog(), dry_run=False, allow_secrets=True
+    )
+    assert _read_json(path)["mcp"].get("timeout") == (timeout if kept else None)
+
+
+def test_1731_validator_accepts_timeout_without_servers_and_checks_shape():
+    def findings(mcp):
+        return validate_json_document(
+            json.dumps({"mcp": mcp}), "opencode-json-v2", "opencode.json"
+        )
+
+    assert findings({"timeout": {"catalog": 5000}}) == []
+    assert "'timeout' is invalid" in findings({"timeout": 30000, "servers": {}})[0].message
+
+
 def test_ac_b7_v2_to_v1_with_active_servers_removes_managed_server_paths(tmp_path):
     """AC-B7: a v2→v1 switch with active servers removes the managed v2 paths.
 
@@ -5971,9 +6018,11 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # tests/test_ac01_render_identity.py.
 # ADR-0022 / #1735 (root sync.py allows only in the self-host checkout): the same
 # 8 keys, re-pinned d4a1e850.. -> 35ff6b93... Log: tests/test_ac01_render_identity.py.
+# agent-meta-manager 2.3.2 (--validate output hint): ac01-baseline and
+# slimming-golden re-pinned.
 _FIXTURE_TREES = {
-    "ac01-baseline": "35ff6b93f1214b364615848aacd98af925e7344ce99cc6af947ece714fb7af9f",
-    "slimming-golden": "f390705e230835709fb8c9e83fde4c20f21997e7d73b44acb3549ae20eb09185",
+    "ac01-baseline": "7ef380b352601515a0c50ac596d119583332b0ec4732b7c3207e1b9970df5575",
+    "slimming-golden": "32513379590326690bf43d384a164d0d5231e404b3d711fd283dad71762dc070",
     "compact-golden": "3ac0e9b0dca2c19f2b693932672a5682b6f5439aa0b665fb9130d3f1bad1d92e",
 }
 

@@ -825,6 +825,24 @@ _PLANNER_CONTRACT_1004_REBASELINE_KEYS = frozenset({
 })
 
 
+#: ``--validate`` output hint: ``agent-meta-manager.md`` ``2.3.1 -> 2.3.2``
+#: (``--validate`` no longer writes ``sync.log``) re-pins the manager render of
+#: the ten providers. Reason: the rebaseline log in
+#: ``tests/test_ac01_render_identity.py``.
+_VALIDATE_HINT_REBASELINE_KEYS = frozenset({
+    "Claude/.claude/agents/agent-meta-manager.md",
+    "Codex/.codex/agents/agent-meta-manager.toml",
+    "Continue/.continue/agents/agent-meta-manager.md",
+    "Copilot/.github/agents/agent-meta-manager.agent.md",
+    "Gemini/.gemini/agents/agent-meta-manager.md",
+    "Hermes/.hermes/agents/agent-meta-manager.md",
+    "KimiCode/.kimi-code/agents/agent-meta-manager.md",
+    "Mammouth/.mammouth/agents/agent-meta-manager.md",
+    "Opencode/.opencode/agents/agent-meta-manager.md",
+    "ZCode/.zcode/agents/agent-meta-manager.md",
+})
+
+
 def _expected_baseline_delta(expected, current: dict, head: dict) -> tuple:
     """``(added, removed)`` line counts a rebaseline of *expected* keys produces.
 
@@ -900,6 +918,7 @@ def test_t9_rebaseline_scope():
             | _SECURITY_1592_REBASELINE_KEYS
             | _AUDIT_1594_REBASELINE_KEYS
             | _PLANNER_CONTRACT_1004_REBASELINE_KEYS
+            | _VALIDATE_HINT_REBASELINE_KEYS
         )
         expected_keys = {
             key for key in documented

@@ -40,6 +40,7 @@ from .io import (
     safe_path,
     write_checked,
 )
+from .artifact_validate import is_v2_mcp_default
 from .log import SyncLog
 from .mcp_plugin_preference import (
     REASON_PLUGIN_PREFERRED,
@@ -741,8 +742,9 @@ def _update_opencode_v2_json_config(
     """Merge mcp_entries into an opencode.json under the NESTED mcp.servers key.
 
     Mirrors `_update_zcode_json_config` (same nested `mcp.servers` shape) but
-    replaces the whole `mcp` value instead of merging into a pre-existing
-    flat map: the v2 document contract allows only `servers` under `mcp`
+    replaces the `mcp` value instead of merging into a pre-existing flat
+    map: the v2 document contract allows only `servers` and documented
+    defaults (`mcp.timeout`, which is kept) under `mcp`
     (`artifact_validate._validate_opencode_v2`), so a flat v1 server map must
     not survive the v1→v2 switch. Every other top-level key is preserved.
     """
@@ -750,7 +752,12 @@ def _update_opencode_v2_json_config(
     existing = _read_existing_json_dict(path, rel, log)
     if existing is None:
         return
-    existing["mcp"] = {"servers": mcp_entries}
+    old = existing.get("mcp")
+    kept = old.items() if isinstance(old, dict) else ()
+    existing["mcp"] = {
+        **{k: v for k, v in kept if is_v2_mcp_default(k, v)},
+        "servers": mcp_entries,
+    }
     _write_json_config(path, existing, rel, log, dry_run, allow_secrets, config,
                        verify_gitignored, "mcp-registry → mcp.servers")
 

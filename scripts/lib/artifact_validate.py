@@ -414,10 +414,9 @@ def v2_connection_key_violations(connection: object) -> list[tuple[str, str]]:
     * the merged-catalog check
       (``consistency.artifact_contracts.check_mcp_connection_keys``).
 
-    Absent keys are valid — they are simply not emitted. A present key must
-    match the documented shape exactly, so documented-but-unsupported values
-    (camelCase, ``callback_port``, ``oauth: false``) surface as a finding
-    instead of being silently dropped or half-written.
+    Absent keys are valid (not emitted). A present key must match the documented
+    shape exactly, so unsupported values (camelCase, ``oauth: false``) surface as
+    a finding instead of being silently dropped or half-written.
     """
     if not isinstance(connection, dict):
         return []
@@ -436,9 +435,14 @@ def v2_connection_key_violations(connection: object) -> list[tuple[str, str]]:
     return violations
 
 
+def is_v2_mcp_default(key: str, value: object) -> bool:
+    """A documented v2 ``mcp.<key>`` default, not a v1 server that has that name."""
+    server_keys = {"type", "command", "url", "enabled"}
+    return key == "timeout" and not (isinstance(value, dict) and value.keys() & server_keys)
+
+
 def _validate_opencode_v2(doc: dict, path: str) -> list[Finding]:
     findings: list[Finding] = []
-
     if "subagent_depth" in doc:
         findings.append(
             _finding(
@@ -459,7 +463,7 @@ def _validate_opencode_v2(doc: dict, path: str) -> list[Finding]:
                     "'servers'",
                 )
             )
-        elif "servers" not in mcp:
+        elif "servers" not in mcp and not all(map(is_v2_mcp_default, mcp, mcp.values())):
             findings.append(
                 _finding(
                     path,
@@ -468,7 +472,7 @@ def _validate_opencode_v2(doc: dict, path: str) -> list[Finding]:
                 )
             )
         else:
-            servers = mcp["servers"]
+            servers = mcp.get("servers", {})
             servers_is_dict = isinstance(servers, dict)
             if not servers_is_dict:
                 findings.append(
@@ -476,13 +480,13 @@ def _validate_opencode_v2(doc: dict, path: str) -> list[Finding]:
                 )
 
             for field in sorted(set(mcp) - {"servers"}):
-                findings.append(
-                    _finding(
-                        path,
-                        f"opencode-json-v2 'mcp' carries flat key '{field}' next to "
-                        "'servers'",
-                    )
-                )
+                if not is_v2_mcp_default(field, mcp[field]):
+                    problem = f"carries flat key '{field}' next to 'servers'"
+                elif detail := _timeout_detail(mcp[field]):
+                    problem = f"key '{field}' is invalid: {detail}"
+                else:
+                    continue
+                findings.append(_finding(path, f"opencode-json-v2 'mcp' {problem}"))
 
             if servers_is_dict:
                 findings += _validate_v2_servers(servers, path)
@@ -493,11 +497,9 @@ def _validate_opencode_v2(doc: dict, path: str) -> list[Finding]:
 def _validate_v2_servers(servers: dict, path: str) -> list[Finding]:
     """Validate the connection keys of every v2 ``mcp.servers.<name>`` entry.
 
-    AC-C10: the frozen v1 shape carried ``enabled``; the v2 serializer writes
-    neither ``enabled`` nor (for active servers) ``disabled``. The connection
-    keys are checked with the same rules the merged-catalog check uses
-    (:func:`v2_connection_key_violations`), so a writer-emitted document is
-    clean and a hand-edited one fails loudly.
+    AC-C10: the v2 serializer writes neither the v1 ``enabled`` nor (for active
+    servers) ``disabled``. Same rules as the merged-catalog check
+    (:func:`v2_connection_key_violations`): a hand-edited document fails loudly.
     """
     findings: list[Finding] = []
     for name in sorted(servers):

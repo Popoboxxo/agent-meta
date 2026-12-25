@@ -86,6 +86,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import io, isolation, providers
+from .artifact_validate import is_v2_mcp_default
 from .dispatch_depth import required_depth_int
 from .log import SyncLog
 
@@ -966,8 +967,8 @@ def _mcp_targets(entries: dict | None) -> dict[str, object]:
 def _drop_flat_mcp_keys(document: dict, log: SyncLog | None = None) -> bool:
     """Drop v1-style flat keys beside ``servers`` under ``mcp``.
 
-    The v2 document only allows ``servers`` under ``mcp``
-    (``artifact_validate._validate_opencode_v2``); a flat v1 server map must
+    The v2 document only allows ``servers`` and documented defaults under ``mcp``
+    (``artifact_validate.is_v2_mcp_default``); a flat v1 server map must
     not survive a v1→v2 switch. Only the v2 writer calls this — the v1 writer
     (byte-frozen, R-15) never does.
 
@@ -980,7 +981,10 @@ def _drop_flat_mcp_keys(document: dict, log: SyncLog | None = None) -> bool:
     if not isinstance(mcp_value, dict):
         return False
     dropped = False
-    for key in [key for key in mcp_value if key != "servers"]:
+    for key in [
+        k for k, v in mcp_value.items()
+        if k != "servers" and not is_v2_mcp_default(k, v)
+    ]:
         del mcp_value[key]
         if log is not None:
             log.warning(

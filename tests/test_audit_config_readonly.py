@@ -72,3 +72,19 @@ def test_audit_config_apply_still_writes_no_env_or_sync_log(tmp_path: Path) -> N
     for name in _ENV_FILES:
         assert not (meta / name).exists(), f"unexpected env file: {name}"
     assert not (project_root / "sync.log").exists(), "unexpected sync.log written"
+
+
+def test_validate_config_only_keeps_the_existing_sync_log(tmp_path: Path) -> None:
+    """A read-only validation must not replace the last real sync's log."""
+    project_root = tmp_path / "project"
+    config = _write_minimal_project(project_root)
+    # the common tail (which writes the log) is only reached with a test repo
+    (project_root / "testrepo").mkdir()
+    config.write_text(_MINIMAL_PROJECT_YAML + "test-repo: {path: testrepo}\n", encoding="utf-8")
+    log_file = project_root / "sync.log"
+    log_file.write_text("last real sync\n", encoding="utf-8")
+
+    result = _run_sync(project_root, "--validate-config-only")
+
+    assert "Mode:      validate" in result.stdout, result.stdout + result.stderr
+    assert log_file.read_text(encoding="utf-8") == "last real sync\n"

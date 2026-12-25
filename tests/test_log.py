@@ -36,3 +36,14 @@ def test_note_keeps_first_position_and_distinct_reasons():
     assert len(log.infos) == 2
     assert log.infos[0].startswith("[INFO]   a")
     assert log.infos[1].startswith("[INFO]   b")
+
+
+def test_write_without_persist_keeps_the_previous_log_file(tmp_path, capsys):
+    """Read-only modes print their log but must not replace sync.log."""
+    path = tmp_path / "sync.log"
+    path.write_text("last real sync\n", encoding="utf-8")
+
+    SyncLog().write(path, "c.yaml", "1.0.0", "validate", [], False, persist=False)
+
+    assert path.read_text(encoding="utf-8") == "last real sync\n"
+    assert "Mode:      validate" in capsys.readouterr().out
