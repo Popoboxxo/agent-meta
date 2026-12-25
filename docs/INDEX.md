@@ -54,6 +54,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [analysis/2026-11-20-audit-top5-knowledge-lint.md](analysis/2026-11-20-audit-top5-knowledge-lint.md) | Knowledge-Lint Audit — PR 0.5 / P32 (Stufe A) | — | 2026-11-20 |
 | [analysis/2026-11-20-audit-top5-test-suite.md](analysis/2026-11-20-audit-top5-test-suite.md) | Audit: Test-Suite (P32 / PR 0.5 / E-06) | — | 2026-11-20 |
 | [analysis/2026-11-20-issue-946-decision-table.md](analysis/2026-11-20-issue-946-decision-table.md) | Entscheidungstabelle #946 / PR 1.4 — Konfigurations-Hygiene (Entwurf) | **ENTWURF — dem Nutzer vorzulegen.** Es wurde **nichts gelöscht**, kein | 2026-11-20 |
+| [analysis/2026-12-25-config-defaults-audit.md](analysis/2026-12-25-config-defaults-audit.md) | Audit: Projekt-Config und Framework-Defaults | ABGESCHLOSSEN | 2026-12-25 |
 | [analysis/analysis-2026-12-13-review-provenance-778.md](analysis/analysis-2026-12-13-review-provenance-778.md) | Analyse: Review-Provenienz — Quellklassen und Prüfstatus der Review-Rollen (F-5) | FINAL | 2026-12-13 |
 | [analysis/analysis-2026-12-13-mcp-tool-needs-778.md](analysis/analysis-2026-12-13-mcp-tool-needs-778.md) | Analyse: MCP-/Tool-Bedarf — Bedarfsentscheidung je Item (F-4) | FINAL | 2026-12-13 |
 
