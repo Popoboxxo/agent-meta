@@ -2,10 +2,14 @@
 
 from pathlib import Path
 
+import pytest
+
+from scripts.lib import skills as skills_mod
 from scripts.lib.log import SyncLog
 from scripts.lib.skills import (
     _read_skills_managed_index,
     _write_skills_managed_index,
+    ensure_skill_repo,
     sync_external_skills_for_provider,
 )
 
@@ -190,3 +194,89 @@ def test_sync_external_skills_secret_content_warns_not_raises(tmp_path, monkeypa
         provider="Claude", provider_config=provider_config,
     )
     assert any("potential secret" in w for w in log.warnings), log.warnings
+
+
+def _upstream_with_two_commits(tmp_path: Path):
+    """``(git, upstream, older_sha, newer_sha)`` for the shallow-clone tests."""
+    import subprocess
+
+    def git(*args, cwd):
+        return subprocess.run(
+            ["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args],
+            cwd=cwd, check=True, capture_output=True, text=True,
+        ).stdout.strip()
+
+    upstream = tmp_path / "upstream"
+    upstream.mkdir()
+    git("init", "-q", cwd=upstream)
+    git("config", "uploadpack.allowAnySHA1InWant", "true", cwd=upstream)
+    shas = []
+    for message in ("older", "newer"):
+        git("commit", "-q", "--allow-empty", "-m", message, cwd=upstream)
+        shas.append(git("rev-parse", "HEAD", cwd=upstream))
+    return git, upstream, *shas
+
+
+def _ensure(root: Path, upstream: Path, pin: str) -> SyncLog:
+    log = SyncLog()
+    ensure_skill_repo(
+        root, root, "r",
+        {"repo": upstream.as_uri(), "local_path": "external/r"}, pin, log,
+    )
+    return log
+
+
+def test_pinned_commit_missing_from_shallow_clone_is_fetched(tmp_path):
+    """A ``--depth 1`` clone does not contain an older pin; sync fetches it."""
+    git, upstream, pin, _ = _upstream_with_two_commits(tmp_path)
+    root = tmp_path / "root"
+    root.mkdir()
+
+    log = _ensure(root, upstream, pin)
+
+    assert log.warnings == []
+    assert git("rev-parse", "HEAD", cwd=root / "external" / "r") == pin
+
+
+def test_shallow_checkout_ahead_of_pin_is_kept(tmp_path):
+    """#513: an existing checkout is neither fetched into nor moved back."""
+    git, upstream, pin, newer = _upstream_with_two_commits(tmp_path)
+    root = tmp_path / "root"
+    root.mkdir()
+    git("clone", "-q", "--depth", "1", upstream.as_uri(), "external/r", cwd=root)
+
+    log = _ensure(root, upstream, pin)
+
+    assert git("rev-parse", "HEAD", cwd=root / "external" / "r") == newer
+    assert git("rev-list", "--all", "--count", cwd=root / "external" / "r") == "1"
+    assert any("Failed to checkout" in w for w in log.warnings), log.warnings
+
+
+def test_bump_after_fresh_clone_is_kept(tmp_path):
+    """#513: ancestry stays decidable after the pin was fetched into a clone."""
+    git, upstream, pin, newer = _upstream_with_two_commits(tmp_path)
+    root = tmp_path / "root"
+    root.mkdir()
+    repo = root / "external" / "r"
+    _ensure(root, upstream, pin)
+    git("checkout", "-q", git("symbolic-ref", "--short", "HEAD", cwd=upstream), cwd=repo)
+
+    log = _ensure(root, upstream, pin)
+
+    assert git("rev-parse", "HEAD", cwd=repo) == newer
+    assert any("ahead of pinned_commit" in w for w in log.warnings), log.warnings
+
+
+@pytest.mark.parametrize("pin", ["--upload-pack=touch PWNED", "-f", "main"])
+def test_pin_that_is_not_a_sha_never_reaches_git(tmp_path, monkeypatch, pin):
+    root = tmp_path / "root"
+    (root / "external" / "r").mkdir(parents=True)
+    calls = []
+    monkeypatch.setattr(skills_mod.subprocess, "run", lambda *a, **k: calls.append(a))
+
+    log = _ensure(root, tmp_path, pin)
+    skills_mod.check_pinned_commits(
+        {"repos": {"r": {"local_path": "external/r", "pinned_commit": pin}}}, root, log)
+
+    assert not any(pin in cmd[0] for cmd in calls), calls
+    assert any("not a commit SHA" in w for w in log.warnings), log.warnings

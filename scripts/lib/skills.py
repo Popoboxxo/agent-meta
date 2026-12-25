@@ -180,6 +180,8 @@ def check_pinned_commits(ext_config: dict, agent_meta_root: Path, log: SyncLog) 
         repo_dir = agent_meta_root / local_path
         if not repo_dir.exists():
             continue  # Not cloned, which is fine if not enabled
+        if not _is_usable_pin(pinned, local_path, log):
+            continue
 
         actual = get_skill_commit(agent_meta_root, local_path)
         # get_skill_commit returns short hash — compare prefix
@@ -249,6 +251,23 @@ def normalize_skill_paths(content: str, skill_base_path: str) -> str:
     return content
 
 
+_PIN_RE = re.compile(r"[0-9a-fA-F]{7,40}")
+
+
+def _is_usable_pin(pinned_commit, local_path: str, log: SyncLog) -> bool:
+    """Gate before any git call: a pin is a hex SHA, never an option or ref.
+
+    Short SHAs stay valid because ``add_skill`` records them.
+    """
+    if isinstance(pinned_commit, str) and _PIN_RE.fullmatch(pinned_commit):
+        return True
+    log.warning(
+        f"{local_path}: pinned_commit {pinned_commit!r} is not a commit SHA — ignored.\n"
+        f"  -> Fix: set a 40-hex 'pinned_commit' in config/skills-registry.yaml"
+    )
+    return False
+
+
 def _is_ahead_of_pin(repo_dir: Path, pinned_commit: str) -> bool:
     """True when the checked-out HEAD is a descendant of the pinned commit.
 
@@ -267,6 +286,36 @@ def _is_ahead_of_pin(repo_dir: Path, pinned_commit: str) -> bool:
         ["git", "rev-parse", "HEAD"], cwd=str(repo_dir), capture_output=True, text=True, encoding="utf-8", errors="replace",
     )
     return head.returncode == 0 and head.stdout.strip() != pinned_commit
+
+
+def _fetch_missing_pin(repo_dir: Path, pinned_commit: str) -> str:
+    """Fetch the pin when a just created ``--depth 1`` clone does not contain it.
+
+    The clone is unshallowed so a later bump stays provably ahead of the pin.
+
+    Never call this on an existing checkout: it would make a deliberate bump
+    look unrelated to the pin (#513). Returns the fetch error, else ``""``.
+    Only a full SHA can be fetched.
+    """
+    if len(pinned_commit) != 40 or not (repo_dir / ".git").exists():
+        return ""
+    probe = subprocess.run(  # noqa: PLW1510
+        ["git", "cat-file", "-e", f"{pinned_commit}^{{commit}}"],
+        cwd=str(repo_dir), capture_output=True,
+    )
+    if probe.returncode == 0:
+        return ""
+    shallow = subprocess.run(  # noqa: PLW1510
+        ["git", "rev-parse", "--is-shallow-repository"],
+        cwd=str(repo_dir), capture_output=True,
+    )
+    # git rejects --unshallow on a complete repository.
+    unshallow = ["--unshallow"] if shallow.stdout.strip() == b"true" else []
+    result = _run_git_network(
+        ["git", "fetch", *unshallow, "origin", pinned_commit], repo_dir)
+    if result.returncode == 0:
+        return ""
+    return result.stderr.decode("utf-8", errors="ignore").strip()
 
 
 def ensure_skill_repo(
@@ -297,6 +346,7 @@ def ensure_skill_repo(
         
     local_path = repo_cfg.get("local_path", f"external/{repo_name}")
     is_project_admin = agent_meta_root != project_root
+    created = False  # True only when this call cloned/added the repo
     
     if is_project_admin:
         target_dir = project_root / local_path
@@ -312,6 +362,7 @@ def ensure_skill_repo(
                 )
                 return
         elif not target_dir.exists():
+            created = True
             log.note(local_path, f"Adding skill submodule: {repo_url}")
             result = _run_git_network(
                 ["git", "submodule", "add", "--depth", "1", repo_url, local_path],
@@ -357,6 +408,7 @@ def ensure_skill_repo(
     else:
         target_dir = agent_meta_root / local_path
         if not target_dir.exists():
+            created = True
             log.note(local_path, f"Dynamically cloning skill repo: {repo_url}")
             result = _run_git_network(
                 ["git", "clone", "--no-recursive", "--depth", "1", repo_url, local_path],
@@ -370,7 +422,11 @@ def ensure_skill_repo(
                 return
             
     if pinned_commit:
-        if _is_ahead_of_pin(target_dir, pinned_commit):
+        if not _is_usable_pin(pinned_commit, local_path, log):
+            return
+        fetch_error = _fetch_missing_pin(target_dir, pinned_commit) if created else ""
+        # A fresh clone's HEAD is the upstream tip, not a local bump.
+        if not created and _is_ahead_of_pin(target_dir, pinned_commit):
             log.warning(
                 f"{local_path}: checkout is ahead of pinned_commit {pinned_commit[:8]} — "
                 f"keeping the local bump instead of reverting it.\n"
@@ -381,6 +437,8 @@ def ensure_skill_repo(
         result = subprocess.run(["git", "checkout", pinned_commit], cwd=str(target_dir), capture_output=True)
         if result.returncode != 0:
             stderr = result.stderr.decode('utf-8', errors='ignore').strip()
+            if fetch_error:
+                stderr = f"{stderr} (fetch failed: {fetch_error})"
             log.warning(
                 f"Failed to checkout {pinned_commit} in {local_path}: {stderr}\n"
                 f"  -> Fix: cd {target_dir} && git checkout {pinned_commit}"
