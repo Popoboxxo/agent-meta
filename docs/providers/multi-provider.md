@@ -489,6 +489,11 @@ Agent-Memory, lokale Settings, Managed State) sind nie Analyse-Subjekt und
 behalten den vollen Read+Write-Deny auch unter einem exempten Eltern-Verzeichnis
 (siehe `rules/1-generic/agent-memory-boundary.md`).
 
+**Datei-Globs auf OpenCode v2:** `**/X` matcht eine Datei `X` in der Projektwurzel
+nicht (reproduziert mit OpenCode 2.6.6). Datei-Einträge werden deshalb als `X` und
+`**/X` geschrieben (global und im Agent-Frontmatter). Die v1-`permission`-Map nutzt
+weiterhin nur `**/X`; ihr Root-Verhalten ist ungeprüft.
+
 #### Konflikt: Managed-Block-Regeneration unter Isolation (#1695)
 
 Bei aktiver Provider-Isolation verweigert Claude den direkten Zugriff auf

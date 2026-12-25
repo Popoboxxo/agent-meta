@@ -114,6 +114,41 @@
       "action": "playwright_browser_run_code_unsafe",
       "resource": "*",
       "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "CLAUDE.md",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": ".claude/settings.local.json",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": ".claude/settings.local.json",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": ".claude/agent-meta-state.json",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": ".claude/agent-meta-state.json",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": ".gemini/settings.local.json",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": ".gemini/settings.local.json",
+      "effect": "deny"
     }
   ]
 }
