@@ -170,6 +170,15 @@ def secret_scan_warnings(
     mode = normalized_mode(resolve_secret_scan_mode(config)[0])
     if mode != "commit" or project_root is None:
         return warnings
+    scope = repo_scope(project_root)
+    if scope in ("nested", "shared-hooks"):
+        reason = ("the project root is not the root of its Git repository"
+                  if scope == "nested"
+                  else "core.hooksPath points outside this repository")
+        warnings.append(
+            "auto_commit.secret_scan_mode 'commit' but no pre-commit hook is "
+            f"managed here: {reason}; wire {SCAN_COMMAND} manually")
+        return warnings
     state = hook_state(project_root)
     if state == "no-repo":
         return warnings
@@ -190,9 +199,13 @@ def secret_scan_warnings(
 # --------------------------------------------------------------------------- #
 
 def _git(project_root: Path, *args: str) -> subprocess.CompletedProcess:
+    # An inherited GIT_DIR (e.g. inside a hook) would answer for another repo.
+    env = {k: v for k, v in os.environ.items()
+           if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR")}
     return subprocess.run(
         ["git", *args],
         cwd=str(project_root),
+        env=env,
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -201,27 +214,47 @@ def _git(project_root: Path, *args: str) -> subprocess.CompletedProcess:
     )
 
 
+def _inspect_repo(project_root: Optional[Path]) -> tuple[str, Optional[Path]]:
+    """``(scope, hooks_dir)``; ``hooks_dir`` is set only for scope ``root``."""
+    if project_root is None:
+        return "no-repo", None
+    root = Path(project_root)
+    try:
+        result = _git(root, "rev-parse", "--show-toplevel",
+                      "--git-common-dir", "--git-path", "hooks")
+        lines = result.stdout.splitlines()
+        if result.returncode != 0 or len(lines) != 3 or not all(lines):
+            return "no-repo", None
+        # Git prints paths relative to the cwd; joining keeps absolute ones.
+        toplevel, common, hooks = (root / line for line in lines)
+        if toplevel.resolve() != root.resolve():
+            return "nested", None
+        real_hooks = hooks.resolve()
+        if not any(real_hooks.is_relative_to(base.resolve())
+                   for base in (toplevel, common)):
+            return "shared-hooks", None
+    except (OSError, subprocess.SubprocessError):
+        return "no-repo", None
+    return "root", hooks
+
+
+def repo_scope(project_root: Optional[Path]) -> str:
+    """Return ``root`` | ``nested`` | ``shared-hooks`` | ``no-repo`` (#1741).
+
+    Only ``root`` owns its ``pre-commit`` hook: a nested project would edit the
+    parent repository's hook, an external ``core.hooksPath`` a shared one.
+    """
+    return _inspect_repo(project_root)[0]
+
+
 def hook_target(project_root: Optional[Path]) -> Optional[Path]:
     """Absolute path of the repository's ``pre-commit`` hook, else ``None``.
 
-    Uses ``git rev-parse --git-path hooks`` so linked worktrees resolve the
-    shared hooks directory exactly like Git does.
+    ``None`` unless :func:`repo_scope` is ``root``. ``--git-path hooks`` makes
+    linked worktrees resolve the shared hooks directory exactly like Git does.
     """
-    if project_root is None:
-        return None
-    try:
-        result = _git(Path(project_root), "rev-parse", "--git-path", "hooks")
-    except (OSError, subprocess.SubprocessError):
-        return None
-    if result.returncode != 0:
-        return None
-    raw = result.stdout.strip()
-    if not raw:
-        return None
-    path = Path(raw)
-    if not path.is_absolute():
-        path = Path(project_root) / path
-    return path / "pre-commit"
+    hooks = _inspect_repo(project_root)[1]
+    return None if hooks is None else hooks / "pre-commit"
 
 
 def hook_state(project_root: Optional[Path]) -> str:

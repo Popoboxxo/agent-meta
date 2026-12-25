@@ -15,6 +15,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -25,6 +26,9 @@ sys.path.insert(0, str(_REPO_ROOT / "scripts"))
 
 from lib import secret_scan  # noqa: E402
 from lib.auto_commit import render_auto_commit_block  # noqa: E402
+from lib.config import build_variables  # noqa: E402
+from lib.log import SyncLog  # noqa: E402
+from lib.sync_pipeline import _sync_stage_secret_scan_hook  # noqa: E402
 
 
 def _synthetic_aws_key() -> str:
@@ -183,6 +187,89 @@ def test_foreign_hook_is_never_overwritten(tmp_path):
     warnings = secret_scan.secret_scan_warnings(
         {"auto_commit": {"secret_scan_mode": "commit"}}, tmp_path)
     assert any("foreign pre-commit hook" in w for w in warnings)
+
+
+# --------------------------------------------------------------------------- #
+# Only the repository root owns the hook (#1741)                              #
+# --------------------------------------------------------------------------- #
+
+_COMMIT_CONFIG = {"auto_commit": {"mode": "auto", "secret_scan_mode": "commit"}}
+
+
+def _parent_with_hook_and_subproject(tmp_path: Path) -> tuple[Path, Path]:
+    _init_repo(tmp_path)
+    assert secret_scan.install_commit_hook(
+        tmp_path, _REPO_ROOT, "commit", sys.executable) == "installed"
+    sub = tmp_path / "sub"
+    sub.mkdir()
+    return secret_scan.hook_target(tmp_path), sub
+
+
+@pytest.mark.parametrize("mode", ["commit", "manual", "off"])
+def test_nested_project_never_touches_the_parent_hook(tmp_path, mode):
+    hook, sub = _parent_with_hook_and_subproject(tmp_path)
+    before = hook.read_bytes()
+    assert secret_scan.repo_scope(sub) == "nested"
+    assert secret_scan.install_commit_hook(
+        sub, _REPO_ROOT, mode, sys.executable) == "skipped"
+    assert hook.read_bytes() == before
+
+
+def test_inherited_git_dir_does_not_change_the_scope(tmp_path, monkeypatch):
+    _, sub = _parent_with_hook_and_subproject(tmp_path)
+    monkeypatch.setenv("GIT_DIR", str(tmp_path / ".git"))
+    monkeypatch.setenv("GIT_WORK_TREE", str(sub))
+    assert secret_scan.repo_scope(sub) == "nested"
+
+
+@pytest.mark.parametrize("mode", ["commit", "manual", "off"])
+def test_external_hooks_path_is_left_alone(tmp_path, mode):
+    repo, shared = tmp_path / "repo", tmp_path / "shared"
+    repo.mkdir()
+    shared.mkdir()
+    _init_repo(repo)
+    (shared / "pre-commit").write_text(
+        f"#!/bin/sh\n{secret_scan.HOOK_MARKER}\n", encoding="utf-8")
+    before = (shared / "pre-commit").read_bytes()
+    assert _git(repo, "config", "core.hooksPath", str(shared)).returncode == 0
+    assert secret_scan.repo_scope(repo) == "shared-hooks"
+    assert secret_scan.install_commit_hook(
+        repo, _REPO_ROOT, mode, sys.executable) == "skipped"
+    assert [p.name for p in shared.iterdir()] == ["pre-commit"]
+    assert (shared / "pre-commit").read_bytes() == before
+
+
+def test_hooks_path_inside_the_repo_is_managed(tmp_path):
+    _init_repo(tmp_path)
+    assert _git(tmp_path, "config", "core.hooksPath", ".husky").returncode == 0
+    assert secret_scan.repo_scope(tmp_path) == "root"
+    assert secret_scan.install_commit_hook(
+        tmp_path, _REPO_ROOT, "commit", sys.executable) == "installed"
+    assert (tmp_path / ".husky" / "pre-commit").is_file()
+
+
+@pytest.mark.parametrize("mode,expected", [("commit", 1), ("manual", 0)])
+def test_nested_project_sync_stage_warns_once(tmp_path, mode, expected):
+    _, sub = _parent_with_hook_and_subproject(tmp_path)
+    config = {"auto_commit": {"secret_scan_mode": mode}}
+    log = SyncLog()
+    _sync_stage_secret_scan_hook(_REPO_ROOT, sub, config, SimpleNamespace(), log)
+    assert len([w for w in log.warnings if "secret-scan" in w]) == expected
+
+
+def test_nested_project_validate_warns_once(tmp_path):
+    _, sub = _parent_with_hook_and_subproject(tmp_path)
+    warnings = secret_scan.secret_scan_warnings(_COMMIT_CONFIG, sub)
+    assert len(warnings) == 1
+    assert "not the root" in warnings[0]
+
+
+def test_nested_project_prose_names_the_manual_scan(tmp_path):
+    _, sub = _parent_with_hook_and_subproject(tmp_path)
+    variables, _ = build_variables(dict(_COMMIT_CONFIG), _REPO_ROOT, sub)
+    block = variables["AUTO_COMMIT_BLOCK"]
+    assert secret_scan.SCAN_COMMAND in block
+    assert "hook runs" not in block
 
 
 # --------------------------------------------------------------------------- #
