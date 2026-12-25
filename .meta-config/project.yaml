@@ -416,20 +416,11 @@ security:
           - tests/test_hook_mod_guards.py
         reason: "synthetic redaction fixture from #1594, not a credential"
 rules:
-  stage-own-files:
+  working-tree-rules:
     text: |
-      # Nur eigene Dateien stagen
-
-      Vor einem Commit nur die Dateien per Pfad stagen, die du selbst geändert hast
-      (kein `git add -A`, `git add .` oder `git commit -a`) — parallele Agenten
-      arbeiten im selben Arbeitsbaum.
-  module-size-limit:
-    text: |
-      # Modulgröße
-
-      Die Grenze von 600 Zeilen je Modul gilt nur für neu angelegte Module.
-      Bestehende längere Dateien müssen nicht aufgeteilt werden; anderslautende
-      Größenangaben in Agentenvorlagen sind so zu lesen.
+      # Arbeitsregeln
+      - Vor Commits nur selbst geänderte Dateien per Pfad stagen (kein `git add -A`/`.`, kein `commit -a`).
+      - Die 600-Zeilen-Grenze gilt nur für neue Module, auch wo Vorlagen mehr verlangen.
   threat-model-4-questions:
     channel: skill
     skill-description: Use before public releases — answer the 4 threat-model questions
