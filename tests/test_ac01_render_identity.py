@@ -1955,6 +1955,11 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
   digest ``d4a1e850..`` -> ``35ff6b93..``. ``test_t9_rebaseline_scope`` is red
   until the manifest is committed.
 
+- ``--validate`` no longer writes ``sync.log``; ``agent-meta-manager`` 2.3.1 ->
+  2.3.2 points to the command output instead: **10 of 1384 hashes changed; 0
+  added/removed** -- the manager render of the ten providers. Manifest
+  regenerated with ``--write``; ``AC01_EXCEPTIONS`` is NOT extended.
+
 - Issue #1680 (hook-target enforcement status; ``fix/1680-hook-target-enforcement``):
   ``--init``/``--fill-defaults`` now materialize the deterministic
   ``provider-options.Gemini.surface-profile: gemini-cli`` default for provider

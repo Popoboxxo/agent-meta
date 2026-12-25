@@ -646,3 +646,10 @@ single-tag push; `git.md` `2.3.0 -> 2.3.1` changes the tag row;
 its two version pins. The other 55 goldens, `_GOLDEN_ROLE_COUNT` (58) and the
 normalization table are unchanged. The git-payload-attribution fixtures carry the
 same `git` change.
+
+## Diff manifest — `--validate` output hint (2026-12-25)
+
+**Reason:** intended template change, not a test fix. `--validate` no longer writes
+`sync.log`, so `agent-meta-manager.md` `2.3.1 -> 2.3.2` points to the command
+output (§5 and the release-checklist step) and moves its two version pins. The
+other goldens, `_GOLDEN_ROLE_COUNT` and the normalization table are unchanged.

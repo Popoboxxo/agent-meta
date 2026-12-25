@@ -827,7 +827,8 @@ def _build_arg_parser() -> argparse.ArgumentParser:
                         help="Validate sync output against the configured test repository. "
                              "Resolves test-repo.path from project.yaml (relative or absolute), "
                              "optionally overridden by AGENT_META_TEST_REPO env var. "
-                             "Performs a full sync into the test repo and checks sync.log for errors.")
+                             "Performs a full sync into the test repo and fails on errors recorded "
+                             "during that run. Leaves sync.log untouched.")
     parser.add_argument("--validate-config-only", action="store_true",
                         help="Like --validate, but skips the repository-wide "
                              "consistency scan of the agent-meta sources. Use "

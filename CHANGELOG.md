@@ -25,6 +25,7 @@
 - **Fleet audit: fewer `auth_oidc ok` lines (behaviour change):** a GET is audited at most once per subject and role level every 15 minutes; every POST is still audited.
 
 ### Fixed
+- **`--validate` keeps the last sync's `sync.log`:** `--validate` and `--validate-config-only` print their log without writing the file; `--check` already did not write it.
 - **External skill pins in shallow clones:** a pinned commit missing from a `--depth 1` clone is now fetched when sync creates the clone; existing checkouts are never touched by the fetch. A `pinned_commit` that is not a hex SHA is ignored with a warning and never passed to git.
 - **OpenCode v2 sync keeps `mcp.timeout` (#1731):** the documented server default is no longer dropped when MCP servers are managed, and the validator accepts it (and checks its object shape). A v1 server that happens to be named `timeout` is still dropped.
 - **OpenCode v2 isolation now covers files in the project root:** `**/X` does not match a root-level `X` (reproduced with OpenCode 2.6.6), so root `CLAUDE.md` and `.claude/settings.local.json` stayed editable. File entries are now emitted as `X` and `**/X`, globally and in agent frontmatter; the next sync appends the root forms. The v1 `permission` map is unchanged and was not probed.

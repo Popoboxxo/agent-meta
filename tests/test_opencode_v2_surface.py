@@ -6018,9 +6018,11 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # tests/test_ac01_render_identity.py.
 # ADR-0022 / #1735 (root sync.py allows only in the self-host checkout): the same
 # 8 keys, re-pinned d4a1e850.. -> 35ff6b93... Log: tests/test_ac01_render_identity.py.
+# agent-meta-manager 2.3.2 (--validate output hint): ac01-baseline and
+# slimming-golden re-pinned.
 _FIXTURE_TREES = {
-    "ac01-baseline": "35ff6b93f1214b364615848aacd98af925e7344ce99cc6af947ece714fb7af9f",
-    "slimming-golden": "f390705e230835709fb8c9e83fde4c20f21997e7d73b44acb3549ae20eb09185",
+    "ac01-baseline": "7ef380b352601515a0c50ac596d119583332b0ec4732b7c3207e1b9970df5575",
+    "slimming-golden": "32513379590326690bf43d384a164d0d5231e404b3d711fd283dad71762dc070",
     "compact-golden": "3ac0e9b0dca2c19f2b693932672a5682b6f5439aa0b665fb9130d3f1bad1d92e",
 }
 

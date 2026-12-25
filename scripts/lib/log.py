@@ -132,7 +132,7 @@ class SyncLog:
     def write(self, log_path: Path, config_path: str, source_version: str,
               mode: str, platforms: list[str], dry_run: bool,
               providers: list[str] | None = None,
-              speech_mode: str = "full") -> None:
+              speech_mode: str = "full", persist: bool = True) -> None:
         """Write the collected log to a file and print to stdout.
 
         Args:
@@ -144,6 +144,7 @@ class SyncLog:
             dry_run: Whether this is a dry-run execution.
             providers: Optional list of providers used in sync.
             speech_mode: Speech mode setting for context generation.
+            persist: False for read-only modes: print only, keep the existing file.
         """
         lines = [
             "=" * 60,
@@ -195,11 +196,12 @@ class SyncLog:
             "SUMMARY",
             "-------",
             summary,
-            f"Logfile: {log_path}",
         ]
+        if persist:
+            lines.append(f"Logfile: {log_path}")
 
         content = "\n".join(lines) + "\n"
-        if not dry_run:
+        if persist and not dry_run:
             log_path.write_text(content, encoding="utf-8")
         # Warnings were already echoed to stderr when raised; the file stays
         # complete but stdout does not repeat them (#1086d).

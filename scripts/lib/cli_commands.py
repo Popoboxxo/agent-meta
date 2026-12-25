@@ -3163,8 +3163,12 @@ def _run_common_tail(ctx: _SyncContext) -> None:
     log_path = project_root / LOGFILE
     _providers = resolve_providers(config, load_providers_config(agent_meta_root)) if config else []
     _speech = config.get("speech-mode", "full") if config else "full"
+    # --validate[-config-only] must not destroy the log of the last real sync
+    # (--check is already covered by its forced dry run).
+    read_only = (getattr(args, "validate", False)
+                 or getattr(args, "validate_config_only", False))
     log.write(log_path, args.config, source_version, mode, platforms, args.dry_run,
-              providers=_providers, speech_mode=_speech)
+              providers=_providers, speech_mode=_speech, persist=not read_only)
 
     # CI check mode: signal pending changes or recorded errors via exit code.
     # Plain sync stays report-only for [ERROR] lines (#1155, decision D6).

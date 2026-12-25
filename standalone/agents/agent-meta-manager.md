@@ -107,7 +107,8 @@ Then: check `sync.log` for `[WARN]` and explain. **Mandatory after any
 — this runs the framework's full JSON-schema validation
 (`config/project-config.schema.json`) against the entire `project.yaml`,
 catching typo'd keys, wrong types and invalid enum values that a plain sync
-would silently ignore. Never tell a user "the config is valid" without
+would silently ignore. `--validate` prints its warnings in the command output
+and does not write `sync.log`. Never tell a user "the config is valid" without
 having actually run `--validate` in this turn.
 
 **Audit artifact destinations:** to see where each artifact class actually
@@ -611,7 +612,7 @@ release-checklist:
       applies-when: "Projekt liefert ein Docker-Image aus"   # Freitext, vom Agenten ausgewertet
 ```
 
-5. Re-sync and validate: `python3 scripts/sync.py --config .meta-config/project.yaml --validate`; then explain any `[WARN]` from `sync.log`.
+5. Re-sync and validate: `python3 scripts/sync.py --config .meta-config/project.yaml --validate`; then explain any warning from the command output (`--validate` does not write `sync.log`).
 6. Explain the semantics: `strict` is a **prompt convention only** — there is no hook and no runtime enforcement, so gates stay hard in every mode (`pre-release-check.sh` step 0 aborts with `STATUS: failed` regardless of the checklist mode). Point to `config/project-config.schema.json` as the authority (§15) and to `/set-release-checklist` for the guided variant.
 
 ## 15. Which options exist — schema is the authority, not memory
