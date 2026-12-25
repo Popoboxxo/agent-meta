@@ -22,19 +22,26 @@ casually — an incidental re-render would silently move the B2 goalposts.
 ## How the fixtures were generated
 
 The fixtures come from the **real sync path** (never a re-implementation). The
-test-repo mechanism performs a full sync of the main repo's templates and main
-config into the target path:
+test-repo mechanism performs a full sync of the main repo's templates and the
+pinned fixture config `tests/fixtures/golden-config/project.yaml` (not the live
+`.meta-config/project.yaml`) into the target path. A new role only shows up in
+the render once it is added to that fixture's `roles` list.
+
+The config is copied into the target first, because sync writes sidecar files
+next to the config it reads:
 
 ```bash
-mkdir -p .tmp/slimming-golden-gen
-AGENT_META_TEST_REPO="$PWD/.tmp/slimming-golden-gen" python3 scripts/sync.py --validate
+mkdir -p .tmp/slimming-golden-gen/.meta-config
+cp tests/fixtures/golden-config/project.yaml .tmp/slimming-golden-gen/.meta-config/
+AGENT_META_TEST_REPO="$PWD/.tmp/slimming-golden-gen" python3 scripts/sync.py \
+  --config .tmp/slimming-golden-gen/.meta-config/project.yaml --validate
 ```
 
 - **Provider:** `Claude` — output lands in `.claude/agents/` (see
   `config/ai-providers.yaml`, `agents_dir: .claude/agents`). The other active
   providers (Opencode, Gemini) are not part of this baseline.
 - **Active roles:** **58** (`agent-meta` role whitelist in
-  `.meta-config/project.yaml` lists 59; `se-component-requirements` is gated out
+  `tests/fixtures/golden-config/project.yaml` lists 59; `se-component-requirements` is gated out
   by the `systems-engineering.enabled: false` activation gate).
 - The harvested `<target>/.claude/agents/<role>.md` files are copied verbatim to
   `<role>.md` in this directory (role = file stem).
@@ -45,8 +52,10 @@ AGENT_META_TEST_REPO="$PWD/.tmp/slimming-golden-gen" python3 scripts/sync.py --v
 Re-render into a second directory and byte-compare:
 
 ```bash
-mkdir -p .tmp/slimming-golden-gen2
-AGENT_META_TEST_REPO="$PWD/.tmp/slimming-golden-gen2" python3 scripts/sync.py --validate
+mkdir -p .tmp/slimming-golden-gen2/.meta-config
+cp tests/fixtures/golden-config/project.yaml .tmp/slimming-golden-gen2/.meta-config/
+AGENT_META_TEST_REPO="$PWD/.tmp/slimming-golden-gen2" python3 scripts/sync.py \
+  --config .tmp/slimming-golden-gen2/.meta-config/project.yaml --validate
 diff -r .tmp/slimming-golden-gen/.claude/agents .tmp/slimming-golden-gen2/.claude/agents
 ```
 

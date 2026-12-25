@@ -889,13 +889,13 @@ def _t9_line_with(lines, fragment):
 
 
 def _t9_all_render(tmp_path):
-    """Render the four roles with the real project config (default all mode)."""
+    """Render the four roles with the golden fixture config (default all mode)."""
     from scripts.lib.config import build_variables, load_config
     from scripts.lib.providers import load_providers_config
     from scripts.lib.log import SyncLog
     from scripts.lib.agent_sync import sync_agents_for_provider
 
-    config = load_config(_ROOT / ".meta-config" / "project.yaml")
+    config = load_config(_ROOT / "tests" / "fixtures" / "golden-config" / "project.yaml")
     variables, _warnings = build_variables(config, _ROOT, tmp_path)
     log = SyncLog()
     sync_agents_for_provider(
@@ -947,7 +947,8 @@ def test_all_prose_matches_golden(tmp_path):
 #: the legitimate rebaseline lands in the same commit as the change that
 #: causes it, so a `base..HEAD` diff cannot distinguish an approved rebaseline
 #: from later drift. A content pin keeps the guard meaningful in both layouts.
-_GOLDEN_CORPUS_SHA256 = "de5fa18174f95b3f1048f9200082574062236c229c2e2bb699eb1c0d483812ca"
+# Latest advance: slimming-golden README recipe only; no golden output byte changed.
+_GOLDEN_CORPUS_SHA256 = "b0b7344a508eb9aa41cfb9ca930db8ccaa4faaebe1349160f337d3815e7d7b22"
 
 
 def _golden_corpus_paths():
