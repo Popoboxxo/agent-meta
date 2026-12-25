@@ -1,9 +1,8 @@
 # agent-meta fleet server -- minimal runtime image.
 #
-# Dependencies: python:3.12-slim only. The server (scripts/fleet-server.py) imports
-# lib.fleet_protocol -> lib.redaction and nothing else outside the stdlib, so PyYAML
-# is NOT installed: PyYAML is a client-side requirement (sync/CLI), not a server one.
-FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+# Dependencies: the stdlib plus PyYAML 6.0.3, hash-pinned in requirements-fleet.txt.
+# PyYAML is needed by `serve --config` (fleet.yaml is YAML); nothing else is installed.
+FROM python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
 
 # Reproducible build: the documented build passes the last commit date (Git
 # `%ct`) so date-derived output stays byte-stable across rebuilds. Empty or
@@ -15,6 +14,11 @@ ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1
 
 WORKDIR /app
+
+# Hash-pinned install: --require-hashes refuses any artifact that differs from the pin.
+COPY requirements-fleet.txt /tmp/requirements-fleet.txt
+RUN pip install --no-cache-dir --no-compile --require-hashes --only-binary=:all: \
+    -r /tmp/requirements-fleet.txt && rm /tmp/requirements-fleet.txt
 
 # Only what `serve` needs: the server, its stdlib-only lib/ package and the UI page
 # (loaded as ../docs/ui/fleet-ui.html relative to scripts/fleet-server.py).

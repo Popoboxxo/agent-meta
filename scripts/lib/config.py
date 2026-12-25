@@ -1594,8 +1594,14 @@ def _validate_fleet_auth(config: dict, config_path: Path) -> None:
     oidc = auth.get("oidc")
     if not isinstance(oidc, dict) or oidc.get("enabled") is not True:
         return
-    missing = [name for name in ("issuer", "audience")
-               if not isinstance(oidc.get(name), str) or not oidc.get(name, "").strip()]
+    audience = oidc.get("audience")
+    audiences = audience if isinstance(audience, list) else [audience]
+    present = {
+        "issuer": isinstance(oidc.get("issuer"), str) and oidc["issuer"].strip(),
+        "audience": audiences and all(
+            isinstance(item, str) and item.strip() for item in audiences),
+    }
+    missing = [name for name, ok in present.items() if not ok]
     if missing:
         print(f"  !  {config_path}: auth.oidc.enabled is true but "
               f"{' and '.join('auth.oidc.' + name for name in missing)} "

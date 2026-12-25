@@ -1,0 +1,50 @@
+# Fleet server behind an OIDC browser login: Caddy (TLS) -> oauth2-proxy -> fleet-server.
+#   cp fleet.yaml.example fleet.yaml && cp oauth2-proxy.env.example oauth2-proxy.env
+#   docker compose -f deploy/fleet/docker-compose.oidc.yml up -d
+# The three services share one network namespace (network_mode: service:proxy), so the
+# fleet server binds loopback only and needs no internal TLS. Caddy supplies the Slowloris
+# timeouts; all proxied traffic arrives from loopback, so the per-IP connection limit does not apply.
+# Operator files (never committed): fleet.yaml, oauth2-proxy.env, write.token, certs/.
+#   write.token must be owned by UID 10001 (the container user) with mode 0400: the server
+#   refuses a token file with group/other bits.
+services:
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["7430:8443"]
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "./certs:/certs:ro"]
+  fleet-server:
+    image: ${FLEET_IMAGE:-agent-meta-fleet:local}
+    restart: unless-stopped
+    network_mode: "service:proxy"
+    read_only: true
+    # Plain HTTP only: the image default probes HTTPS first and logs a 400 on every run here.
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:7430/healthz', timeout=5)"]
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    volumes: ["fleet-data:/data", "./fleet.yaml:/config/fleet.yaml:ro", "./write.token:/run/secrets/write.token:ro"]
+    command: ["python3", "scripts/fleet-server.py", "serve", "--host", "127.0.0.1", "--port", "7430",
+              "--state-dir", "/data", "--config", "/config/fleet.yaml",
+              "--write-token-file", "/run/secrets/write.token"]
+  oauth2-proxy:
+    image: quay.io/oauth2-proxy/oauth2-proxy:v7.15.6
+    restart: unless-stopped
+    network_mode: "service:proxy"
+    env_file: [oauth2-proxy.env]
+    command:
+      - --provider=oidc
+      - --http-address=127.0.0.1:4180
+      - --upstream=http://127.0.0.1:7430
+      - --pass-authorization-header=true
+      - --code-challenge-method=S256
+      - --api-route=^/api/
+      - --cookie-secure=true
+      - --cookie-samesite=lax
+      - --cookie-refresh=4m
+      - --cookie-expire=8h
+      - --scope=openid profile email offline_access
+      - --email-domain=*
+      - --reverse-proxy=true
+volumes:
+  fleet-data:

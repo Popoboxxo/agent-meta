@@ -280,7 +280,7 @@ def test_fleet_ui_has_no_credential_persistence():
         assert re.search(forbidden, html) is None, f"{forbidden!r} would persist a credential"
     assert html.count("window.location.search") == 0
     # The only token transport left is the Authorization / write-token header.
-    assert '"Authorization": "Bearer " + getToken()' in html
+    assert 'headers["Authorization"] = "Bearer " + getToken();' in html
     assert 'headers["X-Fleet-Write-Token"] = getWriteToken();' in html
 
 

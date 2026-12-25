@@ -11,8 +11,16 @@ No live IdP and no third-party crypto library: keys and tokens come from
 
 from __future__ import annotations
 
+import http.client
+import io
 import json
+import shutil
+import subprocess
 import sys
+import threading
+import urllib.error
+import urllib.parse
+import urllib.request
 from pathlib import Path
 from typing import Any
 
@@ -32,6 +40,7 @@ from tests._fleet_auth_helpers import (  # noqa: E402
     CountingFetch,
     b64url,
     claims,
+    generate_rsa_key,
     jwk,
     make_jwks,
     make_jwt,
@@ -121,15 +130,62 @@ def test_malformed_tokens_are_rejected(token: str) -> None:
     assert _code(exc_info) == "invalid_token"
 
 
-@pytest.mark.parametrize("header_extra", [
-    {"kid": None}, {"kid": ""}, {"kid": 7},
-])
-def test_missing_or_invalid_kid_is_rejected(header_extra: dict) -> None:
+@pytest.mark.parametrize("header_extra", [{"kid": ""}, {"kid": 7}])
+def test_invalid_kid_is_rejected(header_extra: dict) -> None:
     token = make_jwt(claims(), header=header_extra)
     with pytest.raises(fleet_auth.FleetAuthError) as exc_info:
         _validator().verify(token)
     assert _code(exc_info) == "invalid_token"
     assert "kid" in str(exc_info.value)
+
+
+def test_kidless_token_needs_exactly_one_usable_key() -> None:
+    token = make_jwt(claims(), kid=None)
+    assert _validator().verify(token)["sub"] == "user-42"
+    unusable = jwk(OTHER_KEY, kid="enc", use="enc")
+    assert _validator(make_jwks(unusable, jwk())).verify(token)
+
+    calls: list[int] = []
+    ambiguous = _validator(make_jwks(jwk(), jwk(OTHER_KEY, kid="b")),
+                           refresh=lambda: calls.append(1) or make_jwks())
+    with pytest.raises(fleet_auth.FleetAuthError) as exc_info:
+        ambiguous.verify(token)
+    assert _code(exc_info) == "invalid_token"
+    assert calls == []  # only an unknown kid justifies a forced refresh
+
+
+def test_small_rsa_key_is_rejected() -> None:
+    small = generate_rsa_key(bits=1024, seed=7)
+    with pytest.raises(fleet_auth.FleetAuthError) as exc_info:
+        _validator(make_jwks(jwk(small))).verify(make_jwt(claims(), small))
+    assert _code(exc_info) == "invalid_token"
+    assert "2048" in str(exc_info.value)
+
+
+def test_openssl_signature_is_accepted(tmp_path: Path) -> None:
+    """Cross-check the own RS256 code against an independent implementation."""
+    openssl = shutil.which("openssl")
+    if openssl is None:
+        pytest.skip("openssl is not installed")
+
+    def run(*args: Any) -> str:
+        return subprocess.run([openssl, *map(str, args)], check=True, timeout=120,
+                              capture_output=True, text=True).stdout
+
+    pem, data, sig = tmp_path / "k.pem", tmp_path / "data", tmp_path / "sig"
+    run("genrsa", "-out", pem, "2048")
+    modulus = run("rsa", "-in", pem, "-noout", "-modulus").strip().split("=")[1]
+    signing_input = make_jwt(claims()).rsplit(".", 1)[0]
+    data.write_bytes(signing_input.encode())
+    run("dgst", "-sha256", "-sign", pem, "-out", sig, data)
+
+    validator = _validator(make_jwks(jwk({"n": int(modulus, 16), "e": 65537})))
+    signature = b64url(sig.read_bytes())
+    assert validator.verify(f"{signing_input}.{signature}") == claims()
+    head, _ = signing_input.split(".")
+    forged = make_jwt(claims(sub="someone-else")).split(".")[1]
+    with pytest.raises(fleet_auth.FleetAuthError, match="signature"):
+        validator.verify(f"{head}.{forged}.{signature}")
 
 
 def test_non_integer_signature_bytes_rejected() -> None:
@@ -368,10 +424,68 @@ def test_jwks_cache_ttl_and_force_refresh() -> None:
 
 def test_jwks_cache_zero_ttl_always_fetches() -> None:
     fetch = CountingFetch(make_jwks())
-    cache = fleet_auth.JwksCache("https://idp.test/keys", ttl=0, fetch=fetch)
+    cache = fleet_auth.JwksCache("https://idp.test/keys", ttl=0, fetch=fetch,
+                                 min_refresh_interval=0)
     cache.get()
     cache.get()
     assert len(fetch.calls) == 2
+
+
+def test_jwks_cache_ttl_has_a_floor() -> None:
+    clock, fetch = Clock(0.0), CountingFetch(make_jwks())
+    cache = fleet_auth.JwksCache("https://idp.test/keys", ttl=0,
+                                 fetch=fetch, clock=clock)
+    cache.get()
+    cache.get()
+    assert len(fetch.calls) == 1
+    clock.advance(fleet_auth.MIN_REFRESH_INTERVAL)
+    cache.get()
+    assert len(fetch.calls) == 2
+
+
+def test_verify_does_not_block_during_a_running_refresh() -> None:
+    clock, calls = Clock(0.0), []
+    started, release = threading.Event(), threading.Event()
+
+    def fetch(uri: str, timeout: float) -> bytes:
+        calls.append(uri)
+        if len(calls) > 1:
+            started.set()
+            release.wait(5)
+        return json.dumps(make_jwks()).encode()
+
+    cache = fleet_auth.JwksCache("https://idp.test/keys", ttl=300,
+                                 fetch=fetch, clock=clock)
+    validator = _validator(cache.get(), current=cache.get)
+    clock.advance(301)
+    refresher = threading.Thread(target=cache.get)
+    verifier = threading.Thread(
+        target=lambda: results.append(validator.verify(make_jwt(claims()))))
+    results: list = []
+    refresher.start()
+    try:
+        assert started.wait(5)
+        verifier.start()
+        verifier.join(2)
+        assert results and refresher.is_alive()
+    finally:
+        release.set()
+        refresher.join(5)
+
+
+def test_removed_key_is_rejected_inside_the_refresh_cooldown() -> None:
+    clock, fetch = Clock(0.0), CountingFetch(make_jwks())
+    cache = fleet_auth.JwksCache("https://idp.test/keys", ttl=300,
+                                 fetch=fetch, clock=clock)
+    validator = _validator(cache.get(), current=cache.get, monotonic=clock,
+                           refresh=lambda: cache.get(force=True))
+    with pytest.raises(fleet_auth.FleetAuthError):
+        validator.verify(make_jwt(claims(), OTHER_KEY, kid="nope"))  # arms it
+    fetch.document = make_jwks(jwk(OTHER_KEY, kid="new"))
+    clock.advance(301)
+    validator._last_refresh = clock.value  # cooldown active
+    with pytest.raises(fleet_auth.FleetAuthError):
+        validator.verify(make_jwt(claims()))
 
 
 @pytest.mark.parametrize("document", [
@@ -393,6 +507,78 @@ def test_jwks_cache_wraps_fetch_failures() -> None:
     with pytest.raises(fleet_auth.FleetAuthError) as exc_info:
         cache.get()
     assert _code(exc_info) == "invalid_token"
+
+
+def test_removed_key_is_rejected_after_ttl_and_stale_keys_survive_outage() -> None:
+    clock, document = Clock(0.0), [make_jwks()]
+
+    def fetch(uri: str, timeout: float) -> bytes:
+        if document[0] is None:
+            raise OSError("down")
+        return json.dumps(document[0]).encode()
+
+    cache = fleet_auth.JwksCache("https://idp.test/keys", ttl=300,
+                                 fetch=fetch, clock=clock)
+    validator = _validator(cache.get(), current=cache.get)
+    token = make_jwt(claims())
+    document[0], clock.value = None, 301.0
+    assert validator.verify(token)["sub"] == "user-42"
+    document[0], clock.value = make_jwks(jwk(OTHER_KEY, kid="new")), 307.0
+    with pytest.raises(fleet_auth.FleetAuthError) as exc_info:
+        validator.verify(token)
+    assert _code(exc_info) == "invalid_token"
+
+
+@pytest.mark.parametrize("force", [False, True])
+def test_jwks_cache_keeps_stale_keys_on_unusable_responses(force: bool) -> None:
+    clock, fetch = Clock(0.0), CountingFetch(make_jwks())
+    cache = fleet_auth.JwksCache("https://idp.test/keys", ttl=300,
+                                 fetch=fetch, clock=clock)
+    first = cache.get()
+    fetch.document = {"keys": []}
+    clock.advance(301)
+    assert cache.get(force=force) is first
+    assert len(fetch.calls) == 2
+
+
+def test_jwks_cache_outage_retry_waits_after_a_slow_timeout() -> None:
+    """The cooldown starts when the failed fetch ends, not when it began."""
+    clock, calls = Clock(0.0), []
+
+    def fetch(uri: str, timeout: float) -> bytes:
+        calls.append(uri)
+        if len(calls) > 1:
+            clock.advance(fleet_auth.MIN_REFRESH_INTERVAL)
+            raise OSError("timed out")
+        return json.dumps(make_jwks()).encode()
+
+    cache = fleet_auth.JwksCache("https://idp.test/keys", ttl=300,
+                                 fetch=fetch, clock=clock)
+    cache.get()
+    clock.advance(301)
+    cache.get()
+    cache.get()  # still inside the cooldown
+    assert len(calls) == 2
+    clock.advance(fleet_auth.MIN_REFRESH_INTERVAL)
+    cache.get()
+    assert len(calls) == 3
+
+
+def test_built_validator_honours_the_jwks_ttl() -> None:
+    import time
+
+    fetch = CountingFetch(make_jwks())
+    config = fleet_auth.auth_config_from_mapping({"oidc": {
+        "enabled": True, "issuer": ISSUER, "audience": AUDIENCE,
+        "jwks_uri": "https://idp.test/keys", "jwks_ttl_seconds": 0}})
+    validator = fleet_auth.build_oidc_validator(config, fetch=fetch)
+    now = time.time()
+    token = make_jwt(claims(exp=now + 300, iat=now - 30))
+    validator.verify(token)
+    fetch.document = make_jwks(jwk(OTHER_KEY, kid="new"))
+    validator._current.__self__._fetched_at -= fleet_auth.MIN_REFRESH_INTERVAL
+    with pytest.raises(fleet_auth.FleetAuthError):
+        validator.verify(token)
 
 
 def test_jwks_cache_accepts_bytes_and_text() -> None:
@@ -443,8 +629,73 @@ def test_discovery_rejects_non_https_jwks_uri() -> None:
 @pytest.mark.parametrize("document", [{}, {"jwks_uri": ""}, {"jwks_uri": 7}])
 def test_discovery_requires_jwks_uri(document: dict) -> None:
     with pytest.raises(fleet_auth.FleetAuthError) as exc_info:
-        fleet_auth.discover_jwks_uri(ISSUER, fetch=CountingFetch(document))
+        fleet_auth.discover_jwks_uri(
+            ISSUER, fetch=CountingFetch({"issuer": ISSUER, **document}))
     assert _code(exc_info) == "config_invalid"
+    assert "jwks_uri" in str(exc_info.value)
+
+
+@pytest.mark.parametrize("issuer", [None, "", 7])
+def test_discovery_without_issuer_is_rejected(issuer: Any) -> None:
+    fetch = CountingFetch({"issuer": issuer, "jwks_uri": "https://idp.test/keys"})
+    with pytest.raises(fleet_auth.FleetAuthError) as exc_info:
+        fleet_auth.discover_jwks_uri(ISSUER, fetch=fetch)
+    assert _code(exc_info) == "config_invalid"
+
+
+# --------------------------------------------------------------------------- #
+# HTTP transport                                                             #
+# --------------------------------------------------------------------------- #
+
+
+def test_redirect_to_http_is_refused() -> None:
+    handler = fleet_auth._HttpsOnlyRedirect()
+    request = urllib.request.Request("https://idp.test/keys")
+    with pytest.raises(urllib.error.URLError):
+        handler.redirect_request(request, None, 302, "Found", {},
+                                 "http://idp.test/keys")
+    followed = handler.redirect_request(request, None, 302, "Found", {},
+                                        "https://idp.test/v2/keys")
+    assert followed.full_url == "https://idp.test/v2/keys"
+
+
+def _stub_opener(monkeypatch: pytest.MonkeyPatch, response: Any) -> None:
+    class Opener:
+        def open(self, request: Any, timeout: float) -> Any:
+            return response
+
+    def build_opener(*handlers: Any) -> Opener:
+        assert fleet_auth._HttpsOnlyRedirect in handlers
+        return Opener()
+
+    monkeypatch.setattr(fleet_auth.urllib.request, "build_opener", build_opener)
+
+
+def test_oversized_document_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
+    limit = fleet_auth.MAX_DOCUMENT_BYTES
+    _stub_opener(monkeypatch, io.BytesIO(b"x" * limit))
+    assert len(fleet_auth._http_fetch("https://idp.test/keys", 1.0)) == limit
+    _stub_opener(monkeypatch, io.BytesIO(b"x" * (limit + 1)))
+    with pytest.raises(fleet_auth.FleetAuthError) as exc_info:
+        fleet_auth._http_fetch("https://idp.test/keys", 1.0)
+    assert _code(exc_info) == "invalid_token"
+
+
+def test_truncated_response_is_a_fetch_failure(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    class Truncated(io.BytesIO):
+        def read(self, size: int = -1) -> bytes:
+            raise http.client.IncompleteRead(b"")
+
+    _stub_opener(monkeypatch, Truncated())
+    with pytest.raises(fleet_auth.FleetAuthError) as exc_info:
+        fleet_auth._http_fetch("https://idp.test/keys", 1.0)
+    assert _code(exc_info) == "invalid_token"
+
+
+def test_opaque_token_is_named_in_the_error() -> None:
+    with pytest.raises(fleet_auth.FleetAuthError, match="opaque tokens are not"):
+        _validator().verify("opaque-access-token")
 
 
 # --------------------------------------------------------------------------- #
@@ -571,16 +822,92 @@ def test_build_oidc_validator_end_to_end() -> None:
     assert fetch.calls  # JWKS was loaded through the injected transport
 
 
-def test_build_oidc_validator_reports_unreachable_jwks() -> None:
+@pytest.mark.parametrize("jwks_uri", ["https://idp.test/keys", ""])
+@pytest.mark.parametrize("error", [
+    OSError("connection refused"),
+    fleet_auth.FleetAuthError("invalid_token", "cannot fetch"),  # _http_fetch
+])
+def test_build_oidc_validator_reports_unreachable_jwks(
+        error: Exception, jwks_uri: str) -> None:
     def broken(uri: str, timeout: float) -> bytes:
-        raise OSError("connection refused")
+        raise error
 
     config = fleet_auth.auth_config_from_mapping({"oidc": {
         "enabled": True, "issuer": ISSUER, "audience": AUDIENCE,
-        "jwks_uri": "https://idp.test/keys"}})
+        "jwks_uri": jwks_uri}})
     with pytest.raises(fleet_auth.FleetAuthError) as exc_info:
         fleet_auth.build_oidc_validator(config, fetch=broken)
     assert _code(exc_info) == "jwks_unavailable"
+
+
+# --------------------------------------------------------------------------- #
+# RP-initiated logout                                                         #
+# --------------------------------------------------------------------------- #
+
+
+def test_logout_location() -> None:
+    location = fleet_auth.logout_location(
+        "https://idp.test/logout", "https://fleet.test/logged-out")
+    assert location.startswith("/oauth2/sign_out?rd=")
+    target = urllib.parse.unquote(location.split("rd=", 1)[1])
+    assert target == ("https://idp.test/logout?id_token_hint={id_token}"
+                      "&post_logout_redirect_uri=https%3A%2F%2Ffleet.test%2Flogged-out")
+    assert "%3Fp%3D1%26id_token_hint%3D" in fleet_auth.logout_location(
+        "https://idp.test/logout?p=1", "")
+    assert fleet_auth.logout_location("", "x") == "/oauth2/sign_out?rd=%2Flogged-out"
+
+
+@pytest.mark.parametrize("jwks_uri", ["", "https://idp.test/keys"])
+@pytest.mark.parametrize("configured,advertised,expected", [
+    ("", "https://idp.test/end", "https://idp.test/end"),
+    ("https://other.test/end", "https://idp.test/end", "https://other.test/end"),
+    ("", None, ""),
+    ("", "http://idp.test/end", ""),
+    ("", 5, ""),
+])
+def test_end_session_endpoint_resolution(jwks_uri: str, configured: str,
+                                         advertised: Any, expected: str) -> None:
+    document = {"issuer": ISSUER, "jwks_uri": "https://idp.test/keys"}
+    if advertised:
+        document["end_session_endpoint"] = advertised
+
+    def fetch(uri: str, timeout: float) -> bytes:
+        body = document if uri.endswith("openid-configuration") else make_jwks(jwk())
+        return json.dumps(body).encode()
+
+    config = fleet_auth.auth_config_from_mapping({"oidc": {
+        "enabled": True, "issuer": ISSUER, "audience": "a", "jwks_uri": jwks_uri,
+        "end_session_endpoint": configured,
+        "post_logout_redirect_uri": "https://fleet.test/logged-out"}})
+    validator = fleet_auth.build_oidc_validator(config, fetch=fetch)
+    assert validator.end_session_endpoint == expected
+    assert validator.post_logout_redirect_uri == "https://fleet.test/logged-out"
+
+
+@pytest.mark.parametrize("error", [
+    OSError("down"), ValueError("bad"),
+    fleet_auth.FleetAuthError("config_invalid", "foreign issuer")])
+def test_logout_discovery_failure_does_not_prevent_the_start(error: Exception) -> None:
+    def fetch(uri: str, timeout: float) -> bytes:
+        if uri.endswith("openid-configuration"):
+            raise error
+        return json.dumps(make_jwks(jwk())).encode()
+
+    config = fleet_auth.auth_config_from_mapping({"oidc": {
+        "enabled": True, "issuer": ISSUER, "audience": "a",
+        "jwks_uri": "https://idp.test/keys"}})
+    validator = fleet_auth.build_oidc_validator(config, fetch=fetch)
+    assert validator.end_session_endpoint == ""
+    assert str(error) in validator.end_session_error
+
+
+def test_configured_end_session_endpoint_must_be_https() -> None:
+    config = fleet_auth.auth_config_from_mapping({"oidc": {
+        "enabled": True, "issuer": ISSUER, "audience": "a",
+        "end_session_endpoint": "http://idp.test/end"}})
+    with pytest.raises(fleet_auth.FleetAuthError) as exc_info:
+        fleet_auth.build_oidc_validator(config, fetch=CountingFetch({}))
+    assert _code(exc_info) == "config_invalid"
 
 
 # --------------------------------------------------------------------------- #

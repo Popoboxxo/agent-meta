@@ -440,6 +440,57 @@ def test_admin_token_file_argument_never_falls_back(tmp_path: Path,
     assert state_token.read_text(encoding="utf-8").strip() == "state-EXAMPLE_NOT_A_TOKEN"
 
 
+def test_stored_own_pid_is_stale_but_another_live_pid_blocks(tmp_path: Path) -> None:
+    """A restarted container reuses its pid; only a different live process owns the lock."""
+    pid_file = tmp_path / fleet_server.SERVE_PID_FILE
+    pid_file.write_text(f"{os.getpid()}\n", encoding="utf-8")
+    fleet_server.ensure_no_serve_running(tmp_path)
+
+    pid_file.write_text(f"{os.getppid()}\n", encoding="utf-8")
+    with pytest.raises(fleet_server.RegistryError) as excinfo:
+        fleet_server.ensure_no_serve_running(tmp_path)
+    assert excinfo.value.code == "serve_running"
+
+
+def test_held_state_lock_blocks_even_with_own_pid(tmp_path: Path) -> None:
+    """A server in another PID namespace is seen through the flock, not the pid."""
+    state_dir = tmp_path / "state"
+    holder = fleet_server.ensure_no_serve_running(state_dir)
+    (state_dir / fleet_server.SERVE_PID_FILE).write_text(f"{os.getpid()}\n",
+                                                        encoding="utf-8")
+
+    with pytest.raises(fleet_server.RegistryError) as excinfo:
+        fleet_server.ensure_no_serve_running(state_dir)
+    assert excinfo.value.code == "serve_running"
+    assert fleet_server.main(["revoke", "--instance", "x",
+                              "--state-dir", str(state_dir)]) == 1
+
+    holder.close()
+    fleet_server.ensure_no_serve_running(state_dir).close()
+
+
+def test_sigterm_shuts_serve_down_cleanly(tmp_path: Path) -> None:
+    """SIGTERM runs the same shutdown as SIGINT: exit 0 and no ``serve.pid`` left."""
+    state_dir = tmp_path / "state"
+    proc = subprocess.Popen(
+        [sys.executable, "-u", str(_FLEET_SERVER_PATH), "serve", "--port", "0",
+         "--state-dir", str(state_dir)],
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    watchdog = threading.Timer(30, proc.kill)  # bounds the blocking read below
+    watchdog.start()
+    try:
+        assert proc.stdout is not None
+        assert any("listening on" in line for line in iter(proc.stdout.readline, ""))
+        assert (state_dir / fleet_server.SERVE_PID_FILE).is_file()
+        proc.terminate()
+        assert proc.wait(timeout=20) == 0
+        assert not (state_dir / fleet_server.SERVE_PID_FILE).exists()
+    finally:
+        watchdog.cancel()
+        proc.kill()
+        proc.wait()
+
+
 def test_serve_exits_one_without_a_usable_admin_token_file(
         tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """``serve --admin-token-file`` on a missing file ends with Exit 1 and no token."""
@@ -619,7 +670,8 @@ def _client_tls_context() -> ssl.SSLContext:
 @contextlib.contextmanager
 def _running_server(tmp_path: Path, *, registry: Any = None,
                     admin_token: str | None = None,
-                    cert_pair: tuple[Path, Path] | None = None) -> Any:
+                    cert_pair: tuple[Path, Path] | None = None,
+                    oidc_validator: Any = None) -> Any:
     """Start a ``FleetHTTPServer`` on an ephemeral loopback port."""
     if registry is None:
         registry = _registry(tmp_path / "state")
@@ -630,7 +682,8 @@ def _running_server(tmp_path: Path, *, registry: Any = None,
     server = fleet_server.FleetHTTPServer(
         (LOOPBACK, 0), fleet_server.FleetHandler, registry=registry,
         broker=fleet_server.CommandBroker(registry.audit), admin_token=token,
-        ui_path=SERVER_UI, ssl_context=ssl_context)
+        ui_path=SERVER_UI, ssl_context=ssl_context,
+        oidc_validator=oidc_validator)
     thread = threading.Thread(target=server.serve_forever,
                               kwargs={"poll_interval": 0.02}, daemon=True)
     thread.start()
@@ -1414,7 +1467,7 @@ def test_fleet_ui_has_no_dom_html_injection_or_eval() -> None:
     assert re.search(r"sessionStorage\s*\.", source) is None, "credentials are memory-only (#1593)"
     assert re.search(r"localStorage\s*\.", source) is None, "credentials are memory-only (#1593)"
     assert "var adminToken = \"\";" in source
-    assert '"Authorization": "Bearer "' in source, "token only in a header"
+    assert 'headers["Authorization"] = "Bearer "' in source, "token only in a header"
 
     # No external resources: the CSP forbids them and the file has no URLs.
     assert re.search(r"(src|href)\s*=\s*[\"']https?://", source) is None
@@ -1476,3 +1529,52 @@ def test_head_returns_405_and_favicon_204(tmp_path: Path) -> None:
         assert _http(server, "HEAD", "/")[0] == 405
         status, _headers, raw = _http(server, "GET", "/favicon.ico")
         assert (status, raw) == (204, b"")
+
+
+@pytest.mark.parametrize("headers,blocked", [
+    ({"Sec-Fetch-Site": "cross-site"}, True),
+    ({"Sec-Fetch-Site": "same-site"}, True),
+    ({"Origin": "https://evil.example"}, True),
+    ({"Origin": "null"}, True),
+    ({"Origin": "http://["}, True),
+    ({"Sec-Fetch-Site": "same-origin", "Origin": "https://fleet.test:7430",
+      "Host": "fleet.test:7430"}, False),
+    ({"Sec-Fetch-Site": "none"}, False),
+    ({}, False),
+])
+def test_cross_origin_post_is_refused(tmp_path: Path, headers: dict,
+                                      blocked: bool) -> None:
+    with _running_server(tmp_path) as (server, token):
+        status, _headers, raw = _http(
+            server, "POST", "/api/instances/x/commands", token=token,
+            body={"type": "get-logs"}, headers=headers)
+    # Not blocked: the request reaches the command route (unknown instance).
+    assert (status, _error_code(raw)) == (
+        (403, "cross_origin") if blocked else (404, "unknown_route"))
+
+
+def test_cross_origin_get_is_not_blocked(tmp_path: Path) -> None:
+    with _running_server(tmp_path) as (server, token):
+        assert _http(server, "GET", "/api/instances", token=token,
+                     headers={"Sec-Fetch-Site": "cross-site"})[0] == 200
+
+
+def test_logout_routes(tmp_path: Path) -> None:
+    fleet_auth = sys.modules["lib.fleet_auth"]
+    validator = fleet_auth.OidcValidator("https://idp.test", "fleet", {"keys": []})
+    validator.end_session_endpoint = "https://idp.test/end"
+    validator.post_logout_redirect_uri = "https://fleet.test/logged-out"
+    with _running_server(tmp_path, oidc_validator=validator) as (server, _token):
+        status, headers, _raw = _http(server, "GET", "/logout")
+        assert status == 302
+        assert headers["location"] == fleet_auth.logout_location(
+            "https://idp.test/end", "https://fleet.test/logged-out")
+        assert headers["cache-control"] == "no-store"
+        # The IdP may append a query (e.g. state) to the registered URI.
+        status, headers, raw = _http(server, "GET", "/logged-out?state=x")
+        assert status == 200 and headers["content-type"].startswith("text/html")
+        assert "Abgemeldet" in raw.decode("utf-8") and b"<script" not in raw
+        assert _http(server, "POST", "/logout", body={})[0] == 404
+    with _running_server(tmp_path) as (server, _token):
+        assert _http(server, "GET", "/logout")[0] == 404
+        assert _http(server, "GET", "/logged-out")[0] == 404

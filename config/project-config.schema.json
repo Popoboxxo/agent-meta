@@ -2937,21 +2937,23 @@
       "properties": {
         "oidc": {
           "type": "object",
-          "description": "OIDC bearer-JWT authentication (RS256, e.g. Zitadel). Disabled by default: the static admin token keeps working unchanged.",
+          "description": "OIDC bearer-JWT authentication (any OIDC provider issuing RS256-signed JWTs). Disabled by default: the static admin token keeps working unchanged.",
           "additionalProperties": false,
           "properties": {
             "enabled": {"type": "boolean", "default": false, "description": "Accept OIDC JWTs on /api/*. Requires issuer and audience."},
-            "issuer": {"type": "string", "description": "Expected 'iss' claim, e.g. https://172.20.5.64 (trailing slash tolerated)."},
-            "audience": {"type": "string", "description": "Expected audience in the 'aud' claim (Zitadel project/app client id or API audience)."},
+            "issuer": {"type": "string", "description": "Expected 'iss' claim, e.g. https://idp.example/realms/ops (trailing slash tolerated)."},
+            "audience": {"anyOf": [{"type": "string"}, {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}}], "description": "Accepted audience(s) in the 'aud' claim (client id or API audience). With a list, one match is enough."},
             "jwks_uri": {"type": "string", "description": "Optional JWKS endpoint override; without it the URI is discovered from <issuer>/.well-known/openid-configuration."},
-            "role_claim": {"type": "string", "default": "urn:zitadel:iam:org:project:roles", "description": "Claim carrying the roles. Zitadel uses a role-keyed map; its KEYS are the role names."},
+            "role_claim": {"anyOf": [{"type": "string"}, {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}}], "default": "urn:zitadel:iam:org:project:roles", "description": "Claim carrying the roles. A string is one literal top-level key (never split); a list is a path into nested objects, e.g. [\"realm_access\", \"roles\"]. The value may be a list of role names, a single string, or a map whose KEYS are the role names."},
             "role_map": {
               "type": "object",
               "description": "IdP role -> fleet ladder role (viewer=1, operator=2, admin=3). An explicit map is an allowlist: unmapped roles grant nothing.",
               "additionalProperties": {"type": "string"}
             },
             "leeway_seconds": {"type": "integer", "default": 30, "minimum": 0, "maximum": 300, "description": "Clock-skew tolerance for exp/nbf/iat."},
-            "jwks_ttl_seconds": {"type": "integer", "default": 300, "minimum": 0, "maximum": 86400, "description": "JWKS cache TTL; an unknown kid forces one refresh regardless."}
+            "jwks_ttl_seconds": {"type": "integer", "default": 300, "minimum": 0, "maximum": 86400, "description": "JWKS cache TTL (values below 5 s are raised to 5 s); an unknown kid forces one refresh regardless."},
+            "end_session_endpoint": {"type": "string", "description": "Optional https:// logout endpoint of the IdP; without it the endpoint is taken from OIDC discovery. If neither exists, logout ends the proxy session only."},
+            "post_logout_redirect_uri": {"type": "string", "description": "Where the IdP returns after logout, e.g. https://fleet.example:7430/logged-out. Must be registered at the IdP; when empty the IdP shows its own page."}
           }
         },
         "break_glass_token": {"type": "boolean", "default": true, "description": "Keep accepting the static admin.token on /api/* when OIDC is enabled (emergency access). Set to false to require JWTs only."}

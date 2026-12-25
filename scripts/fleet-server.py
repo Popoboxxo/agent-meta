@@ -25,6 +25,7 @@ import io
 import json
 import os
 import secrets
+import signal
 import ssl
 import sys
 import threading
@@ -37,13 +38,18 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
+try:
+    import fcntl
+except ImportError:  # non-POSIX: only the pid check guards the state dir
+    fcntl = None
+
 _SCRIPTS_DIR = Path(__file__).resolve().parent
 if str(_SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS_DIR))
 
 from lib import fleet_protocol
 from lib.fleet_auth import (FleetAuthError, OidcValidator, build_oidc_validator,
-                            load_auth_config)
+                            load_auth_config, logout_location)
 from lib.fleet_protocol import (
     AuditLog, FleetProtocolError, cert_fingerprint, cleanup_private_temps,
     create_private_file, hash_token, new_token, private_temp_path, read_secret_file,
@@ -55,6 +61,7 @@ RESERVED_SLOTS = 32             # kept free for /api/*, heartbeat, ack, enroll
 REGISTRY_SCHEMA, INSTANCES_SCHEMA = "fleet-registry-v1", "fleet-instances-v1"
 STATE_DIR_DEFAULT = "~/.agent-meta-fleet"
 SERVE_PID_FILE, REGISTRY_FILE = "serve.pid", "registry.json"
+SERVE_LOCK_FILE = "serve.lock"
 AUDIT_FILE, ADMIN_TOKEN_FILE = "audit.log", "admin.token"
 DEFAULT_ENROLL_HOURS, DEFAULT_GRACE_HOURS = 24, 24
 DEFAULT_HEARTBEAT_INTERVAL = 30
@@ -66,6 +73,7 @@ POLL_MAX_WAIT, POLL_BATCH, DASHBOARD_WAIT = 25.0, 4, 20.0
 NONCE_TTL = 60                  # confirmation nonce lifetime in seconds (IC-14)
 INSTANCE_BODY_LIMIT, DASHBOARD_BODY_LIMIT = 1 << 20, 64 << 10
 REQUEST_DEADLINE, HANDLER_TIMEOUT, PREAUTH_LIMIT = 10.0, 35.0, 8
+AUDIT_OK_INTERVAL, AUDIT_OK_KEYS = 900, 1024  # one "auth_oidc ok" line per read identity
 TERMINAL_STATES = frozenset({"ok", "error", "rejected", "expired"})
 ACK_TRANSITIONS = {"delivered": ("accepted", "ok", "error", "rejected"),
                    "accepted": ("ok", "error")}
@@ -74,13 +82,22 @@ COMMAND_KEYS = ("command_id", "instance_id", "type", "state", "result", "error",
 CSP = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
        "connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; "
        "frame-ancestors 'none'")
+LOGGED_OUT_PAGE = """<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>agent-meta Fleet</title></head><body>
+<p>Abgemeldet. Die Sitzung beim Identity-Provider kann weiterbestehen, wenn er keine \
+Abmeldung unterstützt.</p>
+<p><a href="/">Zur Anmeldung</a></p>
+</body></html>
+""".encode("utf-8")
 ERROR_STATUS = {"invalid_token": 401, "instance_revoked": 403, "enroll_expired": 403,
                 "unknown_route": 404, "unknown_instance": 404, "not_enrolled": 409,
                 "instance_offline": 409, "schema_invalid": 400, "unknown_command": 400,
                 "payload_too_large": 413, "busy": 503, "queue_full": 503,
                 "write_reauth_required": 401, "write_disabled": 403,
                 "confirmation_required": 428, "command_timeout": 504,
-                "insufficient_role": 403, "jwt_expired": 401,
+                "insufficient_role": 403, "cross_origin": 403, "jwt_expired": 401,
                 "jwt_issuer_mismatch": 401, "jwt_audience_mismatch": 401,
                 "internal_error": 500}
 stamp_now = fleet_protocol.utc_now_iso
@@ -648,6 +665,14 @@ class _ConfirmRequired(_HttpError):
         self.confirm_nonce = confirm_nonce
 
 
+def reject_cross_origin(headers: Mapping[str, str]) -> None:
+    """CSRF guard for cookie sessions of a proxy; non-browser clients send neither."""
+    site, origin = headers.get("Sec-Fetch-Site"), headers.get("Origin")
+    if site not in (None, "same-origin", "none") or (
+            origin is not None
+            and origin.partition("://")[2] != headers.get("Host")):
+        raise _HttpError("cross_origin", "cross-origin request refused", 403)
+
 
 @functools.lru_cache(maxsize=4)
 def _read_dashboard(path: str, mtime_ns: int, size: int) -> bytes:
@@ -723,6 +748,17 @@ class FleetHandler(BaseHTTPRequestHandler):
             return self._api(method, path)
         if method == "GET" and path == "/":
             return self._dashboard()
+        validator = self.server.oidc_validator
+        if method == "GET" and validator is not None:
+            if path == "/logout":
+                return self._reply(302, body=b"", extra=(("Location", logout_location(
+                    validator.end_session_endpoint,
+                    validator.post_logout_redirect_uri)),))
+            if path == "/logged-out":  # reached without a session, after the IdP logout
+                return self._reply(200, body=LOGGED_OUT_PAGE,
+                                   content_type="text/html; charset=utf-8",
+                                   extra=(("Content-Security-Policy", CSP),
+                                          ("Referrer-Policy", "no-referrer")))
         raise _HttpError("unknown_route", f"no route for {method} {path}", 404)
 
     # -- instance routes (bearer instance token only) ----------------------
@@ -772,6 +808,8 @@ class FleetHandler(BaseHTTPRequestHandler):
     # -- dashboard routes (fleet admin token only) -------------------------
 
     def _api(self, method: str, path: str) -> None:
+        if method == "POST":
+            reject_cross_origin(self.headers)
         principal = self._api_principal()
         parts = [segment for segment in path.split("/") if segment]
         if method == "GET" and parts == ["api", "instances"]:
@@ -867,10 +905,12 @@ class FleetHandler(BaseHTTPRequestHandler):
             server.audit.append("auth_oidc", outcome="denied", actor="oidc",
                                 detail=f"insufficient_role sub={subject_hash}")
             raise _HttpError("insufficient_role", "token grants no fleet role", 403)
-        server.audit.append(
-            "auth_oidc", outcome="ok", actor="oidc",
-            detail=f"role={','.join(access.roles) or '-'} "
-                   f"level={access.level} sub={subject_hash}")
+        # The dashboard polls every 5 s: reads are throttled, every POST is logged.
+        if self.command == "POST" or server.audit_ok_due(f"{subject_hash}:{access.level}"):
+            server.audit.append(
+                "auth_oidc", outcome="ok", actor="oidc",
+                detail=f"role={','.join(access.roles) or '-'} "
+                       f"level={access.level} sub={subject_hash}")
         return _Principal(level=access.level, actor="oidc", roles=access.roles,
                           via_oidc=True)
 
@@ -1056,6 +1096,7 @@ class FleetHTTPServer(ThreadingHTTPServer):
         self.poll_slots = threading.BoundedSemaphore(MAX_INSTANCES)
         self._poll_lock, self._polls = threading.Lock(), {}
         self._preauth_lock, self._preauth = threading.Lock(), {}
+        self._audit_ok_lock, self._audit_ok = threading.Lock(), {}
         self._local = threading.local()
         super().__init__(address, handler)
 
@@ -1115,6 +1156,18 @@ class FleetHTTPServer(ThreadingHTTPServer):
             if self._preauth.get(ip):
                 self._preauth[ip] -= 1
         self._local.preauth_ip = None
+
+    def audit_ok_due(self, key: str) -> bool:
+        """True when ``key`` had no audited success within ``AUDIT_OK_INTERVAL``."""
+        now = time.monotonic()
+        with self._audit_ok_lock:
+            last = self._audit_ok.get(key)
+            if last is not None and now - last < AUDIT_OK_INTERVAL:
+                return False
+            if len(self._audit_ok) >= AUDIT_OK_KEYS:
+                self._audit_ok.clear()  # bounded memory; costs a few extra lines
+            self._audit_ok[key] = now
+            return True
 
     def _handshake(self, request: Any, ip: str) -> Any:
         """Run the TLS handshake in the worker thread inside the 10 s deadline."""
@@ -1207,15 +1260,34 @@ def _process_alive(pid: int) -> bool:
     return True
 
 
-def ensure_no_serve_running(state_dir: Path) -> None:
-    """Refuse a CLI mutation while ``serve`` holds the state directory (IC-8)."""
+def ensure_no_serve_running(state_dir: Path) -> io.IOBase:
+    """Refuse while ``serve`` holds the state directory, else lock it (IC-8).
+
+    The returned handle owns an exclusive flock until it is closed; keep it open
+    for as long as the registry is used. The flock also sees a server in another
+    PID namespace (``docker run`` against its volume), which the pid cannot.
+    """
+    state_dir = Path(state_dir)
     try:
-        pid = int((Path(state_dir) / SERVE_PID_FILE).read_text(encoding="utf-8").strip())
+        pid = int((state_dir / SERVE_PID_FILE).read_text(encoding="utf-8").strip())
     except (OSError, ValueError):
-        return
-    if _process_alive(pid):
+        pid = None
+    # Our own pid is a leftover: a restarted container is PID 1 again.
+    if pid is not None and pid != os.getpid() and _process_alive(pid):
         raise RegistryError("serve_running",
                             f"fleet server is running (pid {pid}); stop it first")
+    if fcntl is None:
+        return io.BytesIO()
+    ensure_state_dir(state_dir)
+    handle = os.fdopen(os.open(state_dir / SERVE_LOCK_FILE, os.O_RDWR | os.O_CREAT, 0o600),
+                       "r+b")
+    try:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError as exc:
+        handle.close()
+        raise RegistryError("serve_running", "state directory is locked by a running "
+                            "fleet server or CLI command; stop it first") from exc
+    return handle
 
 
 def ensure_admin_token(state_dir: Path, cli_file: Path | None = None) -> str:
@@ -1298,22 +1370,22 @@ def cmd_issue_token(args: argparse.Namespace) -> int:
         raise RegistryError("out_exists", f"refusing to overwrite {out}")
     fingerprint = _cert_fingerprint_from_file(Path(args.tls_cert).expanduser()) \
         if args.tls_cert else None
-    ensure_no_serve_running(state_dir)
-    fd = _prepare_token_file(out)
-    try:
-        token, instance_id, deadline = _open_registry(state_dir).issue(
-            args.name, args.enroll_hours)
-    except BaseException:
-        os.close(fd)
-        out.unlink(missing_ok=True)
-        raise
-    _finish_token_file(fd, out, token)
-    print(f"instance_id: {instance_id}")
-    print(f"enroll_deadline: {deadline}")
-    print(f"token_file: {out}")
-    if fingerprint:
-        print(f"fingerprint: {fingerprint}")
-    return 0
+    with ensure_no_serve_running(state_dir):
+        fd = _prepare_token_file(out)
+        try:
+            token, instance_id, deadline = _open_registry(state_dir).issue(
+                args.name, args.enroll_hours)
+        except BaseException:
+            os.close(fd)
+            out.unlink(missing_ok=True)
+            raise
+        _finish_token_file(fd, out, token)
+        print(f"instance_id: {instance_id}")
+        print(f"enroll_deadline: {deadline}")
+        print(f"token_file: {out}")
+        if fingerprint:
+            print(f"fingerprint: {fingerprint}")
+        return 0
 
 
 def cmd_rotate_token(args: argparse.Namespace) -> int:
@@ -1321,28 +1393,28 @@ def cmd_rotate_token(args: argparse.Namespace) -> int:
     state_dir, out = _state_dir(args.state_dir), Path(args.out).expanduser()
     if out.exists():
         raise RegistryError("out_exists", f"refusing to overwrite {out}")
-    ensure_no_serve_running(state_dir)
-    fd = _prepare_token_file(out)
-    try:
-        token = _open_registry(state_dir).rotate(
-            args.instance, args.grace_hours, bool(args.immediate))
-    except BaseException:
-        os.close(fd)
-        out.unlink(missing_ok=True)
-        raise
-    _finish_token_file(fd, out, token)
-    mode = "immediate" if args.immediate else "grace_hours: %d" % args.grace_hours
-    print(f"instance_id: {args.instance}\nrotation: {mode}\ntoken_file: {out}")
-    return 0
+    with ensure_no_serve_running(state_dir):
+        fd = _prepare_token_file(out)
+        try:
+            token = _open_registry(state_dir).rotate(
+                args.instance, args.grace_hours, bool(args.immediate))
+        except BaseException:
+            os.close(fd)
+            out.unlink(missing_ok=True)
+            raise
+        _finish_token_file(fd, out, token)
+        mode = "immediate" if args.immediate else "grace_hours: %d" % args.grace_hours
+        print(f"instance_id: {args.instance}\nrotation: {mode}\ntoken_file: {out}")
+        return 0
 
 
 def cmd_revoke(args: argparse.Namespace) -> int:
     """Revoke an instance; the entry stays as a tombstone."""
     state_dir = _state_dir(args.state_dir)
-    ensure_no_serve_running(state_dir)
-    _open_registry(state_dir).revoke(args.instance, "server")
-    print(f"revoked: {args.instance}")
-    return 0
+    with ensure_no_serve_running(state_dir):
+        _open_registry(state_dir).revoke(args.instance, "server")
+        print(f"revoked: {args.instance}")
+        return 0
 
 
 def _status_text(status: Any, *path: str, fallback: str = "-") -> str:
@@ -1432,7 +1504,13 @@ def cmd_serve(args: argparse.Namespace) -> int:
         print(f"OIDC enabled: issuer {auth_config.oidc.issuer} "
               f"(break-glass token "
               f"{'accepted' if break_glass_token else 'disabled'})")
-    ensure_no_serve_running(state_dir)
+        print("OIDC logout: " + (
+            mask_control(oidc_validator.end_session_endpoint)
+            or "proxy session only (no end_session_endpoint)"))
+        if oidc_validator.end_session_error:
+            print("warning: OIDC end_session_endpoint discovery failed: "
+                  + mask_control(oidc_validator.end_session_error), file=sys.stderr)
+    serve_lock = ensure_no_serve_running(state_dir)  # held until shutdown is done
     context = build_ssl_context(cert, key) if cert and key else None
     fingerprint = _cert_fingerprint_from_file(cert) if cert else ""
     audit = AuditLog(state_dir / AUDIT_FILE, "server")
@@ -1445,24 +1523,26 @@ def cmd_serve(args: argparse.Namespace) -> int:
         ssl_context=context, write_token=write_token,
         oidc_validator=oidc_validator, break_glass_token=break_glass_token)
     pid_file = state_dir / SERVE_PID_FILE
-    try:
-        pid_file.unlink()  # stale file: ensure_no_serve_running proved no owner
-    except OSError:
-        pass
-    with os.fdopen(create_private_file(pid_file), "w", encoding="utf-8") as handle:
-        handle.write(f"{os.getpid()}\n")
-    print(f"fleet server listening on {'https' if context else 'http'}://{host}:"
-          f"{server.server_address[1]} (state-dir {state_dir})")
-    if fingerprint:
-        print(f"fingerprint: {fingerprint}")
     stop = threading.Event()
 
     def flush() -> None:
         while not stop.wait(FLUSH_INTERVAL):
             registry.save(force=True)
 
-    threading.Thread(target=flush, name="fleet-flush", daemon=True).start()
+    # SIGTERM (container stop) shuts down like Ctrl-C; PID 1 would otherwise ignore it.
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
     try:
+        try:
+            pid_file.unlink()  # stale file: ensure_no_serve_running proved no owner
+        except OSError:
+            pass
+        with os.fdopen(create_private_file(pid_file), "w", encoding="utf-8") as handle:
+            handle.write(f"{os.getpid()}\n")
+        print(f"fleet server listening on {'https' if context else 'http'}://{host}:"
+              f"{server.server_address[1]} (state-dir {state_dir})")
+        if fingerprint:
+            print(f"fingerprint: {fingerprint}")
+        threading.Thread(target=flush, name="fleet-flush", daemon=True).start()
         server.serve_forever(poll_interval=0.5)
     except KeyboardInterrupt:
         pass
@@ -1474,6 +1554,7 @@ def cmd_serve(args: argparse.Namespace) -> int:
             pid_file.unlink()
         except OSError:
             pass
+        serve_lock.close()
     return 0
 
 

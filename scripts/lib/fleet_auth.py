@@ -1,4 +1,7 @@
-"""OIDC (Zitadel) bearer-JWT authentication for the fleet server (issue #1518).
+"""OIDC bearer-JWT authentication for the fleet server (issue #1518).
+
+Works with any OIDC provider that issues RS256-signed JWTs; providers differ in
+configuration only.
 
 Stdlib only: RS256 verification is RSASSA-PKCS1-v1_5 over
 ``pow(signature, e, n)`` with the ``n``/``e`` numbers of the matching JWKS key;
@@ -10,7 +13,9 @@ Security rules implemented here:
 * only ``RS256`` is accepted -- ``alg: none`` and symmetric algorithms are
   rejected *before* any key lookup (algorithm confusion);
 * the ``kid`` must resolve to an RSA signing key; on a miss the injected
-  refresh callable is invoked exactly once, then the token is rejected;
+  refresh callable is invoked exactly once, then the token is rejected; a
+  token without ``kid`` is accepted only when exactly one key is usable;
+* RSA keys below 2048 bits are rejected (RFC 7518, section 3.3);
 * ``exp``/``iat``/``iss``/``aud`` are mandatory, ``nbf`` is checked when
   present, all time checks use a small leeway for clock skew;
 * every failure maps to one of the stable codes ``invalid_token``,
@@ -27,16 +32,18 @@ import base64
 import binascii
 import hashlib
 import hmac
+import http.client
 import json
 import math
 import threading
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote, urlencode
 
 # -- stable error codes (issue #1518, section 3.3) -------------------------
 
@@ -48,7 +55,7 @@ ERROR_INSUFFICIENT_ROLE = "insufficient_role"
 ERROR_CONFIG_INVALID = "config_invalid"
 ERROR_JWKS_UNAVAILABLE = "jwks_unavailable"
 
-#: Default Zitadel claim carrying project roles. It is a *role-keyed* map
+#: Default role claim (Zitadel project roles). It is a *role-keyed* map
 #: (``{"fleet-admin": {...}}``); collecting its values instead of its keys
 #: silently yields an empty role set (documented 403 trap, issue #1518 §8).
 DEFAULT_ROLE_CLAIM = "urn:zitadel:iam:org:project:roles"
@@ -75,6 +82,12 @@ _REQUIRED_CLAIMS = ("exp", "iat", "iss", "aud")
 #: at most one refresh (AC 5); the monotonic cooldown additionally caps how
 #: often a forged token with a random kid can trigger a network fetch.
 MIN_REFRESH_INTERVAL = 5.0
+
+#: Minimum RSA modulus size for RS256 (RFC 7518, section 3.3).
+MIN_RSA_BITS = 2048
+
+#: Upper bound for one discovery/JWKS response body.
+MAX_DOCUMENT_BYTES = 1 << 20
 
 
 class FleetAuthError(ValueError):
@@ -130,6 +143,16 @@ def _is_number(value: Any) -> bool:
             and math.isfinite(value))
 
 
+def _claim_value(claims: Mapping[str, Any], claim: str | Sequence[str]) -> Any:
+    """Resolve a claim: a string is one literal key, a sequence walks objects."""
+    value: Any = claims
+    for part in (claim,) if isinstance(claim, str) else claim:
+        if not isinstance(value, Mapping):
+            return None
+        value = value.get(part)
+    return value
+
+
 def _normalize_issuer(value: str) -> str:
     """Compare issuers without a trailing slash (the only tolerated drift)."""
     return str(value).strip().rstrip("/")
@@ -145,16 +168,22 @@ def _rsa_numbers(key: Mapping[str, Any]) -> tuple[int, int]:
             ERROR_INVALID_TOKEN, "JWKS RSA key has no usable n/e") from exc
     if modulus <= 0 or exponent < 3 or exponent % 2 == 0:
         raise FleetAuthError(ERROR_INVALID_TOKEN, "JWKS RSA key is invalid")
+    if modulus.bit_length() < MIN_RSA_BITS:
+        raise FleetAuthError(ERROR_INVALID_TOKEN,
+                             f"JWKS RSA key is shorter than {MIN_RSA_BITS} bits")
     return modulus, exponent
 
 
-def _select_key(jwks: Any, kid: str) -> Mapping[str, Any] | None:
-    """Return the first RSA signing key with ``kid`` or ``None``."""
+def _select_key(jwks: Any, kid: str | None) -> Mapping[str, Any] | None:
+    """Return the first usable key with ``kid``; without one, the only key."""
     keys = jwks.get("keys") if isinstance(jwks, Mapping) else None
     if not isinstance(keys, list):
         raise FleetAuthError(ERROR_INVALID_TOKEN, "JWKS document has no keys")
+    usable = []
     for key in keys:
-        if not isinstance(key, Mapping) or key.get("kid") != kid:
+        if not isinstance(key, Mapping):
+            continue
+        if kid is not None and key.get("kid") != kid:
             continue
         if key.get("kty") != "RSA":
             continue
@@ -165,8 +194,10 @@ def _select_key(jwks: Any, kid: str) -> Mapping[str, Any] | None:
         key_ops = key.get("key_ops")
         if isinstance(key_ops, list) and "verify" not in key_ops:
             continue
-        return key
-    return None
+        usable.append(key)
+    if not usable or (kid is None and len(usable) > 1):
+        return None
+    return usable[0]
 
 
 def _verify_rs256(signing_input: bytes, signature: bytes,
@@ -177,8 +208,6 @@ def _verify_rs256(signing_input: bytes, signature: bytes,
     if len(signature) != size:
         raise FleetAuthError(ERROR_INVALID_TOKEN, "signature length mismatch")
     digest_info = _SHA256_DIGEST_INFO + hashlib.sha256(signing_input).digest()
-    if size < len(digest_info) + 11:  # 3 header bytes + >= 8 padding bytes
-        raise FleetAuthError(ERROR_INVALID_TOKEN, "RSA key is too small")
     expected = (b"\x00\x01" + b"\xff" * (size - len(digest_info) - 3)
                 + b"\x00" + digest_info)
     recovered = pow(int.from_bytes(signature, "big"), exponent, modulus)
@@ -187,8 +216,8 @@ def _verify_rs256(signing_input: bytes, signature: bytes,
         raise FleetAuthError(ERROR_INVALID_TOKEN, "signature verification failed")
 
 
-def _validate_claims(claims: Mapping[str, Any], issuer: str, audience: str,
-                     leeway: int, now: float) -> None:
+def _validate_claims(claims: Mapping[str, Any], issuer: str,
+                     accepted: tuple[str, ...], leeway: int, now: float) -> None:
     """Enforce required claims, issuer, audience and the time window."""
     for name in _REQUIRED_CLAIMS:
         if name not in claims:
@@ -209,7 +238,7 @@ def _validate_claims(claims: Mapping[str, Any], issuer: str, audience: str,
     if _normalize_issuer(claims["iss"]) != _normalize_issuer(issuer):
         raise FleetAuthError(ERROR_JWT_ISSUER_MISMATCH,
                              "token issuer does not match auth.oidc.issuer")
-    if audience not in audiences:
+    if not set(accepted) & set(audiences):
         raise FleetAuthError(ERROR_JWT_AUDIENCE_MISMATCH,
                              "token audience does not match auth.oidc.audience")
     nbf = claims.get("nbf")
@@ -234,28 +263,39 @@ class OidcValidator:
     (key rotation without a server restart, AC 5), and at most once per
     ``min_refresh_interval`` seconds (monotonic clock) across verifies so an
     unknown-kid flood cannot amplify into one network fetch per token.
+    ``current`` is an optional callable returning the key set to use for this
+    verify (:meth:`JwksCache.get`), so keys the IdP removed expire with the TTL.
     """
 
-    def __init__(self, issuer: str, audience: str, jwks: Mapping[str, Any],
-                 leeway: int = 30, *,
-                 role_claim: str = DEFAULT_ROLE_CLAIM,
+    #: Logout targets, set by :func:`build_oidc_validator`; ``""`` means none.
+    end_session_error: str = ""  # why discovery gave no logout endpoint
+    end_session_endpoint: str = ""
+    post_logout_redirect_uri: str = ""
+
+    def __init__(self, issuer: str, audience: str | Sequence[str],
+                 jwks: Mapping[str, Any], leeway: int = 30, *,
+                 role_claim: str | Sequence[str] = DEFAULT_ROLE_CLAIM,
                  role_map: Mapping[str, str] | None = None,
                  clock: Callable[[], float] = time.time,
                  refresh: Callable[[], Mapping[str, Any]] | None = None,
+                 current: Callable[[], Mapping[str, Any]] | None = None,
                  monotonic: Callable[[], float] = time.monotonic,
                  min_refresh_interval: float = MIN_REFRESH_INTERVAL) -> None:
         if not isinstance(issuer, str) or not issuer.strip():
             raise ValueError("issuer is required")
-        if not isinstance(audience, str) or not audience.strip():
+        audiences = (audience,) if isinstance(audience, str) else tuple(audience or ())
+        if not audiences or not all(
+                isinstance(item, str) and item.strip() for item in audiences):
             raise ValueError("audience is required")
         self._issuer = issuer.strip()
-        self._audience = audience.strip()
+        self._audiences = tuple(item.strip() for item in audiences)
         self._jwks = jwks
         self._leeway = max(0, int(leeway))
         self._role_claim = role_claim or DEFAULT_ROLE_CLAIM
         self._role_map = dict(DEFAULT_ROLE_MAP if role_map is None else role_map)
         self._clock = clock
         self._refresh = refresh
+        self._current = current
         self._monotonic = monotonic
         self._min_refresh_interval = max(0.0, float(min_refresh_interval))
         self._last_refresh: float | None = None
@@ -273,7 +313,9 @@ class OidcValidator:
             now = self._monotonic()
             if (self._last_refresh is not None
                     and now - self._last_refresh < self._min_refresh_interval):
-                return _select_key(self._jwks, kid)
+                # Never fall back to keys ``current`` has already dropped.
+                return _select_key(
+                    self._current() if self._current else self._jwks, kid)
             self._last_refresh = now
             try:
                 refreshed = self._refresh()
@@ -292,7 +334,9 @@ class OidcValidator:
             raise FleetAuthError(ERROR_INVALID_TOKEN, "missing bearer token")
         parts = token.split(".")
         if len(parts) != 3 or not all(parts):
-            raise FleetAuthError(ERROR_INVALID_TOKEN, "token is not a JWT")
+            raise FleetAuthError(
+                ERROR_INVALID_TOKEN,
+                "token is not a JWT (opaque tokens are not supported)")
         header = _json_object(_b64url_decode(parts[0]), "JWT header")
         algorithm = header.get("alg")
         if algorithm != "RS256":
@@ -303,13 +347,18 @@ class OidcValidator:
             raise FleetAuthError(ERROR_INVALID_TOKEN,
                                  "unsupported critical JWT header")
         kid = header.get("kid")
-        if not isinstance(kid, str) or not kid:
-            raise FleetAuthError(ERROR_INVALID_TOKEN, "JWT header has no kid")
-        key = _select_key(self._jwks, kid)
-        if key is None and self._refresh is not None:
+        if kid is not None and (not isinstance(kid, str) or not kid):
+            raise FleetAuthError(ERROR_INVALID_TOKEN, "JWT header has an invalid kid")
+        # Local: concurrent verifies must not mix key documents.
+        jwks = self._current() if self._current else self._jwks
+        key = _select_key(jwks, kid)
+        if key is None and kid is not None and self._refresh is not None:
             key = self._refresh_once(kid)
         if key is None:
-            raise FleetAuthError(ERROR_INVALID_TOKEN, "unknown kid")
+            raise FleetAuthError(
+                ERROR_INVALID_TOKEN,
+                "unknown kid" if kid is not None
+                else "JWT has no kid and the JWKS has no single usable key")
         signature = _b64url_decode(parts[2])
         signing_input = f"{parts[0]}.{parts[1]}"
         try:
@@ -321,17 +370,17 @@ class OidcValidator:
             raise FleetAuthError(ERROR_INVALID_TOKEN, "token is not a JWT") from exc
         _verify_rs256(signing_bytes, signature, key)
         claims = _json_object(_b64url_decode(parts[1]), "JWT payload")
-        _validate_claims(claims, self._issuer, self._audience,
+        _validate_claims(claims, self._issuer, self._audiences,
                          self._leeway, self._clock())
         return claims
 
     @staticmethod
     def roles(claims: Mapping[str, Any],
-              role_claim: str = DEFAULT_ROLE_CLAIM) -> set[str]:
-        """Extract role *names* from the role-keyed map (or a list) claim."""
+              role_claim: str | Sequence[str] = DEFAULT_ROLE_CLAIM) -> set[str]:
+        """Extract role *names* from a role-keyed map, list or string claim."""
         if not isinstance(claims, Mapping):
             return set()
-        value = claims.get(role_claim)
+        value = _claim_value(claims, role_claim)
         if isinstance(value, Mapping):
             return {str(name) for name in value}  # Zitadel: keys are the roles
         if isinstance(value, str):
@@ -383,6 +432,15 @@ def _require_https_uri(value: str, name: str) -> str:
     return uri
 
 
+class _HttpsOnlyRedirect(urllib.request.HTTPRedirectHandler):
+    """Follow redirects, but never onto a plaintext transport."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not newurl.lower().startswith("https://"):
+            raise urllib.error.URLError("redirect to a non-https URI refused")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 def _http_fetch(uri: str, timeout: float) -> bytes:
     """GET ``uri`` and return the body; failures become ``invalid_token``.
 
@@ -391,9 +449,13 @@ def _http_fetch(uri: str, timeout: float) -> bytes:
     """
     request = urllib.request.Request(uri, headers={"Accept": "application/json"})
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310
-            return response.read()
-    except (urllib.error.URLError, OSError, ValueError) as exc:
+        opener = urllib.request.build_opener(_HttpsOnlyRedirect)
+        with opener.open(request, timeout=timeout) as response:
+            body = response.read(MAX_DOCUMENT_BYTES + 1)
+        if len(body) > MAX_DOCUMENT_BYTES:
+            raise ValueError(f"response exceeds {MAX_DOCUMENT_BYTES} bytes")
+        return body
+    except (OSError, ValueError, http.client.HTTPException) as exc:
         raise FleetAuthError(ERROR_INVALID_TOKEN,
                              f"cannot fetch {uri}: {exc}") from exc
 
@@ -423,6 +485,9 @@ class JwksCache:
     performs an HTTPS GET with certificate verification enabled. ``force``
     bypasses the TTL but never ``min_refresh_interval``: a forced call inside
     the cooldown returns the cached document without a network fetch.
+
+    Once keys were loaded, a failing or unusable response keeps them in use
+    and is retried after ``min_refresh_interval``.
     """
 
     def __init__(self, uri: str, ttl: int = 300, timeout: float = 5.0, *,
@@ -432,18 +497,21 @@ class JwksCache:
         if not isinstance(uri, str) or not uri.strip():
             raise ValueError("JWKS uri is required")
         self._uri = _require_https_uri(uri, "JWKS uri")
-        self._ttl = max(0, int(ttl))
         self._timeout = max(0.1, float(timeout))
         self._fetch = fetch or _http_fetch
         self._clock = clock
         self._min_refresh_interval = max(0.0, float(min_refresh_interval))
+        self._ttl = max(self._min_refresh_interval, int(ttl))
         self._lock = threading.Lock()
         self._jwks: dict[str, Any] | None = None
         self._fetched_at: float | None = None
 
     def get(self, force: bool = False) -> dict[str, Any]:
         """Return cached keys, refetching after the TTL or when ``force``."""
-        with self._lock:
+        # With keys loaded, only a forced call waits for a running fetch.
+        if not self._lock.acquire(blocking=force or self._jwks is None):
+            return self._jwks
+        try:
             now = self._clock()
             if self._jwks is not None and self._fetched_at is not None:
                 age = now - self._fetched_at
@@ -452,37 +520,65 @@ class JwksCache:
                 if force and age < self._min_refresh_interval:
                     return self._jwks
             try:
-                raw = self._fetch(self._uri, self._timeout)
-            except FleetAuthError:
-                raise
-            except (OSError, ValueError) as exc:
+                document = _parse_jwks(self._fetch(self._uri, self._timeout))
+            except (OSError, ValueError) as exc:  # includes FleetAuthError
+                if self._jwks is not None:
+                    if not force:
+                        # Fresh clock: a timed-out fetch must not eat the cooldown.
+                        self._fetched_at = (self._clock() - self._ttl
+                                            + self._min_refresh_interval)
+                    return self._jwks
+                if isinstance(exc, FleetAuthError):
+                    raise
                 raise FleetAuthError(
                     ERROR_INVALID_TOKEN,
                     f"cannot fetch {self._uri}: {exc}") from exc
-            document = _parse_jwks(raw)
             self._jwks, self._fetched_at = document, now
             return document
+        finally:
+            self._lock.release()
 
 
-def discover_jwks_uri(issuer: str, timeout: float = 5.0, *,
-                      fetch: Callable[[str, float], Any] | None = None) -> str:
-    """Resolve ``jwks_uri`` from ``<issuer>/.well-known/openid-configuration``."""
+def _discovery_document(issuer: str, timeout: float,
+                        fetch: Callable[[str, float], Any] | None) -> dict[str, Any]:
+    """Load ``<issuer>/.well-known/openid-configuration`` and check its issuer."""
     if not isinstance(issuer, str) or not issuer.strip():
         raise FleetAuthError(ERROR_CONFIG_INVALID, "issuer is required")
     base = _require_https_uri(issuer, "issuer").rstrip("/")
     raw = (fetch or _http_fetch)(base + _DISCOVERY_PATH, timeout)
     document = _json_object(raw, "OIDC discovery document")
     advertised = document.get("issuer")
-    if isinstance(advertised, str) and \
+    if not isinstance(advertised, str) or \
             _normalize_issuer(advertised) != _normalize_issuer(base):
         raise FleetAuthError(
             ERROR_CONFIG_INVALID,
             f"discovery issuer {advertised!r} does not match {issuer!r}")
+    return document
+
+
+def _document_jwks_uri(document: Mapping[str, Any]) -> str:
     jwks_uri = document.get("jwks_uri")
     if not isinstance(jwks_uri, str) or not jwks_uri.strip():
         raise FleetAuthError(ERROR_CONFIG_INVALID,
                              "discovery document has no jwks_uri")
     return _require_https_uri(jwks_uri, "discovery jwks_uri")
+
+
+def discover_jwks_uri(issuer: str, timeout: float = 5.0, *,
+                      fetch: Callable[[str, float], Any] | None = None) -> str:
+    """Resolve ``jwks_uri`` from ``<issuer>/.well-known/openid-configuration``."""
+    return _document_jwks_uri(_discovery_document(issuer, timeout, fetch))
+
+
+def logout_location(end_session_endpoint: str, post_logout_redirect_uri: str) -> str:
+    """RP-initiated logout via oauth2-proxy, which substitutes ``{id_token}``."""
+    if not end_session_endpoint:
+        return "/oauth2/sign_out?rd=%2Flogged-out"
+    query = "id_token_hint={id_token}"
+    if post_logout_redirect_uri:
+        query += "&" + urlencode({"post_logout_redirect_uri": post_logout_redirect_uri})
+    separator = "&" if "?" in end_session_endpoint else "?"
+    return "/oauth2/sign_out?rd=" + quote(end_session_endpoint + separator + query, safe="")
 
 
 # -- configuration --------------------------------------------------------
@@ -494,13 +590,15 @@ class OidcConfig:
 
     enabled: bool = False
     issuer: str = ""
-    audience: str = ""
+    audience: str | tuple[str, ...] = ""
     jwks_uri: str = ""
-    role_claim: str = DEFAULT_ROLE_CLAIM
+    role_claim: str | tuple[str, ...] = DEFAULT_ROLE_CLAIM
     role_map: Mapping[str, str] = field(
         default_factory=lambda: dict(DEFAULT_ROLE_MAP))
     leeway_seconds: int = 30
     jwks_ttl_seconds: int = 300
+    end_session_endpoint: str = ""
+    post_logout_redirect_uri: str = ""
 
 
 @dataclass(frozen=True)
@@ -536,6 +634,18 @@ def _require_str(value: Any, name: str, fallback: str = "") -> str:
     return value.strip()
 
 
+def _require_str_or_list(value: Any, name: str) -> str | tuple[str, ...]:
+    """Validate a string (``""`` when absent) or a non-empty list of strings."""
+    if value is None or isinstance(value, str):
+        return _require_str(value, name)
+    if isinstance(value, list) and value and all(
+            isinstance(item, str) and item.strip() for item in value):
+        return tuple(value)
+    raise FleetAuthError(
+        ERROR_CONFIG_INVALID,
+        f"{name} must be a string or a non-empty list of strings")
+
+
 def auth_config_from_mapping(auth: Any) -> AuthConfig:
     """Validate one ``auth`` mapping (or ``None``) into :class:`AuthConfig`."""
     if auth is None:
@@ -552,7 +662,8 @@ def auth_config_from_mapping(auth: Any) -> AuthConfig:
         raise FleetAuthError(ERROR_CONFIG_INVALID, "auth.oidc must be a mapping")
     raw_oidc = raw_oidc or {}
     allowed = {"enabled", "issuer", "audience", "jwks_uri", "role_claim",
-               "role_map", "leeway_seconds", "jwks_ttl_seconds"}
+               "role_map", "leeway_seconds", "jwks_ttl_seconds",
+               "end_session_endpoint", "post_logout_redirect_uri"}
     unknown = set(raw_oidc) - allowed
     if unknown:
         raise FleetAuthError(
@@ -577,15 +688,21 @@ def auth_config_from_mapping(auth: Any) -> AuthConfig:
     oidc = OidcConfig(
         enabled=_require_bool(raw_oidc.get("enabled"), "auth.oidc.enabled", False),
         issuer=_require_str(raw_oidc.get("issuer"), "auth.oidc.issuer"),
-        audience=_require_str(raw_oidc.get("audience"), "auth.oidc.audience"),
+        audience=_require_str_or_list(
+            raw_oidc.get("audience"), "auth.oidc.audience"),
         jwks_uri=_require_str(raw_oidc.get("jwks_uri"), "auth.oidc.jwks_uri"),
-        role_claim=_require_str(raw_oidc.get("role_claim"), "auth.oidc.role_claim",
-                                DEFAULT_ROLE_CLAIM) or DEFAULT_ROLE_CLAIM,
+        role_claim=_require_str_or_list(
+            raw_oidc.get("role_claim"), "auth.oidc.role_claim") or DEFAULT_ROLE_CLAIM,
         role_map=role_map,
         leeway_seconds=_require_non_negative_int(
             raw_oidc.get("leeway_seconds"), "auth.oidc.leeway_seconds", 30),
         jwks_ttl_seconds=_require_non_negative_int(
             raw_oidc.get("jwks_ttl_seconds"), "auth.oidc.jwks_ttl_seconds", 300),
+        end_session_endpoint=_require_str(
+            raw_oidc.get("end_session_endpoint"), "auth.oidc.end_session_endpoint"),
+        post_logout_redirect_uri=_require_str(
+            raw_oidc.get("post_logout_redirect_uri"),
+            "auth.oidc.post_logout_redirect_uri"),
     )
     return AuthConfig(
         oidc=oidc,
@@ -627,6 +744,8 @@ def build_oidc_validator(config: AuthConfig, *,
     Resolves the JWKS URI (``auth.oidc.jwks_uri`` or OIDC discovery), loads the
     key set once and wires the rate-limited forced refresh into the validator.
     Issuer and JWKS URI must be ``https://`` (rejected here at build time).
+    The logout endpoint is optional: config wins over discovery, and a failing
+    discovery never prevents the start when ``jwks_uri`` is configured.
     Raises :class:`FleetAuthError` on incomplete config or unreachable JWKS.
     """
     oidc = config.oidc
@@ -639,13 +758,18 @@ def build_oidc_validator(config: AuthConfig, *,
         raise FleetAuthError(ERROR_CONFIG_INVALID,
                              "auth.oidc.enabled requires auth.oidc.audience")
     issuer = _require_https_uri(oidc.issuer, "auth.oidc.issuer")
+    end_session = oidc.end_session_endpoint and _require_https_uri(
+        oidc.end_session_endpoint, "auth.oidc.end_session_endpoint")
+    document: Mapping[str, Any] | None = None
     try:
-        jwks_uri = (_require_https_uri(oidc.jwks_uri, "auth.oidc.jwks_uri")
-                    if oidc.jwks_uri else discover_jwks_uri(issuer, timeout,
-                                                           fetch=fetch))
-    except FleetAuthError:
-        raise
-    except (OSError, ValueError) as exc:
+        if oidc.jwks_uri:
+            jwks_uri = _require_https_uri(oidc.jwks_uri, "auth.oidc.jwks_uri")
+        else:
+            document = _discovery_document(issuer, timeout, fetch)
+            jwks_uri = _document_jwks_uri(document)
+    except (OSError, ValueError) as exc:  # includes FleetAuthError
+        if isinstance(exc, FleetAuthError) and exc.code == ERROR_CONFIG_INVALID:
+            raise
         raise FleetAuthError(ERROR_JWKS_UNAVAILABLE,
                              f"OIDC discovery failed: {exc}") from exc
     cache = JwksCache(jwks_uri, ttl=oidc.jwks_ttl_seconds, timeout=timeout,
@@ -655,7 +779,23 @@ def build_oidc_validator(config: AuthConfig, *,
     except FleetAuthError as exc:
         raise FleetAuthError(ERROR_JWKS_UNAVAILABLE,
                              f"cannot load JWKS from {jwks_uri}: {exc}") from exc
-    return OidcValidator(
+    end_session_error = ""
+    if not end_session:
+        try:
+            if document is None:
+                document = _discovery_document(issuer, timeout, fetch)
+            advertised = document.get("end_session_endpoint")
+            if advertised is not None:
+                end_session = _require_https_uri(
+                    str(advertised), "end_session_endpoint")
+        except (OSError, ValueError) as exc:  # includes FleetAuthError
+            end_session, end_session_error = "", str(exc)
+    validator = OidcValidator(
         issuer, oidc.audience, keys,
         leeway=oidc.leeway_seconds, role_claim=oidc.role_claim,
-        role_map=oidc.role_map, refresh=lambda: cache.get(force=True))
+        role_map=oidc.role_map, refresh=lambda: cache.get(force=True),
+        current=cache.get)
+    validator.end_session_endpoint = end_session
+    validator.end_session_error = end_session_error
+    validator.post_logout_redirect_uri = oidc.post_logout_redirect_uri
+    return validator

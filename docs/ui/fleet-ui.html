@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-G70YQH7HYc105wFOXiQm2ha7secFfuGwfYUmto6VQ/U='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-fWtVN2Z3tM4aYCxVPJlccIiyYV3Zz8kuTGsW1wadvIE='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>agent-meta Fleet</title>
 <style>
   :root {
@@ -232,6 +232,7 @@
         <button id="write-token-save" type="button" class="ghost">Write-Token speichern</button>
         <button id="write-token-clear" type="button" class="ghost">löschen</button>
       </div>
+      <a id="logout-link" class="link-btn" href="/logout" hidden>Abmelden</a>
     </div>
   </header>
 
@@ -370,7 +371,9 @@
   // proves the token was never persisted by this page.
   var adminToken = "";
   var authFailed = false; // set on 401: polling pauses until a new token is saved
+  var proxyMode = false; // an auth proxy holds the session: no token needed
   var writeToken = "";
+  var SESSION_EXPIRED = "401: Sitzung abgelaufen. Seite neu laden.";
   var POLL_MS = 5000;
   var COMMAND_POLL_MS = 2000;
   var COMMAND_POLL_TRIES = 15;
@@ -489,7 +492,9 @@
   }
 
   function authHeaders() {
-    return { "Authorization": "Bearer " + getToken(), "Accept": "application/json" };
+    var headers = { "Accept": "application/json" };
+    if (getToken()) { headers["Authorization"] = "Bearer " + getToken(); }
+    return headers;
   }
 
   function getWriteToken() {
@@ -537,6 +542,9 @@
     var code = errorField(res.payload, "code");
     var message = errorField(res.payload, "message");
     var head = code ? res.status + " " + code : res.status + " " + fallback;
+    if (res.status === 401 && proxyMode && !getToken()) {
+      return SESSION_EXPIRED;
+    }
     if (res.status === 401) {
       return "401 " + (code || "invalid_token") + ": Token fehlt oder ist ungültig. Bitte Token prüfen.";
     }
@@ -680,7 +688,7 @@
     if (pollBusy || authFailed) {
       return;
     }
-    if (!getToken()) {
+    if (!getToken() && !proxyMode) {
       renderNoToken();
       return;
     }
@@ -692,7 +700,9 @@
         var failure = failureText(res, "Instanzen konnten nicht geladen werden");
         if (res.status === 401) {
           authFailed = true;
-          failure += " Polling gestoppt - bitte Token neu eingeben und speichern.";
+          if (getToken()) {
+            failure += " Polling gestoppt - bitte Token neu eingeben und speichern.";
+          }
         }
         showListError(failure);
         if (!instances.length) {
@@ -812,7 +822,7 @@
   }
 
   function loadModelCatalogs() {
-    if (!getToken()) {
+    if (!getToken() && !proxyMode) {
       clearChildren(nodes.catalogBody);
       nodes.catalogEmpty.hidden = false;
       nodes.catalogEmpty.textContent = "Kein Token gesetzt.";
@@ -1167,6 +1177,8 @@
     if (status === 401 && code === "write_reauth_required") {
       text = "401 write_reauth_required: Write-Token fehlt oder ist falsch. " +
         "Bitte das Feld \"Write-Token (optional)\" prüfen.";
+    } else if (status === 401 && proxyMode && !getToken()) {
+      return SESSION_EXPIRED;
     } else if (status === 401) {
       text = "401 " + (code || "invalid_token") + ": Admin-Token fehlt oder ist ungültig.";
     } else if (status === 403 && code === "write_disabled") {
@@ -1658,6 +1670,7 @@
 
   function clearToken() {
     dropToken();
+    authFailed = false; // a rejected token must not block the proxy session
     instances = [];
     closeDetail();
     nodes.tokenInput.value = "";
@@ -1668,6 +1681,10 @@
     nodes.catalogMeta.textContent = "";
     setCatalogStatus("");
     setStatus("Token gelöscht.", "warn");
+    if (proxyMode) {
+      refreshInstances();
+      loadModelCatalogs();
+    }
   }
 
   function saveWriteToken() {
@@ -1718,6 +1735,26 @@
 
   // Nothing is restored on load — credentials are memory-only by design.
   renderNoToken();
+
+  // Behind an auth proxy the session cookie alone answers this request.
+  apiRequest("/api/instances", "GET").then(function (res) {
+    if (getToken()) {
+      return;
+    }
+    if (res.status === 403 && errorField(res.payload, "code") === "insufficient_role") {
+      document.getElementById("logout-link").hidden = false;
+      setStatus("Angemeldet, aber ohne Fleet-Rolle.", "warn");
+      return;
+    }
+    if (!res.ok) {
+      return;
+    }
+    proxyMode = true;
+    document.getElementById("logout-link").hidden = false;
+    setStatus("Angemeldet über Single Sign-on.", "ok");
+    refreshInstances();
+    loadModelCatalogs();
+  }, function () { /* unreachable: stay in token mode */ });
 
   window.setInterval(refreshInstances, POLL_MS);
 }());

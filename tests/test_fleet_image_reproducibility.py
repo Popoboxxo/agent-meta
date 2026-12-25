@@ -16,7 +16,7 @@ _DOCKERIGNORE = _ROOT / ".dockerignore"
 _SCRIPT = _ROOT / "scripts" / "build-fleet-image.sh"
 _DOCS = _ROOT / "docs" / "howto" / "fleet-server.md"
 
-_DIGEST = "sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016"
+_DIGEST = "sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76"
 
 
 def test_dockerfile_pins_the_base_image_digest():
