@@ -468,6 +468,7 @@ def sync_provider_isolation(
             handler(
                 project_root, hard_dirs, analysis_dirs, private_paths,
                 dir_owner, provider_config, log, dry_run, provider,
+                agent_meta_root,
             )
         else:
             log.skip(f"provider-isolation/{provider}", "no isolation mechanism defined for this provider")
@@ -675,15 +676,15 @@ _CLAUDE_DENY_ENTRY_RE = re.compile(
 )
 _CLAUDE_DENY_MECHANISM = "claude-settings-deny"
 _OPENCODE_ISOLATION_MECHANISM = "opencode-permissions"
-# Exact Bash commands of the sanctioned #1695 managed-block refresh. Kept
-# literal and wildcard-free: each allow entry is the complete rule and can
-# never match arbitrary shell commands or file edits.
-_CLAUDE_SANCTIONED_REGEN_FLAG = "--regenerate-managed-blocks"
-_CLAUDE_SANCTIONED_REGEN_COMMANDS = (
-    f"python scripts/sync.py {_CLAUDE_SANCTIONED_REGEN_FLAG}",
-    f"python3 scripts/sync.py {_CLAUDE_SANCTIONED_REGEN_FLAG}",
-    f"python .agent-meta/scripts/sync.py {_CLAUDE_SANCTIONED_REGEN_FLAG}",
-    f"python3 .agent-meta/scripts/sync.py {_CLAUDE_SANCTIONED_REGEN_FLAG}",
+# Arguments of the sanctioned sync.py runs: managed-block refresh (#1695) and the
+# /update-meta full sync (#1735). Every allow entry is a complete literal. Never
+# add wildcards, chaining/redirects, destructive flags (--force, --restore,
+# --init, ...) or Edit/Read/Write entries.
+_CLAUDE_SANCTIONED_SYNC_ARGS = (
+    " --regenerate-managed-blocks",
+    "",
+    " --config .meta-config/project.yaml",
+    " --only-variables",
 )
 
 
@@ -737,23 +738,31 @@ def validate_managed_claude_deny(
     ]
 
 
-def claude_sanctioned_allow_entries() -> list[str]:
-    """Exact Claude ``permissions.allow`` entries for #1695 regeneration.
+def claude_sanctioned_allow_entries(*, self_host: bool = False) -> list[str]:
+    """Exact Claude ``permissions.allow`` entries for sync.py (#1695, #1735, ADR-0022).
 
-    Only the narrow managed-block refresh command is allow-listed, in the four
-    supported invocation variants (``python``/``python3`` × ``scripts/sync.py``
-    and the ``.agent-meta/scripts/sync.py`` submodule path). No wildcards and
-    no Edit/Read allow on ``AGENTS.md``.
+    Consumers get the ``.agent-meta/`` submodule path only: a root
+    ``scripts/sync.py`` there is the consumer's own script and must stay subject
+    to review. ``self_host`` adds the root path, where that file is the framework
+    sync itself (accepted self-modification risk, see ADR-0022).
     """
-    return [f"Bash({command})" for command in _CLAUDE_SANCTIONED_REGEN_COMMANDS]
+    prefixes = (".agent-meta/", "") if self_host else (".agent-meta/",)
+    return [
+        f"Bash({python} {prefix}scripts/sync.py{args})"
+        for prefix in prefixes
+        for python in ("python", "python3")
+        for args in _CLAUDE_SANCTIONED_SYNC_ARGS
+    ]
 
 
 def _merge_claude_managed_allow(
     permissions: dict,
     state_path: Path,
     log: SyncLog,
+    *,
+    self_host: bool,
 ) -> list[str] | None:
-    """Merge the narrow #1695 allow entries into ``permissions.allow``.
+    """Merge the sanctioned sync.py allow entries into ``permissions.allow``.
 
     Previously managed entries are removed first; existing user entries keep
     their relative order and are never claimed. A desired entry that already
@@ -766,7 +775,7 @@ def _merge_claude_managed_allow(
         entry for entry in _read_state(state_path, _STATE_CLAUDE_ALLOW_KEY)
         if isinstance(entry, str)
     ]
-    desired = claude_sanctioned_allow_entries()
+    desired = claude_sanctioned_allow_entries(self_host=self_host)
     raw = permissions.get("allow")
     if raw is None:
         current: list = []
@@ -822,6 +831,7 @@ def _sync_claude_isolation(
     log: SyncLog,
     dry_run: bool,
     provider: str,
+    agent_meta_root: Path | None = None,
 ) -> None:
     """Inject/replace provider isolation entries in .claude/settings.json.
 
@@ -834,9 +844,9 @@ def _sync_claude_isolation(
     - Read existing settings.json; skip on parse error (data-loss guard).
     - Remove old managed deny entries from permissions.deny.
     - Append new managed entries; write settings.json + state file.
-    - Merge the exact narrow #1695 ``permissions.allow`` entries for the
-      managed-block refresh command into ``permissions.allow`` (user entries
-      preserved, tracked in the ``claude-allow`` state namespace).
+    - Merge the exact sync.py allow entries (#1695, #1735) into
+      ``permissions.allow`` (user entries preserved, tracked in the
+      ``claude-allow`` state namespace); root-path entries only when self-hosting.
 
     Deny forms: a hard foreign dir becomes ``Read(<glob>)`` + ``Edit(<glob>)``
     (read+write denied), an analysis-exception dir becomes ``Edit(<glob>)``
@@ -875,7 +885,14 @@ def _sync_claude_isolation(
     # here would make the two writers reorder each other on every run and
     # `--check` would never be clean. A deny list has no order semantics.
     permissions["deny"] = new_managed + user_deny
-    managed_allow = _merge_claude_managed_allow(permissions, state_path, log)
+    # Same path comparison as AGENT_META_REL_PATH == "": the framework checkout is
+    # the project itself. Unknown root -> consumer (fail closed).
+    self_host = (
+        agent_meta_root is not None
+        and Path(agent_meta_root).resolve() == Path(project_root).resolve()
+    )
+    managed_allow = _merge_claude_managed_allow(
+        permissions, state_path, log, self_host=self_host)
 
     settings_content = json.dumps(existing, indent=2, ensure_ascii=False) + "\n"
     rel_settings = ".claude/settings.json"
@@ -966,6 +983,7 @@ def _sync_opencode_isolation(
     log: SyncLog,
     dry_run: bool,
     provider: str,
+    _agent_meta_root: Path | None = None,
 ) -> None:
     """Inject/replace provider isolation entries in opencode.json.
 
@@ -2924,6 +2942,7 @@ def _sync_gemini_isolation(
     log: SyncLog,
     dry_run: bool,
     _provider: str,  # dispatch-table signature; this writer needs no provider data
+    _agent_meta_root: Path | None = None,
 ) -> None:
     """Generate .gemini/policies/provider-isolation.toml with one rule per path.
 
@@ -2987,6 +3006,7 @@ def _sync_continue_isolation(
     log: SyncLog,
     dry_run: bool,
     _provider: str,  # dispatch-table signature; this writer needs no provider data
+    _agent_meta_root: Path | None = None,
 ) -> None:
     """Generate .continue/rules/provider-isolation.md (soft guidance, no native hard block)."""
     target_path = safe_path(project_root, _CONTINUE_ISOLATION_FILE)

@@ -1941,6 +1941,20 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
   ``context-hashes.json`` or golden changed; ``AC01_EXCEPTIONS`` is NOT
   extended.
 
+- Issue #1735 (``/update-meta`` renders ``{{AGENT_META_REL_PATH}}scripts/sync.py``; exact
+  full-sync allows in the Claude settings template): **8 of 1384 hashes changed; 0
+  added/removed** -- the 7 ``update-meta`` command renders and
+  ``Claude/.claude/settings.json``. Manifest regenerated with ``--write``;
+  ``AC01_EXCEPTIONS`` is NOT extended. AC-T4 ``ac01-baseline`` digest
+  ``48cf39d6..`` -> ``d4a1e850..``.
+
+- ADR-0022 / Issue #1735 (root ``scripts/sync.py`` allows only in the self-host
+  checkout; none in the settings template, including the root #1695 entries):
+  **8 of 1384 hashes changed; 0 added/removed** -- the same key set as the #1735
+  rebaseline above. ``AC01_EXCEPTIONS`` is NOT extended. AC-T4 ``ac01-baseline``
+  digest ``d4a1e850..`` -> ``35ff6b93..``. ``test_t9_rebaseline_scope`` is red
+  until the manifest is committed.
+
 - Issue #1680 (hook-target enforcement status; ``fix/1680-hook-target-enforcement``):
   ``--init``/``--fill-defaults`` now materialize the deterministic
   ``provider-options.Gemini.surface-profile: gemini-cli`` default for provider

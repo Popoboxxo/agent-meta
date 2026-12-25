@@ -25,6 +25,7 @@
 - **Fleet audit: fewer `auth_oidc ok` lines (behaviour change):** a GET is audited at most once per subject and role level every 15 minutes; every POST is still audited.
 
 ### Fixed
+- **`/update-meta` under Claude auto mode (#1735):** exact, wildcard-free allows for the plain full sync `python|python3 .agent-meta/scripts/sync.py` (also with `--config .meta-config/project.yaml` or `--only-variables`); the command now renders the submodule path. The root path `scripts/sync.py` is allowed only in the agent-meta self-host checkout (ADR-0022), never in consumer projects; this also applies to the root `--regenerate-managed-blocks` allow (#1695). Deny rules are unchanged. Not yet live-tested.
 - **Auto GitHub release never publishes a pre-release tag as stable:** `v1.3.0b0`, `v1.3.0rc1` and `v1.3.0-rc1` are flagged as pre-release regardless of `pre_release_suffixes`.
 - **`--update-models` and Admin UI saves no longer modify the `.agent-meta` submodule;** the catalog hot-write opt-in is now read from the project instead of the framework.
 - **Host-local providers stay out of the framework registry:** the master run no longer feeds `opencode models` of the local machine into it; the ten `opencode/*` entries added that way are removed.

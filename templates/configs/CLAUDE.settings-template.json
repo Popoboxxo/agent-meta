@@ -1,10 +1,14 @@
 {
   "permissions": {
     "allow": [
-      "Bash(python scripts/sync.py --regenerate-managed-blocks)",
-      "Bash(python3 scripts/sync.py --regenerate-managed-blocks)",
       "Bash(python .agent-meta/scripts/sync.py --regenerate-managed-blocks)",
-      "Bash(python3 .agent-meta/scripts/sync.py --regenerate-managed-blocks)"
+      "Bash(python .agent-meta/scripts/sync.py)",
+      "Bash(python .agent-meta/scripts/sync.py --config .meta-config/project.yaml)",
+      "Bash(python .agent-meta/scripts/sync.py --only-variables)",
+      "Bash(python3 .agent-meta/scripts/sync.py --regenerate-managed-blocks)",
+      "Bash(python3 .agent-meta/scripts/sync.py)",
+      "Bash(python3 .agent-meta/scripts/sync.py --config .meta-config/project.yaml)",
+      "Bash(python3 .agent-meta/scripts/sync.py --only-variables)"
     ],
     "deny": [
       "Bash(rm -rf:*)",

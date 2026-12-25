@@ -511,8 +511,9 @@ Der freigegebene, enge Pfad ist der CLI-Befehl:
 
 Auflösung je Provider, ohne die Isolation aufzuweichen:
 
-- **Claude:** `.claude/settings.json` erhält exakt die vier `Bash(python[…] …)`
-  Allow-Einträge für `--regenerate-managed-blocks` (verwaltet im Companion-State
+- **Claude:** `.claude/settings.json` erhält exakte `Bash(python[…] …)`
+  Allow-Einträge für `--regenerate-managed-blocks` und den vollen Sync (siehe unten;
+  Root-Pfad `scripts/sync.py` nur im Self-Host; verwaltet im Companion-State
   `.claude/agent-meta-state.json`, Namespace `claude-allow`; bestehende
   User-Allow-Einträge bleiben erhalten und werden nicht dupliziert). Die
   Isolation-Denys bleiben unverändert. Es gibt kein pauschales `Bash(*)` und
@@ -525,6 +526,58 @@ Auflösung je Provider, ohne die Isolation aufzuweichen:
   Runtime-Gate-Plugin-Allowlist enthält delegierte Rollen, aber nicht den
   Orchestrator/Entry-Point; dieser bleibt für Shell/Edit gesperrt. Die
   Isolation-Denys für fremde Provider-Pfade bleiben aktiv.
+
+##### Voller Sync per `/update-meta` (#1735)
+
+Claude erhält zusätzlich Allows für den normalen, schreibenden Sync, jeweils mit
+`python` und `python3`. Consumer-Projekte erhalten ausschließlich den Submodul-Pfad
+`.agent-meta/scripts/sync.py`, denn ein `scripts/sync.py` in ihrer Wurzel wäre ein
+eigenes, ungeprüftes Skript:
+
+- `python3 .agent-meta/scripts/sync.py`
+- `python3 .agent-meta/scripts/sync.py --config .meta-config/project.yaml`
+- `python3 .agent-meta/scripts/sync.py --only-variables`
+
+Die Einträge enthalten keine Wildcards; `--dry-run`, `--force`, `--restore` usw. sind
+nicht freigegeben. Die Edit-/Read-Denys bleiben unverändert; `sync.py` ist der
+vorgesehene Schreiber der generierten Dateien.
+
+Was ein Eintrag abdeckt, entscheidet der Matcher von Claude Code, nicht die
+Zeichenfolge allein ([Doku](https://code.claude.com/docs/en/permissions)):
+
+- Verkettungen (`&&`, `;`, `|` …) werden zerlegt; jeder Teilbefehl braucht eine eigene
+  Freigabe oder muss als rein lesend gelten.
+- `cd` in ein Verzeichnis innerhalb des Arbeitsbereichs gilt als rein lesend. Der
+  relative Pfad kann danach auf ein anderes `sync.py` zeigen.
+- Wrapper wie `timeout`, `time`, `nice` und `nohup` werden vor dem Abgleich entfernt.
+- Umleitungsziele prüft Claude Code getrennt vom Befehl.
+
+Grenzen:
+
+- Projekt-Allows greifen erst nach bestätigtem Workspace-Trust.
+- `autoMode.classifyAllShell` hebt Bash-Allows auf; der Classifier entscheidet dann wieder.
+- Eine aktive Sandbox kann Schreibzugriffe unabhängig davon blockieren.
+- Die Einträge entstehen durch den Isolation-Sync (ab zwei aktiven Providern) bzw.
+  aus dem Settings-Template neuer Projekte. Bestehende Projekte brauchen dafür
+  einen ersten, manuell gestarteten Sync.
+- Der `orchestrator-guard`-Hook gilt zusätzlich: Im Strict-Modus bleibt der Befehl im
+  Main Chat trotz Allow blockiert und muss über den `orchestrator` laufen.
+- Nicht live im Auto Mode getestet.
+- Self-Hosting (ADR-0022): Nur wenn das Framework-Verzeichnis selbst die Projekt-Wurzel
+  ist, schreibt der Isolation-Sync zusätzlich dieselben Formen für `scripts/sync.py`.
+  Das Settings-Template enthält sie nicht. Akzeptiertes Risiko: Ein Agent oder
+  injizierter Prompt kann `scripts/sync.py` oder importierte Module ändern und den
+  vollen Sync danach ohne Classifier- oder Mensch-Freigabe starten. Die Freigabe gilt
+  nur für Claude Code; OpenCode-Topologie, Strict-Gate und `opencode.json` bleiben
+  unverändert. Der erste Sync im Ursprungsrepo muss manuell laufen.
+- Ein früher aus dem Template kopierter Root-Eintrag gilt als Nutzer-Eintrag und bleibt
+  stehen; Consumer entfernen ihn bei Bedarf von Hand.
+
+Manueller Weg bei Ablehnung: Der Nutzer führt den Befehl selbst aus (`! python3
+scripts/sync.py`, im Consumer `! python3 .agent-meta/scripts/sync.py`) oder
+ergänzt in `~/.claude/settings.json` eine Regel unter `autoMode.allow` (Liste mit
+`"$defaults"` als erstem Eintrag, sonst entfallen die Standardregeln).
+`autoMode` in Projekt-Settings wird vom Classifier ignoriert.
 
 ---
 

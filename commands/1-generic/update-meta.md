@@ -27,8 +27,16 @@ Re-sync all agents, rules, commands, and hooks from the current agent-meta templ
 
 1. Run sync:
    ```bash
-   python scripts/sync.py $ARGUMENTS
+   python3 {{AGENT_META_REL_PATH}}scripts/sync.py $ARGUMENTS
    ```
+
+   Run it as a single command: no chaining, redirects or extra flags, and drop the
+   trailing space when there are no arguments. In Claude Code only this path without
+   arguments, with `--only-variables` or with `--config .meta-config/project.yaml`
+   is pre-approved; anything else, such as `--dry-run`, goes through the normal
+   permission check. `sync.py` is the intended writer of the generated files; hand
+   edits to them stay blocked. If the call is denied, stop and report it; never work
+   around the denial or disable the guard.
 
 2. Review sync.log for warnings or errors:
    ```bash
@@ -72,7 +80,7 @@ backup only appears when the rest of the static part actually changed.
 
 ### `--validate` is not a test gate
 
-`python scripts/sync.py --validate` validates configuration and template
+`python3 {{AGENT_META_REL_PATH}}scripts/sync.py --validate` validates configuration and template
 consistency (placeholders, roles, references). It does **not** run the test
 suite — run the tests separately when code changed:
 
