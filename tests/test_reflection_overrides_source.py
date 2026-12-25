@@ -36,19 +36,6 @@ def _consumer_config() -> dict:
     return config
 
 
-def test_agent_meta_own_override_differs_from_framework_default():
-    """Precondition of the leak: agent-meta's own config overrides the default."""
-    owner = load_config(_PROJECT_YAML)
-    override = (
-        (owner.get("reflection-pairs") or {})
-        .get("overrides", {})
-        .get("dev-review-loop", {})
-        .get("max_iterations")
-    )
-    assert override is not None
-    assert override != 3
-
-
 def test_consumer_without_overrides_gets_framework_default():
     """AC-51: no ``reflection-pairs`` -> MAX_ITERATIONS is the framework value."""
     variables, _ = build_variables(_consumer_config(), _AGENT_META_ROOT)

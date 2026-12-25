@@ -166,6 +166,22 @@ Anti-Recursion: Worker dürfen nicht an `orchestrator` zurück delegieren.
 
 
 
+# Modulgröße
+
+Die Grenze von 600 Zeilen je Modul gilt nur für neu angelegte Module.
+Bestehende längere Dateien müssen nicht aufgeteilt werden; anderslautende
+Größenangaben in Agentenvorlagen sind so zu lesen.
+
+
+
+# Nur eigene Dateien stagen
+
+Vor einem Commit nur die Dateien per Pfad stagen, die du selbst geändert hast
+(kein `git add -A`, `git add .` oder `git commit -a`) — parallele Agenten
+arbeiten im selben Arbeitsbaum.
+
+
+
 ## Speech-Mode
 
 # Kommunikationsstil: Short

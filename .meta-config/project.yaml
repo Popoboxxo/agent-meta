@@ -188,6 +188,8 @@ provider-options:
   Opencode:
     surface-version: v2
     experimental-subagent-depth: 3
+  Gemini:
+    surface-profile: gemini-cli
 speech-mode: short
 variables:
   PROJECT_NAME: agent-meta
@@ -235,7 +237,7 @@ variables:
     .meta-config/       # Projekt-Config dieses Repos (project.yaml)
     scripts/
       sync.py           # Agent-Generator
-      lib/              # Logik-Module (je <= 600 Zeilen)
+      lib/              # Logik-Module (neue Module je <= 600 Zeilen)
       admin-server.py   # Lokaler Admin-UI-Server
     external/           # Git Submodule (externe Skill-Repos)
     docs/guides/        # Anleitungen und Beispiel-Config
@@ -365,17 +367,17 @@ auto_commit:
   mode: auto
   triggers:
     - task-boundary
-    - file-count-threshold
-  file_count_threshold: 5
   secret_scan_mode: commit
 model-inherit-main-chat:
   Opencode: true
   Claude: false
 model-overrides: {}
+# Orchestrator on the powerful tier (Opus on Claude).
+tier-overrides:
+  orchestrator: powerful
 reflection-pairs:
   overrides:
     dev-review-loop:
-      max_iterations: 5
       enabled: true
 tier-preset: Normal
 provider-deactivation:
@@ -414,6 +416,20 @@ security:
           - tests/test_hook_mod_guards.py
         reason: "synthetic redaction fixture from #1594, not a credential"
 rules:
+  stage-own-files:
+    text: |
+      # Nur eigene Dateien stagen
+
+      Vor einem Commit nur die Dateien per Pfad stagen, die du selbst geändert hast
+      (kein `git add -A`, `git add .` oder `git commit -a`) — parallele Agenten
+      arbeiten im selben Arbeitsbaum.
+  module-size-limit:
+    text: |
+      # Modulgröße
+
+      Die Grenze von 600 Zeilen je Modul gilt nur für neu angelegte Module.
+      Bestehende längere Dateien müssen nicht aufgeteilt werden; anderslautende
+      Größenangaben in Agentenvorlagen sind so zu lesen.
   threat-model-4-questions:
     channel: skill
     skill-description: Use before public releases — answer the 4 threat-model questions
