@@ -1,0 +1,451 @@
+agent-meta-version: "2.0.0-beta.18"
+_comment: 'Szenarien-Katalog & Regressionstests fuer Framework-Aenderungen: tests/scenarios/
+  (registry.md + run.sh) -- bei neuen Features/Config-Optionen dort ein Szenario ergaenzen
+  (siehe rules/2-platform/agent-meta-conventions.md, Change Checklist).'
+provider-isolation-exceptions:
+  claude-expert:
+  - .claude/
+  - CLAUDE.md
+  gemini-expert:
+  - .gemini/
+  opencode-expert:
+  - .opencode/
+  - opencode.json
+  - AGENTS.md
+  continue-expert:
+  - .continue/
+  copilot-expert:
+  - .github/copilot/
+  mammouth-expert:
+  - .mammouth/
+ai-providers:
+- Claude
+- Opencode
+- Gemini
+dod-preset: rapid-prototyping
+# The full scenario catalog is enforced on tag pushes by CI
+# (.github/workflows/release-gate.yml). Locally the built-in `scenario-suite`
+# release gate keeps its header default (`enabled_by_default: false`); opt in
+# for a deliberate local release run via
+# `release-gates: { scenario-suite: { enabled: true } }`.
+# Volle Suite nur direkt vor einem PR oder in CI; waehrend der Implementierung nur betroffene Testdateien + sync.py --validate.
+rules-preset: lazy
+git:
+  platform: GitHub
+  remote-url: https://github.com/Popoboxxo/agent-meta
+  main-branch: main
+systems-engineering:
+  enabled: false
+knowledge-engine:
+  enabled: true
+  domain: internal-docs
+  bundle-path: knowledge
+  okf:
+    enforce-frontmatter: true
+    allowed-types:
+    - Concept
+    - Architecture
+    - API Reference
+    - Guide
+    - Session Conclusion
+    - Plan
+    - Spec
+    auto-index: true
+    auto-log: true
+  operations:
+    ingest:
+      auto-cross-reference: true
+      auto-index-update: true
+      batch-mode: true
+    query:
+      file-back-results: true
+    lint:
+      schedule: post-ingest
+      checks:
+      - broken-links
+      - missing-frontmatter
+      - stale-index
+      - orphaned-pages
+      - duplicate-concepts
+  search:
+    engine: index-only
+    mcp-server: ''
+  sources-dir: sources
+  wiki-dir: wiki
+spec-plan-workflow:
+  enabled: true
+  paths:
+    specs: docs/specs
+    plans: docs/plans
+    spikes: docs/spikes
+    legacy:
+    - docs/superpowers/specs
+    - docs/superpowers/plans
+  scan:
+    include:
+    - '*.md'
+    changed-files-only: true
+  index:
+    mode: knowledge-engine
+    fallback-index: docs/INDEX.md
+  archive:
+    mode: ask
+    agent: documenter
+    trigger: plan-complete
+    target: docs/plans/archive
+  external-system-override:
+    enabled: false
+    system: ''
+    note: ''
+platforms:
+- agent-meta
+plugins:
+  honcho:
+    enabled: false
+  playwright:
+    enabled: true
+  reqogniloom:
+    enabled: false
+  graphify:
+    enabled: true
+  viz-logger:
+    enabled: false
+roles:
+- orchestrator
+- developer
+- junior-developer
+- senior-developer
+- requirements
+- documenter
+- git
+- release
+- meta-feedback
+- ideation
+- planner
+- agent-meta-manager
+- agent-meta-scout
+- log-analyzer
+- feedback
+- code-reviewer
+- concept-reviewer
+- ui-ux-designer
+- api-specialist
+- design-system-architect
+- frontend-component-engineer
+- devops-engineer
+- performance-optimizer
+- explorer
+- export-manager
+- effort-estimator
+- bug-feature-analyzer
+- claude-expert
+- gemini-expert
+- opencode-expert
+- continue-expert
+- copilot-expert
+- prompt-engineer
+- e2e-tester
+- principal-developer
+- refactoring-specialist
+- technical-writer
+- tester
+- test-executor
+- validator
+- accessibility-specialist
+- data-engineer
+- docker
+- mammouth-expert
+- knowledge-curator
+- knowledge-ingestor
+- knowledge-querier
+- knowledge-linter
+- knowledge-indexer
+- knowledge-gardener
+- knowledge-migrator
+- dependency-auditor
+- incident-responder
+- intern-developer
+- concept-specifier
+- concept-architect
+- se-component-requirements
+- product-manager
+- app-lifecycle-governor
+project:
+  name: agent-meta
+  prefix: am
+  short: agent-meta
+hooks:
+  dod-push-check:
+    enabled: true
+  graphify-read-guard:
+    enabled: true
+  graphify-search-guard:
+    enabled: true
+provider-options:
+  Continue:
+    generate-prompts: true
+    prompt-mode: slim
+  Opencode:
+    surface-version: v2
+    experimental-subagent-depth: 3
+speech-mode: short
+variables:
+  PROJECT_NAME: agent-meta
+  PROJECT_DESCRIPTION: Zentrales Meta-Repository für die Standardisierung und Wiederverwendung
+    von Claude-Agenten-Rollen über alle Projekte hinweg.
+  PROJECT_GOAL: Generische Agent-Templates bereitstellen, die via sync.py in Zielprojekte
+    instanziiert werden. Einmal definieren, überall nutzen.
+  PLATFORM: Python CLI (sync.py)
+  RUNTIME: Python 3.x
+  LANGUAGE: Python 3, Markdown, YAML
+  PROJECT_LANGUAGES: Python, Markdown, YAML
+  COMMUNICATION_LANGUAGE: Deutsch
+  USER_INPUT_LANGUAGE: Deutsch
+  DOCS_LANGUAGE: Englisch
+  INTERNAL_DOCS_LANGUAGE: Deutsch
+  CODE_LANGUAGE: Englisch
+  AGENT_META_REPO: Popoboxxo/agent-meta
+  GIT_PLATFORM: GitHub
+  GIT_REMOTE_URL: https://github.com/Popoboxxo/agent-meta
+  GIT_MAIN_BRANCH: main
+  SYSTEM_DEPENDENCIES: '- Python: `>=3.9`'
+  SYSTEM_URLS: ''
+  BUILD_COMMAND: python scripts/sync.py
+  TEST_COMMAND: python3 scripts/sync.py --validate
+  TEST_COMMANDS: python scripts/sync.py --dry-run && python scripts/sync.py --validate && python3 -m pytest tests/ --basetemp={{PYTEST_BASETEMP}}
+  DEV_COMMANDS: |
+    python scripts/sync.py
+    python scripts/sync.py --dry-run
+  DEV_STACK_START: (kein Dev-Stack)
+  DEV_STACK_RELOAD: (kein Dev-Stack)
+  PROJECT_CONTEXT: agent-meta ist ein Git-Repository das als Submodul in Projekte
+    eingebunden wird. Es stellt standardisierte Claude-Agenten-Templates bereit (1-generic,
+    2-platform, 0-external) und generiert via sync.py projektfertige Agenten-Dateien
+    in .claude/agents/. Das Repo verwendet sich selbst — die hier generierten Agenten
+    koordinieren die Weiterentwicklung von agent-meta.
+  PROJECT_STRUCTURE: |
+    agents/
+      0-external/       # Wrapper-Template für externe Skills
+      1-generic/        # Universelle Agent-Templates
+      2-platform/       # Plattform-Overrides (z.B. sharkord, homeassistant, agent-meta)
+    config/             # Framework-Config (role-defaults, dod-presets, Schemas)
+    rules/              # Rules (1-generic, 2-platform)
+    hooks/              # Hook-Skripte (1-generic)
+    snippets/           # Sprachspezifische Code-Snippets (tester/, developer/)
+    .meta-config/       # Projekt-Config dieses Repos (project.yaml)
+    scripts/
+      sync.py           # Agent-Generator
+      lib/              # Logik-Module (je <= 600 Zeilen)
+      admin-server.py   # Lokaler Admin-UI-Server
+    external/           # Git Submodule (externe Skill-Repos)
+    docs/guides/        # Anleitungen und Beispiel-Config
+    docs/ui/            # UI Assets
+      architecture/     # Architektur-Diagramme (Mermaid)
+      admin-ui.html     # Admin-UI Frontend
+    docs/specs/         # Feature-Specs (Spec/Plan-Workflow, §5.1)
+    docs/plans/         # Feature-Pläne + archive/ (docs/plans/README.md)
+    docs/spikes/        # Wegwerf-Untersuchungen (explorer-Spike-Modus, F10)
+    tests/              # Test-Suite (automated, manual, orchestration)
+  ENTRY_POINT_PATTERN: scripts/sync.py — Haupt-CLI für Agent-Generierung
+  KEY_PATTERNS: |
+    - Agent-Templates haben YAML-Frontmatter (name, version, description, tools)
+    - Platzhalter in doppelten geschweiften Klammern (GROSS_NAME) werden von sync.py substituiert
+    - Extensions (.claude/3-project/*-ext.md) werden vom Agenten zur Laufzeit gelesen
+    - Snippet-Dateien haben eigenes YAML-Frontmatter (snippet, version, language, runtime)
+  ARCHITECTURE: |
+    agents/
+      0-external/  1-generic/  2-platform/
+    scripts/sync.py  scripts/admin-server.py
+    snippets/tester/ snippets/developer/
+    external/<repo>/
+    tests/  docs/architecture/  docs/ui/admin-ui.html
+  CODE_CONVENTIONS: |
+    - Python: PEP 8, snake_case, klare Funktionsnamen
+    - Keine externen Python-Dependencies außer Stdlib (einzige dokumentierte Runtime-Ausnahme: PyYAML, siehe docs/adr/0001-pyyaml-runtime-ausnahme.md)
+    - Markdown-Dateien: GitHub Flavored Markdown
+    - YAML Frontmatter in allen Agent-Templates
+    - Provider-Unterschiede im Syncer-Code über Config-Keys/Capability-Flags ausdrücken, nie über `if provider == "Name"` (siehe `provider-agnostic`-Skill)
+  EXTRA_DONTS: |
+    - KEIN manuelles Bearbeiten von .claude/agents/ (generierter Output)
+    - KEINE Breaking Changes ohne Major-Version-Bump
+    - KEINE neuen Platzhalter ohne Eintrag in agent-meta.config.example.yaml
+  CODE_QUALITY_RULES: |
+    - sync.py muss nach jeder Änderung mit --dry-run fehlerfrei laufen
+    - Alle neuen Platzhalter müssen in agent-meta.config.example.yaml dokumentiert sein
+    - Änderungs-Workflow: Einfacher Wert -> project.yaml, Projektwissen -> 3-project-ext, Neue Rolle -> 1-generic, Neuer Skill -> sync.py --add-skill
+    - pytest-Basetemp NIE im Arbeitsbaum — Aufruf: --basetemp={{PYTEST_BASETEMP}} (Quelle: repo_containment.tmp-sink.system-temp-exception); Repo-Kopien in Tests müssen .tmp/ ausschließen und Symlinks unverfolgt kopieren (siehe docs/concepts/repo-containment-prison-mode.md §5.5)
+  TESTER_SNIPPETS_PATH: ''
+  DEVELOPER_SNIPPETS_PATH: ''
+  BUILD_COMMANDS: python scripts/sync.py
+  REQ_CATEGORIES: |
+    - Framework-Features (sync.py, neue Agenten-Rollen, Variablen)
+    - Agenten-Templates (Workflows, Sprach-Sektionen, Versionierung)
+    - Entwickler-Experience (Howto, Beispiele, Doku)
+  SERVICE_NAME: (kein Service)
+  CONTAINER_NAME: (kein Container)
+  PRIMARY_PORT: ''
+  EXTRA_PORTS: ''
+  DOCKER_STACKS_OVERVIEW: (kein Docker-Stack)
+  EXTRA_VOLUMES: ''
+  EXTRA_VOLUME_DEFINITIONS: ''
+  EXTRA_ENV_VARS: ''
+  EXTRA_STARTUP_INFO: ''
+  HOST_LAN_IP: ''
+  BUILD_OUTPUT: (kein Build-Artifact — generierter Output liegt im Zielprojekt)
+  ARTIFACT_ZIP_CMD: ''
+  ARTIFACT_TAR_CMD: ''
+  GH_ASSETS: ''
+  REQUIRED_BINARIES_SECTION: Keine externen Binaries erforderlich.
+  BINARY_INSTALL_STEPS: ''
+  REQUIRED_BINARY_NAMES: (keine)
+  BUILD_SYSTEM_NOTES: sync.py generiert .claude/agents/ im Zielprojekt — kein Build-Artifact
+    im Meta-Repo selbst.
+  VERSION_DIST_BEHAVIOUR: 'Release: 1. version in Frontmatter erhöhen, 2. CHANGELOG.md
+    aktualisieren, 3. VERSION + README.md setzen, 4. git commit & tag.'
+se-export:
+  type: markdown
+  output_dir: docs/se
+gitignore:
+  ignore-provider-dirs: true
+test-repo:
+  enabled: true
+  path: ../agent-meta-test
+  env-var: AGENT_META_TEST_REPO
+max-parallel-agents: 4
+context_file:
+  mode: compact
+  max_lines: 250
+  # AGENTS.md measured at 310 lines after the #844 compaction (was 575) —
+  # still above the strict 250 limit, mostly the Agent Directory table
+  # (one row per active role). Acknowledged rather than raising max_lines,
+  # which would blunt the warning for every future project (2026-10-06).
+  oversize_acknowledged: true
+  auto_generate: true
+orchestrator:
+  direct-dispatch-enabled: true
+  unknown-fallback:
+    meta-feedback: true
+    main-chat: true
+    ask-user: false
+  checkpointing: true
+  native-extensions:
+    enabled: true
+  handoff:
+    protocol: a2a-v1
+  mode: strict
+  topology: subagent
+  delegation:
+    max_depth: 10
+viz:
+  enabled: false
+  mode: 'off'
+  event_log: .meta-viz/events.jsonl
+  server:
+    port: 8765
+    timeout_sec: 300
+  mcp:
+    port: 9090
+  report:
+    retention_days: 7
+    session_timeout_min: 5
+admin-ui:
+  enabled: true
+  port: 7420
+  auto-sync-on-save: false
+  watch-config: false
+analysis:
+  enabled: false
+quality-pipelines:
+  overrides:
+    se-cascade:
+      enabled: false
+  custom-pipelines: {}
+model-override-all: {}
+auto_commit:
+  mode: auto
+  triggers:
+    - task-boundary
+    - file-count-threshold
+  file_count_threshold: 5
+  secret_scan_mode: commit
+model-inherit-main-chat:
+  Opencode: true
+  Claude: false
+model-overrides: {}
+reflection-pairs:
+  overrides:
+    dev-review-loop:
+      max_iterations: 5
+      enabled: true
+tier-preset: Normal
+provider-deactivation:
+  enabled: false
+  mode: all
+  backup-dir: .backup/provider-deactivation
+backup:
+  enabled: true
+  dir: .backup/agent-meta
+  retention:
+    max_backups: 10
+    max_age_days: 30
+  auto-backup-before-sync: false
+environments: {}
+model-source-preference:
+  Claude: modelsdev
+  Opencode: modelsdev
+se-focus: false
+debug-mode: false
+allow-committed-secrets: false
+# Secret-Scan-Allowlist (SPEC-secret-scan-allowlist): the synthetic `sk-live-...`
+# values in three test modules make `sync.py --scan-staged` block any commit that
+# merely touches those fixtures. Deliberately narrow: no `tests/**` or `docs/**`
+# glob, every exemption is a value regex bound to the exact file that carries the
+# fixture, so a real credential anywhere else still blocks (fail-closed).
+security:
+  secret-scan-allow:
+    patterns:
+      - regex: '^secret = "sk-live-[0-9a-f]{16}$'
+        paths:
+          - tests/test_security_1593_1594_sec_lib.py
+        reason: "synthetic masking fixture from #1594, not a credential"
+      - regex: '^Bearer\ssk-live-[A-Za-z0-9]+$'
+        paths:
+          - tests/test_mcp_stale_servers_key.py
+          - tests/test_hook_mod_guards.py
+        reason: "synthetic redaction fixture from #1594, not a credential"
+rules:
+  threat-model-4-questions:
+    channel: skill
+    skill-description: Use before public releases — answer the 4 threat-model questions
+      (what are you building, what could go wrong, mitigations, consequences).
+  security-paved-roads:
+    channel: skill
+    skill-description: Use before commits, deploys and new features — security paved-road
+      block catalog (auth-flow, dependency-check, secret-scanning, ...) and enforcement
+      points.
+conventions-preset: default
+conventions:
+  ci:
+    workflow_naming:
+      enabled: true
+repo_containment:
+  enabled: true
+  # Issue #1415 (ADR 0006; amended #1593): harness scratchpad +
+  # additionalDirectories as extra write roots, only strictly below /tmp,
+  # /var/tmp or $TMPDIR. Sources must be user-level/managed settings outside
+  # the repo; repo-local sources and sources resolving into system temp or an
+  # extra root (agent-writable) are rejected by the sync validator and hook.
+  allow-harness-scratchpad: true
+  extra-roots-sources:
+    - ~/.claude/settings.json
+    - /etc/claude-code/managed-settings.json
+  tmp-sink:
+    enabled: true
+    gitignore: true
+    cleanup: manual
+    system-temp-exception:
+      enabled: true
+      reason: "pytest basetemp must stay outside the repo (ancestor collision, 13 failures 2026-09-20)"
+      pytest-basetemp: true
+      toolchain-caches: false
+      temp-root: /var/tmp

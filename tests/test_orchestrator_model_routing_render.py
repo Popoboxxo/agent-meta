@@ -212,7 +212,7 @@ def test_pool_truncates_full_budget():
 
 def _routing_config(**orchestrator: object) -> dict:
     """Repo config with explicit ``orchestrator`` routing overrides."""
-    config = load_config(_REPO_ROOT / ".meta-config" / "project.yaml")
+    config = load_config(_REPO_ROOT / "tests" / "fixtures" / "golden-config" / "project.yaml")
     merged = dict(config)
     merged["orchestrator"] = {**(config.get("orchestrator") or {}), **orchestrator}
     return merged

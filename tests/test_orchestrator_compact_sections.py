@@ -153,7 +153,7 @@ def _render_orchestrator(profile, project_root: Path):
     ``profile`` is the ``context-profile`` axis value or ``None`` for the
     default (no opt-in). Writes only into ``project_root`` (a temp dir).
     """
-    config = load_config(_REPO_ROOT / ".meta-config" / "project.yaml")
+    config = load_config(_REPO_ROOT / "tests" / "fixtures" / "golden-config" / "project.yaml")
     if profile is not None:
         config = {**config, "context-profile": profile}
     project_root.mkdir(parents=True, exist_ok=True)

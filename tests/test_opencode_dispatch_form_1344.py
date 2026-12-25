@@ -74,7 +74,7 @@ def _render_orchestrator(
     from scripts.lib.providers import load_providers_config
 
     project_root.mkdir(parents=True, exist_ok=True)
-    config = load_config(agent_meta_root / ".meta-config" / "project.yaml")
+    config = load_config(REPO_ROOT / "tests" / "fixtures" / "golden-config" / "project.yaml")
     template = (agent_meta_root / "agents" / "1-generic" / "orchestrator.md").read_text(
         encoding="utf-8"
     )

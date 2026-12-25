@@ -560,7 +560,7 @@ def render_orchestrator(
     project_root = Path(project_root)
     project_root.mkdir(parents=True, exist_ok=True)
 
-    config = copy.deepcopy(load_config(_REPO_ROOT / ".meta-config" / "project.yaml"))
+    config = copy.deepcopy(load_config(_REPO_ROOT / "tests" / "fixtures" / "golden-config" / "project.yaml"))
     orchestrator_cfg = dict(config.get("orchestrator") or {})
     if topology is _UNSET:
         orchestrator_cfg.pop("topology", None)
