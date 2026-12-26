@@ -52,13 +52,13 @@ Reihenfolge 1a: Task 1 (eigener PR, sofort lieferbar, hängt an nichts aus 1b). 
 
 **Interfaces:** IC-5, IC-6, IC-7, IC-8 · AC-10 bis AC-14, AC-35, AC-36
 
-**Agent:** developer · **Depends on:** none · vorher O-3 entscheiden
+**Agent:** developer · **Depends on:** none · O-3 entschieden (ja) · **Status: erledigt** (Commit `9a743188`)
 
-- [ ] Test (rot): Unterprojekt in `tmp_path`-Repo mit verwaltetem Hook, alle drei Modi liefern `skipped`, Hook byte-gleich; externes `core.hooksPath`; gesetztes `GIT_DIR`.
-- [ ] `repo_scope`, bereinigte Git-Umgebung, Warnungen nach IC-6 und IC-7, Prompt-Text in `build_variables`.
-- [ ] Szenario-Test auf `tmp_path`; andere Tests suchen, die Projekte innerhalb des Repos ohne eigenes `.git` syncen.
-- [ ] CHANGELOG mit Hinweis zu verwaisten Eltern-Hooks und verwaisten Hooks in externem `core.hooksPath`.
-- [ ] Commit `fix: manage pre-commit hook only at the git root`.
+- [x] Test (rot): Unterprojekt in `tmp_path`-Repo mit verwaltetem Hook, alle drei Modi liefern `skipped`, Hook byte-gleich; externes `core.hooksPath`; gesetztes `GIT_DIR`.
+- [x] `repo_scope`, bereinigte Git-Umgebung, Warnungen nach IC-6 und IC-7, Prompt-Text in `build_variables`.
+- [x] Szenario-Test auf `tmp_path`; andere Tests suchen, die Projekte innerhalb des Repos ohne eigenes `.git` syncen.
+- [x] CHANGELOG mit Hinweis zu verwaisten Eltern-Hooks und verwaisten Hooks in externem `core.hooksPath`.
+- [x] Commit `fix: manage pre-commit hook only at the git root`.
 
 ### Task 2: Sicherungsfunktion verschieben
 
@@ -66,10 +66,11 @@ Reihenfolge 1a: Task 1 (eigener PR, sofort lieferbar, hängt an nichts aus 1b). 
 - Modify: `scripts/lib/generated_file_drift.py`
 - Modify: `scripts/lib/commands.py`
 - Modify: `scripts/lib/gitignore.py`
-- Modify: `tests/test_commands_hard_error.py`
-- Modify: `tests/test_continue_command_hash_registration.py`
-
 - Modify: `scripts/lib/{external_tools_drift,artifact_status,artifact_locations,measure_coverage,sync_pipeline}.py`
+- Modify: `scripts/lib/context.py` (nur Docstring von `_free_backup_stamp`: nennt `commands._backup_project_owned_command`)
+- Modify: `tests/test_commands_hard_error.py`
+- Modify: `tests/test_gitignore_platform_defaults.py`
+- Modify: `tests/test_generated_file_drift.py` (Tests für Prune und Drift mit `.user-backup-*`)
 
 **Interfaces:** IC-1, IC-2 · AC-5, AC-9, AC-32, AC-4 (Commands)
 
@@ -78,7 +79,7 @@ Reihenfolge 1a: Task 1 (eigener PR, sofort lieferbar, hängt an nichts aus 1b). 
 - [ ] Test (rot): 60 Tage alte `.user-backup-*` übersteht den Prune; Command-Sicherung trägt den neuen Suffix; fehlgeschlagene Command-Sicherung über zwei Läufe; keine Injection-Drift-Warnung.
 - [ ] `_backup_project_owned_command` als `backup_user_original(..., label)` verschieben, Rückgabe `bool`; keine fremde Sicherung überschreiben; Commands bei `False` nicht schreiben und nicht indizieren.
 - [ ] `is_backup_name` einführen und alle Leser nach IC-2 umstellen, Gitignore-Zeile ergänzen, betroffene Gitignore-Tests nachziehen.
-- [ ] `tests/test_continue_command_hash_registration.py` nur ändern, wenn die Sicherung dort aus dem Command-Pfad stammt.
+- [ ] Docstring-Verweis in `context.py` auf `backup_user_original` umstellen.
 - [ ] Commit `fix: keep user original backups out of pruning`.
 
 ### Task 2a: Legacy-Cleanup nur mit Besitznachweis (vor Task 3)
@@ -87,7 +88,7 @@ Reihenfolge 1a: Task 1 (eigener PR, sofort lieferbar, hängt an nichts aus 1b). 
 - Modify: `scripts/lib/sync_pipeline.py`
 - Create: `tests/test_legacy_cleanup_ownership.py`
 - Modify: `tests/test_security_1592_containment.py`
-- Modify: `tests/test_issue_1020_gate_rollback.py` (falls betroffen)
+- Modify: `tests/test_issue_1020_gate_rollback.py` (`test_legacy_cleanup_of_removed_provider_rolls_back_gate` erwartet, dass das Agents-Verzeichnis mit markerloser Datei verschwindet)
 
 **Interfaces:** IC-15 · AC-26 bis AC-30
 
@@ -103,14 +104,18 @@ Reihenfolge 1a: Task 1 (eigener PR, sofort lieferbar, hängt an nichts aus 1b). 
 - Modify: `scripts/lib/agent_sync.py`
 - Modify: `scripts/lib/io.py`
 - Modify: `tests/test_agent_sync_helpers.py`
+- Modify: `tests/test_cleanup_preview_cli.py`
 
-**Interfaces:** IC-3 · AC-1 bis AC-4, AC-33, AC-34
+**Interfaces:** IC-3 · AC-1 bis AC-4, AC-33, AC-34, AC-45; AC-41 nur falls O-12 = ja
 
-**Agent:** senior-developer · **Depends on:** Task 2a · vorher O-2 entscheiden
+**Agent:** senior-developer · **Depends on:** Task 2a · **Gate:** vorher O-2 **und O-12** entscheiden
 
 - [ ] Test (rot): fremd, indiziert aber markerlos, mit Marker, Nicht-UTF-8, `dry_run`, fehlgeschlagene Sicherung über zwei Läufe.
+- [ ] Nur falls O-12 = ja (Empfehlung): Test (rot) für AC-2 (Ja-Fassung) und AC-41 (Hash abweichend, Hash fehlt, Hash gleich, `dry_run`, Sicherungsfehler, zweiter Lauf).
+- [ ] Nur falls O-12 = ja: in `_write_agent_file` den Hash-Stand (`_load_hashes`, `content_hash`) nach IC-3 prüfen und bei fehlendem oder abweichendem Eintrag `backup_user_original(..., label="agents")` rufen. Falls nein: diese beiden Schritte entfallen.
 - [ ] Markertest über alle Provider.
-- [ ] Besitzregel in `_write_agent_file` und `plan_agent_cleanup`; `is_unchanged` tolerant; betroffene Cleanup-Tests nachziehen.
+- [ ] Besitzregel in `_write_agent_file` und `plan_agent_cleanup` (bleibt rein); Warnung für indizierte markerlose Dateien in `_cleanup_stale_agents`; `is_unchanged` tolerant.
+- [ ] Cleanup-Tests nachziehen: `test_index_listed_phantom_deleted_with_restorable_backup` kehrt sich um (D-3 ersetzt AC-21/F-07), markerlose Fixtures bekommen Marker, wo sie als stale gelten sollen; Preview führt markerlose Dateien als `foreign`.
 - [ ] Ein Ende-zu-Ende-Sync auf `tmp_path` mit vorab angelegter eigener `developer.md`, zweiter Lauf ohne neue Sicherung.
 - [ ] Commit `fix: back up user agents before first overwrite`.
 
@@ -119,12 +124,13 @@ Reihenfolge 1a: Task 1 (eigener PR, sofort lieferbar, hängt an nichts aus 1b). 
 **Files:**
 - Modify: `scripts/lib/skills.py`
 - Create: `tests/test_inactive_skill_ownership.py`
+- Modify: `tests/test_rebaseline_measure_coverage.py`
 
-**Interfaces:** IC-4 · AC-6 bis AC-8, AC-23 bis AC-25, AC-39
+**Interfaces:** IC-4 · AC-6 bis AC-8, AC-23 bis AC-25, AC-39, AC-43, AC-44
 
 **Agent:** senior-developer · **Depends on:** Task 3 (gleiches Testmuster; nutzt `backup_user_original` aus Task 2)
 
-- [ ] Test (rot): eigene Datei und eigener Ordner bleiben; unveränderte generierte werden mit Sicherung entfernt, Ordner bleibt wegen der Sicherungen; Zusatzdatei; geänderte `SKILL.md`; vorab angelegter Altstand aus Index und Hash; fehlgeschlagene Sicherung; aktiver Skill ohne Repo; `dry_run` gleich; Skill-`role` gleich aktiver Rolle.
+- [ ] Test (rot): eigene Datei und eigener Ordner bleiben; unveränderte generierte werden mit Sicherung entfernt, Ordner bleibt wegen der Sicherungen; Zusatzdatei; geänderte `SKILL.md`; vorab angelegter Altstand aus Index und Hash; fehlgeschlagene Sicherung; aktiver Skill ohne Repo; `dry_run` gleich; Skill-`role` gleich aktiver Rolle (ohne Warnung); Ordner nur mit Sicherungen (ohne Warnung); Symlink auf `<role>.md` und `<skill>/` (Prüfung auf unaufgelöstem Pfad); Index-Inhalt nach AC-43.
 - [ ] Zweig `not _skill_is_active` umstellen: Wrapper über `cleanup_stale_managed_files(backup=True)`, Entry und `additional_files` erst nach `backup_user_original(..., label="skills")` löschen; `now_managed.add` hinter den Entry-Write.
 - [ ] Commit `fix: delete only owned files of inactive skills`.
 
@@ -134,25 +140,28 @@ Reihenfolge 1a: Task 1 (eigener PR, sofort lieferbar, hängt an nichts aus 1b). 
 - Modify: `scripts/lib/skills.py`
 - Create: `tests/test_deinit_skill_repo_guard.py`
 
-**Interfaces:** IC-16 · AC-31, AC-40
+**Interfaces:** IC-16 · AC-31, AC-40, AC-42
 
 **Agent:** developer · **Depends on:** Task 4 (gleiche Datei)
 
-- [ ] Test (rot): geänderte Datei, Stash, ungepushter Commit, sauberer Checkout, sauberer detached Pin ohne Remote-Ref.
-- [ ] Guard in `deinit_skill_repo` (`pinned_commit` von beiden Aufrufern), Commit `fix: keep skill repos with local work`.
+- [ ] Test (rot): geänderte Datei, Stash, ungepushter Commit, sauberer Checkout, sauberer detached Pin ohne Remote-Ref, ebenso mit Projekt-Override-Pin.
+- [ ] Guard in `deinit_skill_repo` (effektiver `pinned_commit` inklusive Override von beiden Aufrufern), Commit `fix: keep skill repos with local work`.
 
 ### Task 5: Doku und Abnahme
 
 **Files:**
 - Modify: `docs/guides/features/sync-concept.md`
 - Modify: `docs/guides/features/commands.md`
+- Modify: `docs/guides/setup/instantiate-project.md` (Zeile 67: "ohne Backup überschrieben")
+- Modify: `docs/guides/setup/upgrade-guide.md` (Zeile 11: Überschreiben aktiver Rollen)
 - Modify: `CHANGELOG.md`
 
-**Interfaces:** AC-1 bis AC-14, AC-23 bis AC-36, AC-39, AC-40
+**Interfaces:** AC-1 bis AC-14, AC-23 bis AC-36, AC-39 bis AC-45 (AC-41 nur falls O-12 = ja)
 
 **Agent:** documenter, danach validator · **Depends on:** Tasks 2 bis 4a (Task 1 bringt eigene Doku und Abnahme mit: volle Suite, `--validate`, Hook vor und nach dem Lauf prüfen)
 
 - [ ] `sync-concept.md`: Tabelle "Immer überschreiben" um Sicherung fremder Dateien und die Regel für inaktive Skills ergänzen; Grenzen aus Phase 2 benennen.
+- [ ] `instantiate-project.md` und `upgrade-guide.md`: fremde Dateien werden vor dem Überschreiben als `.user-backup-<ts>` gesichert.
 - [ ] CHANGELOG `[Unreleased]` → `### Fixed`.
 - [ ] Volle Suite und `python3 scripts/sync.py --validate`.
 - [ ] In diesem Checkout einmal syncen, Hook prüfen, Suite erneut, Hook erneut prüfen.
