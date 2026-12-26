@@ -329,8 +329,9 @@ def _skill_repo_is_disposable(
 ) -> bool:
     """False, with a warning, when removing the skill repo could lose local work.
 
-    Local work is any changed, untracked or ignored file, a stash, or a commit
-    that is on no remote ref. The pin does not count: fetched by SHA and checked
+    Local work is any changed, untracked or ignored file, a file hidden from
+    ``git status`` by an index flag, a stash, or a commit on no remote ref that
+    a branch, tag or reflog still reaches. The pin does not count: fetched by SHA and checked
     out detached it is on no remote ref either. Any doubt keeps the repo (#1742).
     """
     target_dir = root / local_path
@@ -363,13 +364,21 @@ def _skill_repo_is_disposable(
             ("changed, untracked or ignored files",
              ("status", "--porcelain", "--ignored", "--untracked-files=all")),
             ("a stash", ("stash", "list")),
-            ("unpushed commits", ("rev-list", "HEAD", "--branches", "--not", *pushed)),
+            ("unpushed commits", ("rev-list", "HEAD", "--branches", "--tags",
+                                  "--reflog", "--not", *pushed)),
         ):
             result = _git(target_dir, *args)
             if result.returncode != 0:
                 return keep(f"git {args[0]} failed: {result.stderr.strip()}")
             if result.stdout.strip():
                 return keep(f"it contains {what}")
+        # status hides edits to skip-worktree ("S") and assume-unchanged
+        # (lowercase tag) entries.
+        result = _git(target_dir, "ls-files", "-v")
+        if result.returncode != 0:
+            return keep(f"git ls-files failed: {result.stderr.strip()}")
+        if any(line[0] == "S" or line[0].islower() for line in result.stdout.splitlines()):
+            return keep("it contains skip-worktree or assume-unchanged files")
     except (OSError, subprocess.SubprocessError) as exc:
         return keep(f"it could not be checked ({type(exc).__name__}: {exc})")
     return True

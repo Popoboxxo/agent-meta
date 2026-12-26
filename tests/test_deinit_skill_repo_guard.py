@@ -103,8 +103,32 @@ def _commit_on_other_branch(repo: Path) -> None:
     _git(repo, "checkout", "-q", head)
 
 
+def _commit_only_in_reflog(repo: Path) -> None:
+    head = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "checkout", "-q", "--detach")
+    _commit(repo)
+    _git(repo, "checkout", "-q", head)
+
+
+def _commit_only_on_tag(repo: Path) -> None:
+    _commit_only_in_reflog(repo)
+    _git(repo, "tag", "wip", "HEAD@{1}")
+    _git(repo, "reflog", "expire", "--expire=now", "--all")
+
+
+def _skip_worktree(repo: Path) -> None:
+    _git(repo, "update-index", "--skip-worktree", "SKILL.md")
+    _edit(repo)
+
+
+def _assume_unchanged(repo: Path) -> None:
+    _git(repo, "update-index", "--assume-unchanged", "SKILL.md")
+    _edit(repo)
+
+
 @pytest.mark.parametrize("work", [
-    _edit, _untracked, _ignored, _stash, _commit, _commit_on_other_branch])
+    _edit, _untracked, _ignored, _stash, _commit, _commit_on_other_branch,
+    _commit_only_in_reflog, _commit_only_on_tag, _skip_worktree, _assume_unchanged])
 def test_local_work_is_kept(project, work):
     """AC-31, AC-53 (ignored file)."""
     had_modules = _modules(project).exists()
