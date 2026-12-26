@@ -239,6 +239,9 @@ run_one() {
     local tmp_dir log_dir dry_rc sync_rc val_rc assert_script assert_rc
 
     tmp_dir="$(mktemp -d)"
+    # A real project is a git root; without one the hook-dependent secret-scan
+    # text renders its manual variant (#1741).
+    git -C "$tmp_dir" init -q
     mkdir -p "$tmp_dir/.meta-config"
     cp "$CONFIGS_DIR/$name.project.yaml" "$tmp_dir/.meta-config/project.yaml"
     # The synthetic project fixture carries a canonical REQ-ID registry so the

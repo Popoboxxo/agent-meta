@@ -3842,7 +3842,7 @@ def _build_core_variables(
         normalize_authority_overrides,
         render_auto_commit_block,
     )
-    from .secret_scan import normalized_mode, resolve_secret_scan_mode
+    from .secret_scan import normalized_mode, repo_scope, resolve_secret_scan_mode
     from .commit_trailers import commit_violations, render_commit_trailers
 
     # commit.trailers (E-19): an invalid block yields no trailers (sync stays
@@ -3884,6 +3884,10 @@ def _build_core_variables(
             # schema type: integer -- 5.0 is valid, render it as 5.
             _threshold = int(_threshold)
         _secret_mode = normalized_mode(resolve_secret_scan_mode(config)[0])
+        # No hook gets installed outside the repo root, so do not claim one.
+        if (_secret_mode == "commit" and project_root is not None
+                and repo_scope(project_root) != "root"):
+            _secret_mode = "manual"
         _auto_commit_resolved = {
             "mode": _auto_commit_cfg.get("mode", "off"),
             "triggers": _auto_commit_cfg.get("triggers", []),

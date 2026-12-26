@@ -330,7 +330,7 @@ def test_without_model_range_only_the_two_named_ac1_deltas(tmp_path):
     assert all(
         "model_range" not in line
         for line in _routing_detail_lines(
-            load_config(_REPO_ROOT / ".meta-config" / "project.yaml"),
+            load_config(_REPO_ROOT / "tests" / "fixtures" / "golden-config" / "project.yaml"),
             tmp_path / "routing",
         )
     )
@@ -338,7 +338,7 @@ def test_without_model_range_only_the_two_named_ac1_deltas(tmp_path):
 
 def test_model_range_present_leaves_paragraph_unchanged_and_detail_clean(tmp_path):
     """IC-5: model_range enters neither the template nor the routing detail."""
-    base_config = load_config(_REPO_ROOT / ".meta-config" / "project.yaml")
+    base_config = load_config(_REPO_ROOT / "tests" / "fixtures" / "golden-config" / "project.yaml")
     with_range = dict(base_config)
     with_range["model_range"] = {
         size: dict(bounds) for size, bounds in MODEL_RANGE_DEFAULT.items()

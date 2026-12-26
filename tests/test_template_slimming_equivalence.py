@@ -1592,7 +1592,7 @@ def render_env(tmp_path_factory: pytest.TempPathFactory) -> RenderEnv:
     writing into the repository: the target root is a pytest temp directory.
     """
     tmp_root = tmp_path_factory.mktemp("slimming-equivalence")
-    config = load_config(_REPO_ROOT / ".meta-config" / "project.yaml")
+    config = load_config(_REPO_ROOT / "tests" / "fixtures" / "golden-config" / "project.yaml")
     variables, _warnings = build_variables(config, _REPO_ROOT, tmp_root)
     provider_config = load_providers_config(_REPO_ROOT)
     log = SyncLog()

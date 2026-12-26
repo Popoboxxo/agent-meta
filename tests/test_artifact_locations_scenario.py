@@ -3,8 +3,8 @@
 A single test drives the real CLI, the resolver, the generated data file, the
 consistency checker, the admin write guard, the migration dry-run and both
 routing hooks across eight phases A-H. Everything runs inside the sanctioned
-scratch root ``.tmp/scenario-artifacts-1186/`` which is cleared before and
-removed after the run (try/finally — no repo pollution).
+scratch root under ``tmp_path``, never inside the repository: a test project
+nested in the checkout once deleted the real ``pre-commit`` hook (#1741).
 
 All fixture content is synthetic and deterministic (fixed names/dates); no
 production data, no external services and no wall-clock-sensitive assertions.
@@ -50,7 +50,6 @@ _RUN_SH = _REPO_ROOT / "tests" / "scenarios" / "run.sh"
 _REGISTRY = _REPO_ROOT / "tests" / "scenarios" / "registry.md"
 _GUARD_HOOK = _REPO_ROOT / "hooks" / "1-generic" / "artifact-path-guard.sh"
 _BASH = shutil.which("bash") or "bash"
-_SCRATCH = _REPO_ROOT / ".tmp" / "scenario-artifacts-1186"
 
 _BASE_CONFIG = (
     'agent-meta-version: "1.1.0"\n'
@@ -74,9 +73,9 @@ _SCAFFOLD_DIRS = (
 )
 
 
-def _make_project(name: str, extra: str = "") -> Path:
+def _make_project(scratch: Path, name: str, extra: str = "") -> Path:
     """Create an isolated synthetic project inside the scratch root."""
-    project = _SCRATCH / name
+    project = scratch / name
     meta = project / ".meta-config"
     meta.mkdir(parents=True, exist_ok=True)
     (meta / "project.yaml").write_text(_BASE_CONFIG + extra, encoding="utf-8")
@@ -164,15 +163,16 @@ def _admin_guard_rejects_dotdot(project: Path) -> tuple[str, bytes]:
         sys.modules.pop(spec.name, None)
 
 
-def test_artifact_locations_end_to_end() -> None:
+def test_artifact_locations_end_to_end(tmp_path: Path) -> None:
     """Eight phases A-H cover the complete #1186 end-to-end contract."""
-    shutil.rmtree(_SCRATCH, ignore_errors=True)
+    scratch = tmp_path / "scenario"
     try:
-        _SCRATCH.mkdir(parents=True, exist_ok=True)
+        scratch.mkdir()
 
         # --- Phase A: default matrix, resolver, variables, allow-list,
         #     scaffold, migration dry-run, containment scratch, admin guard.
         project_a = _make_project(
+            scratch,
             "phase-a",
             "\nartifact-locations:\n  enabled: true\nspec-plan-workflow:\n  enabled: true\n",
         )
@@ -213,7 +213,7 @@ def test_artifact_locations_end_to_end() -> None:
         assert derived <= ph._BUILTIN_VARS
 
         # Alias migration dry-run prints the snippet but leaves the file untouched.
-        migrate_cfg = _SCRATCH / "phase-a" / ".meta-config" / "project-migrate.yaml"
+        migrate_cfg = scratch / "phase-a" / ".meta-config" / "project-migrate.yaml"
         migrate_cfg.write_text(
             _BASE_CONFIG + "repo_containment:\n  tmp-sink:\n    path: .tmp-aliased\n",
             encoding="utf-8",
@@ -250,7 +250,7 @@ def test_artifact_locations_end_to_end() -> None:
               "+ migration + scratch + admin guard OK")
 
         # --- Phase B: preset selection + project override attribution.
-        project_b = _make_project("phase-b", (
+        project_b = _make_project(scratch, "phase-b", (
             "\nartifact-locations:\n"
             "  enabled: true\n"
             "  preset: minimal\n"
@@ -270,7 +270,7 @@ def test_artifact_locations_end_to_end() -> None:
         print("PHASE B: preset + project override attribution OK")
 
         # --- Phase C: 9 SE classes, per-cell contrast and AC-11 gate.
-        project_c = _make_project("phase-c")
+        project_c = _make_project(scratch, "phase-c")
         cell_config = {
             "artifact-locations": {
                 "enabled": True,
@@ -293,7 +293,7 @@ def test_artifact_locations_end_to_end() -> None:
         assert path_req.endswith("/L3_Steuerung_Requirements.md")
         assert path_val != path_req
 
-        project_c_off = _make_project("phase-c-off", (
+        project_c_off = _make_project(scratch, "phase-c-off", (
             "\nsystems-engineering:\n  enabled: true\n"
             "artifact-locations:\n  enabled: true\n  classes:\n"
             '    se-requirements: {mode: "off"}\n'
@@ -303,7 +303,7 @@ def test_artifact_locations_end_to_end() -> None:
         assert "artifact-locations.se-required-off" in (refused.stdout + refused.stderr)
         assert "se-decomposition" in (refused.stdout + refused.stderr)
 
-        project_c_decomp = _make_project("phase-c-decomp", (
+        project_c_decomp = _make_project(scratch, "phase-c-decomp", (
             "\nsystems-engineering:\n  enabled: true\n"
             "artifact-locations:\n  enabled: true\n  classes:\n"
             '    se-decomposition: {mode: "off"}\n'
@@ -314,6 +314,7 @@ def test_artifact_locations_end_to_end() -> None:
 
         # --- Phase D: baseline-based legacy-write detection.
         project_d = _make_project(
+            scratch,
             "phase-d",
             "\nartifact-locations:\n  enabled: true\nspec-plan-workflow:\n  enabled: true\n",
         )
@@ -355,7 +356,7 @@ def test_artifact_locations_end_to_end() -> None:
         (project_d / "docs" / "estimates" / "new.md").write_text("new\n", encoding="utf-8")
         assert "docs/estimates/new.md" in _legacy_write_findings(project_d)
 
-        project_e = _make_project("phase-e", (
+        project_e = _make_project(scratch, "phase-e", (
             "\nartifact-locations:\n  enabled: true\n  classes:\n"
             "    analysis:\n      kind: [bogus]\n"
         ))
@@ -368,7 +369,7 @@ def test_artifact_locations_end_to_end() -> None:
         print("PHASE E: kind enum + legacy kind write OK")
 
         # --- Phase F: enabled:false is the exact legacy no-op.
-        project_f = _make_project("phase-f", "\nartifact-locations:\n  enabled: false\n")
+        project_f = _make_project(scratch, "phase-f", "\nartifact-locations:\n  enabled: false\n")
         sync_f = _run_sync(project_f)
         assert sync_f.returncode == 0, sync_f.stderr
         for rel in ("docs/specs", "docs/plans", "docs/spikes"):
@@ -413,7 +414,7 @@ def test_artifact_locations_end_to_end() -> None:
         print("PHASE H: scenario 99 catalog + reserved IDs 94-98 OK")
 
     finally:
-        shutil.rmtree(_SCRATCH, ignore_errors=True)
+        shutil.rmtree(scratch, ignore_errors=True)
 
 
 def has_line_starting(text: str, prefix: str) -> bool:

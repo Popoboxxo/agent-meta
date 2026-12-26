@@ -2544,6 +2544,7 @@ def _sync_stage_secret_scan_hook(agent_meta_root, project_root, config, args, lo
         SCAN_COMMAND,
         install_commit_hook,
         normalized_mode,
+        repo_scope,
         resolve_secret_scan_mode,
     )
 
@@ -2567,6 +2568,17 @@ def _sync_stage_secret_scan_hook(agent_meta_root, project_root, config, args, lo
             "secret-scan: a foreign pre-commit hook exists and is not overwritten; "
             f"integrate '{SCAN_COMMAND}' into it or set auto_commit.secret_scan_mode: off"
         )
+    elif action == "skipped" and mode == "commit":
+        scope = repo_scope(project_root)
+        if scope == "nested":
+            log.warning(
+                "secret-scan: no pre-commit hook installed: project root is not the "
+                f"root of a Git repository; run `{SCAN_COMMAND}` manually or configure "
+                "the scan in the parent repository")
+        elif scope == "shared-hooks":
+            log.warning(
+                "secret-scan: no pre-commit hook installed: core.hooksPath points "
+                f"outside this repository; add `{SCAN_COMMAND}` to that hook manually")
 
 
 def _sync_stage_auto_commit_allowlist(agent_meta_root, project_root, config, args, log, active_set) -> None:

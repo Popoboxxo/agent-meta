@@ -30,8 +30,7 @@
   "secret_scan": true,
   "secret_scan_mode": "commit",
   "triggers": [
-    "task-boundary",
-    "file-count-threshold"
+    "task-boundary"
   ],
   "version": 2
 }

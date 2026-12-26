@@ -32,6 +32,7 @@ graphify-out/
 .opencode/mcp.local.json
 .tmp/
 /.claude/*
+/.claude/3-project/*
 /.gemini/
 /.opencode/
 AGENTS.personal.md
@@ -39,6 +40,8 @@ CLAUDE.local.md
 CLAUDE.personal.md
 agent-meta.config.yaml.local
 sync.log
+!/.claude/3-project/
+!/.claude/3-project/rules/
 !/.claude/agent-memory/
 # --- end agent-meta managed ---
 # Added by code-review-graph

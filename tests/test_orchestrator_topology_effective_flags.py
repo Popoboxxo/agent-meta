@@ -63,6 +63,7 @@ from __future__ import annotations
 import ast
 import inspect
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -559,8 +560,10 @@ def render_orchestrator(
 
     project_root = Path(project_root)
     project_root.mkdir(parents=True, exist_ok=True)
+    # A consumer project is a Git root; otherwise no hook prose is rendered.
+    subprocess.run(["git", "init", "-q"], cwd=project_root, check=True)
 
-    config = copy.deepcopy(load_config(_REPO_ROOT / ".meta-config" / "project.yaml"))
+    config = copy.deepcopy(load_config(_REPO_ROOT / "tests" / "fixtures" / "golden-config" / "project.yaml"))
     orchestrator_cfg = dict(config.get("orchestrator") or {})
     if topology is _UNSET:
         orchestrator_cfg.pop("topology", None)

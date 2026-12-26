@@ -889,13 +889,13 @@ def _t9_line_with(lines, fragment):
 
 
 def _t9_all_render(tmp_path):
-    """Render the four roles with the real project config (default all mode)."""
+    """Render the four roles with the golden fixture config (default all mode)."""
     from scripts.lib.config import build_variables, load_config
     from scripts.lib.providers import load_providers_config
     from scripts.lib.log import SyncLog
     from scripts.lib.agent_sync import sync_agents_for_provider
 
-    config = load_config(_ROOT / ".meta-config" / "project.yaml")
+    config = load_config(_ROOT / "tests" / "fixtures" / "golden-config" / "project.yaml")
     variables, _warnings = build_variables(config, _ROOT, tmp_path)
     log = SyncLog()
     sync_agents_for_provider(
@@ -947,7 +947,8 @@ def test_all_prose_matches_golden(tmp_path):
 #: the legitimate rebaseline lands in the same commit as the change that
 #: causes it, so a `base..HEAD` diff cannot distinguish an approved rebaseline
 #: from later drift. A content pin keeps the guard meaningful in both layouts.
-_GOLDEN_CORPUS_SHA256 = "435dca8e5b46d7aaf38801a0c18923e1ca36d0e1a090a3f0f9507caf4fa67eb0"
+# Latest advance: slimming-golden README recipe only; no golden output byte changed.
+_GOLDEN_CORPUS_SHA256 = "b0b7344a508eb9aa41cfb9ca930db8ccaa4faaebe1349160f337d3815e7d7b22"
 
 
 def _golden_corpus_paths():
@@ -1119,6 +1120,10 @@ def test_golden_gate_file_untouched_by_this_issue():
     ``--validate`` output hint (manager 2.3.1 -> 2.3.2): the
     ``agent-meta-manager`` golden and its README manifest entry are rebaselined,
     so the corpus pin follows ``714c50e2..`` -> ``435dca8e..``.
+
+    Latest advance: the equivalence harness renders from the pinned
+    ``tests/fixtures/golden-config`` instead of the live project config;
+    no golden fixture byte changed.
     """
     actual = _golden_corpus_digest()
     assert actual == _GOLDEN_CORPUS_SHA256, (
