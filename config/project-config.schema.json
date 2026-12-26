@@ -3702,6 +3702,287 @@
               "maximum": 50,
               "default": 10,
               "description": "Maximum delegation depth before HARD REJECT. Default 10. Self-handoff (source_agent == target_agent) is enforced separately and cannot be disabled."
+            },
+            "task-sizes": {
+              "type": "object",
+              "description": "D5 task-size threshold limits (file counts) for the delegation classification. Defaults S=2, M=8, L=20, XL=null (unlimited). Values must be integer >= 1 (XL may be null) and monotone S < M < L and L < XL when XL is not null; non-monotone values are rejected at load time (delegation.task-sizes.non-monotone).",
+              "additionalProperties": false,
+              "properties": {
+                "S": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "default": 2,
+                  "description": "Upper file-count bound for S tasks (default 2)."
+                },
+                "M": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "default": 8,
+                  "description": "Upper file-count bound for M tasks (default 8)."
+                },
+                "L": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "default": 20,
+                  "description": "Upper file-count bound for L tasks (default 20)."
+                },
+                "XL": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1,
+                  "default": null,
+                  "description": "Upper file-count bound for XL tasks (integer >= 1), or explicit null (default) for unlimited XL."
+                }
+              }
+            },
+            "max-files-per-dispatch": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 1,
+              "default": null,
+              "description": "D5/D9 cap on files changed per worker dispatch (integer >= 1), or null (default) meaning off. When set, activates the orchestrator chunking rule."
+            },
+            "local-max-files": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "description": "D9 local file cap per local dispatch (integer >= 1, default 1: one file per local dispatch). Effective local cap = min(max-files-per-dispatch when set, local-max-files); explicit 2 remains valid."
+            },
+            "spawn-limits": {
+              "type": "object",
+              "description": "D11 per-class spawn limits (global project scope only; not available under provider-overrides). Object with additionalProperties false and only the nine class keys local, free, preferred, nano, fast, balanced, powerful, max, ultra. Missing class/key uses the built-in default (DEFAULT_SPAWN_LIMITS in scripts/lib/config.py); explicit null means unlimited/disabled (max-total) or no class cap (max-parallel, effective uses the global ceiling) and is never replaced by the default. Effective max-parallel = min(global max-parallel-agents (default 2, ceiling 5), class max-parallel); a class cap above the global ceiling is valid but effectively clamped. Soft token-burn protection (Convention boundary), no runtime interception.",
+              "additionalProperties": false,
+              "properties": {
+                "local": {
+                  "type": "object",
+                  "description": "Spawn limits for the local class (D11). Default max-parallel 1, max-total 1.",
+                  "additionalProperties": false,
+                  "properties": {
+                    "max-parallel": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 1,
+                      "default": 1,
+                      "description": "Concurrent local workers (integer >= 1), or explicit null for no class cap (use the global max-parallel-agents ceiling). Missing key uses the built-in default 1; effective = min(global max-parallel-agents, class cap)."
+                    },
+                    "max-total": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 1,
+                      "default": 1,
+                      "description": "Local spawns allowed per assignment (integer >= 1), or explicit null for unlimited/disabled. Missing key uses the built-in default 1."
+                    }
+                  }
+                },
+                "free": {
+                  "type": "object",
+                  "description": "Spawn limits for the free class (D11). Default max-parallel 4, max-total null (unlimited).",
+                  "additionalProperties": false,
+                  "properties": {
+                    "max-parallel": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 1,
+                      "default": 4,
+                      "description": "Concurrent free-tier workers (integer >= 1), or explicit null for no class cap (use the global max-parallel-agents ceiling). Missing key uses the built-in default 4; effective = min(global max-parallel-agents, class cap)."
+                    },
+                    "max-total": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 1,
+                      "default": null,
+                      "description": "Free-tier spawns allowed per assignment (integer >= 1), or explicit null for unlimited/disabled. Missing key uses the built-in default null (unlimited)."
+                    }
+                  }
+                },
+                "preferred": {
+                  "type": "object",
+                  "description": "Spawn limits for the preferred class (D11). Default max-parallel 3, max-total 4.",
+                  "additionalProperties": false,
+                  "properties": {
+                    "max-parallel": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 1,
+                      "default": 3,
+                      "description": "Concurrent preferred-tier workers (integer >= 1), or explicit null for no class cap (use the global max-parallel-agents ceiling). Missing key uses the built-in default 3; effective = min(global max-parallel-agents, class cap)."
+                    },
+                    "max-total": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 1,
+                      "default": 4,
+                      "description": "Preferred-tier spawns allowed per assignment (integer >= 1), or explicit null for unlimited/disabled. Missing key uses the built-in default 4."
+                    }
+                  }
+                },
+                "nano": {
+                  "type": "object",
+                  "description": "Spawn limits for the nano class (D11). Default max-parallel 4, max-total null (unlimited).",
+                  "additionalProperties": false,
+                  "properties": {
+                    "max-parallel": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 1,
+                      "default": 4,
+                      "description": "Concurrent nano-tier workers (integer >= 1), or explicit null for no class cap (use the global max-parallel-agents ceiling). Missing key uses the built-in default 4; effective = min(global max-parallel-agents, class cap)."
+                    },
+                    "max-total": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 1,
+                      "default": null,
+                      "description": "Nano-tier spawns allowed per assignment (integer >= 1), or explicit null for unlimited/disabled. Missing key uses the built-in default null (unlimited)."
+                    }
+                  }
+                },
+                "fast": {
+                  "type": "object",
+                  "description": "Spawn limits for the fast class (D11). Default max-parallel 4, max-total null (unlimited).",
+                  "additionalProperties": false,
+                  "properties": {
+                    "max-parallel": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 1,
+                      "default": 4,
+                      "description": "Concurrent fast-tier workers (integer >= 1), or explicit null for no class cap (use the global max-parallel-agents ceiling). Missing key uses the built-in default 4; effective = min(global max-parallel-agents, class cap)."
+                    },
+                    "max-total": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 1,
+                      "default": null,
+                      "description": "Fast-tier spawns allowed per assignment (integer >= 1), or explicit null for unlimited/disabled. Missing key uses the built-in default null (unlimited)."
+                    }
+                  }
+                },
+                "balanced": {
+                  "type": "object",
+                  "description": "Spawn limits for the balanced class (D11; also the unclassified fallback). Default max-parallel 3, max-total 4.",
+                  "additionalProperties": false,
+                  "properties": {
+                    "max-parallel": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 1,
+                      "default": 3,
+                      "description": "Concurrent balanced-tier workers (integer >= 1), or explicit null for no class cap (use the global max-parallel-agents ceiling). Missing key uses the built-in default 3; effective = min(global max-parallel-agents, class cap)."
+                    },
+                    "max-total": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 1,
+                      "default": 4,
+                      "description": "Balanced-tier spawns allowed per assignment (integer >= 1), or explicit null for unlimited/disabled. Missing key uses the built-in default 4."
+                    }
+                  }
+                },
+                "powerful": {
+                  "type": "object",
+                  "description": "Spawn limits for the powerful class (D11). Default max-parallel 1, max-total 2.",
+                  "additionalProperties": false,
+                  "properties": {
+                    "max-parallel": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 1,
+                      "default": 1,
+                      "description": "Concurrent powerful-tier workers (integer >= 1), or explicit null for no class cap (use the global max-parallel-agents ceiling). Missing key uses the built-in default 1; effective = min(global max-parallel-agents, class cap)."
+                    },
+                    "max-total": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 1,
+                      "default": 2,
+                      "description": "Powerful-tier spawns allowed per assignment (integer >= 1), or explicit null for unlimited/disabled. Missing key uses the built-in default 2."
+                    }
+                  }
+                },
+                "max": {
+                  "type": "object",
+                  "description": "Spawn limits for the max class (D11). Default max-parallel 1, max-total 1.",
+                  "additionalProperties": false,
+                  "properties": {
+                    "max-parallel": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 1,
+                      "default": 1,
+                      "description": "Concurrent max-tier workers (integer >= 1), or explicit null for no class cap (use the global max-parallel-agents ceiling). Missing key uses the built-in default 1; effective = min(global max-parallel-agents, class cap)."
+                    },
+                    "max-total": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 1,
+                      "default": 1,
+                      "description": "Max-tier spawns allowed per assignment (integer >= 1), or explicit null for unlimited/disabled. Missing key uses the built-in default 1."
+                    }
+                  }
+                },
+                "ultra": {
+                  "type": "object",
+                  "description": "Spawn limits for the ultra class (D11). Default max-parallel 1, max-total 1.",
+                  "additionalProperties": false,
+                  "properties": {
+                    "max-parallel": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 1,
+                      "default": 1,
+                      "description": "Concurrent ultra-tier workers (integer >= 1), or explicit null for no class cap (use the global max-parallel-agents ceiling). Missing key uses the built-in default 1; effective = min(global max-parallel-agents, class cap)."
+                    },
+                    "max-total": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 1,
+                      "default": 1,
+                      "description": "Ultra-tier spawns allowed per assignment (integer >= 1), or explicit null for unlimited/disabled. Missing key uses the built-in default 1."
+                    }
+                  }
+                }
+              }
             }
           },
           "additionalProperties": false
@@ -3735,10 +4016,74 @@
           "default": false,
           "description": "Ignore the preferred-models collector (IC-1)."
         },
+        "ignore-local": {
+          "type": "boolean",
+          "default": false,
+          "description": "Ignore the local-models collector (SPEC-local-model-routing D1/IC-2). Same semantics as ignore-free."
+        },
         "allow-free-for-security": {
           "type": "boolean",
           "default": false,
           "description": "Opt-in: allow the free pool for security-critical roles (tier-override-policy.security-critical-roles). Without it a free-only pool for such a role is a hard error (IC-5); with it the choice is still surfaced as a WARNING (model-routing.security-free-optin)."
+        },
+        "allow-local-for-security": {
+          "type": "boolean",
+          "default": false,
+          "description": "Opt-in: allow local models for security-critical roles on every local path (static overrides, local-workers and dynamic local-delegation). Provider scope wins per key. Without it security-critical roles fail closed (model-routing.security-local-only / model-routing.security-local-override / resolver warning model-routing.security-local-blocked)."
+        },
+        "local-delegation": {
+          "type": "object",
+          "description": "Default-deny dynamic local delegation policy (SPEC-local-model-routing IC-2/D3; D9 on-zero-write; D10 runtime-instructions). Provider scope inherits global per key. A non-null max-task-size with mode != allowlist is accepted as inert; on-zero-write and runtime-instructions are accepted in every mode. Runtime defaults live in scripts/lib/model_resolution.py.",
+          "additionalProperties": false,
+          "properties": {
+            "mode": {
+              "type": "string",
+              "enum": [
+                "off",
+                "allowlist",
+                "all-workers"
+              ],
+              "default": "off",
+              "description": "Dynamic local delegation mode. off (default) performs no dynamic local choice; allowlist permits only allowed-roles; all-workers permits all non-security worker roles."
+            },
+            "allowed-roles": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "uniqueItems": true,
+              "default": [],
+              "description": "Role names allowed to receive a dynamic local model in allowlist mode (default []). Entries must be unique non-empty role names."
+            },
+            "max-task-size": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "enum": [
+                "S",
+                "M",
+                null
+              ],
+              "default": null,
+              "description": "Optional maximum task size (S or M) for dynamic local delegation; null (default) means no size limit. Accepted as inert when mode != allowlist."
+            },
+            "on-zero-write": {
+              "type": "string",
+              "enum": [
+                "block",
+                "escalate"
+              ],
+              "default": "block",
+              "description": "Reaction when a local dispatch finishes without any write (D9). block (default, fail-closed) sends a blocker to main_chat with no external dispatch; escalate allows at most one dispatch on the role's non-local external/role-default model. Per-key inheritable from provider scope."
+            },
+            "runtime-instructions": {
+              "type": "boolean",
+              "default": true,
+              "description": "D10: recognize and apply explicit user instructions in conversation to delegate locally, session-/assignment-scoped without config writes. Default true (on); false disables runtime recognition/override without changing the configured policy."
+            }
+          }
         },
         "provider-overrides": {
           "type": "object",
@@ -3793,6 +4138,14 @@
               "allow-free-for-security": {
                 "type": "boolean",
                 "description": "Opt-in for the free pool on security-critical roles, for this provider only. Unset inherits the global flag (default false)."
+              },
+              "ignore-local": {
+                "type": "boolean",
+                "description": "Ignore the local-models collector for this provider only. Unset inherits the global flag (default false)."
+              },
+              "allow-local-for-security": {
+                "type": "boolean",
+                "description": "Opt-in for local models on security-critical roles, for this provider only. Unset inherits the global flag (default false)."
               },
               "free-models": {
                 "type": "array",
@@ -3852,6 +4205,95 @@
                       }
                     }
                   ]
+                }
+              },
+              "local-models": {
+                "type": "array",
+                "description": "Local model pool for this provider (SPEC-local-model-routing D1/D2/IC-2). Replaces the provider-registry list wholly (explicit wins; no append, no merge); the registry default stays empty. Same entry shape as free-models.",
+                "items": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "model"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "model": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "best_for": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 120
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "local-workers": {
+                "type": "boolean",
+                "default": false,
+                "description": "D8 static all-workers-local switch for this provider only (provider scope only; not defined globally). true sets the resolved local model for every worker role except orchestrator; per-role model-overrides and tier-overrides still win. Default false."
+              },
+              "local-delegation": {
+                "type": "object",
+                "description": "Provider override of the dynamic local delegation policy (SPEC-local-model-routing IC-2/D3; D9 on-zero-write; D10 runtime-instructions). Same shape as the global orchestrator.local-delegation block; unset keys inherit the global value per key, absent in both scopes gives the documented default.",
+                "additionalProperties": false,
+                "properties": {
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "off",
+                      "allowlist",
+                      "all-workers"
+                    ],
+                    "default": "off",
+                    "description": "Dynamic local delegation mode for this provider only. Unset inherits the global mode (default off)."
+                  },
+                  "allowed-roles": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "uniqueItems": true,
+                    "default": [],
+                    "description": "Role names allowed for dynamic local delegation in allowlist mode, for this provider only. Unset inherits the global list (default [])."
+                  },
+                  "max-task-size": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "S",
+                      "M",
+                      null
+                    ],
+                    "default": null,
+                    "description": "Optional maximum task size (S or M) for this provider only; null means no size limit. Unset inherits the global value (default null)."
+                  },
+                  "on-zero-write": {
+                    "type": "string",
+                    "enum": [
+                      "block",
+                      "escalate"
+                    ],
+                    "default": "block",
+                    "description": "Zero-write reaction for this provider only (D9). Unset inherits the global value (default block)."
+                  },
+                  "runtime-instructions": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "D10: enable runtime local-delegation instructions for this provider only. Unset inherits the global value per key; absent in both scopes defaults to true."
+                  }
                 }
               },
               "model-literal-overrides": {

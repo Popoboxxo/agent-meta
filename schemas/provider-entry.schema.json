@@ -426,6 +426,9 @@
         "preferred-models": {
           "$ref": "#/definitions/modelChoiceList"
         },
+        "local-models": {
+          "$ref": "#/definitions/modelChoiceList"
+        },
         "model-literal-overrides": {
           "type": "object",
           "description": "Role -> literal model token emitted verbatim instead of a resolved id (IC-2); takes precedence over model-literal for that role.",
