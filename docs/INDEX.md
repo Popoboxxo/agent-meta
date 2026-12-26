@@ -313,6 +313,8 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [specs/2026-12-23-model-library-spec.md](specs/2026-12-23-model-library-spec.md) | Modell-Bibliothek: --update-models Master/Consumer — Spec | APPROVED (2026-12-23) | 2026-12-23 |
 | [specs/2026-12-23-fleet-oidc-generic-spec.md](specs/2026-12-23-fleet-oidc-generic-spec.md) | Fleet-Server: generisches OIDC, Browser-Login, Image-Publish — Spec | APPROVED (2026-12-23, mit Änderung: Abmelden beendet auch die IdP-Sitzung) | 2026-12-23 |
 | [specs/2026-12-25-config-defaults-followup-spec.md](specs/2026-12-25-config-defaults-followup-spec.md) | Config-Defaults-Folgearbeiten (H-01, H-02, E-1 bis E-6) — Spec | Entwurf | 2026-12-25 |
+| [specs/2026-12-26-local-model-routing-design.md](specs/2026-12-26-local-model-routing-design.md) | Local Model Routing — Design | Entwurf | 2026-12-26 |
+| [specs/2026-12-26-local-model-routing-spec.md](specs/2026-12-26-local-model-routing-spec.md) | Local Model Routing — Spec | Entwurf | 2026-12-26 |
 
 ### 2026-09
 
