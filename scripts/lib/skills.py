@@ -7,14 +7,19 @@ import stat
 import subprocess
 from pathlib import Path
 
+from .generated_file_drift import _load_hashes, backup_user_original, is_backup_name
 from .io import (
     SyncError,
     _load_yaml_or_json,
     _normalize_enabled_config,
+    content_hash,
+    has_symlink_component,
+    record_pending_removal,
     safe_path,
     write_checked,
 )
 from .log import SyncLog
+from .rule_index import cleanup_stale_managed_files
 
 EXTERNAL_SKILLS_CONFIG = "config/skills-registry.yaml"
 _EXTERNAL_SKILLS_CONFIG_LEGACY = "external-skills.config.yaml"
@@ -492,6 +497,92 @@ def deinit_skill_repo(agent_meta_root: Path, project_root: Path, local_path: str
                 log.warning(f"Failed to remove cloned repo {local_path}: {e}")
 
 
+def _remove_inactive_skill(
+    project_root: Path, agents_dir_rel: str, skills_dir_rel: str,
+    skill_name: str, skill_cfg: dict, indexed: bool, hashes: dict,
+    log: SyncLog, dry_run: bool,
+) -> None:
+    """Remove the generated artifacts of an inactive skill, file by file (#1742).
+
+    The wrapper needs the ``0-external/`` provenance marker. Entry and additional
+    files need the skills index plus an unchanged hash; older syncs also recorded
+    user files that way, so each one is backed up as a possible original first.
+    Everything else stays, and symlinks are never followed.
+    """
+    from .agent_sync import (  # noqa: PLC0415 - cycle
+        _agent_has_provenance,
+        _agent_provenance_is_external_skill,
+        _read_text_or_none,
+    )
+
+    reason = f"skill '{skill_name}' is not active"
+    wrapper_name = f"{skill_cfg.get('role', skill_name)}.md"
+    wrapper_rel = f"{agents_dir_rel}/{wrapper_name}"
+    if has_symlink_component(project_root, wrapper_rel):
+        if (project_root / wrapper_rel).exists():
+            log.warning(f"skills: '{wrapper_rel}' was kept: it is reached through a symlink")
+    else:
+        wrapper = safe_path(project_root / agents_dir_rel, wrapper_name)
+        text = _read_text_or_none(wrapper)
+        if text is not None and _agent_provenance_is_external_skill(wrapper, text):
+            cleanup_stale_managed_files(
+                project_root / agents_dir_rel, project_root.resolve(), {wrapper_name}, set(),
+                log, dry_run, reason, backup=True)
+        elif wrapper.exists() and (text is None or not _agent_has_provenance(wrapper, text)):
+            log.warning(
+                f"skills: '{wrapper_rel}' was kept although {reason}: it carries no "
+                f"agent-meta marker")
+
+    skill_rel = f"{skills_dir_rel}/{skill_name}"
+    if has_symlink_component(project_root, skill_rel):
+        if (project_root / skill_rel).exists():
+            log.warning(f"skills: '{skill_rel}' was kept: it is reached through a symlink")
+        return
+    skill_dir = safe_path(project_root / skills_dir_rel, skill_name)
+    if not skill_dir.is_dir():
+        return
+
+    removed: set[Path] = set()
+    names = [skill_cfg.get("entry", "SKILL.md"), *skill_cfg.get("additional_files", [])]
+    for name in names if indexed else ():
+        rel = Path(skill_rel, str(name)).as_posix()
+        if has_symlink_component(project_root, rel):
+            continue
+        try:
+            path = safe_path(skill_dir, str(name))
+        except ValueError:
+            continue  # never written by the sync either
+        text = _read_text_or_none(path)
+        if text is None or hashes.get(rel) != content_hash(text):
+            continue
+        if not backup_user_original(path, rel, log, dry_run, label="skills"):
+            continue
+        if dry_run:
+            record_pending_removal(path)
+        else:
+            try:
+                path.unlink()
+            except OSError as exc:
+                log.warning(f"skills: could not delete '{rel}': {type(exc).__name__}: {exc}")
+                continue
+        removed.add(path)
+        log.action("DELETE", rel, reason)
+
+    if any(
+        p.is_symlink() or (p.is_file() and p not in removed and not is_backup_name(p.name))
+        for p in skill_dir.rglob("*")
+    ):
+        log.warning(
+            f"skills: '{skill_rel}' was kept although {reason}: it contains files that are "
+            f"not known to be generated or could not be backed up")
+    if not dry_run:
+        for base, _dirs, _files in os.walk(skill_dir, topdown=False):
+            try:
+                os.rmdir(base)
+            except OSError:
+                continue  # not empty
+
+
 def sync_external_skills_for_provider(
     agent_meta_root: Path,
     project_root: Path,
@@ -547,6 +638,8 @@ def sync_external_skills_for_provider(
         provider_capabilities = {}
 
     now_managed: set[str] = set()
+    previously_managed = _read_skills_managed_index(skills_dir)
+    hashes = _load_hashes(project_root)
 
     ext_config = load_external_skills_config(agent_meta_root)
     skills = ext_config.get("skills", {})
@@ -596,36 +689,20 @@ def sync_external_skills_for_provider(
     for skill_name, skill_cfg in skills.items():
         role = skill_cfg.get('role', skill_name)
         role_label = f"{agents_dir_rel}/{role}.md"
-        agent_target = safe_path(agents_dir, f"{role}.md")
-        skill_target_dir = safe_path(skills_dir, skill_name)
 
         if not _skill_is_active(skill_name, skill_cfg, project_skills):
             log.note(role_label, f"skill '{skill_name}' is not active — skipping")
-            if dry_run:
-                # #1475/B4+C6: model the removal so a measuring caller sees the
-                # artifact leave the would-be state. The real branch's
-                # ``shutil.rmtree`` removes the WHOLE skill directory, including
-                # ``additional_files`` (the registry ships skills with up to
-                # nine) -- recording only ``<skill>/SKILL.md`` would leave every
-                # sibling file in the would-be baseline.
-                from .io import record_pending_removal  # noqa: PLC0415 - cycle
-
-                record_pending_removal(agent_target)
-                if skill_target_dir.is_dir():
-                    for existing in sorted(skill_target_dir.rglob("*")):
-                        if existing.is_file():
-                            record_pending_removal(existing)
-                else:
-                    record_pending_removal(skill_target_dir / "SKILL.md")
-            else:
-                if agent_target.exists():
-                    agent_target.unlink()
-                import shutil
-                if skill_target_dir.exists():
-                    shutil.rmtree(skill_target_dir, ignore_errors=True)
+            _remove_inactive_skill(
+                project_root, agents_dir_rel, skills_dir_rel, skill_name, skill_cfg,
+                skill_name in previously_managed, hashes, log, dry_run)
             continue
 
-        now_managed.add(skill_name)
+        agent_target = safe_path(agents_dir, f"{role}.md")
+        skill_target_dir = safe_path(skills_dir, skill_name)
+        # A skill skipped below keeps its entry, but never gains one: the index
+        # must not claim files this sync did not write (#1742).
+        if skill_name in previously_managed:
+            now_managed.add(skill_name)
 
         repo_key   = skill_cfg.get("repo", "")
         repo_cfg   = repos.get(repo_key, {})
@@ -734,6 +811,7 @@ def sync_external_skills_for_provider(
             log.action("COPY", rel_entry, entry_src_label)
         else:
             log.note_unchanged(rel_entry)
+        now_managed.add(skill_name)
 
         for af in additional:
             try:
