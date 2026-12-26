@@ -203,6 +203,26 @@ DEFAULT_LOCAL_MAX_FILES: int = 1
 #: D10: runtime local-delegation instructions are ON by default.
 DEFAULT_LOCAL_DELEGATION_RUNTIME_INSTRUCTIONS: bool = True
 
+#: D11 spawn limits: the nine model classes (three source pool classes and six
+#: tier classes) and their built-in default matrix (``None`` = unlimited /
+#: disabled: unlimited ``max-total`` or no class cap for ``max-parallel``).
+SPAWN_LIMIT_CLASSES: tuple[str, ...] = (
+    "local", "free", "preferred",
+    "nano", "fast", "balanced", "powerful", "max", "ultra",
+)
+DEFAULT_SPAWN_LIMITS: dict[str, dict[str, int | None]] = {
+    "local": {"max-parallel": 1, "max-total": 1},
+    "free": {"max-parallel": 4, "max-total": None},
+    "preferred": {"max-parallel": 3, "max-total": 4},
+    "nano": {"max-parallel": 4, "max-total": None},
+    "fast": {"max-parallel": 4, "max-total": None},
+    "balanced": {"max-parallel": 3, "max-total": 4},
+    "powerful": {"max-parallel": 1, "max-total": 2},
+    "max": {"max-parallel": 1, "max-total": 1},
+    "ultra": {"max-parallel": 1, "max-total": 1},
+}
+_SPAWN_LIMIT_KEYS: tuple[str, ...] = ("max-parallel", "max-total")
+
 _TASK_SIZE_CLASSES: tuple[str, ...] = ("S", "M", "L", "XL")
 _LOCAL_ON_ZERO_WRITE_VALUES: tuple[str, ...] = ("block", "escalate")
 _LOCAL_DELEGATION_MODES: tuple[str, ...] = ("off", "allowlist", "all-workers")
@@ -253,6 +273,262 @@ def resolve_delegation_limits(config: dict) -> dict:
         "max-files-per-dispatch": max_files,
         "local-max-files": local_max_files,
     }
+
+
+def _declared_spawn_limits(config: object) -> dict | None:
+    """Return the declared ``orchestrator.delegation.spawn-limits`` mapping.
+
+    Global project scope only (no ``provider-overrides``). Returns ``None``
+    when the config, orchestrator, delegation or spawn-limits block is absent
+    or not a mapping; never raises.
+    """
+    if not isinstance(config, dict):
+        return None
+    orchestrator = config.get("orchestrator")
+    if not isinstance(orchestrator, dict):
+        return None
+    delegation = orchestrator.get("delegation")
+    if not isinstance(delegation, dict):
+        return None
+    spawn_limits = delegation.get("spawn-limits")
+    return spawn_limits if isinstance(spawn_limits, dict) else None
+
+
+def _spawn_limits_configured(config: object) -> bool:
+    """True iff ``orchestrator.delegation.spawn-limits`` is present + mapping."""
+    return _declared_spawn_limits(config) is not None
+
+
+def resolve_max_parallel_agents(config: dict) -> int:
+    """Resolve the effective global ``max-parallel-agents`` ceiling (D11).
+
+    Top-level ``max-parallel-agents`` (default 2, allowed 1..5). Absent,
+    explicit ``null`` or malformed values fall back to
+    :data:`DEFAULT_MAX_PARALLEL_AGENTS`; a value above
+    :data:`MAX_PARALLEL_AGENTS_CEILING` is clamped to the ceiling defensively
+    (load-time validation rejects it with ``max-parallel-agents.invalid``).
+    Never raises.
+    """
+    if not isinstance(config, dict):
+        return DEFAULT_MAX_PARALLEL_AGENTS
+    raw = config.get("max-parallel-agents", DEFAULT_MAX_PARALLEL_AGENTS)
+    if not isinstance(raw, int) or isinstance(raw, bool):
+        return DEFAULT_MAX_PARALLEL_AGENTS
+    if raw < 1:
+        return DEFAULT_MAX_PARALLEL_AGENTS
+    if raw > MAX_PARALLEL_AGENTS_CEILING:
+        return MAX_PARALLEL_AGENTS_CEILING
+    return raw
+
+
+def resolve_spawn_limits(config: dict) -> dict[str, dict[str, int | None]]:
+    """Resolve ``orchestrator.delegation.spawn-limits`` per class (D11).
+
+    Returns all nine :data:`SPAWN_LIMIT_CLASSES` with
+    ``{"max-parallel": int | None, "max-total": int | None}``. A missing
+    block/class/key yields the built-in :data:`DEFAULT_SPAWN_LIMITS` value;
+    an explicit ``null`` stays ``None`` (unlimited/disabled — never replaced
+    by the default); an explicit integer >= 1 overrides; malformed values
+    fall back to the default for that key. Unknown classes/subkeys are
+    ignored; never raises — load-time validation owns hard errors.
+    """
+    resolved: dict[str, dict[str, int | None]] = {
+        class_name: dict(DEFAULT_SPAWN_LIMITS[class_name])
+        for class_name in SPAWN_LIMIT_CLASSES
+    }
+    declared = _declared_spawn_limits(config)
+    if declared is None:
+        return resolved
+    for class_name in SPAWN_LIMIT_CLASSES:
+        if class_name not in declared:
+            continue
+        class_cfg = declared[class_name]
+        if not isinstance(class_cfg, dict):
+            continue
+        for key in _SPAWN_LIMIT_KEYS:
+            if key not in class_cfg:
+                continue
+            raw = class_cfg[key]
+            if raw is None:
+                resolved[class_name][key] = None
+            elif (
+                isinstance(raw, int)
+                and not isinstance(raw, bool)
+                and raw >= 1
+            ):
+                resolved[class_name][key] = raw
+    return resolved
+
+
+def resolve_effective_spawn_limits(
+    config: dict,
+) -> dict[str, dict[str, int | None]]:
+    """Resolve effective per-class spawn limits (D11).
+
+    ``max-parallel = min(resolve_max_parallel_agents(config), class cap)``
+    where an explicit ``null`` class cap uses the global ceiling; the result
+    is always an ``int >= 1`` bounded by the effective global ceiling.
+    ``max-total`` is returned unchanged (``int | None``; ``None`` = unlimited).
+    Never raises.
+    """
+    resolved = resolve_spawn_limits(config)
+    ceiling = resolve_max_parallel_agents(config)
+    effective: dict[str, dict[str, int | None]] = {}
+    for class_name in SPAWN_LIMIT_CLASSES:
+        class_cfg = resolved[class_name]
+        class_cap = class_cfg["max-parallel"]
+        parallel = ceiling if class_cap is None else min(ceiling, class_cap)
+        effective[class_name] = {
+            "max-parallel": max(1, parallel),
+            "max-total": class_cfg["max-total"],
+        }
+    return effective
+
+
+def _spawn_limit_value_state(class_cfg: dict, key: str) -> tuple[str, int | None]:
+    """Classify one configured spawn-limit value defensively.
+
+    Returns ``(state, value)`` where state is ``"default"`` (key absent),
+    ``"null"`` (explicit ``null``), ``"configured"`` (int >= 1) or
+    ``"invalid"`` (malformed, resolver falls back to the default).
+    """
+    if key not in class_cfg:
+        return "default", None
+    raw = class_cfg[key]
+    if raw is None:
+        return "null", None
+    if isinstance(raw, int) and not isinstance(raw, bool) and raw >= 1:
+        return "configured", raw
+    return "invalid", None
+
+
+def _render_spawn_limits_block(config: dict) -> str:
+    """Render ``ORCH_SPAWN_LIMITS_BLOCK`` from ``resolve_effective_spawn_limits``.
+
+    Single render source for the D11 spawn-limit prompt contract: all nine
+    classes with effective values, configured/clamped notes, classification
+    precedence, worker-only scope, tracker counters and stop rule. Global
+    project scope (no provider variation); numbers are never hardcoded in the
+    template prose.
+    """
+    resolved = resolve_spawn_limits(config)
+    effective = resolve_effective_spawn_limits(config)
+    ceiling = resolve_max_parallel_agents(config)
+    declared = _declared_spawn_limits(config) or {}
+    lines = [
+        "Spawn-Limits (per model class; global `orchestrator.delegation.spawn-limits`; "
+        "soft token-burn protection / Convention boundary — no runtime interception, "
+        "no hard quota, no config write at runtime):",
+        f"- Global max-parallel-agents ceiling: {ceiling} (absolute parallelism "
+        "ceiling; effective class max-parallel = min(global ceiling, class cap); "
+        "class caps above the ceiling are allowed in config but clamped; explicit "
+        "null class max-parallel = no class cap and uses the global ceiling).",
+        "- Effective per-class limits (global project scope; missing class/key = "
+        "built-in default; explicit null max-total = unlimited):",
+    ]
+    for class_name in SPAWN_LIMIT_CLASSES:
+        class_cfg = declared.get(class_name)
+        class_cfg = class_cfg if isinstance(class_cfg, dict) else {}
+        eff_parallel = effective[class_name]["max-parallel"]
+        eff_total = effective[class_name]["max-total"]
+        parallel_state, _ = _spawn_limit_value_state(class_cfg, "max-parallel")
+        total_state, _ = _spawn_limit_value_state(class_cfg, "max-total")
+        default_parallel = DEFAULT_SPAWN_LIMITS[class_name]["max-parallel"]
+
+        if parallel_state == "null":
+            parallel_text = (
+                f"max-parallel={eff_parallel} (explicit null = no class cap; "
+                f"uses global ceiling {ceiling})"
+            )
+        elif parallel_state == "configured":
+            configured_parallel = resolved[class_name]["max-parallel"]
+            if configured_parallel > ceiling:
+                parallel_text = (
+                    f"max-parallel={eff_parallel} (configured cap "
+                    f"{configured_parallel}, clamped to global ceiling {ceiling})"
+                )
+            else:
+                parallel_text = (
+                    f"max-parallel={eff_parallel} (configured class cap)"
+                )
+        elif parallel_state == "invalid":
+            parallel_text = (
+                f"max-parallel={eff_parallel} (built-in default; malformed "
+                "configured value ignored)"
+            )
+        elif default_parallel is not None and default_parallel > ceiling:
+            parallel_text = (
+                f"max-parallel={eff_parallel} (default class cap "
+                f"{default_parallel}, clamped to global ceiling {ceiling})"
+            )
+        else:
+            parallel_text = f"max-parallel={eff_parallel} (default)"
+
+        total_value = "unlimited" if eff_total is None else str(eff_total)
+        if total_state == "configured":
+            total_text = f"max-total={total_value} (configured)"
+        elif total_state == "null":
+            total_text = f"max-total={total_value} (explicit null = unlimited)"
+        elif total_state == "invalid":
+            total_text = (
+                f"max-total={total_value} (built-in default; malformed "
+                "configured value ignored)"
+            )
+        else:
+            total_text = f"max-total={total_value} (default)"
+        lines.append(f"- {class_name}: {parallel_text}, {total_text}")
+
+    lines.extend([
+        "- Classification (single class per worker dispatch; classify before "
+        "dispatch): explicit local path (local-workers, model: local / "
+        "model-override-all.<P>: local, allowed dynamic local policy pick, D10 "
+        "runtime local instruction with local model/source, source=\"local\") -> "
+        "local; else source pool free -> preferred -> local (source wins over "
+        "tier; a preferred model mapped to the powerful tier -> preferred); else "
+        "tier class/token alias (haiku -> fast, sonnet -> balanced, opus -> "
+        "powerful) or highest-cost mapped tier (ultra > max > powerful > "
+        "balanced > fast > nano); unclassified -> balanced (never exempt). Input "
+        "precedence: source=\"local\"/local token first, else model ID; role only "
+        "resolves static worker paths; a configured dynamic local-delegation "
+        "policy alone never yields local.",
+        "- Scope: worker dispatches only. The orchestrator spawn "
+        "`main_chat -> orchestrator` is NOT a SPAWN_COUNTS entry and is never "
+        "limit-checked (classification for role=\"orchestrator\" is informational "
+        "only). Every worker dispatch counts, including retries, re-dispatches "
+        "and D9 escalate dispatches under the target model's class; D3/D8/D10 "
+        "local dispatches count under `local`.",
+        "- Assignment: one assignment = one orchestrator run from the user "
+        "request to the final answer across all waves/turns/barriers; counters "
+        "survive turns/resume of the same assignment and reset only on a new "
+        "user assignment (new user request/session).",
+        "- Tracker/checkpoint counters: `SPAWN_COUNTS: "
+        "<class>=<n>/<max-total|unlimited>` per class (assignment-scoped) and "
+        "in-flight per class `SPAWN_INFLIGHT: <class>=<n>` (or derived from "
+        "status-table `in_progress` rows carrying `spawn-class=<class>`). "
+        "Increment at dispatch: SPAWN_COUNTS[class]++ and "
+        "SPAWN_INFLIGHT[class]++; decrement SPAWN_INFLIGHT[class] only on the "
+        "terminal report/barrier when the row leaves `in_progress`. Retries and "
+        "re-dispatches are new spawns and increment SPAWN_COUNTS again.",
+        "- Pre-dispatch check: per-class effective max-parallel = "
+        "min(MAX_PARALLEL_AGENTS, class cap) (explicit null = global ceiling); "
+        "max-total per assignment. Split into waves when concurrency would "
+        "exceed a class max-parallel; never dispatch a spawn that exceeds "
+        "max-total.",
+        "- Exceed rule (never silent, never looped): default = stop and tell "
+        "the user (no silent continue, no config write, no auto-increase, no "
+        "retry, no loop). Blocker names class, counter/limit and planned "
+        "target, and offers options: another non-exhausted class/role, a new "
+        "assignment (resets counters), or the user raises/removes "
+        "orchestrator.delegation.spawn-limits.<class>.max-parallel|max-total or "
+        "sets it to null. For max-parallel: split into waves; if simultaneous "
+        "over-cap parallelism is explicitly demanded, stop and tell the user. "
+        "When the §11 ask channel is available the stop notice may be one "
+        "single question; never auto-proceed without a user reply.",
+        "- Audit: record spawn-class=<class> (<source|tier|default>) and "
+        "`spawn-limit: <class> blocked (...)` / `spawn-limit: <class> split "
+        "(...)` in the tracker/audit.",
+    ])
+    return "\n".join(lines)
 
 
 def _resolve_global_on_zero_write(orchestrator: object) -> str:
@@ -1614,6 +1890,7 @@ def _validate_config(config: dict, config_path: Path) -> None:
     _validate_model_inheritance(config, config_path)
     _validate_model_range(config, config_path)
     _validate_delegation(config, config_path)
+    _validate_max_parallel_agents(config, config_path)
     if _orchestrator_scope(config):
         _validate_model_routing(
             config,
@@ -3021,10 +3298,99 @@ def _validate_delegation(config: dict, config_path: Path) -> None:
                 f">= 1, got {raw_local!r}",
             )
 
+    if "spawn-limits" in delegation:
+        _collect_spawn_limits_errors(delegation["spawn-limits"], error)
+
     if errors:
         for code, message in errors:
             print(f"ERROR: {config_path}: {code}: {message}", file=sys.stderr)
         sys.exit(1)
+
+
+def _collect_spawn_limits_errors(block: object, error) -> None:
+    """Validate ``orchestrator.delegation.spawn-limits`` (D11); report via ``error``."""
+    if not isinstance(block, dict):
+        error(
+            "delegation.spawn-limits.invalid",
+            "orchestrator.delegation.spawn-limits must be a mapping of class "
+            f"limits, got {type(block).__name__}",
+        )
+        return
+
+    for class_name in sorted(block, key=str):
+        class_cfg = block[class_name]
+        if class_name not in SPAWN_LIMIT_CLASSES:
+            error(
+                "delegation.spawn-limits.invalid",
+                f"orchestrator.delegation.spawn-limits unknown class "
+                f"{class_name!r}; allowed: {', '.join(SPAWN_LIMIT_CLASSES)}",
+            )
+            continue
+        if not isinstance(class_cfg, dict):
+            error(
+                "delegation.spawn-limits.invalid",
+                f"orchestrator.delegation.spawn-limits.{class_name} must be a "
+                f"mapping, got {type(class_cfg).__name__}",
+            )
+            continue
+        for subkey in sorted(class_cfg, key=str):
+            if subkey not in _SPAWN_LIMIT_KEYS:
+                error(
+                    "delegation.spawn-limits.invalid",
+                    f"orchestrator.delegation.spawn-limits.{class_name} unknown "
+                    f"key {subkey!r}; allowed: max-parallel, max-total",
+                )
+        for subkey, code in (
+            ("max-parallel", "delegation.spawn-limits.max-parallel-invalid"),
+            ("max-total", "delegation.spawn-limits.max-total-invalid"),
+        ):
+            if subkey not in class_cfg:
+                continue
+            raw = class_cfg[subkey]
+            if raw is None:
+                continue
+            if (
+                isinstance(raw, int)
+                and not isinstance(raw, bool)
+                and raw >= 1
+            ):
+                continue
+            error(
+                code,
+                f"orchestrator.delegation.spawn-limits.{class_name}.{subkey} "
+                f"must be an integer >= 1 or null, got {raw!r}",
+            )
+
+
+def _validate_max_parallel_agents(config: dict, config_path: Path) -> None:
+    """Hard-validate top-level ``max-parallel-agents`` (D11, Audit N-26).
+
+    Runs unconditionally in :func:`_validate_config`, independent of any
+    orchestrator/delegation block. A present, non-``None`` value that is not
+    an integer (Python ``bool`` rejected) in 1..``MAX_PARALLEL_AGENTS_CEILING``
+    fails with ``max-parallel-agents.invalid``. An explicit ``null`` is
+    treated defensively as absent/unset (even on an un-normalized admin
+    candidate config); absent or valid 1..5 is accepted. Stdlib only.
+    """
+    if not isinstance(config, dict) or "max-parallel-agents" not in config:
+        return
+    raw = config["max-parallel-agents"]
+    if raw is None:
+        return
+    if (
+        isinstance(raw, int)
+        and not isinstance(raw, bool)
+        and 1 <= raw <= MAX_PARALLEL_AGENTS_CEILING
+    ):
+        return
+    print(
+        f"ERROR: {config_path}: max-parallel-agents.invalid: "
+        f"max-parallel-agents must be an integer in range "
+        f"1..{MAX_PARALLEL_AGENTS_CEILING} "
+        f"(default {DEFAULT_MAX_PARALLEL_AGENTS}), got {raw!r}",
+        file=sys.stderr,
+    )
+    sys.exit(1)
 
 
 def _collect_task_size_errors(block: object, error) -> None:
@@ -4961,6 +5327,12 @@ def _build_orch_variables(
     # D10 default-ON base value; provider-effective flags overwrite per provider.
     variables["ORCH_LOCAL_RUNTIME_INSTRUCTIONS"] = (
         "true" if DEFAULT_LOCAL_DELEGATION_RUNTIME_INSTRUCTIONS else "false"
+    )
+    # D11 spawn limits are global project config (no provider scope), so they
+    # add no _model_routing_flags key and no provider merge: base values only.
+    variables["ORCH_SPAWN_LIMITS_BLOCK"] = _render_spawn_limits_block(config)
+    variables["ORCH_SPAWN_LIMITS_CONFIGURED"] = (
+        "true" if _spawn_limits_configured(config) else "false"
     )
     # Pre-resolved block variables for Modern Mode templates (no {{#if}} needed).
     # Each block is either the real content or an empty string when the flag is off.
