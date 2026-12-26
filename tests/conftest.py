@@ -17,6 +17,7 @@ because that run is a legitimate diagnostic for disk safety.
 See ``docs/concepts/repo-containment-prison-mode.md`` §5.5.
 """
 
+import importlib
 import os
 import shutil
 import sys
@@ -171,6 +172,17 @@ def _reset_fsync_warned():
 
     lib_io._FSYNC_WARNED = False
     yield
+
+
+@pytest.fixture(autouse=True)
+def _no_interactive_prompts(monkeypatch):
+    """No test run may ask before destroying a user file (#1742), not even ``-s``.
+
+    The library is imported under two names in this suite; both are patched.
+    """
+    for name in ("lib.generated_file_drift", "scripts.lib.generated_file_drift"):
+        module = importlib.import_module(name)
+        monkeypatch.setattr(module, "_is_interactive", lambda: False)
 
 
 @pytest.fixture(scope="module")

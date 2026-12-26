@@ -31,6 +31,9 @@ class SyncLog:
         # every provider pass — keyed here (log lifetime == one sync run)
         # instead of on collect_sources' per-call local state.
         self.seen_collisions: set[tuple] = set()
+        #: Explicit user approval to destroy user files without asking (#1742).
+        #: Set only by ``sync.py --force-user-files``.
+        self.force_user_files: bool = False
         self.start_time = datetime.now()  # noqa: DTZ005
 
     def action(self, tag: str, target: str, source: str) -> None:

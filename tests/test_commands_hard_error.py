@@ -168,8 +168,40 @@ def test_failed_backup_keeps_the_command_over_two_runs(tmp_path, monkeypatch):
         assert (project / "out" / "demo.md").read_bytes() == b"my own command\n"
         assert (project / "out" / ".cmds-managed").read_text(encoding="utf-8").strip() == ""
         assert any("could not write backup" in w for w in log.warnings)
+        assert any(drift_mod.FORCE_USER_FILES_NOTICE in w for w in log.warnings)
         assert not any("Backup written" in w for w in log.warnings)
         assert not any("demo.md" in a for a in log.actions)
+
+
+@pytest.mark.parametrize("consent", ["prompt", "flag"])
+def test_failed_backup_overwrites_only_with_consent(tmp_path, monkeypatch, consent):
+    """AC-46/AC-47: explicit approval overwrites and indexes the command."""
+    _fail_backups(monkeypatch)
+    root = _fake_root(tmp_path, commands=True, with_source=True)
+    project = _project(tmp_path, b"my own command\n")
+    log = SyncLog()
+    questions: list = []
+    if consent == "flag":
+        log.force_user_files = True
+    else:
+        monkeypatch.setattr(drift_mod, "_is_interactive", lambda: True)
+    monkeypatch.setattr("builtins.input", lambda *a: questions.append(a) or "j")
+
+    _run(root, project, log, _PC)
+
+    assert (project / "out" / "demo.md").read_bytes() == b"# Demo\n"
+    assert "demo.md" in (project / "out" / ".cmds-managed").read_text(encoding="utf-8")
+    assert any("ohne Sicherung" in w for w in log.warnings)
+    assert len(questions) == (0 if consent == "flag" else 1)
+
+
+def test_backup_is_still_written_with_the_flag(tmp_path):
+    root = _fake_root(tmp_path, commands=True, with_source=True)
+    project = _project(tmp_path, b"my own command\n")
+    log = SyncLog()
+    log.force_user_files = True
+    _run(root, project, log, _PC)
+    assert [b.read_bytes() for b in _backups(project)] == [b"my own command\n"]
 
 
 def test_unreadable_backup_sibling_is_never_overwritten(tmp_path, monkeypatch):

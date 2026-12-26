@@ -29,6 +29,7 @@ import glob
 import json
 import os
 import re
+import sys
 import tempfile
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -1183,6 +1184,58 @@ def backup_user_original(
             f"it — review and merge any wanted changes."
         )
     return True
+
+
+#: One wording for ``--help`` and every "file was kept" warning (#1742).
+FORCE_USER_FILES_NOTICE: str = (
+    "--force-user-files is only for explicit user approval; agents must ask the "
+    "user first. Prefer running sync in a terminal and answering the prompt."
+)
+
+
+def _is_interactive() -> bool:
+    """True when a question can be shown on stderr and answered on stdin."""
+    try:
+        return all(s is not None and s.isatty() for s in (sys.stdin, sys.stderr))
+    except ValueError:  # closed stream
+        return False
+
+
+def confirm_destructive(question: str, log: SyncLog, dry_run: bool) -> bool:
+    """Ask before a user file is destroyed; anything but a clear yes keeps it.
+
+    ``--force-user-files`` answers yes. A dry run and a run without a terminal
+    never ask and keep the file. Never raises; Ctrl-C only means no.
+    """
+    if log.force_user_files:
+        return True
+    if dry_run:
+        log.warning(f"would ask: {question}")
+        return False
+    if not _is_interactive():
+        return False
+    try:
+        print(f"{question} [j/N] ", end="", file=sys.stderr, flush=True)
+        answer = input()
+    except (EOFError, KeyboardInterrupt, OSError, ValueError):
+        return False
+    return answer.strip().lower() in ("j", "ja", "y", "yes")
+
+
+def may_overwrite_user_file(
+    target_path: Path, rel_out: str, log: SyncLog, dry_run: bool, *, label: str
+) -> bool:
+    """Back up a user file; without a backup only explicit approval overwrites it."""
+    if backup_user_original(target_path, rel_out, log, dry_run, label=label):
+        return True
+    if confirm_destructive(f"{rel_out} ohne Sicherung überschreiben?", log, dry_run):
+        log.warning(f"{label}: '{rel_out}' ohne Sicherung überschrieben")
+        return True
+    log.warning(
+        f"{label}: '{rel_out}' was kept because it could not be backed up. "
+        f"{FORCE_USER_FILES_NOTICE}"
+    )
+    return False
 
 
 def _project_rel(path: Path, project_root: Path) -> str:

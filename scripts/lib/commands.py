@@ -6,7 +6,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from .frontmatter import _fm_inner, _split_frontmatter
-from .generated_file_drift import backup_user_original
+from .generated_file_drift import may_overwrite_user_file
 from .io import SyncError, safe_path, write_checked, yaml_safe_load
 from .log import SyncLog
 from .rule_index import (
@@ -426,11 +426,10 @@ def sync_commands_for_provider(
         # list is project-owned — back it up before it is replaced. Managed
         # files keep the plain overwrite (no backup, no warning).
         if (target_path.exists() and final_name not in previously_managed
-                and not backup_user_original(target_path, rel_out, log, dry_run,
-                                             label="commands")):
+                and not may_overwrite_user_file(target_path, rel_out, log, dry_run,
+                                                label="commands")):
             # Not indexed either: an indexed name is overwritten without a
             # backup by the next sync (#1742).
-            log.warning(f"commands: '{rel_out}' was kept because it could not be backed up")
             continue
         now_managed.add(final_name)
         if not dry_run:

@@ -105,6 +105,7 @@ from lib.cli_commands import (
     handle_scan_staged,
 )
 from lib.config import find_agent_meta_root, framework_checkout_problem
+from lib.generated_file_drift import FORCE_USER_FILES_NOTICE
 from lib.io import clear_gitignore_cache
 
 # Re-exported for tests: tests/test_knowledge_sync_integration.py reads
@@ -1021,6 +1022,11 @@ def _build_arg_parser() -> argparse.ArgumentParser:
                              "With --restore: clean restore, remove the existing provider "
                              "directory before restoring it (--restore). Without "
                              "it, backup files are merged over the existing tree.")
+    parser.add_argument("--force-user-files", action="store_true",
+                        help="Overwrite user-authored agent and command files even when no "
+                             "backup can be written, and delete context files of inactive "
+                             "providers (backup first) without asking. "
+                             + FORCE_USER_FILES_NOTICE)
     parser.add_argument("--list-backups", action="store_true",
                         help="List all available backup archives with metadata")
     parser.add_argument("--delete-backup", metavar="ARCHIVE",
@@ -1543,6 +1549,7 @@ def main() -> None:
         sys.exit(EXIT_FRAMEWORK_CHECKOUT_MISSING)
 
     log = SyncLog()
+    log.force_user_files = args.force_user_files
 
     # #1475: --hash-report turns this run into a measuring dry run -- collect
     # the content the two hash-capture stages would have written, then hand it
