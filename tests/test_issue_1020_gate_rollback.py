@@ -243,7 +243,7 @@ def _removal_project(tmp_path: Path) -> tuple[Path, dict]:
     project_root = tmp_path / "project"
     (project_root / ".opencode" / "agents").mkdir(parents=True)
     (project_root / ".opencode" / "agents" / "orchestrator.md").write_text(
-        "agent\n", encoding="utf-8"
+        "---\ngenerated-from: 1-generic/orchestrator.md@1.0.0\n---\n", encoding="utf-8"
     )
     (project_root / "AGENTS.md").write_text("context\n", encoding="utf-8")
     (project_root / "opencode.json").write_text(
@@ -283,7 +283,10 @@ def test_legacy_cleanup_of_removed_provider_rolls_back_gate(tmp_path):
     assert "default_agent" not in data
     assert data["theme"] == "night", "unrelated user content survives"
     assert not (project_root / _STATE_FILE).exists()
-    assert not (project_root / ".opencode" / "agents").exists()
+    # #1742: the generated agent goes backup-first, so only its backup remains.
+    agents = project_root / ".opencode" / "agents"
+    assert [p.name.split(".sync-backup-")[0] for p in agents.iterdir()] == ["orchestrator.md"]
+    assert not (agents / "orchestrator.md").exists()
 
 
 def test_legacy_cleanup_leaves_foreign_provider_gate_untouched(tmp_path):

@@ -6,7 +6,7 @@ context must stay inside the project root (fail-closed on absolute paths,
 
 * ``lib.context._sync_continue_context`` -- context + settings file writes
 * ``lib.deactivation.remove_provider_dir`` -- provider-root ``rmtree``
-* ``lib.sync_pipeline._sync_stage_legacy_cleanup`` -- legacy ``rmtree``/``unlink``
+* ``lib.sync_pipeline._sync_stage_legacy_cleanup`` -- legacy deletes
 """
 
 from __future__ import annotations
@@ -330,7 +330,8 @@ def test_legacy_cleanup_refuses_project_root_delete(tmp_path):
 def test_legacy_cleanup_legitimate_provider_still_removed(tmp_path):
     root, outside = _project(tmp_path)
     (root / ".old" / "agents").mkdir(parents=True)
-    (root / ".old" / "agents" / "role.md").write_text("agent\n", encoding="utf-8")
+    generated = "---\ngenerated-from: 1-generic/role.md@1.0.0\n---\n"
+    (root / ".old" / "agents" / "role.md").write_text(generated, encoding="utf-8")
     (root / "OLD.md").write_text("context\n", encoding="utf-8")
     pc = {
         "Old": {
@@ -342,6 +343,10 @@ def test_legacy_cleanup_legitimate_provider_still_removed(tmp_path):
 
     _run_legacy_cleanup(root, pc)
 
-    assert not (root / ".old").exists()
-    assert not (root / "OLD.md").exists()
+    # #1742: generated agents go backup-first, the context file needs consent.
+    remaining = list((root / ".old" / "agents").iterdir())
+    assert len(remaining) == 1
+    assert remaining[0].name.startswith("role.md.sync-backup-")
+    assert remaining[0].read_text(encoding="utf-8") == generated
+    assert (root / "OLD.md").read_text(encoding="utf-8") == "context\n"
     assert not any(outside.iterdir())

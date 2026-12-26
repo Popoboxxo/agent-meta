@@ -31,15 +31,15 @@ from __future__ import annotations
 import argparse
 import contextlib
 import json
+import os
 import re
-import shutil
 import sys
 from datetime import datetime
 from pathlib import Path
 
 import yaml
 
-from lib.agent_sync import sync_agents_for_provider
+from lib.agent_sync import _agent_has_provenance, sync_agents_for_provider
 from lib.artifact_scaffold import scaffold_artifact_dirs
 from lib.auto_commit import (
     auto_commit_violations,
@@ -74,8 +74,11 @@ from lib.external_tools import (
     scan_injection_drift,
 )
 from lib.generated_file_drift import (
+    FORCE_USER_FILES_NOTICE,
     backup_drifted_files,
+    backup_user_original,
     capture_generated_file_hashes,
+    confirm_destructive,
     final_content_diff,
     is_backup_name,
     is_drift_detection_enabled,
@@ -101,6 +104,8 @@ from lib.hooks import sync_hooks
 from lib.io import (
     SyncError,
     _write_yaml,
+    has_symlink_component,
+    record_pending_removal,
     safe_delete_path,
     safe_path,
     write_atomic,
@@ -1076,18 +1081,132 @@ def sync_version_bookkeeping(
     )
 
 
+def _cleanup_inactive_agents(
+    agents_dir: Path, project_root: Path, log: SyncLog, dry_run: bool, reason: str,
+) -> set[Path]:
+    """Delete the generated agent files of an inactive provider, backup-first.
+
+    Ownership is the provenance marker alone (#1742); symlinks, backups and
+    everything else stay. Returns the files that are gone without leaving a
+    backup sibling, i.e. the managed index.
+    """
+    from lib.rule_index import (
+        MANAGED_INDEX_FILENAME,
+        cleanup_stale_managed_files,
+        read_managed_index,
+    )
+
+    generated: set[str] = set()
+    for path in agents_dir.iterdir():
+        if path.is_symlink() or not path.is_file() or is_backup_name(path.name):
+            continue
+        try:
+            if _agent_has_provenance(path, path.read_text(encoding="utf-8")):
+                generated.add(path.name)
+        except (OSError, UnicodeDecodeError):
+            continue  # unreadable: ownership is not proven
+    cleanup_stale_managed_files(
+        agents_dir, project_root, generated, set(), log, dry_run, reason, backup=True)
+
+    index = agents_dir / MANAGED_INDEX_FILENAME
+    if index.is_symlink() or not index.is_file():
+        return set()
+    try:
+        still_owned = not dry_run and any(
+            (agents_dir / name).is_file() for name in read_managed_index(index) & generated)
+        if still_owned:
+            return set()  # a backup or delete failed; the next sync retries
+        if dry_run:
+            record_pending_removal(index)
+        else:
+            index.unlink()
+    except (OSError, UnicodeDecodeError) as exc:
+        log.warning(f"provider-cleanup: managed index '{index}' was kept: {exc}")
+        return set()
+    log.action("DELETE", index.relative_to(project_root).as_posix(), reason)
+    return {index}
+
+
+def _cleanup_inactive_context_file(
+    context_file: Path, rel: str, project_root: Path, prov: str,
+    log: SyncLog, dry_run: bool, reason: str,
+) -> None:
+    """Delete the context file of an inactive provider, only with consent (#1742)."""
+    if has_symlink_component(project_root, rel):
+        log.warning(f"provider-cleanup: '{rel}' was kept: it is reached through a symlink")
+        return
+    kept = f"provider-cleanup: '{rel}' was kept although provider '{prov}' is not active"
+    if not confirm_destructive(f"{rel} (Provider nicht aktiv) löschen?", log, dry_run):
+        log.warning(f"{kept}. {FORCE_USER_FILES_NOTICE}")
+        return
+    if not backup_user_original(context_file, rel, log, dry_run, label="context") and (
+        # The flag never covers a delete without a backup.
+        log.force_user_files
+        or not confirm_destructive(f"{rel} ohne Sicherung löschen?", log, dry_run)
+    ):
+        log.warning(f"{kept}: it could not be backed up. {FORCE_USER_FILES_NOTICE}")
+        return
+    if dry_run:
+        record_pending_removal(context_file)
+    else:
+        try:
+            context_file.unlink()
+        except OSError as exc:
+            log.warning(f"{kept}: {type(exc).__name__}: {exc}")
+            return
+    log.action("DELETE", rel, reason)
+
+
+def _prune_empty_tree(top: Path, gone: set[Path], log: SyncLog, dry_run: bool) -> bool:
+    """``rmdir`` *top* and its subdirectories when they hold no file or symlink.
+
+    *gone* lists files that are already removed (dry run: would be removed).
+    Returns True when the tree is (dry run: would be) removed.
+    """
+    if not top.is_dir():
+        return False
+    directories: list[Path] = []
+    try:
+        for base, subdirs, files in os.walk(top, topdown=False, followlinks=False):
+            here = Path(base)
+            if any(here / f not in gone for f in files) or any(
+                (here / d).is_symlink() for d in subdirs
+            ):
+                return False
+            directories.append(here)
+        if not dry_run:
+            for directory in directories:
+                directory.rmdir()
+    except OSError as e:
+        # Best-effort cleanup only: a leftover provider directory has no
+        # correctness impact and must not abort the rest of the sync.
+        # Suppression rationale: SyncLog.debug(target, msg) isn't
+        # logging.debug(msg, *args) — same linter false positive class as
+        # pre-#574 SyncLog.info.
+        log.debug("provider-cleanup", f"could not prune '{top}': {type(e).__name__}: {e}")  # noqa: PLE1205
+        return False
+    return True
+
+
 def _sync_stage_legacy_cleanup(
     project_root: Path, config: dict, provider_config: dict,
     providers: list, args: argparse.Namespace, log: SyncLog,
 ) -> None:
-    """Stage 5: cleanup legacy files for removed providers."""
-    # Cleanup legacy files for removed providers
+    """Stage 5: cleanup legacy files for removed providers.
+
+    Runs for every provider that is not active, including ones the project never
+    configured, so nothing is deleted without proof of ownership (generated
+    agents) or explicit consent (context files), and never through a symlink.
+    """
     all_known_providers = provider_config.keys()
     active_context_files = set()
+    active_agents_dirs = set()
     for prov in providers:
         if prov == _NON_PROVIDER_KEY: continue
         if is_provider_active(config, prov):
             pc = provider_config.get(prov, {})
+            active_agents_dirs.add(
+                (project_root / (pc.get("agents_dir") or f".{prov.lower()}/agents")).resolve())
             # `context_file: null` is the declared "this provider has no
             # repo-level context file" state (e.g. a profile/plugin-based
             # provider, #800). Such a provider contributes nothing here.
@@ -1095,6 +1214,7 @@ def _sync_stage_legacy_cleanup(
                 c_file = resolve_context_filename(pc["context_file"], prov, pc)
                 active_context_files.add(c_file)
 
+    handled_context_files: set[str] = set()
     for prov in all_known_providers:
         if prov == _NON_PROVIDER_KEY: continue  # not a provider
         if prov not in providers or not is_provider_active(config, prov):
@@ -1133,40 +1253,42 @@ def _sync_stage_legacy_cleanup(
                 config=config, include_isolation_deny=True,
             )
 
-            if agents_dir.exists():
-                log.action("DELETE", str(agents_dir.relative_to(project_root_resolved)), f"provider {prov} removed")
-                if not args.dry_run:
-                    shutil.rmtree(agents_dir)
+            reason = f"provider {prov} removed"
+            linked = [d for d in (a_dir, prov_dir_name) if has_symlink_component(project_root, d)]
+            gone: set[Path] = set()
+            if linked:
+                log.warning(
+                    f"provider-cleanup: '{linked[0]}' was kept: it is reached through a symlink")
+            elif agents_dir.is_dir() and agents_dir not in active_agents_dirs:
+                gone = _cleanup_inactive_agents(
+                    agents_dir, project_root_resolved, log, args.dry_run, reason)
+                if _prune_empty_tree(agents_dir, gone, log, args.dry_run):
+                    log.action(
+                        "DELETE", agents_dir.relative_to(project_root_resolved).as_posix(), reason)
+
             if (
                 context_file is not None
-                and context_file.exists()
+                and context_file.is_file()
                 and c_file not in active_context_files
+                and c_file not in handled_context_files
             ):
-                log.action("DELETE", str(context_file.relative_to(project_root_resolved)), f"provider {prov} removed")
-                if not args.dry_run:
-                    context_file.unlink()
+                handled_context_files.add(c_file)
+                _cleanup_inactive_context_file(
+                    context_file, c_file, project_root, prov, log, args.dry_run, reason)
 
             # Cleanup parent provider directory if empty. Resolved from this
             # provider's own isolation-dirs (config/ai-providers.yaml) instead
             # of a hardcoded per-provider string exception (issue #631) — e.g.
             # Copilot's ".github/copilot/" doesn't follow the ".<name>/"
             # convention every other provider uses.
-            if prov_dir.exists() and not args.dry_run:
-                try:
-                    remaining_files = [f for f in prov_dir.rglob("*") if f.is_file()]
-                    if not remaining_files:
-                        shutil.rmtree(prov_dir)
-                        log.action("DELETE", str(prov_dir.relative_to(project_root_resolved)), f"empty provider directory {prov} pruned")
-                except OSError as e:
-                    # Best-effort cleanup only — a permission error or a
-                    # concurrent modification of prov_dir must not abort the
-                    # rest of the sync. Safe to continue: leaving a non-empty
-                    # or now-unreadable directory behind has no correctness
-                    # impact (it's just a stale/leftover provider directory).
-                    # Suppression rationale: SyncLog.debug(target, msg) isn't
-                    # logging.debug(msg, *args) — same linter false positive
-                    # class as pre-#574 SyncLog.info.
-                    log.debug("provider-cleanup", f"could not prune '{prov_dir}': {type(e).__name__}: {e}")  # noqa: PLE1205
+            if not linked and _prune_empty_tree(prov_dir, gone, log, args.dry_run):
+                rel_prov = prov_dir.relative_to(project_root_resolved).as_posix()
+                if args.dry_run:
+                    # Not an action: other stages recreate empty directories of
+                    # inactive providers, so `--check` would report endless drift.
+                    log.note(rel_prov, f"empty provider directory {prov} would be pruned")
+                else:
+                    log.action("DELETE", rel_prov, f"empty provider directory {prov} pruned")
 
 
 # OQ-2 (#1081, #1270): bounded backup retention. A backup is pruned when

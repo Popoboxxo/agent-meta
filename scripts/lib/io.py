@@ -924,6 +924,20 @@ def safe_path(base: Path, *parts: str) -> Path:
     return path
 
 
+def has_symlink_component(base: Path, rel: str) -> bool:
+    """True when ``base/rel`` or a parent below *base* is a symlink.
+
+    Works on the unresolved path: :func:`safe_path` follows links, so a check on
+    its result can never see one.
+    """
+    path = Path(base)
+    for part in Path(rel).parts:
+        path = path / part
+        if path.is_symlink():
+            return True
+    return False
+
+
 def safe_delete_path(base: Path, *parts: str) -> Path:
     """Resolve a destructive target strictly inside *base*.
 
