@@ -29,9 +29,9 @@ from .tier_mapping import (
 if TYPE_CHECKING:
     from .log import SyncLog
 
-# Source tokens (SPEC-ORCHESTRATOR-MODEL-ROUTING, IC-4): they select a model
-# collector, they are deliberately NOT tiers.
-_SOURCE_TOKENS = frozenset({"free", "preferred"})
+# Source tokens (SPEC-ORCHESTRATOR-MODEL-ROUTING, IC-4; SPEC-local-model-routing,
+# IC-1): they select a model collector, they are deliberately NOT tiers.
+_SOURCE_TOKENS = frozenset({"free", "preferred", "local"})
 
 # The only role a model pin applies to and the only role excluded from the
 # collector fallback while a pin is set (IC-4).
@@ -62,9 +62,11 @@ def _resolve_tier_to_model(
     """Map an abstract tier name (or legacy alias/source token) to a model ID.
 
     Resolution order:
-    0. Source token (``free``/``preferred``, IC-4) → first active collector
-       entry; ``free`` prefers the free list, ``preferred`` the preferred list,
-       each falling back to the other one (free before preferred, Q2).
+    0. Source token (``free``/``preferred``/``local``, IC-4/IC-1) → first
+       active collector entry; ``free`` prefers the free list, ``preferred``
+       the preferred list, each falling back to the other one (free before
+       preferred, Q2). ``local`` resolves only from the active local collector
+       and never falls back to free/preferred.
     1. Tier name (nano/fast/balanced/powerful/max) → provider model-tiers table
     2. Legacy alias (haiku/sonnet/opus) → provider model-aliases table
     3. Full model ID (e.g. claude-sonnet-5-5) → returned as-is
@@ -87,6 +89,9 @@ def _resolve_tier_to_model(
     # 0. Source token: selects a collector, never a tier.
     if tier_or_alias in _SOURCE_TOKENS:
         collectors = resolve_model_collectors(provider, provider_config, project_config or {})
+        if tier_or_alias == "local":
+            local = _active_collector_models(collectors, "local")
+            return local[0] if local else ""
         free = _active_collector_models(collectors, "free")
         preferred = _active_collector_models(collectors, "preferred")
         chain = free + preferred if tier_or_alias == "free" else preferred + free
@@ -145,7 +150,9 @@ _ROUTING_SCOPE_DEFAULTS: dict[str, object] = {
     "ignore-tiers": False,
     "ignore-free": False,
     "ignore-preferred": False,
+    "ignore-local": False,
     "allow-free-for-security": False,
+    "allow-local-for-security": False,
 }
 
 
@@ -232,9 +239,10 @@ def resolve_model_collectors(
 ) -> dict:
     """Resolve the model collectors and ignore flags for ``provider``.
 
-    Returns ``{free: [ModelEntry], preferred: [ModelEntry], ignore: {tiers,
-    free, preferred}}``. ``provider_config`` is the loaded provider registry
-    (provider name -> entry), ``project_config`` the loaded project config.
+    Returns ``{free: [ModelEntry], preferred: [ModelEntry], local:
+    [ModelEntry], ignore: {tiers, free, preferred, local}}``.
+    ``provider_config`` is the loaded provider registry (provider name ->
+    entry), ``project_config`` the loaded project config.
     """
     scope = resolve_routing_scope(project_config, provider)
     return {
@@ -242,10 +250,14 @@ def resolve_model_collectors(
         "preferred": _collector_entries(
             provider, provider_config, project_config, "preferred-models"
         ),
+        "local": _collector_entries(
+            provider, provider_config, project_config, "local-models"
+        ),
         "ignore": {
             "tiers": bool(scope["ignore-tiers"]),
             "free": bool(scope["ignore-free"]),
             "preferred": bool(scope["ignore-preferred"]),
+            "local": bool(scope["ignore-local"]),
         },
     }
 
@@ -351,6 +363,29 @@ def _warn_unmapped_tier(
         log,
         f"model-tier.unmapped: tier '{token}' has no mapping for "
         f"provider '{provider}' (role '{role}')",
+    )
+
+
+def _warn_security_local_blocked(
+    log: Optional["SyncLog"], provider: str, role: str
+) -> None:
+    """Emit the shared ``model-routing.security-local-blocked`` warning."""
+    _emit_warning(
+        log,
+        "model-routing.security-local-blocked: security-critical role "
+        f"'{role}' has no local model without allow-local-for-security "
+        f"(provider '{provider}')",
+    )
+
+
+def _warn_source_unmapped(
+    log: Optional["SyncLog"], token: str, provider: str, role: str
+) -> None:
+    """Emit the shared ``model-source.unmapped`` warning for a source token."""
+    _emit_warning(
+        log,
+        f"model-source.unmapped: source token '{token}' selects "
+        f"no active collector for provider '{provider}' (role '{role}')",
     )
 
 
@@ -670,7 +705,11 @@ def _resolve_model_raw(
     Stages 1 and 2 are mutually exclusive per provider; validation of that
     constraint happens in scripts/lib/config.py::_validate_config(), not here.
     3. Everything else: per-role overrides, role-defaults, tier-overrides and
-       tier presets. ``ai-providers.yaml`` ``model-tiers`` is authoritative over
+       tier presets. Provider-scope ``local-workers: true`` (worker roles only)
+       resolves the ``local`` token after model-overrides and before
+       role-defaults; explicit per-role model-overrides/tier-overrides still
+       win and presets/model_range/SE focus/ignore-tiers are bypassed for that
+       path. ``ai-providers.yaml`` ``model-tiers`` is authoritative over
        a preset's *global* ``tiers`` fallback; the active preset's own
        provider-specific ``providers.<P>.tiers`` entry (and any project-local
        preset) still wins as an explicit mapping. An explicitly empty
@@ -693,9 +732,9 @@ def _resolve_model_raw(
     explicit_empty = False
 
     provider_config = provider_config or {}
-    ignore_tiers = bool(
-        resolve_routing_scope(project_config or {}, provider)["ignore-tiers"]
-    )
+    scope = resolve_routing_scope(project_config or {}, provider)
+    ignore_tiers = bool(scope["ignore-tiers"])
+    allow_local_for_security = bool(scope.get("allow-local-for-security"))
 
     # --- Global per-provider "override all" (highest precedence, reversible) ---
     # If ``model-override-all[provider]`` is set (non-empty), EVERY role of that
@@ -707,11 +746,21 @@ def _resolve_model_raw(
         raw_all = override_all.get(provider)
         if raw_all:
             token = str(raw_all)
+            if (
+                token == "local"
+                and role in _security_critical_roles()
+                and not allow_local_for_security
+            ):
+                _warn_security_local_blocked(log, provider, role)
+                return ""
             resolved_all = _resolve_tier_to_model(
                 token, provider, provider_config, project_config
             )
             if not resolved_all:
-                _warn_unmapped_tier(log, token, provider, role)
+                if token == "local":
+                    _warn_source_unmapped(log, token, provider, role)
+                else:
+                    _warn_unmapped_tier(log, token, provider, role)
             if log:
                 log.debug(f"{provider}/{role}", f"GLOBAL override-all for provider '{provider}' (reversible): {resolved_all}")
             return resolved_all
@@ -752,6 +801,22 @@ def _resolve_model_raw(
                 if log:
                     log.debug(f"{provider}/{role}", f"Model explicitly overriden via flat map: {tier_or_id}")
 
+    # 1b. Provider-scope local-workers (D8a, IC-1): every worker role except the
+    # orchestrator resolves the active local collector. Inserted after
+    # model-overrides and before role-defaults; tier-overrides below still wins
+    # and the direct token path bypasses role-defaults, presets, SE focus,
+    # ignore-tiers and the model_range clamp. Literal provider-scope boolean
+    # True only (global placement is a load-time error, not a resolver input).
+    local_workers_path = False
+    if (
+        not tier_or_id
+        and role != ORCHESTRATOR_ROLE
+        and _provider_orchestrator_scope(project_config, provider).get("local-workers")
+        is True
+    ):
+        tier_or_id = "local"
+        local_workers_path = True
+
     # 2. Meta default from role-defaults.yaml
     if not tier_or_id:
         roles_cfg = load_roles_config(agent_meta_root)
@@ -765,6 +830,7 @@ def _resolve_model_raw(
         if role in tier_overrides:
             tier_or_id = tier_overrides[role]
             explicit_empty = not tier_or_id
+            local_workers_path = False
             if log:
                 log.debug(f"{provider}/{role}", f"Tier explicitly overridden: {tier_or_id}")
 
@@ -772,18 +838,28 @@ def _resolve_model_raw(
     # token), resolve it directly. Legacy aliases keep the model-aliases path
     # independent of ignore-tiers (IC-4 step 3).
     if tier_or_id and tier_or_id not in _KNOWN_TIERS:
+        if (
+            tier_or_id == "local"
+            and role in _security_critical_roles()
+            and not allow_local_for_security
+        ):
+            _warn_security_local_blocked(log, provider, role)
+            return ""
         resolved = _resolve_tier_to_model(
             tier_or_id, provider, provider_config, project_config
         )
         if not resolved:
             # Never a silent "": an empty result here means no model: field is
             # injected and the agent inherits the main-chat model (cost risk).
-            if tier_or_id in _SOURCE_TOKENS:
+            if local_workers_path:
                 _emit_warning(
                     log,
-                    f"model-source.unmapped: source token '{tier_or_id}' selects "
-                    f"no active collector for provider '{provider}' (role '{role}')",
+                    f"local-workers.unresolved: local-workers is enabled for "
+                    f"provider '{provider}' but no active local model resolves "
+                    f"(role '{role}')",
                 )
+            elif tier_or_id in _SOURCE_TOKENS:
+                _warn_source_unmapped(log, tier_or_id, provider, role)
             else:
                 _warn_unmapped_tier(log, tier_or_id, provider, role)
         if log:
