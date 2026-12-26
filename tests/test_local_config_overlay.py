@@ -431,7 +431,7 @@ def _run_validate(tmp_path: Path, overlay_text: str | None,
     env["TMPDIR"] = str(tmp_path / "tmp")
     (tmp_path / "tmp").mkdir(exist_ok=True)
     return subprocess.run(
-        [sys.executable, str(_REPO_ROOT / "scripts" / "sync.py"), "--validate", *flags],
+        [sys.executable, str(_REPO_ROOT / "scripts" / "sync.py"), "--validate-config-only", *flags],
         cwd=tmp_path, env=env, capture_output=True, text=True,
         timeout=SYNC_VALIDATE_TIMEOUT,
     )
