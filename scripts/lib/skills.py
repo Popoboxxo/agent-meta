@@ -20,6 +20,7 @@ from .io import (
 )
 from .log import SyncLog
 from .rule_index import cleanup_stale_managed_files
+from .secret_scan import _git
 
 EXTERNAL_SKILLS_CONFIG = "config/skills-registry.yaml"
 _EXTERNAL_SKILLS_CONFIG_LEGACY = "external-skills.config.yaml"
@@ -323,6 +324,57 @@ def _fetch_missing_pin(repo_dir: Path, pinned_commit: str) -> str:
     return result.stderr.decode("utf-8", errors="ignore").strip()
 
 
+def _skill_repo_is_disposable(
+    root: Path, local_path: str, pinned_commit: str, log: SyncLog
+) -> bool:
+    """False, with a warning, when removing the skill repo could lose local work.
+
+    Local work is any changed, untracked or ignored file, a stash, or a commit
+    that is on no remote ref. The pin does not count: fetched by SHA and checked
+    out detached it is on no remote ref either. Any doubt keeps the repo (#1742).
+    """
+    target_dir = root / local_path
+    modules_dir = root / ".git" / "modules" / local_path
+
+    def keep(why: str) -> bool:
+        paths = f"'{local_path}'"
+        if modules_dir.exists():
+            paths += f" and '.git/modules/{local_path}'"
+        log.warning(
+            f"skills: skill repo {paths} was kept: {why}. Remove it manually if it is "
+            f"no longer needed.")
+        return False
+
+    # Without its own .git, git would answer for the surrounding repository.
+    if not (target_dir / ".git").exists():
+        if modules_dir.exists():
+            return keep("no usable checkout, but the module directory may hold "
+                        "unpushed commits or stashes")
+        if target_dir.exists() and any(target_dir.iterdir()):
+            return keep("it is not empty and not a Git checkout")
+        return True
+    try:
+        pushed = ["--remotes"]
+        if _PIN_RE.fullmatch(str(pinned_commit)) and _git(
+            target_dir, "cat-file", "-e", f"{pinned_commit}^{{commit}}"
+        ).returncode == 0:
+            pushed.append(str(pinned_commit))
+        for what, args in (
+            ("changed, untracked or ignored files",
+             ("status", "--porcelain", "--ignored", "--untracked-files=all")),
+            ("a stash", ("stash", "list")),
+            ("unpushed commits", ("rev-list", "HEAD", "--branches", "--not", *pushed)),
+        ):
+            result = _git(target_dir, *args)
+            if result.returncode != 0:
+                return keep(f"git {args[0]} failed: {result.stderr.strip()}")
+            if result.stdout.strip():
+                return keep(f"it contains {what}")
+    except (OSError, subprocess.SubprocessError) as exc:
+        return keep(f"it could not be checked ({type(exc).__name__}: {exc})")
+    return True
+
+
 def ensure_skill_repo(
     agent_meta_root: Path,
     project_root: Path,
@@ -375,6 +427,9 @@ def ensure_skill_repo(
             if result.returncode != 0:
                 stderr = result.stderr.decode('utf-8', errors='ignore').strip()
                 if "is found locally" in stderr or "already exists" in stderr:
+                    if not _skill_repo_is_disposable(
+                            project_root, local_path, pinned_commit, log):
+                        return
                     log.note(local_path, f"Local git directory conflict for {local_path} — cleaning up and retrying with force")
                     # Proper git cleanup: deinit, rm from index, remove config, then filesystem cleanup
                     subprocess.run(["git", "submodule", "deinit", "-f", local_path],
@@ -450,13 +505,18 @@ def ensure_skill_repo(
             )
 
 
-def deinit_skill_repo(agent_meta_root: Path, project_root: Path, local_path: str, log: SyncLog, dry_run: bool, is_submodule: bool = True) -> None:
-    """Deinit a skill submodule when no active skill references its repo."""
+def deinit_skill_repo(agent_meta_root: Path, project_root: Path, local_path: str, log: SyncLog, dry_run: bool, is_submodule: bool = True, pinned_commit: str = "") -> None:
+    """Deinit a skill submodule when no active skill references its repo.
+
+    A repo that may hold local work is kept (:func:`_skill_repo_is_disposable`).
+    """
     is_project_admin = agent_meta_root != project_root
     cwd = str(project_root) if is_project_admin else str(agent_meta_root)
     target_dir = Path(cwd) / local_path
 
     if not target_dir.exists():
+        return
+    if not _skill_repo_is_disposable(Path(cwd), local_path, pinned_commit, log):
         return
 
     log.note(local_path, f"Deinitializing unused skill repo: {local_path}")
@@ -841,10 +901,14 @@ def sync_external_skills_for_provider(
     is_project_admin = agent_meta_root != project_root
     all_skill_repos: set[str] = set()
     active_skill_repos: set[str] = set()
+    pins = {name: repo_cfg.get("pinned_commit", "") for name, repo_cfg in repos.items()}
     for skill_name, skill_cfg in skills.items():
         repo = skill_cfg.get("repo")
         if repo:
             all_skill_repos.add(repo)
+            override_commit = project_skills.get(skill_name, {}).get("pinned_commit")
+            if override_commit:
+                pins[repo] = override_commit
             if _skill_is_active(skill_name, skill_cfg, project_skills):
                 active_skill_repos.add(repo)
 
@@ -853,12 +917,15 @@ def sync_external_skills_for_provider(
         for repo_name in inactive_repos:
             repo_cfg = repos.get(repo_name, {})
             local_path = repo_cfg.get("local_path", f"external/{repo_name}")
-            deinit_skill_repo(agent_meta_root, project_root, local_path, log, dry_run, is_submodule=is_project_admin)
+            deinit_skill_repo(agent_meta_root, project_root, local_path, log, dry_run,
+                              is_submodule=is_project_admin, pinned_commit=pins.get(repo_name, ""))
 
     # awesome-claude-code is a reference-data repo (no skill entries), only needed by agent-meta-scout
     if not dry_run and "awesome-claude-code" in repos and (
         not acc_cfg.get("enabled", True) or not scout_active
     ):
         acc_local = acc_cfg.get("local_path", "external/awesome-claude-code")
-        deinit_skill_repo(agent_meta_root, project_root, acc_local, log, dry_run, is_submodule=is_project_admin)
+        deinit_skill_repo(agent_meta_root, project_root, acc_local, log, dry_run,
+                          is_submodule=is_project_admin,
+                          pinned_commit=acc_cfg.get("pinned_commit", ""))
 
