@@ -538,7 +538,7 @@ def _run_sync(project: Path, *args: str):
 def test_t8_viz_source_gate_exit_codes(tmp_path):
     """AC-1479.12 / AC-1479.13: invalid -> exit 1, none -> warning only."""
     bad = _make_project(tmp_path, "bad", "viz:\n  event_source: http\n")
-    for flag in ("--validate", "--check"):
+    for flag in ("--validate-config-only", "--check"):
         result = _run_sync(bad, flag)
         assert result.returncode == 1, (flag, result.stdout[-2000:], result.stderr[-2000:])
         assert "viz.event_source" in result.stderr
@@ -547,13 +547,13 @@ def test_t8_viz_source_gate_exit_codes(tmp_path):
             assert allowed in result.stderr
 
     mcp = _make_project(tmp_path, "ok", "viz:\n  event_source: mcp\n")
-    result = _run_sync(mcp, "--validate")
+    result = _run_sync(mcp, "--validate-config-only")
     assert result.returncode == 0, result.stderr[-2000:]
     assert "viz.event_source" not in result.stderr
 
     warn_only = _make_project(
         tmp_path, "warn", "viz:\n  enabled: true\n  mode: full\n  event_source: none\n")
-    result = _run_sync(warn_only, "--validate")
+    result = _run_sync(warn_only, "--validate-config-only")
     assert result.returncode == 0, result.stderr[-2000:]
     gate_lines = [line for line in result.stderr.splitlines() if "viz.event_source" in line]
     assert len(gate_lines) == 1, result.stderr[-2000:]

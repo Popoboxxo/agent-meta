@@ -449,7 +449,7 @@ def test_grant_on_inactive_role_is_logged_as_info(tmp_path):
         encoding="utf-8",
     )
     result = subprocess.run(
-        [sys.executable, str(_REPO_ROOT / "scripts" / "sync.py"), "--validate"],
+        [sys.executable, str(_REPO_ROOT / "scripts" / "sync.py"), "--validate-config-only"],
         cwd=tmp_path, capture_output=True, text=True, timeout=180,
     )
     output = result.stdout + result.stderr

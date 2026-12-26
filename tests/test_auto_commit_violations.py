@@ -186,14 +186,14 @@ def _sync(project, *flags):
 
 def test_validate_rc1_on_triggers_with_mode_off(tmp_path):
     p = _project(tmp_path, "auto_commit:\n  mode: 'off'\n  triggers: [task-boundary]\n")
-    r = _sync(p, "--validate")
+    r = _sync(p, "--validate-config-only")
     assert r.returncode == 1 and "triggers is only valid with mode: auto" in (
         r.stdout + r.stderr)
 
 
 def test_validate_rc1_on_custom_without_script(tmp_path):
     p = _project(tmp_path, "auto_commit:\n  mode: custom\n")
-    assert _sync(p, "--validate").returncode == 1
+    assert _sync(p, "--validate-config-only").returncode == 1
 
 
 def test_sync_rc0_but_allowlist_not_rewritten(tmp_path):
@@ -207,7 +207,7 @@ def test_sync_rc0_but_allowlist_not_rewritten(tmp_path):
 
 def test_validate_rc0_on_valid_config(tmp_path):
     p = _project(tmp_path, "auto_commit:\n  mode: auto\n  triggers: [task-boundary]\n")
-    assert _sync(p, "--validate").returncode == 0
+    assert _sync(p, "--validate-config-only").returncode == 0
 
 
 # --------------------------------------------------------------------------- #
@@ -403,7 +403,7 @@ def test_validate_rc1_on_read_only_grant(tmp_path):
                  "auto_commit:\n  mode: auto\n  triggers: [task-boundary]\n"
                  "  authority_overrides:\n    explorer:\n      authority: direct\n"
                  "      acknowledge_full_shell: true\n")
-    r = _sync(p, "--validate")
+    r = _sync(p, "--validate-config-only")
     out = r.stdout + r.stderr
     assert r.returncode == 1, out
     assert "config-audit [ERROR] auto_commit: auto_commit.authority_overrides.explorer" in out
@@ -414,7 +414,7 @@ def test_validate_rc0_on_inactive_role_grant(tmp_path):
                  "auto_commit:\n  mode: auto\n  triggers: [task-boundary]\n"
                  "  authority_overrides:\n    documenter:\n      authority: direct\n"
                  "      acknowledge_full_shell: true\n")
-    r = _sync(p, "--validate")
+    r = _sync(p, "--validate-config-only")
     out = r.stdout + r.stderr
     assert r.returncode == 0, out
     assert "config-audit [ERROR]" not in out
@@ -428,7 +428,7 @@ def test_validate_rc1_on_grant_without_active_guard(tmp_path):
                  "auto_commit:\n  mode: auto\n  triggers: [task-boundary]\n"
                  "  authority_overrides:\n    documenter:\n      authority: direct\n"
                  "      acknowledge_full_shell: true\n")
-    r = _sync(p, "--validate")
+    r = _sync(p, "--validate-config-only")
     out = r.stdout + r.stderr
     assert r.returncode == 1, out
     assert ("config-audit [ERROR] auto_commit: auto_commit.authority_overrides.documenter: "
