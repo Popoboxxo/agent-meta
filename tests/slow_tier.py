@@ -5,10 +5,11 @@ duration exceeds 60 s are skipped unless ``--run-slow`` is passed; CI always
 passes ``--run-slow``, so no CI job loses slow tests.
 
 Selection rule: only tests with a MEASURED duration > 60 s are slow, never
-guessed; no per-test measurement is recorded yet. Heavy-fixture cost is
-module-scoped setup (40-260 s per module, attributed to a module's first
-test), so a per-test measurement on a bounded selection decides -- populating
-the registry from such a measurement is a follow-up. ``.test_durations`` is
+guessed. Heavy-fixture cost is module-scoped setup (40-260 s per module,
+attributed to a module's first test), so the registry lists measured
+per-test durations from ``pytest --durations=0`` on a bounded selection --
+not fixture-setup entries, whose skip would save nothing because the
+remaining tests of the module still build the fixture. ``.test_durations`` is
 NOT the source: it covers only the remainder split (the heavy-fixture and
 subprocess-shard modules are excluded from it), so it cannot see the slowest
 tests -- its largest entry on the 2026-12-08 baseline is 32.75 s
@@ -42,14 +43,46 @@ RUN_SLOW_OPTION = "--run-slow"
 #: Exact skip reason; asserted by the tests and documented in tests/README.md.
 SLOW_SKIP_REASON = "slow test: run with --run-slow"
 
-#: Opt-in registry of slow tests. Empty today because no per-test measurement
-#: is recorded yet (see the module docstring for the heavy-fixture caveat).
-#: Never add an entry without a measurement.
-SLOW_TEST_NODEIDS: tuple[str, ...] = ()
+#: Opt-in registry of slow tests, measured 2026-12-26 with ``--durations=0``
+#: (serial, CPython 3.13; see ``SLOW_TIER_INVENTORY``). Entries are test ids
+#: without parameter suffix, so every parameterization of that test counts.
+#: Never add an entry without a measurement; fixture-setup-only slow nodes
+#: stay out (see the module docstring).
+SLOW_TEST_NODEIDS: tuple[str, ...] = (
+    "tests/test_gemini_dispatch_tool.py::test_validate_prints_hint_for_materialized_gemini_cli",
+    "tests/test_cli_smoke_multi_provider.py::test_deactivate_and_reactivate_provider",
+    "tests/test_cli_smoke_multi_provider.py::test_repeat_sync_is_idempotent",
+    "tests/test_cli_smoke_multi_provider.py::test_validate_extension_drift_warns_and_strict_fails",
+)
 
 #: Inventory for the registry: ``(test id, measured seconds, run reference)``.
-#: Must stay 1:1 with ``SLOW_TEST_NODEIDS`` (same order).
-SLOW_TIER_INVENTORY: tuple[tuple[str, float, str], ...] = ()
+#: Must stay 1:1 with ``SLOW_TEST_NODEIDS`` (same order). Only modules that sit
+#: in an explicit CI slice belong here (``tests/test_slow_tier.py`` guards it);
+#: ``tests/test_foreign_frontmatter_key_check.py::test_validate_cli_end_to_end``
+#: (78.72 s) is still in the remainder split and stays unregistered until that
+#: module moves into a slice.
+SLOW_TIER_INVENTORY: tuple[tuple[str, float, str], ...] = (
+    (
+        "tests/test_gemini_dispatch_tool.py::test_validate_prints_hint_for_materialized_gemini_cli",
+        85.87,
+        "QA 2026-12-26: pytest --durations=0, seriell, CPython 3.13 (70 Tests, 1228 s)",
+    ),
+    (
+        "tests/test_cli_smoke_multi_provider.py::test_deactivate_and_reactivate_provider",
+        84.64,
+        "QA 2026-12-26: pytest --durations=0, seriell, CPython 3.13 (70 Tests, 1228 s)",
+    ),
+    (
+        "tests/test_cli_smoke_multi_provider.py::test_repeat_sync_is_idempotent",
+        81.35,
+        "QA 2026-12-26: pytest --durations=0, seriell, CPython 3.13 (70 Tests, 1228 s)",
+    ),
+    (
+        "tests/test_cli_smoke_multi_provider.py::test_validate_extension_drift_warns_and_strict_fails",
+        77.22,
+        "QA 2026-12-26: pytest --durations=0, seriell, CPython 3.13 (70 Tests, 1228 s; max of 77.22/72.71)",
+    ),
+)
 
 
 def matches_entry(nodeid: str, entry: str) -> bool:
