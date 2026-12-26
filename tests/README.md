@@ -152,11 +152,14 @@ auf: `--run-slow` ist der einzige Schalter. CI übergibt `--run-slow` an jeden
 pytest-Aufruf, kein CI-Job verliert Slow-Tests (Guard:
 `tests/test_slow_tier.py`).
 
-Auswahlregel: nur **gemessene** Dauern > 60 s, nie geschätzt; eine
-Per-Test-Messung ist bisher nicht erfasst. Heavy-Fixture-Kosten sind
-modul-scoped Setup (40–260 s pro Modul, dem ersten Test des Moduls
-zugerechnet), daher entscheidet eine Per-Test-Messung an einer begrenzten
-Auswahl — das Befüllen der Registry daraus ist ein Follow-up.
+Auswahlregel: nur **gemessene** Dauern > 60 s, nie geschätzt. Die Registry ist
+mit der Messung vom 2026-12-26 befüllt (vier Tests aus den expliziten
+CI-Slices, 77–86 s, seriell mit `--durations=0`, CPython 3.13; Inventar in
+`tests/slow_tier.py`). Ein gemessener Knoten, dessen Zeit reines modul-scoped
+Fixture-Setup ist (40–260 s pro Modul, dem ersten Test des Moduls zugerechnet),
+bleibt außen vor: sein Skip spart nichts, weil die übrigen Tests des Moduls das
+Fixture weiterhin bauen. Module außerhalb der expliziten CI-Slices bleiben
+unregistriert (`tests/test_slow_tier.py` erzwingt das).
 `.test_durations` ist dafür **keine** Quelle: im CI wird sie nur für den
 Rest-Split gelesen (Heavy-Fixture- und Subprozess-Module sind dort per
 `--ignore` ausgeschlossen), ihr größter Eintrag der Baseline 2026-12-10 ist
