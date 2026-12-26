@@ -1,8 +1,8 @@
 # Config-Defaults-Folgearbeiten (H-01, H-02, E-1 bis E-6) — Spec
 
-> Status: Entwurf
-> Freigabe: NUR Phase 1a (H-01, Task 1, O-3 = ja) am 2026-12-25 APPROVED; Phase 1b und alle späteren Phasen bleiben Entwurf.
-> Datum: 2026-12-25 · Branch `fix/secret-scan-hook-and-first-sync-overwrite`
+> Status: APPROVED (2026-12-26) — nur Phase 1a und 1b; alle späteren Phasen bleiben Entwurf.
+> Freigabe: Phase 1a (H-01, Task 1, O-3) am 2026-12-25; Phase 1b (O-1, O-2, O-11, O-12) am 2026-12-26.
+> Datum: 2026-12-25 · Branch `fix/sync-user-file-protection` (Phase 1b; 1a ist gemergt)
 > Quelle: `docs/analysis/2026-12-25-config-defaults-audit.md` (Befunde Abschnitt 2, Entscheidungen Abschnitt 7.3)
 > Freigabe je Phase möglich; Phase 1 ist allein lieferbar.
 
@@ -21,7 +21,7 @@
 | Phase | Inhalt | Klasse | Spezifikationsstand |
 |---|---|---|---|
 | 1a | H-01 (eigener PR, unabhängig) | M | umgesetzt (O-3 entschieden) |
-| 1b | H-02 Teil A inklusive Legacy-Cleanup | XL (mit Tests und Doku über 20 Dateien) | vollständig bis auf O-1, O-2, O-11, O-12 |
+| 1b | H-02 Teil A inklusive Legacy-Cleanup | XL (mit Tests und Doku über 20 Dateien) | vollständig, APPROVED 2026-12-26 |
 | 2 | H-02 Teil B | M bis L (ungeprüft) | nur Umriss, braucht eigene Detail-Spec |
 | 3 | E-1, E-2, E-3, E-4, E-5 | zusammen XL, je PR S bis L | vollständig bis auf offene Fragen |
 | 4 | E-6 | XL | nur `admin-ui.port`; Rest braucht eigene Specs |
@@ -70,14 +70,20 @@ Signatur unverändert. Für jeden nicht aktiven Provider, nach der bestehenden C
 
 - **Symlinks:** Ist `agents_dir`, `prov_dir` oder eine Elternkomponente unterhalb von `project_root` ein Symlink, wird nichts gelöscht; `log.warning`. Die Prüfung läuft mit `is_symlink()` je Komponente auf dem **unaufgelösten** Pfad (`project_root / a_dir`), nicht auf dem Ergebnis von `safe_delete_path`/`safe_path` (beide lösen auf). Symlinks innerhalb der Verzeichnisse werden weder verfolgt noch gelöscht.
 - **Agent-Dateien:** Löschkandidaten sind nur reguläre Dateien direkt in `agents_dir`, für die `_agent_has_provenance` wahr ist und `is_backup_name` falsch. Löschen über `rule_index.cleanup_stale_managed_files(..., backup=True)` (Muster `cleanup_retired_managed_dir`; `.sync-backup-<ts>`, bei fehlgeschlagener Sicherung bleibt die Datei). `.agent-meta-managed` wird nur entfernt, wenn mindestens diese Prüfung lief und kein indizierter Name mehr ohne Sicherung offen ist.
-- **Kontextdateien:** werden **nie** gelöscht. Existiert eine Datei, die kein aktiver Provider nutzt, folgt eine `log.note` mit Pfad. Grund: Nutzertext außerhalb des Managed-Blocks ist nicht sicher von Generiertem trennbar, und `AGENTS.md` wird auch von Werkzeugen außerhalb von agent-meta gelesen (O-11).
+- **Kontextdateien:** werden **nur nach Bestätigung** gelöscht (IC-17, O-11). Kandidat ist jede vorhandene Kontextdatei eines nicht aktiven Providers, die kein aktiver Provider nutzt, mit oder ohne Managed-Marker. Jeder Pfad wird pro Lauf höchstens einmal behandelt (`opencode` und `gemini` teilen `AGENTS.md`). Ablauf je Datei:
+  1. Ist die Datei oder eine Elternkomponente unterhalb von `project_root` ein Symlink (Prüfung wie oben auf dem unaufgelösten Pfad): behalten, `log.warning`, keine Frage, auch nicht mit `--force-user-files` (sonst würde das Linkziel gelöscht, z. B. `CLAUDE.md`).
+  2. `confirm_destructive("<pfad> (Provider nicht aktiv) löschen?", ...)`. `False`: behalten, `log.warning` mit Pfad und `FORCE_USER_FILES_NOTICE` (IC-17).
+  3. `backup_user_original(..., label="context")`. Schlägt die Sicherung fehl: Mit `--force-user-files` bleibt die Datei, mit `log.warning` (das Flag löscht Kontextdateien **nur nach erfolgreicher Sicherung**). Ohne Flag zweite Frage `confirm_destructive("<pfad> ohne Sicherung löschen?", ...)`; `False`: behalten.
+  4. `log.action("DELETE", ...)` und `unlink` (bei `dry_run` kein `unlink`). Ohne Zustimmung wird **keine** Aktion protokolliert, damit `--check` eine behaltene Datei nicht als Drift wertet.
 - **Verzeichnisse:** `agents_dir` und `prov_dir` nur per `rmdir`, von unten nach oben (`os.walk(topdown=False, followlinks=False)`), nur wenn leer. Kein `rmtree`.
 - Ein `agents_dir`, das auch ein aktiver Provider nutzt, wird übersprungen.
 - `dry_run`: gleiche Entscheidungen und Meldungen, keine Änderung.
 
 #### IC-16 `scripts/lib/skills.py:deinit_skill_repo`
 
-Neu nur das Keyword-Argument `pinned_commit: str = ""`; beide Aufrufer in `sync_external_skills_for_provider` übergeben den **effektiven** Pin des Repos, wie ihn `active_repos` bildet: Projekt-Override `external-skills.<skill>.pinned_commit`, sonst Registry-Pin `repos.<repo>.pinned_commit` (teilen sich mehrere Skills ein Repo, gilt der letzte Override in Registry-Reihenfolge; `awesome-claude-code` hat wie heute nur den Registry-Pin). Ein Pin, der `_PIN_RE` nicht voll erfüllt, wird nicht an Git übergeben. Vor jeder Änderung: Ist `target_dir` ein Git-Checkout, dann müssen `git status --porcelain`, `git stash list` und `git rev-list HEAD --branches --not --remotes` erfolgreich und leer sein. Ist der Pin im Checkout vorhanden (`git cat-file -e <pin>^{commit}`), steht er mit hinter `--not`: Ein nach `fetch origin <sha>` detached ausgecheckter Pin liegt auf keinem Remote-Ref und ist trotzdem nicht ungepusht. Sonst (auch bei Fehlern) nichts entfernen und `log.warning` mit Pfad. Ein Verzeichnis ohne `.git`, das nicht leer ist, bleibt ebenfalls. Kein Backup, kein Schalter.
+Neu nur das Keyword-Argument `pinned_commit: str = ""`; beide Aufrufer in `sync_external_skills_for_provider` übergeben den **effektiven** Pin des Repos, wie ihn `active_repos` bildet: Projekt-Override `external-skills.<skill>.pinned_commit`, sonst Registry-Pin `repos.<repo>.pinned_commit` (teilen sich mehrere Skills ein Repo, gilt der letzte Override in Registry-Reihenfolge; `awesome-claude-code` hat wie heute nur den Registry-Pin). Ein Pin, der `_PIN_RE` nicht voll erfüllt, wird nicht an Git übergeben. Die Prüfung liegt in **einem** Helfer in `skills.py`, den `deinit_skill_repo` und `ensure_skill_repo` nutzen, und läuft vor jeder Änderung. Ein Checkout ist nur prüfbar, wenn `target_dir/.git` existiert (ohne diese Bedingung würde Git das umgebende Repo befragen). Existiert `.git/modules/<local_path>`, aber kein prüfbarer Checkout (geleertes Verzeichnis, `git submodule deinit`, fehlendes `target_dir` im `ensure_skill_repo`-Zweig), wird nichts entfernt und `log.warning` mit beiden Pfaden ausgegeben: Das Modulverzeichnis kann ungepushte Commits und Stashes enthalten. Bei einem Checkout müssen `git status --porcelain --ignored --untracked-files=all`, `git stash list` und `git rev-list HEAD --branches --not --remotes` erfolgreich und leer sein. Ist der Pin im Checkout vorhanden (`git cat-file -e <pin>^{commit}`), steht er mit hinter `--not`: Ein nach `fetch origin <sha>` detached ausgecheckter Pin liegt auf keinem Remote-Ref und ist trotzdem nicht ungepusht. Sonst (auch bei Fehlern) nichts entfernen und `log.warning` mit Pfad. Ein Verzeichnis ohne `.git`, das nicht leer ist, bleibt ebenfalls. Kein Backup, kein Schalter.
+
+**`ensure_skill_repo`** (Retry bei "is found locally"/"already exists", `skills.py` ca. Zeile 371-384): Derselbe Helfer läuft **vor** `git submodule deinit -f`, `git rm --cached`, `--remove-section` und beiden `rmtree`. Schlägt er fehl: keine Bereinigung, kein Retry, `log.warning` mit Pfaden (ohne `rm -rf`-Vorschlag), `return`. Ohne `target_dir`-Inhalt und ohne Modulverzeichnis läuft der Retry wie bisher.
 
 #### IC-3 `scripts/lib/agent_sync.py:_write_agent_file`
 
@@ -87,24 +93,50 @@ Signatur unverändert. Neue Regel vor dem Schreiben:
 - **Eigene Datei** ist ausschließlich, was `_agent_has_provenance(target_path, text)` erfüllt. Der Index ist **kein** Besitznachweis (eine nachträglich ersetzte Datei steht weiter darin).
 - Nicht als UTF-8 dekodierbar oder unlesbar: gilt als fremd.
 - Fremde Datei: `backup_user_original(..., label="agents")`, danach überschreiben.
-- Liefert das Backup `False` und ist kein `dry_run`: **nicht** schreiben, `log.warning`, Datei bleibt stehen. Da der Index nicht zählt, versucht der nächste Sync erneut zu sichern und überschreibt nie ungesichert.
+- Liefert das Backup `False`: `confirm_destructive("<pfad> ohne Sicherung überschreiben?", ...)` (IC-17). `True`: schreiben, `log.warning` "ohne Sicherung überschrieben". `False`: **nicht** schreiben, `log.warning` mit `FORCE_USER_FILES_NOTICE` (IC-17), Datei bleibt stehen. Da der Index nicht zählt, versucht der nächste Sync erneut zu sichern; ungesichert wird nur mit ausdrücklicher Zustimmung überschrieben. Bei `dry_run` liefert IC-1 immer `True`, der Fall tritt dort nicht auf.
 - `io.py:is_unchanged` liefert bei `UnicodeDecodeError` `False` statt zu werfen (heute bricht `write_checked` an einer Nicht-UTF-8-Datei ab).
 
-**Variante, falls O-12 = ja (Empfehlung, noch nicht entschieden):** Zusätzlich zur Regel oben gilt für eine Datei **mit** Provenienz, die existiert und deren Bytes vom neuen Inhalt abweichen:
-
-- Hash-Stand: `generated_file_drift._load_hashes(project_root).get(rel)` mit `rel = target_path.relative_to(project_root).as_posix()`. Geschrieben wird er am Ende des vorherigen Syncs von `capture_generated_file_hashes` in `.meta-config/generated-file-hashes.json`.
-- Vergleichswert: `io.content_hash(target_path.read_text(encoding="utf-8"))`, also dieselbe Lesart wie bei der Erfassung.
-- Eintrag fehlt oder weicht ab: `backup_user_original(..., label="agents")` vor dem Schreiben; Fehlerregel und `dry_run` wie bei fremden Dateien.
-- Eintrag gleich: keine `.user-backup-`.
-- Bei `drift-detection.enabled: false` wird nichts erfasst; der Eintrag fehlt oder veraltet, und jede Abweichung wird gesichert. Bei eingeschalteter Erkennung kann neben der `.user-backup-` eine Drift-`.sync-backup-` entstehen.
-
-**Falls O-12 = nein:** Es gilt nur die Regel oben; `_write_agent_file` liest keinen Hash-Stand, AC-41 entfällt, AC-2 gilt in der Nein-Fassung, das Risiko unter "Risiken" bleibt.
+Eine Datei **mit** Provenienz wird ohne zusätzliche Sicherung überschrieben, auch wenn sie von Hand geändert wurde (O-12 = nein); `_write_agent_file` liest keinen Hash-Stand.
 
 **Stale-Cleanup** (`agent_sync.py:plan_agent_cleanup`): Ein Kandidat wird nur entfernt, wenn er zusätzlich Provenienz trägt; das gilt auch für indizierte Namen. `plan_agent_cleanup` bleibt rein (kein Log) und liefert markerlose Dateien nicht; `_cleanup_stale_agents` meldet jede indizierte, nicht erwartete, markerlose Datei mit `log.warning`. Weil der Index danach ohne sie neu geschrieben wird, kommt die Meldung einmal. `--cleanup-preview` führt sie als `foreign` (`legacy_unmarked: true`); `sync.py` bleibt unverändert. Das **ersetzt AC-21/F-07 ("index-list case") aus `docs/specs/2026-09-13-stale-role-cleanup-design.md`**, wonach eine indizierte markerlose Datei gesichert und gelöscht wird; jene Spec wird nicht geändert. Damit ist der Indexeintrag einer behaltenen oder nie geschriebenen Datei ungefährlich, auch im Hash-Stand (eine spätere Handänderung wird nur gemeldet und gesichert, nie gelöscht).
 
 **Markerpflicht:** Ein Test rendert für jeden Provider aus `config/ai-providers.yaml` mindestens eine Rolle und belegt `_agent_has_provenance`. Fehlt der Marker bei einem Ausgabeformat, ist die Folge nur Lärm (Sicherung bei jeder Änderung, stale Dateien bleiben), kein Verlust; dann Marker ergänzen.
 
-**Commands** (`commands.py`) folgen derselben Fehlerregel: IC-1 mit `label="commands"`; bei `False` und ohne `dry_run` **nicht** schreiben und den Namen **nicht** in `now_managed` aufnehmen (sonst überschreibt der nächste Lauf ungesichert). Die Besitzregel bleibt der Commands-Index.
+**Commands** (`commands.py`) folgen derselben Fehlerregel: IC-1 mit `label="commands"` (Sicherung `.user-backup-`, O-1); bei `False` entscheidet `confirm_destructive` (IC-17). Ohne Zustimmung **nicht** schreiben und den Namen **nicht** in `now_managed` aufnehmen (sonst überschreibt der nächste Lauf ungesichert); mit Zustimmung schreiben und aufnehmen. Die Besitzregel bleibt der Commands-Index.
+
+#### IC-17 `scripts/lib/generated_file_drift.py:confirm_destructive` und `--force-user-files`
+
+Auslegung der Nutzerantworten zu O-2 und O-11 (2026-12-26). Flag-Name, Standardantwort und Frage-Häufigkeit sind Auslegung, nicht Wortlaut des Nutzers.
+
+```python
+def confirm_destructive(question: str, log: SyncLog, dry_run: bool) -> bool:
+```
+
+Entscheidung in dieser Reihenfolge:
+
+| Fall | Ergebnis |
+|---|---|
+| `log.force_user_files` ist wahr (auch bei `dry_run`) | `True`, keine Frage |
+| `dry_run` (auch `--check`) | `False`, keine Frage; `log.warning` "would ask: <question>" |
+| `sys.stdin` oder `sys.stderr` ist `None`, geschlossen oder `isatty()` falsch | `False` (behalten) |
+| interaktiv | Frage plus `[j/N] ` auf `stderr` (mit `flush`), Antwort per `input()`; `True` nur bei `j`, `ja`, `y`, `yes` (getrimmt, ohne Groß/Klein) |
+
+- Leere Eingabe, jede andere Eingabe, `EOFError` und `KeyboardInterrupt`: `False`. Der Sync läuft weiter. Wirft nicht.
+- Gefragt wird **je Datei**; keine "alle"-Antwort, die Antwort wird nicht gespeichert. Für Sammelzustimmung dient das Flag.
+- Die TTY-Prüfung liegt in `generated_file_drift.py:_is_interactive() -> bool`. Ein autouse-Fixture `_no_interactive_prompts` in `tests/conftest.py` patcht sie auf `False`, damit kein Testlauf (auch `pytest -s`) fragt; die IC-17-Tests überschreiben das Fixture.
+- `generated_file_drift.py:FORCE_USER_FILES_NOTICE: str`, ein Wortlaut für `--help` und jede Behalten-Warnung: `"--force-user-files is only for explicit user approval; agents must ask the user first. Prefer running sync in a terminal and answering the prompt."`
+- `scripts/lib/log.py:SyncLog.__init__` setzt `self.force_user_files: bool = False`.
+- `scripts/sync.py`: `parser.add_argument("--force-user-files", action="store_true", help=...)` (der Hilfetext enthält `FORCE_USER_FILES_NOTICE`); nach `log = SyncLog()` gilt `log.force_user_files = args.force_user_files`. Das ist die **einzige** Stelle, die den Wert setzt.
+- Kein Config-Schlüssel, keine Umgebungsvariable, kein Default. Agenten-Templates, Hooks, Commands, Rules und `scripts/admin-server.py` übergeben das Flag nie.
+- Das bestehende `--force` (`--update-ext`, `--restore`) bleibt unverändert und wirkt hier nicht.
+- Wiederverwendung: Ein Ja/Nein-Helfer existiert nicht. `setup.py:_ask` liefert ohne TTY den Default und beendet bei Abbruch den Prozess, ist also ungeeignet; übernommen wird nur das Muster `isatty` plus `EOFError`/`KeyboardInterrupt`.
+- Geltungsbereich des Flags: nur die Sicherungsfehler-Fälle (IC-3, Commands) und die Kontextdateien (IC-15; dort ersetzt es nur die erste Frage, gelöscht wird nur nach erfolgreicher Sicherung). Skills (IC-4), Agent-Dateien beim Legacy- und Stale-Cleanup und Skill-Repos (IC-16) behalten unabhängig vom Flag.
+
+Aufrufpfade:
+
+- **Admin-UI und Fleet-`trigger-sync`:** `SyncExecutor` startet `sync.py` mit `stdin=DEVNULL` und ohne das Flag; es wird nie gefragt, Dateien bleiben, die Warnung steht in der Ausgabe.
+- **Cleanup:** Ein Flag `--cleanup` hat `sync.py` nicht. `--cleanup-preview` schreibt und fragt nicht.
+- **`--deactivate-providers`:** `deactivation.py:remove_provider_dir` löscht nur den Provider-Ordner und gehört zu Phase 2; unverändert.
 
 #### IC-4 `scripts/lib/skills.py:sync_external_skills_for_provider`, Zweig `not _skill_is_active`
 
@@ -118,7 +150,7 @@ Gelöscht werden nur einzelne Dateien, nie ein Baum:
 
 - Hash-Stand: `.meta-config/generated-file-hashes.json` (`generated_file_drift._load_hashes`, `content_hash`). Ohne Eintrag: behalten.
 - **Index plus Hash beweisen keinen Besitz:** Heute indiziert `skills.py` den Skill vor den Repo- und Entry-Prüfungen; die Hash-Erfassung am Sync-Ende speichert dann auch eine Nutzerdatei. Solche Altstände existieren. Deshalb wird jede Entry- und Zusatzdatei vor dem Löschen als `.user-backup-<ts>` gesichert (nicht prunbar, weil sie ein Original sein kann); schlägt die Sicherung fehl, bleibt die Datei. Folge: Der Skill-Ordner bleibt mit den Sicherungen stehen.
-- Der Wrapper trägt Provenienz, ist also generiert (ggf. von Hand geändert); seine `.sync-backup-<ts>` ist prunbar wie beim Stale-Cleanup (O-12).
+- Der Wrapper trägt Provenienz, ist also generiert (ggf. von Hand geändert); seine `.sync-backup-<ts>` ist prunbar wie beim Stale-Cleanup.
 - Zusätzliche eigene Dateien im Ordner werden nie angefasst. Symlinks werden weder verfolgt noch gelöscht; geprüft wird mit `is_symlink()` je Komponente unterhalb von `project_root` auf dem **unaufgelösten** Pfad (`agents_dir / f"{role}.md"`, `skills_dir / skill_name / <entry>`), weil `safe_path` Links auflöst.
 - **Warnfälle:** Wrapper: die Datei existiert und ist ein Symlink oder trägt keine Provenienz (`_agent_has_provenance` falsch; unlesbar zählt dazu). Trägt sie Provenienz ohne `0-external/`-Ursprung (z. B. Skill-`role` gleich aktiver Rolle), bleibt sie ohne Warnung. Skill-Ordner: eine Warnung je Ordner, wenn mindestens ein Eintrag behalten wird, der keine Sicherung ist (`is_backup_name` falsch). Ein Ordner, der nur Sicherungen enthält, warnt nicht.
 - Der Skills-Index allein beweist den Ordnerinhalt nicht und der Agents-Index nicht den Wrapper.
@@ -240,9 +272,9 @@ Die Liste ist nicht vollständig geprüft; die Detail-Spec beginnt mit einer Inv
 
 ## Datenfluss
 
-1. **Agent-Schreiben:** Template → Render → Ziel existiert und Bytes weichen ab? → Provenienz → fremd: `.user-backup-<ts>` → Schreiben (bei Sicherungsfehler nicht) → Index neu.
+1. **Agent-Schreiben:** Template → Render → Ziel existiert und Bytes weichen ab? → Provenienz → fremd: `.user-backup-<ts>` → Schreiben (bei Sicherungsfehler nur mit Zustimmung nach IC-17, sonst bleibt die Datei) → Index neu.
 2. **Inaktiver Skill:** Registry → inaktiv → Wrapper: Provenienz → `.sync-backup-<ts>` → löschen; Skill-Dateien: Index und Hash → `.user-backup-<ts>` → löschen oder behalten → leere Ordner entfernen.
-3. **Entfernter Provider:** Agent-Dateien mit Marker → `.sync-backup-<ts>` → `unlink` → leere Ordner; Kontextdatei bleibt.
+3. **Entfernter Provider:** Agent-Dateien mit Marker → `.sync-backup-<ts>` → `unlink` → leere Ordner; Kontextdatei → Zustimmung (IC-17) → `.user-backup-<ts>` → `unlink`, sonst bleibt sie (bei Sicherungsfehler nur nach zweiter interaktiver Zustimmung, nie per Flag).
 4. **Hook:** `project_root` → `repo_scope` → Hook-Aktion nur bei `root`.
 5. **Auto-Backup:** Config → `create_backup` → Zip unter `backup.dir` → erst dann alle Stages.
 
@@ -251,9 +283,9 @@ Die Liste ist nicht vollständig geprüft; die Detail-Spec beginnt mit einer Inv
 ### Phase 1
 
 - **AC-1** (IC-3) Given eigene Datei `agents/developer.md` ohne Marker und ohne Indexeintrag, when Sync, then die Datei ist generiert, `developer.md.user-backup-<ts>` hält die alten Bytes, eine Warnung nennt beide.
-- **AC-2** (IC-3) Falls O-12 = nein: Given Datei mit Provenienz-Marker, when Sync, then keine Sicherung und keine Warnung. Falls O-12 = ja: Given Datei mit Marker und Hash-Eintrag gleich ihrem Inhalt, when Sync, then keine `.user-backup-` und keine Warnung. In beiden Fällen: Given indizierte, aber vom Nutzer durch markerlosen Inhalt ersetzte Datei, then Sicherung.
+- **AC-2** (IC-3) Given Datei mit Provenienz-Marker (auch von Hand geändert), when Sync, then keine `.user-backup-` und keine Sicherungswarnung. Given indizierte, aber vom Nutzer durch markerlosen Inhalt ersetzte Datei, then Sicherung.
 - **AC-3** (IC-3) Given fremde Datei, when `--dry-run`, then Warnung mit Sicherungsnamen; keine Datei entsteht oder ändert sich.
-- **AC-4** (IC-1, IC-3) Given Schreiben der Sicherung schlägt fehl, when zweimal gesynct wird, then die Originaldatei (Agent und Command) bleibt nach beiden Läufen byte-gleich und jeder Lauf warnt; auch nach Deaktivieren der Rolle wird sie nicht gelöscht.
+- **AC-4** (IC-1, IC-3, IC-17) Given Schreiben der Sicherung schlägt fehl, kein TTY und kein `--force-user-files`, when zweimal gesynct wird, then die Originaldatei (Agent und Command) bleibt nach beiden Läufen byte-gleich und jeder Lauf warnt; auch nach Deaktivieren der Rolle wird sie nicht gelöscht.
 - **AC-5** (IC-2) Given eine `.user-backup-*` mit 60 Tage altem Zeitstempel und vier Sicherungen derselben Quelle, when Prune, then alle bleiben; `.gitignore` enthält `*.user-backup-*`.
 - **AC-6** (IC-4) Given inaktiver Skill, eigene markerlose Datei `<role>.md` sowie eigener Ordner `<skill>/` mit mindestens einer Datei, die keine Sicherung ist, when Sync, then beide bleiben, je eine Warnung. Given `<role>.md` ist die generierte Datei einer aktiven Rolle, then keine Warnung dazu.
 - **AC-7** (IC-4) Given inaktiver Skill mit unverändertem generiertem Wrapper, Entry und `additional_files`, Skill im Index, when Sync, then diese Dateien sind entfernt, der Wrapper mit `.sync-backup-<ts>`, Entry und `additional_files` je mit `.user-backup-<ts>`; der Skill-Ordner bleibt wegen der Sicherungen (leere Unterordner sind entfernt).
@@ -268,9 +300,9 @@ Die Liste ist nicht vollständig geprüft; die Detail-Spec beginnt mit einer Inv
 - **AC-12** (IC-6) Given Unterprojekt und `mode: commit`, when Sync, then genau eine `secret-scan`-Warnung; bei `manual` keine.
 - **AC-13** (IC-7) Given Unterprojekt und `mode: commit`, when `--validate`, then eine Warnung.
 - **AC-14** (IC-8) Given installierter Hook im Repo, when das Szenario-Testmodul läuft, then der Hook bleibt byte-gleich.
-- **AC-26** (IC-15) Given nie konfigurierter Provider mit eigenen Dateien in `agents_dir` und eigener Kontextdatei, when Sync, then alles bleibt byte-gleich.
+- **AC-26** (IC-15) Given nie konfigurierter Provider mit eigenen Dateien in `agents_dir` und eigener Kontextdatei, when nicht interaktiver Sync ohne `--force-user-files`, then alles bleibt byte-gleich.
 - **AC-27** (IC-15) Given ein nicht aktiver Provider, dessen `agents_dir` kein Symlink ist, von keinem aktiven Provider genutzt wird und reguläre Dateien mit primärem Marker (keine Sicherungsnamen) sowie markerlose Dateien enthält, when Sync, then nur die markierten sind entfernt, je mit `.sync-backup-*`; die markerlosen sind byte-gleich; das Verzeichnis bleibt. Given `agents_dir` ist leer oder enthält nur `.agent-meta-managed`, then es wird entfernt (`prov_dir` ebenso, falls dann leer). Ein zweiter Lauf ändert nichts.
-- **AC-28** (IC-15) Given entfernter Provider und `AGENTS.md` mit Nutzertext, then die Datei bleibt byte-gleich.
+- **AC-28** (IC-15, IC-17) Given entfernter Provider und `AGENTS.md` mit Nutzertext, kein TTY, kein Flag, when Sync, then die Datei bleibt byte-gleich, eine Warnung nennt sie und enthält `FORCE_USER_FILES_NOTICE`, und keine `DELETE`-Aktion wird protokolliert.
 - **AC-29** (IC-15) Given `agents_dir` (bzw. eine Datei darin) ist ein Symlink auf ein Ziel im Projekt, then Link und Ziel bleiben, mit Warnung bei verlinktem Verzeichnis. Zeigt er nach außen, bleibt das Ziel unberührt (Verzeichnis: `ValueError` wie bisher; Datei: übersprungen).
 - **AC-30** (IC-15) Given AC-27, when `--dry-run`, then dieselben Meldungen und keine Dateiänderung.
 - **AC-31** (IC-16) Given inaktives Skill-Repo mit geänderter Datei, Stash oder ungepushtem Commit, when Sync, then Checkout und `.git/modules` bleiben, mit Warnung; ein sauberer Checkout wird wie bisher entfernt.
@@ -280,11 +312,20 @@ Die Liste ist nicht vollständig geprüft; die Detail-Spec beginnt mit einer Inv
 - **AC-34** (IC-3) Für jeden konfigurierbaren Provider trägt die gerenderte Agent-Datei Provenienz.
 - **AC-35** (IC-5) Given `core.hooksPath` außerhalb des Repos, when Sync mit `commit`, `manual` oder `off`, then `skipped` und das Verzeichnis bleibt unverändert; `.husky` im Repo funktioniert wie bisher. Gesetztes `GIT_DIR` ändert das Ergebnis nicht.
 - **AC-36** (IC-5) Given Unterprojekt und `mode: commit`, then der gerenderte Auto-Commit-Text nennt den manuellen Scan und keinen Hook.
-- **AC-41** (IC-3, nur falls O-12 = ja) Given generierte Datei mit Marker, von Hand geändert, Hash-Eintrag abweichend oder fehlend, when Sync, then `.user-backup-<ts>` hält die alten Bytes, eine Warnung nennt beide, die Datei ist generiert. Bei `--dry-run` nur Warnung; schlägt die Sicherung fehl, bleibt die Datei byte-gleich; ein zweiter Lauf legt keine neue Sicherung an.
+- **AC-41** entfällt (O-12 = nein).
 - **AC-42** (IC-16) Given Projekt-Override `pinned_commit` abweichend vom Registry-Pin, sauberer Checkout detached auf dem Override-Pin ohne Remote-Ref, when Sync mit inaktivem Skill, then er wird entfernt.
 - **AC-43** (IC-4) Given aktiver Skill ohne Repo, when Sync, then er steht genau dann im Skills-Index, wenn er vorher darin stand; ein Eintrag außerhalb der Registry bleibt.
 - **AC-44** (IC-4) Given inaktiver Skill, bei dem `<role>.md` oder `<skill>/` ein Symlink auf ein Ziel im Projekt ist, when Sync, then Link und Ziel bleiben, mit Warnung.
 - **AC-45** (IC-3) Given indizierte, nicht erwartete Agent-Datei ohne Marker, when Sync, then sie bleibt byte-gleich, eine Warnung nennt sie und `--cleanup-preview` führt sie als `foreign`, nicht als `stale`.
+- **AC-46** (IC-17, IC-3) Given fehlgeschlagene Sicherung (Agent und Command) im Terminal, when Antwort `j` oder `yes`, then die Datei ist generiert, die Command steht im Index, eine Warnung nennt "ohne Sicherung". When Enter, `n`, EOF oder Ctrl-C, then byte-gleich und der Sync läuft zu Ende. Bei zwei betroffenen Dateien wird zweimal gefragt. Given `sys.stdin` bzw. `sys.stderr` ist `None` oder geschlossen, then `False`, keine Frage, keine Exception.
+- **AC-47** (IC-17) Given fehlgeschlagene Sicherung und `--force-user-files`, mit oder ohne TTY, then ohne Frage überschrieben, mit Warnung. Gelingt die Sicherung, entsteht sie auch mit Flag.
+- **AC-48** (IC-15, IC-17) Given Kontextdatei eines nicht aktiven Providers, when im Terminal bestätigt oder mit `--force-user-files`, then `.user-backup-<ts>` hält die Bytes und die Datei ist gelöscht.
+- **AC-49** (IC-15, IC-17) Given wie AC-48, Sicherung schlägt fehl: when im Terminal erste Frage ja, zweite nein, then byte-gleich; zweite ja, then gelöscht; mit `--force-user-files` byte-gleich, ohne Frage, mit Warnung.
+- **AC-50** (IC-17) Given `--dry-run` oder `--check`, mit und ohne Flag, im Terminal, then `input` wird nie aufgerufen und keine Datei ändert sich; ohne Flag entsteht durch eine Kontextdatei keine `DELETE`-Aktion, mit Flag wird sie angekündigt.
+- **AC-51** (IC-15) Given zwei nicht aktive Provider mit gemeinsamer `AGENTS.md`, then höchstens eine Frage. Given ein aktiver Provider nutzt die Datei, then keine Frage und byte-gleich. Given die Datei ist ein Symlink, then Link und Ziel bleiben, auch mit Flag, mit Warnung.
+- **AC-52** (IC-17) `force_user_files` ist ohne CLI-Flag `False`, unabhängig von Config und Umgebung; `--force` setzt es nicht. Ein Test belegt, dass `--force-user-files` in `agents/`, `hooks/`, `commands/`, `rules/` und `scripts/admin-server.py` nicht vorkommt, und dass `sync.py --help` sowie die Behalten-Warnungen (Agent, Command, Kontextdatei) den Wortlaut von `FORCE_USER_FILES_NOTICE` enthalten: nur mit ausdrücklicher Nutzerfreigabe, Agenten fragen vorher, Sync im Terminal empfohlen.
+- **AC-53** (IC-16) Given inaktives Skill-Repo, `.git/modules/<local_path>` vorhanden und Checkout geleert oder per `git submodule deinit` entfernt (kein `target_dir/.git`), when Sync, then Verzeichnis und Modulverzeichnis bleiben, mit Warnung. Given Checkout mit nur ignorierter Datei, then er bleibt ebenfalls.
+- **AC-54** (IC-16) Given `git submodule add` meldet "already exists" und das Modulverzeichnis enthält lokale Arbeit ohne prüfbaren Checkout, when `ensure_skill_repo`, then nichts wird entfernt, kein Retry, eine Warnung.
 
 ### Phase 2
 
@@ -312,9 +353,9 @@ Keine Kriterien bis zur Detail-Spec.
 
 | ID | Frage | Empfehlung |
 |---|---|---|
-| O-1 | Sollen auch Command-Sicherungen von `.sync-backup-` auf `.user-backup-` wechseln (ändert bestehende Tests)? | Ja, es sind Originale des Nutzers. |
-| O-2 | Backup schlägt fehl: Agent- und Command-Datei behalten? Ändert das heutige fail-soft-Überschreiben der Commands. | Behalten, für beide gleich. |
-| O-11 | Kontextdateien entfernter Provider nie löschen (IC-15) oder nach Sicherung löschen, wenn ein Managed-Marker da ist? | Nie löschen; verwaiste Datei ist harmlos, Verlust von Nutzertext nicht. |
+| O-1 | Sollen auch Command-Sicherungen von `.sync-backup-` auf `.user-backup-` wechseln (ändert bestehende Tests)? | **Entschieden 2026-12-26 (ja):** `.user-backup-`, nie geprunt. |
+| O-2 | Backup schlägt fehl: Agent- und Command-Datei behalten? | **Entschieden 2026-12-26:** "Ja behalten, außer User enforced, dann überschrieben. Daher nachfragen!" Auslegung: IC-17. |
+| O-11 | Kontextdateien nicht aktiver Provider nie löschen oder löschen? | **Entschieden 2026-12-26:** "Nachfragen". Auslegung: IC-15, IC-17. |
 | O-3 | H-01: verschachtelte Projekte ganz überspringen oder nur das Entfernen verbieten? Soll `--validate` warnen? | **Entschieden 2026-12-25 (ja), umgesetzt:** ganz überspringen; `--validate` warnt (Umfang: IC-7). |
 | O-4 | E-1 "alle Rollen": auch `se-*` und `knowledge-*` ohne Feature-Schalter? | Nein, Feature-Schalter bleiben. |
 | O-5 | E-1 gegen E-14 (Kürzung auf rund 30) | E-1 gilt für den Framework-Default, E-14 für die `roles`-Liste dieses Projekts. Keine Rolle wird aus dem Framework entfernt. |
@@ -323,7 +364,7 @@ Keine Kriterien bis zur Detail-Spec.
 | O-8 | E-4 gegen Roadmap E-28 (Englisch nur Prompt-Sprache) | E-4 ist jünger und gilt für alle drei Defaults inklusive interner Doku. |
 | O-9 | E-1: Soll der Setup-Assistent (`setup.py`, Default `standard`) mitziehen? | Ja, zusammen mit M-06, nicht in dieser Spec. |
 | O-10 | E-5: Kontextdateien in der Projektwurzel (`CLAUDE.md`, `AGENTS.md`) sind nicht Teil von `create_backup`. | Ins Archiv aufnehmen; Voraussetzung für E-5 (IC-13). |
-| O-12 | Ein von Hand geänderter generierter Agent behält den Marker; er wird nur durch die prunbare Drift-Sicherung geschützt. Akzeptieren oder zusätzlich `.user-backup-` schreiben, wenn der Hash-Eintrag fehlt oder abweicht? | Zusätzlich sichern (in `_write_agent_file`, gleiche Fehlerregel wie IC-3); Preis: in Checkouts ohne Hash-Stand einmalig Sicherungen nach Framework-Updates. Offen; Task 3 wartet darauf. Beide Ausgänge sind in IC-3, AC-2 und AC-41 beschrieben. |
+| O-12 | Ein von Hand geänderter generierter Agent behält den Marker; er wird nur durch die prunbare Drift-Sicherung geschützt. Akzeptieren oder zusätzlich `.user-backup-` schreiben, wenn der Hash-Eintrag fehlt oder abweicht? | **Entschieden 2026-12-26 (nein):** keine zusätzliche Sicherung. |
 
 ### ADR
 
@@ -333,12 +374,16 @@ Keine Kriterien bis zur Detail-Spec.
 | D-2: Löschen nur mit Positivnachweis | Löschen ist nicht umkehrbar | Verwaiste eigene Artefakte können liegen bleiben; die Warnung nennt sie |
 | D-3: Besitz von Agent-Dateien nur über Provenienz | Der Index überlebt das Ersetzen der Datei durch den Nutzer | Eine Regel für Schreiben, Stale-Cleanup und Legacy-Cleanup; sehr alte markerlose Dateien werden beim Überschreiben gesichert und nie automatisch gelöscht. Ersetzt AC-21/F-07 aus `docs/specs/2026-09-13-stale-role-cleanup-design.md` (dort nicht geändert) |
 | D-4: `repo_scope` vor `hook_target` | Eine Stelle für Installieren, Entfernen, Status | Unterprojekte und geteilte Hook-Verzeichnisse bekommen keinen Hook und müssen den Scan selbst verdrahten |
-| D-5: Kontextdateien nie automatisch löschen | Nutzertext und Fremdwerkzeuge in derselben Datei | Entfernte Provider hinterlassen ihre Kontextdatei |
+| D-5: Kontextdateien nur nach Zustimmung löschen, vorher sichern | Nutzertext und Fremdwerkzeuge in derselben Datei; Nutzerentscheidung O-11 | Nicht interaktiv bleiben sie; interaktiv wird bei jedem Sync erneut gefragt |
+| D-6: Ein CLI-Flag `--force-user-files`, kein Config/Env | Zerstörung nur durch ausdrückliche Handlung; `--force` ist schon anders belegt | Ein Flag deckt Überschreiben ohne Sicherung (O-2) und Löschen der Kontextdateien ohne Frage, letzteres nur nach erfolgreicher Sicherung |
 
 ### Risiken
 
 - **Phase 1:** Generierte Dateien ohne Marker (sehr alte Stände) erhalten einmalig Sicherungen und bleiben beim Cleanup liegen.
-- **Phase 1 (falls O-12 = nein):** Ein vom Nutzer geänderter generierter Agent behält den Marker und wird ohne `.user-backup-` überschrieben; dafür bleibt nur die Drift-Erkennung, die bei `drift-detection.enabled: false`, fehlendem Hash-Stand (frischer Checkout) oder nicht indizierter Datei nicht greift (O-12).
+- **Phase 1:** Ein vom Nutzer geänderter generierter Agent behält den Marker und wird ohne `.user-backup-` überschrieben; dafür bleibt nur die Drift-Erkennung, die bei `drift-detection.enabled: false`, fehlendem Hash-Stand (frischer Checkout) oder nicht indizierter Datei nicht greift (O-12, akzeptiert).
+- **Phase 1:** Ein Harness mit Pseudo-Terminal gilt als interaktiv; dort könnte ein Agent die Frage beantworten oder das in der Warnung genannte Flag setzen. Der Schutz ist Konvention, keine Sperre; `FORCE_USER_FILES_NOTICE` mindert dieses Restrisiko, beseitigt es nicht.
+- **Phase 1:** Ignorierte Dateien (z. B. `__pycache__`) halten ein inaktives Skill-Repo zurück, und ein verwaistes `.git/modules/<repo>` verhindert den automatischen Retry; beides muss der Nutzer von Hand bereinigen.
+- **Phase 1:** Die Kontextdatei-Frage kommt bei jedem interaktiven Sync erneut, auch für selbst angelegte Dateien nie konfigurierter Provider.
 - **Phase 1:** Bestehende Tests erwarten das alte Verhalten (`test_security_1592_containment.py::test_legacy_cleanup_legitimate_provider_still_removed`, ggf. Cleanup- und Command-Tests mit markerlosen Dateien); sie werden bewusst angepasst.
 - **Phase 1:** `.sync-backup-*` in Ordnern entfernter Provider wird nicht sicher geprunt; das Verzeichnis bleibt dann stehen.
 - **Phase 1:** `.user-backup-*` kann Geheimnisse enthalten; deshalb gitignored. Bei abgeschalteter `.gitignore`-Verwaltung fehlt der Eintrag.
