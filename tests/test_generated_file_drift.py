@@ -956,3 +956,46 @@ def test_e2e_prior_run_wrote_files_but_not_hashes_is_stale_not_an_edit(tmp_path)
     refreshed = json.loads(hashes_path.read_text(encoding="utf-8"))
     assert refreshed["hashes"][target] == content_hash(
         (tmp_path / target).read_text(encoding="utf-8"))
+
+
+# --- #1742: user originals (`.user-backup-*`) ------------------------------
+
+def test_prune_never_selects_user_backups(tmp_path: Path) -> None:
+    """AC-5: neither age nor count limits apply to backups of user originals."""
+    from scripts.lib.log import SyncLog
+
+    names = {f"a.md.user-backup-{_stamp(60 + i)}" for i in range(4)}
+    for name in names:
+        (tmp_path / name).write_text("mine", encoding="utf-8")
+
+    prune_sync_backups(tmp_path, tmp_path, SyncLog(), False,
+                       max_age_days=30, max_per_source=1, max_total=1)
+
+    assert {p.name for p in tmp_path.iterdir()} == names
+
+
+def test_backup_name_predicate_covers_both_suffixes() -> None:
+    from scripts.lib.artifact_locations import artifact_file_stats
+    from scripts.lib.generated_file_drift import is_backup_name
+    from scripts.lib.measure_coverage import is_bookkeeping
+
+    for suffix in ("sync-backup", "user-backup"):
+        name = f"a.md.{suffix}-20260101-000000"
+        assert is_backup_name(name)
+        assert is_bookkeeping(f"x/{name}")
+        assert artifact_file_stats([name, "a.md"]) == (1, "a.md")
+    assert not is_backup_name("a.md")
+
+
+def test_user_backups_are_not_captured_in_the_hash_baseline(tmp_path: Path) -> None:
+    """Drift: a listed name or a skill subtree must not track user backups."""
+    from scripts.lib.generated_file_drift import _iter_managed_files
+
+    skills = tmp_path / "skills"
+    skill = skills / "demo"
+    skill.mkdir(parents=True)
+    (skill / "SKILL.md").write_text("x", encoding="utf-8")
+    (skill / "SKILL.md.user-backup-20260101-000000").write_text("x", encoding="utf-8")
+    (skills / ".agent-meta-managed").write_text("demo\n", encoding="utf-8")
+
+    assert [p.name for p in _iter_managed_files(tmp_path, tmp_path, "synthetic", {"skills_dir": "skills"})] == ["SKILL.md"]

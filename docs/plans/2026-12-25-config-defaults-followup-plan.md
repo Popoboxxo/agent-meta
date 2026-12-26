@@ -7,9 +7,9 @@ pipeline_stages:
 
 **Spec:** docs/specs/2026-12-25-config-defaults-followup-spec.md
 
-> Status: Entwurf
-> Freigabe: NUR Phase 1a (H-01, Task 1, O-3 = ja) am 2026-12-25 APPROVED; Phase 1b und alle späteren Phasen bleiben Entwurf.
-> Datum: 2026-12-25 · Branch `fix/secret-scan-hook-and-first-sync-overwrite`
+> Status: APPROVED (2026-12-26) — nur Phase 1a und 1b; alle späteren Phasen bleiben Entwurf.
+> Freigabe: Phase 1a (Task 1, O-3) am 2026-12-25; Phase 1b (Tasks 2 bis 5, O-1, O-2, O-11, O-12) am 2026-12-26.
+> Datum: 2026-12-25 · Branch `fix/sync-user-file-protection` (Phase 1b; 1a ist gemergt)
 > **Trace-Anker:** `spec-id: SPEC-config-defaults-followup`
 > Klasse: Phase 1a **M** · Phase 1b **XL** · Phase 2 offen · Phase 3 **XL** (5 PRs) · Phase 4 **XL**
 
@@ -32,13 +32,13 @@ pipeline_stages:
 ## File Structure
 
 - Phase 1a: `scripts/lib/{secret_scan,sync_pipeline,config}.py`, zwei Testdateien, `CHANGELOG.md`.
-- Phase 1b: `scripts/lib/{generated_file_drift,external_tools_drift,artifact_status,artifact_locations,measure_coverage,sync_pipeline,commands,agent_sync,skills,gitignore,io}.py`, `tests/`, `docs/guides/features/{sync-concept,commands}.md`, `CHANGELOG.md`.
+- Phase 1b: `scripts/lib/{generated_file_drift,external_tools_drift,artifact_status,artifact_locations,measure_coverage,sync_pipeline,commands,agent_sync,skills,gitignore,io,log}.py`, `scripts/sync.py`, `tests/`, `docs/guides/features/{sync-concept,commands}.md`, `CHANGELOG.md`.
 - Phase 3: `scripts/lib/{roles,dod,variables,config,delegation_table,cli_commands,backup}.py`, `scripts/lib/consistency/orchestrator_strict.py`, `config/project-config.schema.json`, `agents/1-generic/meta-feedback.md`.
 - Phase 4: `scripts/admin-server.py`.
 
 ## Phase 1 — H-01 und H-02 Teil A
 
-Reihenfolge 1a: Task 1 (eigener PR, sofort lieferbar, hängt an nichts aus 1b). Reihenfolge 1b: 2, 2a, 3, 4, 4a, 5.
+Reihenfolge 1a: Task 1 (eigener PR, sofort lieferbar, hängt an nichts aus 1b). Reihenfolge 1b: 2, 2b, 2a, 3, 4, 4a, 5.
 
 ### Task 1: Hook nur an der Repo-Wurzel (eigener PR)
 
@@ -74,13 +74,35 @@ Reihenfolge 1a: Task 1 (eigener PR, sofort lieferbar, hängt an nichts aus 1b). 
 
 **Interfaces:** IC-1, IC-2 · AC-5, AC-9, AC-32, AC-4 (Commands)
 
-**Agent:** developer · **Depends on:** none · vorher O-1, O-2 entscheiden
+**Agent:** developer · **Depends on:** none · O-1 (ja), O-2 entschieden
 
 - [ ] Test (rot): 60 Tage alte `.user-backup-*` übersteht den Prune; Command-Sicherung trägt den neuen Suffix; fehlgeschlagene Command-Sicherung über zwei Läufe; keine Injection-Drift-Warnung.
 - [ ] `_backup_project_owned_command` als `backup_user_original(..., label)` verschieben, Rückgabe `bool`; keine fremde Sicherung überschreiben; Commands bei `False` nicht schreiben und nicht indizieren.
 - [ ] `is_backup_name` einführen und alle Leser nach IC-2 umstellen, Gitignore-Zeile ergänzen, betroffene Gitignore-Tests nachziehen.
 - [ ] Docstring-Verweis in `context.py` auf `backup_user_original` umstellen.
 - [ ] Commit `fix: keep user original backups out of pruning`.
+
+### Task 2b: Rückfrage und `--force-user-files` (vor Task 2a)
+
+**Files:**
+- Modify: `scripts/lib/generated_file_drift.py`
+- Modify: `scripts/lib/log.py`
+- Modify: `scripts/sync.py`
+- Modify: `scripts/lib/commands.py`
+- Create: `tests/test_confirm_destructive.py`
+- Modify: `tests/test_commands_hard_error.py`
+- Modify: `tests/conftest.py` (autouse-Fixture `_no_interactive_prompts`)
+
+**Interfaces:** IC-17, Commands-Regel · AC-46, AC-47, AC-50, AC-52 (Commands-Anteil)
+
+**Agent:** developer · **Depends on:** Task 2
+
+- [ ] Test (rot): Tabelle aus IC-17 mit gepatchtem `isatty` und `input` (Flag, `dry_run`, kein TTY, `stdin`/`stderr` `None` oder geschlossen, `j`/`yes`, Enter, `n`, EOF, Ctrl-C), Testdatei überschreibt `_no_interactive_prompts`; Flag-Verdrahtung; `--force` setzt nichts; Command mit fehlgeschlagener Sicherung behalten oder überschrieben und indiziert.
+- [ ] Test: `--force-user-files` kommt in `agents/`, `hooks/`, `commands/`, `rules/`, `scripts/admin-server.py` nicht vor.
+- [ ] Test: `sync.py --help` und die Command-Behalten-Warnung enthalten den Wortlaut von `FORCE_USER_FILES_NOTICE` (AC-52).
+- [ ] `FORCE_USER_FILES_NOTICE` (Wortlaut in IC-17), `_is_interactive`, autouse-Fixture in `tests/conftest.py`.
+- [ ] `confirm_destructive`, `SyncLog.force_user_files`, Argument und Zuweisung in `sync.py`, Commands-Anschluss.
+- [ ] Commit `feat: ask before destroying user files during sync`.
 
 ### Task 2a: Legacy-Cleanup nur mit Besitznachweis (vor Task 3)
 
@@ -90,12 +112,14 @@ Reihenfolge 1a: Task 1 (eigener PR, sofort lieferbar, hängt an nichts aus 1b). 
 - Modify: `tests/test_security_1592_containment.py`
 - Modify: `tests/test_issue_1020_gate_rollback.py` (`test_legacy_cleanup_of_removed_provider_rolls_back_gate` erwartet, dass das Agents-Verzeichnis mit markerloser Datei verschwindet)
 
-**Interfaces:** IC-15 · AC-26 bis AC-30
+**Interfaces:** IC-15, IC-17 · AC-26 bis AC-30, AC-48 bis AC-51
 
-**Agent:** senior-developer · **Depends on:** Task 2 · vorher O-11 entscheiden
+**Agent:** senior-developer · **Depends on:** Task 2b · O-11 entschieden (nachfragen)
 
 - [ ] Test (rot): nie konfigurierter Provider mit eigenen Dateien, entfernter Provider, `AGENTS.md` mit Nutzertext, beide Symlink-Richtungen, `dry_run`.
-- [ ] `rmtree`/`unlink` nach IC-15 ersetzen.
+- [ ] Test (rot): Kontextdatei mit Zustimmung, Ablehnung, Flag, fehlgeschlagener Sicherung (zweite Frage), geteilte und verlinkte `AGENTS.md`, keine `DELETE`-Aktion ohne Zustimmung.
+- [ ] `rmtree`/`unlink` nach IC-15 ersetzen. Die Literale `log.debug("provider-cleanup"` und `except OSError as e:` bleiben in `sync_pipeline.py` erhalten (`tests/test_exception_specificity.py` prüft sie).
+- [ ] Mit Flag Kontextdatei nur nach erfolgreicher Sicherung löschen, sonst behalten und warnen; Behalten-Warnung mit `FORCE_USER_FILES_NOTICE`.
 - [ ] Commit `fix: keep user files when cleaning up inactive providers`.
 
 ### Task 3: Agent-Dateien vor dem Überschreiben sichern
@@ -106,13 +130,12 @@ Reihenfolge 1a: Task 1 (eigener PR, sofort lieferbar, hängt an nichts aus 1b). 
 - Modify: `tests/test_agent_sync_helpers.py`
 - Modify: `tests/test_cleanup_preview_cli.py`
 
-**Interfaces:** IC-3 · AC-1 bis AC-4, AC-33, AC-34, AC-45; AC-41 nur falls O-12 = ja
+**Interfaces:** IC-3, IC-17 · AC-1 bis AC-4, AC-33, AC-34, AC-45 bis AC-47
 
-**Agent:** senior-developer · **Depends on:** Task 2a · **Gate:** vorher O-2 **und O-12** entscheiden
+**Agent:** senior-developer · **Depends on:** Task 2a · O-2 entschieden, O-12 = nein
 
-- [ ] Test (rot): fremd, indiziert aber markerlos, mit Marker, Nicht-UTF-8, `dry_run`, fehlgeschlagene Sicherung über zwei Läufe.
-- [ ] Nur falls O-12 = ja (Empfehlung): Test (rot) für AC-2 (Ja-Fassung) und AC-41 (Hash abweichend, Hash fehlt, Hash gleich, `dry_run`, Sicherungsfehler, zweiter Lauf).
-- [ ] Nur falls O-12 = ja: in `_write_agent_file` den Hash-Stand (`_load_hashes`, `content_hash`) nach IC-3 prüfen und bei fehlendem oder abweichendem Eintrag `backup_user_original(..., label="agents")` rufen. Falls nein: diese beiden Schritte entfallen.
+- [ ] Test (rot): fremd, indiziert aber markerlos, mit Marker, Nicht-UTF-8, `dry_run`, fehlgeschlagene Sicherung über zwei Läufe, ebenso mit Zustimmung und mit `--force-user-files`.
+- [ ] Bei fehlgeschlagener Sicherung `confirm_destructive` nach IC-3 aufrufen; die Behalten-Warnung nutzt `FORCE_USER_FILES_NOTICE` aus Task 2b (kein eigener Wortlaut, per Test belegt).
 - [ ] Markertest über alle Provider.
 - [ ] Besitzregel in `_write_agent_file` und `plan_agent_cleanup` (bleibt rein); Warnung für indizierte markerlose Dateien in `_cleanup_stale_agents`; `is_unchanged` tolerant.
 - [ ] Cleanup-Tests nachziehen: `test_index_listed_phantom_deleted_with_restorable_backup` kehrt sich um (D-3 ersetzt AC-21/F-07), markerlose Fixtures bekommen Marker, wo sie als stale gelten sollen; Preview führt markerlose Dateien als `foreign`.
@@ -140,11 +163,12 @@ Reihenfolge 1a: Task 1 (eigener PR, sofort lieferbar, hängt an nichts aus 1b). 
 - Modify: `scripts/lib/skills.py`
 - Create: `tests/test_deinit_skill_repo_guard.py`
 
-**Interfaces:** IC-16 · AC-31, AC-40, AC-42
+**Interfaces:** IC-16 · AC-31, AC-40, AC-42, AC-53, AC-54
 
 **Agent:** developer · **Depends on:** Task 4 (gleiche Datei)
 
-- [ ] Test (rot): geänderte Datei, Stash, ungepushter Commit, sauberer Checkout, sauberer detached Pin ohne Remote-Ref, ebenso mit Projekt-Override-Pin.
+- [ ] Test (rot): geänderte Datei, Stash, ungepushter Commit, sauberer Checkout, sauberer detached Pin ohne Remote-Ref, ebenso mit Projekt-Override-Pin; geleerter und deinitialisierter Checkout mit vorhandenem `.git/modules/<repo>`; nur ignorierte Datei; "already exists"-Retry in `ensure_skill_repo`.
+- [ ] Gemeinsamer Guard-Helfer (`target_dir/.git`, `git status --porcelain --ignored --untracked-files=all`) in `deinit_skill_repo` und vor der Retry-Bereinigung in `ensure_skill_repo` (IC-16).
 - [ ] Guard in `deinit_skill_repo` (effektiver `pinned_commit` inklusive Override von beiden Aufrufern), Commit `fix: keep skill repos with local work`.
 
 ### Task 5: Doku und Abnahme
@@ -156,12 +180,13 @@ Reihenfolge 1a: Task 1 (eigener PR, sofort lieferbar, hängt an nichts aus 1b). 
 - Modify: `docs/guides/setup/upgrade-guide.md` (Zeile 11: Überschreiben aktiver Rollen)
 - Modify: `CHANGELOG.md`
 
-**Interfaces:** AC-1 bis AC-14, AC-23 bis AC-36, AC-39 bis AC-45 (AC-41 nur falls O-12 = ja)
+**Interfaces:** AC-1 bis AC-14, AC-23 bis AC-36, AC-39, AC-40, AC-42 bis AC-54
 
-**Agent:** documenter, danach validator · **Depends on:** Tasks 2 bis 4a (Task 1 bringt eigene Doku und Abnahme mit: volle Suite, `--validate`, Hook vor und nach dem Lauf prüfen)
+**Agent:** documenter, danach validator · **Depends on:** Tasks 2, 2b, 2a, 3, 4, 4a (Task 1 bringt eigene Doku und Abnahme mit: volle Suite, `--validate`, Hook vor und nach dem Lauf prüfen)
 
 - [ ] `sync-concept.md`: Tabelle "Immer überschreiben" um Sicherung fremder Dateien und die Regel für inaktive Skills ergänzen; Grenzen aus Phase 2 benennen.
 - [ ] `instantiate-project.md` und `upgrade-guide.md`: fremde Dateien werden vor dem Überschreiben als `.user-backup-<ts>` gesichert.
+- [ ] `sync-concept.md`: Rückfrage, nicht interaktives Verhalten, `--force-user-files`, Kontextdateien nicht aktiver Provider.
 - [ ] CHANGELOG `[Unreleased]` → `### Fixed`.
 - [ ] Volle Suite und `python3 scripts/sync.py --validate`.
 - [ ] In diesem Checkout einmal syncen, Hook prüfen, Suite erneut, Hook erneut prüfen.

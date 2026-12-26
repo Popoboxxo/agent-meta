@@ -8,8 +8,8 @@
 
 | Datei | Verhalten |
 |-------|-----------|
-| `.claude/agents/*.md` (aktive Rollen) | Werden **überschrieben** — neue Version aus Meta-Repo |
-| `.claude/agents/*.md` (entfernte Rollen) | Werden **gelöscht** — Cleanup bei jedem Sync |
+| `.claude/agents/*.md` (aktive Rollen) | Werden **überschrieben** — neue Version aus Meta-Repo; eigene Dateien ohne agent-meta-Marker vorher als `.user-backup-<ts>` gesichert |
+| `.claude/agents/*.md` (entfernte Rollen) | Werden **gelöscht** — Cleanup bei jedem Sync; Dateien ohne Marker bleiben |
 | `CLAUDE.md` — managed block | Wird **automatisch aktualisiert** bei `ai-provider: Claude` |
 | `CLAUDE.md` — Rest | Wird **nicht** angefasst |
 | `CLAUDE.personal.md` | Wird **nicht** angefasst |

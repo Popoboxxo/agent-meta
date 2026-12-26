@@ -36,7 +36,7 @@ commands/1-generic/doc-now.md    ← Quelldatei in agent-meta
 Bei gleichem Namen gewinnt die spätere Schicht. Es gibt **keine** `3-project`-Prioritätsschicht:
 Projekt-eigene Commands liegen direkt im `commands_dir` des Providers (Claude: `.claude/commands/`)
 und werden nicht angefasst, solange sie nicht im Index stehen. **Namenskollision:** heißt eine
-Projektdatei wie ein agent-meta-Command, wird sie beim Sync **ohne Backup überschrieben** und landet im Managed-Index; entfällt der Upstream-Command später, löscht der Stale-Cleanup die Datei.
+Projektdatei wie ein agent-meta-Command, wird sie beim Sync als `<datei>.user-backup-<ts>` gesichert (nie automatisch gelöscht), dann **überschrieben** und landet im Managed-Index. Schlägt die Sicherung fehl, bleibt die Projektdatei, außer der Nutzer stimmt zu (siehe [Schutz eigener Dateien](sync-concept.md#schutz-eigener-dateien-1742)); entfällt der Upstream-Command später, löscht der Stale-Cleanup die Datei. Eine im Index geführte Datei, die nicht als UTF-8-Text lesbar ist, wird wie eine Projektdatei behandelt (erst sichern, sonst behalten).
 
 **Naming für 2-platform:** `<platform>-<thema>.md` → Output: `<thema>.md`
 
@@ -71,7 +71,7 @@ ist rein key-getrieben — keine `if provider == "Name"`-Verzweigung.
 
 - **Variablen-Substitution:** `{{VARIABLE}}` Platzhalter werden wie in Rules substituiert
 - **Stale-Tracking** via `.agent-meta-managed` in jedem Zielverzeichnis (Continue: `.agent-meta-commands-managed`) — veraltete Commands werden gelöscht
-- **Projekt-eigene Commands** (nicht im Index) werden nie angefasst, außer bei Namenskollision (dann ohne Backup überschrieben)
+- **Projekt-eigene Commands** (nicht im Index) werden nie angefasst, außer bei Namenskollision (dann mit Sicherung überschrieben)
 
 ---
 
@@ -136,9 +136,9 @@ py .agent-meta/scripts/sync.py --create-command mein-command
 ```
 
 Das erzeugte File liegt in `.claude/commands/mein-command.md` und wird von sync.py **nie überschrieben**
-(kein Eintrag im Index), außer bei Namenskollision mit einem agent-meta-Command (Überschreiben ohne Backup, siehe Schichten-Modell).
+(kein Eintrag im Index), außer bei Namenskollision mit einem agent-meta-Command (Überschreiben mit Sicherung, siehe Schichten-Modell).
 
-Alternativ: Command manuell in `.claude/commands/` anlegen — ebenfalls nie überschrieben (Ausnahme: Namenskollision, Überschreiben ohne Backup).
+Alternativ: Command manuell in `.claude/commands/` anlegen — ebenfalls nie überschrieben (Ausnahme: Namenskollision, Überschreiben mit Sicherung).
 
 ---
 
@@ -155,7 +155,7 @@ analyze-logs.md
 
 - Commands die in dieser Liste stehen aber nicht mehr in den Quellen existieren → werden gelöscht
 - Commands, deren `requires_roles` nicht vollständig aktiv sind → werden nicht generiert bzw. gelöscht
-- Commands die **nicht** in dieser Liste stehen (projekt-eigen) → werden nie angefasst, außer bei Namenskollision (Überschreiben ohne Backup)
+- Commands die **nicht** in dieser Liste stehen (projekt-eigen) → werden nie angefasst, außer bei Namenskollision (Überschreiben mit Sicherung)
 - Der deklarierte Indexname ist zugleich der Ownership-Vertrag der Drift-Erkennung: `generated_file_drift` liest für das Command-Verzeichnis genau diesen Index (`.agent-meta-commands-managed`) und zusätzlich den Basis-Index `.agent-meta-managed`; für jeden Eintrag entsteht ein Key in `.meta-config/generated-file-hashes.json`. Bei Continue sind das 25 Command-Renders zusätzlich zu den Rollen-Prompts im selben Verzeichnis (#1486).
 
 ---
@@ -269,5 +269,5 @@ Dokumentation hier erfüllt dieselbe Sichtbarkeitsanforderung ohne diese Kosten.
 
 **Command wird bei Sync gelöscht:**
 - Liegt die Datei im Index (`.agent-meta-managed`, Continue: `.agent-meta-commands-managed`)? → Projekt-eigene Commands dürfen dort **nicht** eingetragen sein
-- Heißt die Datei wie ein agent-meta-Command? → Kollision, Projektdatei wird ohne Backup überschrieben; umbenennen
+- Heißt die Datei wie ein agent-meta-Command? → Kollision, Projektdatei wird als `.user-backup-<ts>` gesichert und überschrieben; umbenennen
 - Lösung: Command aus dem Index entfernen (oder neu als projekt-eigen anlegen)

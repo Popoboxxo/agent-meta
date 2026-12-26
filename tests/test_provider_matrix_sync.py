@@ -37,6 +37,10 @@ except ModuleNotFoundError:  # Python < 3.11
     import tomli as tomllib
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(_REPO_ROOT / "scripts"))
+
+from lib.agent_sync import _agent_has_provenance  # noqa: E402
+
 _SYNC = _REPO_ROOT / "scripts" / "sync.py"
 _PROVIDER_CONFIG = yaml.safe_load(
     (_REPO_ROOT / "config" / "ai-providers.yaml").read_text(encoding="utf-8"))["providers"]
@@ -145,6 +149,19 @@ def test_agent_files_are_well_formed(synced):
     provider, profile, project, _ = synced
     pc = _PROVIDER_CONFIG[provider]
     _assert_well_formed(project / pc["agents_dir"], f"{provider}/{profile}")
+
+
+def test_agent_files_carry_provenance(synced):
+    """#1742 AC-34: the marker is the only ownership proof, so every provider
+    format must carry it -- otherwise each re-render would look like a user file."""
+    provider, profile, project, _ = synced
+    pc = _PROVIDER_CONFIG[provider]
+    files = [f for f in (project / pc["agents_dir"]).iterdir()
+             if f.name.endswith(pc.get("agent_ext", ".md"))]
+    assert files
+    unmarked = [f.name for f in files
+                if not _agent_has_provenance(f, f.read_text(encoding="utf-8"))]
+    assert not unmarked, f"{provider}/{profile}: {unmarked}"
 
 
 def test_no_claude_only_paths_in_foreign_agents(synced):

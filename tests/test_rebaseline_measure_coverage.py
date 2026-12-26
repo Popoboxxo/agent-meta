@@ -535,8 +535,8 @@ def test_c5_speech_mode_create_records_index_and_content(io_mod, tmp_path):
 # ---------------------------------------------------------------------------
 
 def test_c6_skill_deactivation_records_every_file(io_mod, tmp_path, monkeypatch):
-    """``shutil.rmtree`` removes additional_files too -- record each one."""
-    from lib import skills
+    """additional_files are removed too -- record each one, and nothing else (#1742)."""
+    from lib import generated_file_drift, skills
     from lib.log import SyncLog
 
     project = tmp_path
@@ -545,9 +545,15 @@ def test_c6_skill_deactivation_records_every_file(io_mod, tmp_path, monkeypatch)
     (skill_dir / "ref").mkdir(parents=True)
     for name in ("SKILL.md", "extra.md", "ref/deep.md"):
         (skill_dir / name).write_text("x\n", encoding="utf-8")
+    (skill_dir / "own.md").write_text("mine\n", encoding="utf-8")
+    (skills_dir / ".agent-meta-managed").write_text("zz-probe\n", encoding="utf-8")
+    generated_file_drift._save_hashes(project, {
+        f".claude/skills/zz-probe/{name}": io_mod.content_hash("x\n")
+        for name in ("SKILL.md", "extra.md", "ref/deep.md")}, dry_run=False)
     (project / ".claude" / "agents").mkdir(parents=True)
     wrapper = project / ".claude" / "agents" / "zz-probe.md"
-    wrapper.write_text("wrapper\n", encoding="utf-8")
+    wrapper.write_text(
+        "---\ngenerated-from: 0-external/zz-probe@abc\n---\n", encoding="utf-8")
     # The removal branch runs before the wrapper template is read, so the
     # template is optional -- it is created only to prove the loop reached it.
     template = project / "agents" / "0-external" / "_skill-wrapper.md"
@@ -555,7 +561,8 @@ def test_c6_skill_deactivation_records_every_file(io_mod, tmp_path, monkeypatch)
     template.write_text("{{SKILL_NAME}}\n", encoding="utf-8")
 
     monkeypatch.setattr(skills, "load_external_skills_config", lambda _root: {
-        "skills": {"zz-probe": {"repo": "", "source": "", "entry": "SKILL.md"}},
+        "skills": {"zz-probe": {"repo": "", "source": "", "entry": "SKILL.md",
+                                "additional_files": ["extra.md", "ref/deep.md"]}},
         "repos": {},
     })
     with io_mod.dry_run_overlay() as pending:

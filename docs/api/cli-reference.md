@@ -440,6 +440,7 @@ treating it as "all".
 | `--restore ARCHIVE` | Restores an environment from a backup archive. |
 | `--restore-providers [...]` | Specifies which providers should be considered during the restore. |
 | `--force` | Forces overwrite during restore. |
+| `--force-user-files` | Only for explicit user approval; agents must ask the user first. Overwrites user-authored agent and command files even when no backup can be written, and deletes context files of inactive providers without asking (only after a successful backup). Without the flag, sync asks per file in a terminal and keeps the file otherwise. |
 | `--list-backups` | Lists all available backup archives with metadata. |
 | `--delete-backup ARCHIVE` | Deletes a specific backup archive. |
 | `--prune-backups` | Deletes old backups according to the defined retention policy. |

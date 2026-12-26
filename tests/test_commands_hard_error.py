@@ -5,18 +5,19 @@ AC-5.3 ``commands: false`` -> exactly one INFO "not supported", nothing written.
 Provider-agnostic: a synthetic provider name and a synthetic capability config.
 
 Issue #1351: a project-owned same-named command (not in the commands managed
-index) is backed up to ``<file>.sync-backup-<YYYYmmdd-HHMMSS>`` and warned
-about before the sync overwrites it; managed commands keep the plain
-overwrite.
+index) is backed up to ``<file>.user-backup-<YYYYmmdd-HHMMSS>`` (#1742, never
+pruned) and warned about before the sync overwrites it; managed commands keep
+the plain overwrite.
 """
 from __future__ import annotations
 
+import os
 from datetime import datetime
 from pathlib import Path
 
 import pytest
 
-import scripts.lib.commands as commands_mod
+import scripts.lib.generated_file_drift as drift_mod
 from scripts.lib.commands import sync_commands_for_provider
 from scripts.lib.io import SyncError
 from scripts.lib.log import SyncLog
@@ -112,7 +113,7 @@ def _project(tmp_path: Path, existing: bytes | None = None) -> Path:
 
 
 def _backups(project: Path) -> list[Path]:
-    return sorted((project / "out").glob("demo.md.sync-backup-*"))
+    return sorted((project / "out").glob("demo.md.user-backup-*"))
 
 
 def test_project_owned_command_is_backed_up_and_warned(tmp_path):
@@ -143,24 +144,171 @@ def test_dry_run_backup_reports_would_be_backed_up_only(tmp_path):
     assert _backups(project) == []
     # ... and the message must be future tense, never "Backup written".
     assert any(
-        "would be backed up to demo.md.sync-backup-" in w for w in log.warnings
+        "would be backed up to demo.md.user-backup-" in w for w in log.warnings
     )
     assert not any("Backup written" in w for w in log.warnings)
 
 
-def test_failed_backup_write_logs_only_the_error(tmp_path, monkeypatch):
-    monkeypatch.setattr(commands_mod, "write_sync_backup", lambda *a, **k: None)
+def _fail_backups(monkeypatch) -> None:
+    def _raise(*_args):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(drift_mod, "_write_new_file", _raise)
+
+
+def test_failed_backup_keeps_the_command_over_two_runs(tmp_path, monkeypatch):
+    """AC-4 (#1742): without a backup the project's command is never replaced."""
+    _fail_backups(monkeypatch)
+    root = _fake_root(tmp_path, commands=True, with_source=True)
+    project = _project(tmp_path, b"my own command\n")
+
+    for _ in range(2):
+        log = SyncLog()
+        _run(root, project, log, _PC)
+
+        assert (project / "out" / "demo.md").read_bytes() == b"my own command\n"
+        assert (project / "out" / ".cmds-managed").read_text(encoding="utf-8").strip() == ""
+        assert any("could not write backup" in w for w in log.warnings)
+        assert any(drift_mod.FORCE_USER_FILES_NOTICE in w for w in log.warnings)
+        assert not any("Backup written" in w for w in log.warnings)
+        assert not any("demo.md" in a for a in log.actions)
+
+
+@pytest.mark.parametrize("consent", ["prompt", "flag"])
+def test_failed_backup_overwrites_only_with_consent(tmp_path, monkeypatch, consent):
+    """AC-46/AC-47: explicit approval overwrites and indexes the command."""
+    _fail_backups(monkeypatch)
     root = _fake_root(tmp_path, commands=True, with_source=True)
     project = _project(tmp_path, b"my own command\n")
     log = SyncLog()
+    questions: list = []
+    if consent == "flag":
+        log.force_user_files = True
+    else:
+        monkeypatch.setattr(drift_mod, "_is_interactive", lambda: True)
+    monkeypatch.setattr("builtins.input", lambda *a: questions.append(a) or "j")
 
     _run(root, project, log, _PC)
 
-    # The success line must not appear before the write is known to have
-    # worked: exactly one backup warning, and it is the failure.
-    assert len([w for w in log.warnings if "sync-backup" in w]) == 1
-    assert any("could not write backup" in w for w in log.warnings)
-    assert not any("Backup written" in w for w in log.warnings)
+    assert (project / "out" / "demo.md").read_bytes() == b"# Demo\n"
+    assert "demo.md" in (project / "out" / ".cmds-managed").read_text(encoding="utf-8")
+    assert any("ohne Sicherung" in w for w in log.warnings)
+    assert len(questions) == (0 if consent == "flag" else 1)
+
+
+@pytest.mark.parametrize("dry_run", [False, True])
+def test_directory_command_target_is_kept_without_asking(tmp_path, monkeypatch, dry_run):
+    root = _fake_root(tmp_path, commands=True, with_source=True)
+    project = _project(tmp_path)
+    (project / "out" / "demo.md").mkdir()
+    (project / "out" / ".cmds-managed").write_text("demo.md\n", encoding="utf-8")
+    monkeypatch.setattr(drift_mod, "_is_interactive", lambda: True)
+    monkeypatch.setattr("builtins.input", lambda *_a: pytest.fail("asked"))
+    log = SyncLog()
+
+    _run(root, project, log, _PC, dry_run=dry_run)
+
+    assert (project / "out" / "demo.md").is_dir()
+    assert not any("demo.md" in a for a in log.actions)
+    assert any("is a directory" in w for w in log.warnings)
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root reads any file")
+@pytest.mark.parametrize("indexed", [False, True])
+def test_unreadable_command_does_not_raise(tmp_path, indexed):
+    root = _fake_root(tmp_path, commands=True, with_source=True)
+    project = _project(tmp_path, b"mine\n")
+    if indexed:
+        (project / "out" / ".cmds-managed").write_text("demo.md\n", encoding="utf-8")
+    target = project / "out" / "demo.md"
+    target.chmod(0)
+
+    for _ in range(2):
+        log = SyncLog()
+        _run(root, project, log, _PC)
+        assert target.exists()
+        assert any(drift_mod.FORCE_USER_FILES_NOTICE in w for w in log.warnings)
+
+    target.chmod(0o600)
+    assert target.read_bytes() == b"mine\n"
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root reads any file")
+def test_forced_unreadable_indexed_command_is_replaced(tmp_path):
+    root = _fake_root(tmp_path, commands=True, with_source=True)
+    project = _project(tmp_path, b"mine\n")
+    (project / "out" / ".cmds-managed").write_text("demo.md\n", encoding="utf-8")
+    target = project / "out" / "demo.md"
+    target.chmod(0)
+    log = SyncLog()
+    log.force_user_files = True
+
+    _run(root, project, log, _PC)
+
+    target.chmod(0o600)
+    assert target.read_bytes() == b"# Demo\n"
+
+
+def test_non_utf8_indexed_command_is_backed_up_before_replace(tmp_path):
+    root = _fake_root(tmp_path, commands=True, with_source=True)
+    project = _project(tmp_path, b"mine \xff\n")
+    (project / "out" / ".cmds-managed").write_text("demo.md\n", encoding="utf-8")
+
+    _run(root, project, SyncLog(), _PC)
+
+    assert (project / "out" / "demo.md").read_bytes() == b"# Demo\n"
+    [backup] = (project / "out").glob("demo.md.user-backup-*")
+    assert backup.read_bytes() == b"mine \xff\n"
+
+
+def test_failed_command_write_is_not_reported_as_overwritten(tmp_path, monkeypatch):
+    _fail_backups(monkeypatch)
+
+    def _raise(*_args, **_kwargs):
+        raise OSError("read-only")
+
+    monkeypatch.setattr("scripts.lib.io.write_atomic", _raise)
+    root = _fake_root(tmp_path, commands=True, with_source=True)
+    project = _project(tmp_path, b"mine\n")
+    log = SyncLog()
+    log.force_user_files = True
+
+    with pytest.raises(OSError):
+        _run(root, project, log, _PC)
+
+    assert not any("ohne Sicherung" in w for w in log.warnings)
+
+
+def test_backup_is_still_written_with_the_flag(tmp_path):
+    root = _fake_root(tmp_path, commands=True, with_source=True)
+    project = _project(tmp_path, b"my own command\n")
+    log = SyncLog()
+    log.force_user_files = True
+    _run(root, project, log, _PC)
+    assert [b.read_bytes() for b in _backups(project)] == [b"my own command\n"]
+
+
+def test_unreadable_backup_sibling_is_never_overwritten(tmp_path, monkeypatch):
+    class _FixedDatetime:
+        @classmethod
+        def now(cls):
+            return datetime(2026, 1, 2, 3, 4, 5)  # noqa: DTZ001
+
+    monkeypatch.setattr(drift_mod, "datetime", _FixedDatetime)
+    target = tmp_path / "demo.md"
+    target.write_bytes(b"mine\n")
+    (tmp_path / "demo.md.user-backup-20260102-030405").mkdir()  # read_bytes fails
+
+    assert drift_mod.backup_user_original(
+        target, "demo.md", SyncLog(), False, label="commands")
+
+    assert (tmp_path / "demo.md.user-backup-20260102-030406").read_bytes() == b"mine\n"
+
+
+def test_failed_write_leaves_no_partial_sibling(tmp_path):
+    with pytest.raises(TypeError):
+        drift_mod._write_new_file(tmp_path / "x", "not bytes")
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_managed_command_is_overwritten_without_backup_or_warning(tmp_path):
@@ -199,18 +347,18 @@ def test_backup_name_collision_advances_the_timestamp(tmp_path, monkeypatch):
         def now(cls):
             return fixed
 
-    monkeypatch.setattr(commands_mod, "datetime", _FixedDatetime)
+    monkeypatch.setattr(drift_mod, "datetime", _FixedDatetime)
     root = _fake_root(tmp_path, commands=True, with_source=True)
     project = _project(tmp_path, b"mine\n")
-    first = project / "out" / "demo.md.sync-backup-20260102-030405"
-    second = project / "out" / "demo.md.sync-backup-20260102-030406"
+    first = project / "out" / "demo.md.user-backup-20260102-030405"
+    second = project / "out" / "demo.md.user-backup-20260102-030406"
     first.write_bytes(b"older\n")
     second.write_bytes(b"other\n")
 
     _run(root, project, SyncLog(), _PC)
 
     # Same-second siblings are never overwritten: the stamp advances.
-    new = project / "out" / "demo.md.sync-backup-20260102-030407"
+    new = project / "out" / "demo.md.user-backup-20260102-030407"
     assert new.read_bytes() == b"mine\n"
     assert first.read_bytes() == b"older\n"
     assert second.read_bytes() == b"other\n"

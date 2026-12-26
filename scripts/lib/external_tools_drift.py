@@ -20,7 +20,7 @@ from .external_tools import (
     TOOL_RULE_PREFIX,
     resolve_injection_path,
 )
-from .generated_file_drift import _is_sync_backup_name, is_managed_artifact
+from .generated_file_drift import is_backup_name, is_managed_artifact
 from .io import write_checked
 from .log import SyncLog
 from .registry_query import (
@@ -281,7 +281,7 @@ def _dir_is_fully_managed(directory: Path) -> bool:
         if name == ".agent-meta-managed" or name.startswith(".agent-meta-managed-"):
             saw_managed = True
             continue
-        if _is_sync_backup_name(name):
+        if is_backup_name(name):
             # A directory reduced to agent-meta's own retention artifacts (all
             # roles removed) is still agent-meta's output, not a foreign
             # injection (issue #1084).
@@ -423,11 +423,11 @@ def scan_injection_drift(
                 # bookkeeping files, never a foreign injection.
                 if child.name == ".agent-meta-managed" or child.name.startswith(".agent-meta-managed-"):
                     continue
-                # `<file>.sync-backup-<ts>` siblings are agent-meta's own
+                # `<file>.{sync,user}-backup-<ts>` siblings are agent-meta's own
                 # ephemeral safety copies (backup_drifted_files()), never a
                 # foreign injection — skipped exactly as generated_file_drift
                 # skips them in its managed-file iterators.
-                if _is_sync_backup_name(child.name):
+                if is_backup_name(child.name):
                     continue
                 # agent-meta's own runtime output (not sync-written) lives in
                 # this directory too -- see _AGENT_META_RUNTIME_ARTIFACTS.
@@ -460,7 +460,7 @@ def scan_injection_drift(
             for child in _iter_children(agents_dir_path):
                 if child.name == ".agent-meta-managed":
                     continue
-                if _is_sync_backup_name(child.name):
+                if is_backup_name(child.name):
                     continue
                 if child.name in managed:
                     continue
@@ -531,7 +531,7 @@ def scan_injection_drift(
                 for child in _iter_children(infra_root):
                     if child.name in known_names:
                         continue
-                    if _is_sync_backup_name(child.name):
+                    if is_backup_name(child.name):
                         continue
                     if child.resolve() in permitted_root_extra:
                         continue

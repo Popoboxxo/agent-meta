@@ -220,7 +220,7 @@ def _free_backup_stamp(target_path: Path, existing_content: str) -> tuple[str, b
 
     Two syncs within the same second would otherwise overwrite the earlier
     backup, silently losing the pre-overwrite content. Mirrors
-    ``commands._backup_project_owned_command``: the stamp is advanced second by
+    ``generated_file_drift.backup_user_original``: the stamp is advanced second by
     second until a name is free; a sibling holding exactly the same bytes also
     stops the scan (rewriting identical bytes is a harmless no-op). Advancing
     the stamp keeps the suffix a valid ``YYYYmmdd-HHMMSS`` stamp, which the

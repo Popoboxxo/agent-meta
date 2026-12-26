@@ -29,6 +29,7 @@ import glob
 import json
 import os
 import re
+import sys
 import tempfile
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -180,17 +181,20 @@ def _managed_names(
     return names
 
 
-# `<file>.sync-backup-<YYYYmmdd-HHMMSS>` siblings written by
-# backup_drifted_files(). They are ephemeral safety copies, never generated
+# `<file>.sync-backup-<YYYYmmdd-HHMMSS>` siblings are written by
+# backup_drifted_files(), `<file>.user-backup-<...>` ones by
+# backup_user_original(). They are ephemeral safety copies, never generated
 # artifacts, so they must never enter the tracked hash baseline -- doing so
 # would pin them forever (and scan_generated_file_drift would then flag their
 # removal as drift).
-_SYNC_BACKUP_PATTERN = "*.sync-backup-*"
 
+def is_backup_name(name: str) -> bool:
+    """True for a ``.sync-backup-<ts>`` or ``.user-backup-<ts>`` sibling (never managed).
 
-def _is_sync_backup_name(name: str) -> bool:
-    """True when *name* is a ``.sync-backup-<ts>`` sibling (never managed)."""
-    return fnmatch.fnmatch(name, _SYNC_BACKUP_PATTERN)
+    ``.user-backup-*`` holds an original the user authored (#1742). It never
+    parses as a ``.sync-backup`` stamp, so no prune rule ever selects it.
+    """
+    return ".sync-backup-" in name or ".user-backup-" in name
 
 
 # The trailing ``.sync-backup-<YYYYmmdd-HHMMSS>`` suffix written by
@@ -239,7 +243,7 @@ def select_prunable_sync_backups_with_reasons(
     is a thin path-only wrapper over it (issue #1391).
 
     Only direct children of *target_dir* are considered, and only names that
-    match ``_is_sync_backup_name`` with a parsable ``YYYYmmdd-HHMMSS`` suffix.
+    match ``is_backup_name`` with a parsable ``YYYYmmdd-HHMMSS`` suffix.
     A backup is selected when at least *max_per_source* newer backups of the
     same source exist, or (issue #1270, only when *max_age_days* is given) when
     it is older than *max_age_days* -- so a lone stale backup is pruned too,
@@ -271,7 +275,7 @@ def select_prunable_sync_backups_with_reasons(
 
     backups: list[tuple[Path, str, datetime]] = []
     for path in entries:
-        if not path.is_file() or not _is_sync_backup_name(path.name):
+        if not path.is_file() or not is_backup_name(path.name):
             continue
         stamp = _sync_backup_timestamp(path.name)
         if stamp is None:
@@ -352,7 +356,7 @@ def prune_sync_backups(
     """Delete ``*.sync-backup-*`` siblings in *target_dir* per retention policy.
 
     Only direct children of *target_dir* are considered, and only names that
-    match ``_is_sync_backup_name`` with a parsable ``YYYYmmdd-HHMMSS`` suffix
+    match ``is_backup_name`` with a parsable ``YYYYmmdd-HHMMSS`` suffix
     (per the ``backup_drifted_files`` convention). A backup is pruned when at
     least *max_per_source* newer backups of the same source exist (issue #1081,
     count rule) OR when it is older than *max_age_days* (issue #1270, E-09 --
@@ -500,7 +504,7 @@ def _pending_managed_files(
     ) -> list[Path]:
         out: list[Path] = []
         for name in sorted(_pending_index_names(index_dir, extras, index)):
-            if _is_sync_backup_name(name):
+            if is_backup_name(name):
                 continue
             candidate = safe_path(index_dir, name)
             if dry_run_pending_removal(candidate):
@@ -598,7 +602,7 @@ def _iter_managed_files(
         # CREATE enters the would-be baseline. Empty outside an overlay.
         names |= _pending_index_names(dir_path, tuple(extra_index_names), index_name)
         for name in sorted(names):
-            if _is_sync_backup_name(name):
+            if is_backup_name(name):
                 continue
             candidate = safe_path(dir_path, name)
             if dry_run_pending_removal(candidate):
@@ -625,7 +629,7 @@ def _iter_managed_files(
                 # of it, today and as skills grow extra files.
                 files.extend(sorted(
                     p for p in candidate.rglob("*")
-                    if p.is_file() and not _is_sync_backup_name(p.name)
+                    if p.is_file() and not is_backup_name(p.name)
                     and not dry_run_pending_removal(p)
                 ))
         # Nested self-managed subdirectories (hooks/lib/, hooks/release-gates/,
@@ -636,7 +640,7 @@ def _iter_managed_files(
             if child.is_dir() and (child / ".agent-meta-managed").exists():
                 nested_names = _managed_names(child) | _pending_index_names(child, ())
                 for name in sorted(nested_names):
-                    if _is_sync_backup_name(name):
+                    if is_backup_name(name):
                         continue
                     nested_candidate = safe_path(child, name)
                     if dry_run_pending_removal(nested_candidate):
@@ -1099,6 +1103,153 @@ def write_sync_backup(target: Path, ts: Optional[str] = None) -> Optional[Path]:
     except OSError:
         return None
     return backup
+
+
+# Upper bound for the collision scan in backup_user_original. Every existing
+# ``.user-backup-<stamp>`` sibling of the same file advances the stamp by one
+# second; 3600 attempts cannot realistically be exhausted.
+_BACKUP_COLLISION_ATTEMPTS = 3600
+
+
+def _write_new_file(path: Path, payload: bytes) -> None:
+    """Create *path* exclusively; a failed write leaves no partial file."""
+    with path.open("xb") as handle:
+        try:
+            handle.write(payload)
+            handle.flush()
+        except BaseException:
+            path.unlink(missing_ok=True)
+            raise
+
+
+def backup_user_original(
+    target_path: Path, rel_out: str, log: SyncLog, dry_run: bool, *, label: str
+) -> bool:
+    """Back up a possibly user-authored file before the sync replaces or deletes it.
+
+    Writes a byte-exact ``<file>.user-backup-<YYYYmmdd-HHMMSS>`` sibling, which
+    is never pruned (#1742). *label* is the log prefix.
+
+    The stamp advances second by second until a name is free; a sibling that
+    already holds the same bytes is accepted as the backup. An existing sibling
+    is never overwritten.
+
+    Returns ``True`` when the content is backed up (``dry_run``: announced),
+    ``False`` when it is not -- the caller must then keep the file. Never raises.
+    """
+    try:
+        payload = target_path.read_bytes()
+    except OSError as exc:
+        log.warning(
+            f"{label}: could not write backup of '{rel_out}': file is unreadable "
+            f"({type(exc).__name__}: {exc})"
+        )
+        return False
+
+    base = datetime.now()  # noqa: DTZ005
+    for offset in range(_BACKUP_COLLISION_ATTEMPTS):
+        stamp = (base + timedelta(seconds=offset)).strftime("%Y%m%d-%H%M%S")
+        backup = target_path.with_name(f"{target_path.name}.user-backup-{stamp}")
+        try:
+            if backup.read_bytes() != payload:
+                continue
+        except FileNotFoundError:
+            if not dry_run:
+                try:
+                    _write_new_file(backup, payload)
+                except FileExistsError:
+                    continue  # dangling symlink or concurrent sync: name is taken
+                except OSError as exc:
+                    log.warning(
+                        f"{label}: could not write backup '{backup.name}' of "
+                        f"'{rel_out}' ({type(exc).__name__}: {exc})"
+                    )
+                    return False
+        except OSError:
+            continue  # unreadable sibling: taken, never overwritten
+        break
+    else:
+        log.warning(f"{label}: could not write backup of '{rel_out}': no free backup name")
+        return False
+
+    note = f"{label}: '{rel_out}' is not proven to be generated by agent-meta (may be project-owned)."
+    if dry_run:
+        log.warning(
+            f"{note} It would be backed up to {backup.name} before the sync "
+            f"changes it — review and merge any wanted changes."
+        )
+    else:
+        log.warning(
+            f"{note} Backup written to {backup.name} before the sync changes "
+            f"it — review and merge any wanted changes."
+        )
+    return True
+
+
+#: One wording for ``--help`` and every "file was kept" warning (#1742).
+FORCE_USER_FILES_NOTICE: str = (
+    "--force-user-files is only for explicit user approval; agents must ask the "
+    "user first. Prefer running sync in a terminal and answering the prompt."
+)
+
+
+def _is_interactive() -> bool:
+    """True when a question can be shown on stderr and answered on stdin."""
+    try:
+        return all(s is not None and s.isatty() for s in (sys.stdin, sys.stderr))
+    except ValueError:  # closed stream
+        return False
+
+
+def confirm_destructive(question: str, log: SyncLog, dry_run: bool) -> bool:
+    """Ask before a user file is destroyed; anything but a clear yes keeps it.
+
+    ``--force-user-files`` answers yes. A dry run and a run without a terminal
+    never ask and keep the file. Never raises; Ctrl-C only means no.
+    """
+    if log.force_user_files:
+        return True
+    if dry_run:
+        log.warning(f"would ask: {question}")
+        return False
+    if not _is_interactive():
+        return False
+    try:
+        print(f"{question} [j/N] ", end="", file=sys.stderr, flush=True)
+        answer = input()
+    except (EOFError, KeyboardInterrupt, OSError, ValueError):
+        return False
+    return answer.strip().lower() in ("j", "ja", "y", "yes")
+
+
+#: :func:`may_overwrite_user_file`: approved although no backup exists.
+UNSAVED: str = "unsaved"
+
+
+def may_overwrite_user_file(
+    target_path: Path, rel_out: str, log: SyncLog, dry_run: bool, *, label: str
+) -> "str | None":
+    """Back up a user file; without a backup only explicit approval overwrites it.
+
+    Returns ``None`` when the file must be kept, ``UNSAVED`` when it may be
+    overwritten without a backup (the caller reports that after the write),
+    else ``"backed-up"``.
+    """
+    if backup_user_original(target_path, rel_out, log, dry_run, label=label):
+        return "backed-up"
+    if confirm_destructive(f"{rel_out} ohne Sicherung überschreiben?", log, dry_run):
+        return UNSAVED
+    log.warning(
+        f"{label}: '{rel_out}' was kept because it could not be backed up. "
+        f"{FORCE_USER_FILES_NOTICE}"
+    )
+    return None
+
+
+def log_unsaved_overwrite(rel_out: str, log: SyncLog, dry_run: bool, *, label: str) -> None:
+    """Report an overwrite without backup; call only after the write succeeded."""
+    verb = "würde ohne Sicherung überschrieben" if dry_run else "ohne Sicherung überschrieben"
+    log.warning(f"{label}: '{rel_out}' {verb}")
 
 
 def _project_rel(path: Path, project_root: Path) -> str:

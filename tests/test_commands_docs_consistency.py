@@ -80,7 +80,8 @@ def test_guide_layer_description_matches_partial():
     )
     collision = text.split("**Namenskollision:**", 1)
     assert len(collision) == 2, "Kollisions-Abschnitt fehlt im Guide"
-    assert "ohne Backup" in collision[1].split("\n\n", 1)[0]
+    assert ".user-backup-" in collision[1].split("\n\n", 1)[0]
+    assert "ohne Backup" not in text + PARTIAL.read_text(encoding="utf-8")  # #1742
     assert not re.search(r"\|\s*Prio(rit[äa]t)?\s*(\||$)", section, re.I), "Prio-Spalte vorhanden"
     assert "← 3-project" not in text
 

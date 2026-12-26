@@ -7,14 +7,20 @@ import stat
 import subprocess
 from pathlib import Path
 
+from .generated_file_drift import _load_hashes, backup_user_original, is_backup_name
 from .io import (
     SyncError,
     _load_yaml_or_json,
     _normalize_enabled_config,
+    content_hash,
+    has_symlink_component,
+    record_pending_removal,
     safe_path,
     write_checked,
 )
 from .log import SyncLog
+from .rule_index import cleanup_stale_managed_files
+from .secret_scan import _git
 
 EXTERNAL_SKILLS_CONFIG = "config/skills-registry.yaml"
 _EXTERNAL_SKILLS_CONFIG_LEGACY = "external-skills.config.yaml"
@@ -318,6 +324,66 @@ def _fetch_missing_pin(repo_dir: Path, pinned_commit: str) -> str:
     return result.stderr.decode("utf-8", errors="ignore").strip()
 
 
+def _skill_repo_is_disposable(
+    root: Path, local_path: str, pinned_commit: str, log: SyncLog
+) -> bool:
+    """False, with a warning, when removing the skill repo could lose local work.
+
+    Local work is any changed, untracked or ignored file, a file hidden from
+    ``git status`` by an index flag, a stash, or a commit on no remote ref that
+    a branch, tag or reflog still reaches. The pin does not count: fetched by SHA and checked
+    out detached it is on no remote ref either. Any doubt keeps the repo (#1742).
+    """
+    target_dir = root / local_path
+    modules_dir = root / ".git" / "modules" / local_path
+
+    def keep(why: str) -> bool:
+        paths = f"'{local_path}'"
+        if modules_dir.exists():
+            paths += f" and '.git/modules/{local_path}'"
+        log.warning(
+            f"skills: skill repo {paths} was kept: {why}. Remove it manually if it is "
+            f"no longer needed.")
+        return False
+
+    # Without its own .git, git would answer for the surrounding repository.
+    if not (target_dir / ".git").exists():
+        if modules_dir.exists():
+            return keep("no usable checkout, but the module directory may hold "
+                        "unpushed commits or stashes")
+        if target_dir.exists() and any(target_dir.iterdir()):
+            return keep("it is not empty and not a Git checkout")
+        return True
+    try:
+        pushed = ["--remotes"]
+        if _PIN_RE.fullmatch(str(pinned_commit)) and _git(
+            target_dir, "cat-file", "-e", f"{pinned_commit}^{{commit}}"
+        ).returncode == 0:
+            pushed.append(str(pinned_commit))
+        for what, args in (
+            ("changed, untracked or ignored files",
+             ("status", "--porcelain", "--ignored", "--untracked-files=all")),
+            ("a stash", ("stash", "list")),
+            ("unpushed commits", ("rev-list", "HEAD", "--branches", "--tags",
+                                  "--reflog", "--not", *pushed)),
+        ):
+            result = _git(target_dir, *args)
+            if result.returncode != 0:
+                return keep(f"git {args[0]} failed: {result.stderr.strip()}")
+            if result.stdout.strip():
+                return keep(f"it contains {what}")
+        # status hides edits to skip-worktree ("S") and assume-unchanged
+        # (lowercase tag) entries.
+        result = _git(target_dir, "ls-files", "-v")
+        if result.returncode != 0:
+            return keep(f"git ls-files failed: {result.stderr.strip()}")
+        if any(line[0] == "S" or line[0].islower() for line in result.stdout.splitlines()):
+            return keep("it contains skip-worktree or assume-unchanged files")
+    except (OSError, subprocess.SubprocessError) as exc:
+        return keep(f"it could not be checked ({type(exc).__name__}: {exc})")
+    return True
+
+
 def ensure_skill_repo(
     agent_meta_root: Path,
     project_root: Path,
@@ -370,6 +436,9 @@ def ensure_skill_repo(
             if result.returncode != 0:
                 stderr = result.stderr.decode('utf-8', errors='ignore').strip()
                 if "is found locally" in stderr or "already exists" in stderr:
+                    if not _skill_repo_is_disposable(
+                            project_root, local_path, pinned_commit, log):
+                        return
                     log.note(local_path, f"Local git directory conflict for {local_path} — cleaning up and retrying with force")
                     # Proper git cleanup: deinit, rm from index, remove config, then filesystem cleanup
                     subprocess.run(["git", "submodule", "deinit", "-f", local_path],
@@ -445,13 +514,18 @@ def ensure_skill_repo(
             )
 
 
-def deinit_skill_repo(agent_meta_root: Path, project_root: Path, local_path: str, log: SyncLog, dry_run: bool, is_submodule: bool = True) -> None:
-    """Deinit a skill submodule when no active skill references its repo."""
+def deinit_skill_repo(agent_meta_root: Path, project_root: Path, local_path: str, log: SyncLog, dry_run: bool, is_submodule: bool = True, pinned_commit: str = "") -> None:
+    """Deinit a skill submodule when no active skill references its repo.
+
+    A repo that may hold local work is kept (:func:`_skill_repo_is_disposable`).
+    """
     is_project_admin = agent_meta_root != project_root
     cwd = str(project_root) if is_project_admin else str(agent_meta_root)
     target_dir = Path(cwd) / local_path
 
     if not target_dir.exists():
+        return
+    if not _skill_repo_is_disposable(Path(cwd), local_path, pinned_commit, log):
         return
 
     log.note(local_path, f"Deinitializing unused skill repo: {local_path}")
@@ -490,6 +564,92 @@ def deinit_skill_repo(agent_meta_root: Path, project_root: Path, local_path: str
                 _rmtree_force(target_dir)
             except Exception as e:
                 log.warning(f"Failed to remove cloned repo {local_path}: {e}")
+
+
+def _remove_inactive_skill(
+    project_root: Path, agents_dir_rel: str, skills_dir_rel: str,
+    skill_name: str, skill_cfg: dict, indexed: bool, hashes: dict,
+    log: SyncLog, dry_run: bool,
+) -> None:
+    """Remove the generated artifacts of an inactive skill, file by file (#1742).
+
+    The wrapper needs the ``0-external/`` provenance marker. Entry and additional
+    files need the skills index plus an unchanged hash; older syncs also recorded
+    user files that way, so each one is backed up as a possible original first.
+    Everything else stays, and symlinks are never followed.
+    """
+    from .agent_sync import (  # noqa: PLC0415 - cycle
+        _agent_has_provenance,
+        _agent_provenance_is_external_skill,
+        _read_text_or_none,
+    )
+
+    reason = f"skill '{skill_name}' is not active"
+    wrapper_name = f"{skill_cfg.get('role', skill_name)}.md"
+    wrapper_rel = f"{agents_dir_rel}/{wrapper_name}"
+    if has_symlink_component(project_root, wrapper_rel):
+        if (project_root / wrapper_rel).exists():
+            log.warning(f"skills: '{wrapper_rel}' was kept: it is reached through a symlink")
+    else:
+        wrapper = safe_path(project_root / agents_dir_rel, wrapper_name)
+        text = _read_text_or_none(wrapper)
+        if text is not None and _agent_provenance_is_external_skill(wrapper, text):
+            cleanup_stale_managed_files(
+                project_root / agents_dir_rel, project_root.resolve(), {wrapper_name}, set(),
+                log, dry_run, reason, backup=True)
+        elif wrapper.exists() and (text is None or not _agent_has_provenance(wrapper, text)):
+            log.warning(
+                f"skills: '{wrapper_rel}' was kept although {reason}: it carries no "
+                f"agent-meta marker")
+
+    skill_rel = f"{skills_dir_rel}/{skill_name}"
+    if has_symlink_component(project_root, skill_rel):
+        if (project_root / skill_rel).exists():
+            log.warning(f"skills: '{skill_rel}' was kept: it is reached through a symlink")
+        return
+    skill_dir = safe_path(project_root / skills_dir_rel, skill_name)
+    if not skill_dir.is_dir():
+        return
+
+    removed: set[Path] = set()
+    names = [skill_cfg.get("entry", "SKILL.md"), *skill_cfg.get("additional_files", [])]
+    for name in names if indexed else ():
+        rel = Path(skill_rel, str(name)).as_posix()
+        if has_symlink_component(project_root, rel):
+            continue
+        try:
+            path = safe_path(skill_dir, str(name))
+        except ValueError:
+            continue  # never written by the sync either
+        text = _read_text_or_none(path)
+        if text is None or hashes.get(rel) != content_hash(text):
+            continue
+        if not backup_user_original(path, rel, log, dry_run, label="skills"):
+            continue
+        if dry_run:
+            record_pending_removal(path)
+        else:
+            try:
+                path.unlink()
+            except OSError as exc:
+                log.warning(f"skills: could not delete '{rel}': {type(exc).__name__}: {exc}")
+                continue
+        removed.add(path)
+        log.action("DELETE", rel, reason)
+
+    if any(
+        p.is_symlink() or (p.is_file() and p not in removed and not is_backup_name(p.name))
+        for p in skill_dir.rglob("*")
+    ):
+        log.warning(
+            f"skills: '{skill_rel}' was kept although {reason}: it contains files that are "
+            f"not known to be generated or could not be backed up")
+    if not dry_run:
+        for base, _dirs, _files in os.walk(skill_dir, topdown=False):
+            try:
+                os.rmdir(base)
+            except OSError:
+                continue  # not empty
 
 
 def sync_external_skills_for_provider(
@@ -547,6 +707,8 @@ def sync_external_skills_for_provider(
         provider_capabilities = {}
 
     now_managed: set[str] = set()
+    previously_managed = _read_skills_managed_index(skills_dir)
+    hashes = _load_hashes(project_root)
 
     ext_config = load_external_skills_config(agent_meta_root)
     skills = ext_config.get("skills", {})
@@ -596,36 +758,20 @@ def sync_external_skills_for_provider(
     for skill_name, skill_cfg in skills.items():
         role = skill_cfg.get('role', skill_name)
         role_label = f"{agents_dir_rel}/{role}.md"
-        agent_target = safe_path(agents_dir, f"{role}.md")
-        skill_target_dir = safe_path(skills_dir, skill_name)
 
         if not _skill_is_active(skill_name, skill_cfg, project_skills):
             log.note(role_label, f"skill '{skill_name}' is not active — skipping")
-            if dry_run:
-                # #1475/B4+C6: model the removal so a measuring caller sees the
-                # artifact leave the would-be state. The real branch's
-                # ``shutil.rmtree`` removes the WHOLE skill directory, including
-                # ``additional_files`` (the registry ships skills with up to
-                # nine) -- recording only ``<skill>/SKILL.md`` would leave every
-                # sibling file in the would-be baseline.
-                from .io import record_pending_removal  # noqa: PLC0415 - cycle
-
-                record_pending_removal(agent_target)
-                if skill_target_dir.is_dir():
-                    for existing in sorted(skill_target_dir.rglob("*")):
-                        if existing.is_file():
-                            record_pending_removal(existing)
-                else:
-                    record_pending_removal(skill_target_dir / "SKILL.md")
-            else:
-                if agent_target.exists():
-                    agent_target.unlink()
-                import shutil
-                if skill_target_dir.exists():
-                    shutil.rmtree(skill_target_dir, ignore_errors=True)
+            _remove_inactive_skill(
+                project_root, agents_dir_rel, skills_dir_rel, skill_name, skill_cfg,
+                skill_name in previously_managed, hashes, log, dry_run)
             continue
 
-        now_managed.add(skill_name)
+        agent_target = safe_path(agents_dir, f"{role}.md")
+        skill_target_dir = safe_path(skills_dir, skill_name)
+        # A skill skipped below keeps its entry, but never gains one: the index
+        # must not claim files this sync did not write (#1742).
+        if skill_name in previously_managed:
+            now_managed.add(skill_name)
 
         repo_key   = skill_cfg.get("repo", "")
         repo_cfg   = repos.get(repo_key, {})
@@ -734,6 +880,7 @@ def sync_external_skills_for_provider(
             log.action("COPY", rel_entry, entry_src_label)
         else:
             log.note_unchanged(rel_entry)
+        now_managed.add(skill_name)
 
         for af in additional:
             try:
@@ -763,10 +910,14 @@ def sync_external_skills_for_provider(
     is_project_admin = agent_meta_root != project_root
     all_skill_repos: set[str] = set()
     active_skill_repos: set[str] = set()
+    pins = {name: repo_cfg.get("pinned_commit", "") for name, repo_cfg in repos.items()}
     for skill_name, skill_cfg in skills.items():
         repo = skill_cfg.get("repo")
         if repo:
             all_skill_repos.add(repo)
+            override_commit = project_skills.get(skill_name, {}).get("pinned_commit")
+            if override_commit:
+                pins[repo] = override_commit
             if _skill_is_active(skill_name, skill_cfg, project_skills):
                 active_skill_repos.add(repo)
 
@@ -775,12 +926,15 @@ def sync_external_skills_for_provider(
         for repo_name in inactive_repos:
             repo_cfg = repos.get(repo_name, {})
             local_path = repo_cfg.get("local_path", f"external/{repo_name}")
-            deinit_skill_repo(agent_meta_root, project_root, local_path, log, dry_run, is_submodule=is_project_admin)
+            deinit_skill_repo(agent_meta_root, project_root, local_path, log, dry_run,
+                              is_submodule=is_project_admin, pinned_commit=pins.get(repo_name, ""))
 
     # awesome-claude-code is a reference-data repo (no skill entries), only needed by agent-meta-scout
     if not dry_run and "awesome-claude-code" in repos and (
         not acc_cfg.get("enabled", True) or not scout_active
     ):
         acc_local = acc_cfg.get("local_path", "external/awesome-claude-code")
-        deinit_skill_repo(agent_meta_root, project_root, acc_local, log, dry_run, is_submodule=is_project_admin)
+        deinit_skill_repo(agent_meta_root, project_root, acc_local, log, dry_run,
+                          is_submodule=is_project_admin,
+                          pinned_commit=acc_cfg.get("pinned_commit", ""))
 

@@ -5,7 +5,7 @@
 streamed in the same second) wrote the same ``.sync-backup-<stamp>`` name, so
 the second backup silently overwrote the first one's content. The stamp is now
 advanced second by second until a name is free — mirroring
-``commands._backup_project_owned_command`` — which keeps the suffix a valid
+``generated_file_drift.backup_user_original`` — which keeps the suffix a valid
 ``YYYYmmdd-HHMMSS`` stamp for the prune/drift regexes.
 """
 

@@ -19,6 +19,7 @@ graphify-out/
 
 # --- agent-meta managed (do not edit) ---
 *.sync-backup-*
+*.user-backup-*
 .gemini/settings.local.json
 .mcp.json
 .meta-config/artifact-locations.resolved.json

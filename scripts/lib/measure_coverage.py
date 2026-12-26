@@ -59,6 +59,7 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
+from .generated_file_drift import is_backup_name
 from .rule_index import MANAGED_INDEX_FILENAME
 
 #: Action tags that mean "this path would be written" (content writes).
@@ -75,9 +76,6 @@ REMOVE_TAGS = frozenset({"DELETE"})
 #: ``.agent-meta-*-managed`` shape; the sidecars are
 #: ``.agent-meta-managed-<suffix>``.
 _INDEX_BASENAME_PREFIX = MANAGED_INDEX_FILENAME
-
-#: A pre-overwrite safety copy is not a generated artifact.
-_BACKUP_MARK = ".sync-backup-"
 
 
 def managed_dir_specs(
@@ -197,7 +195,7 @@ def is_bookkeeping(rel: str) -> bool:
     that file is bookkeeping exactly like the base index.
     """
     name = Path(rel).name
-    if _BACKUP_MARK in name:
+    if is_backup_name(name):
         return True
     return name.startswith(_INDEX_BASENAME_PREFIX) or (
         name.startswith(".agent-meta-") and name.endswith("-managed")

@@ -48,7 +48,8 @@ def test_non_dedicated_framework_baseline_contains_snapshot():
     assert framework_baseline_entries() == [
         "sync.log", "*.sync-backup-*", PLATFORM_DEFAULTS_RESOLVED_REL,
         str(ARTIFACT_RESOLVED_RELPATH),
-        ".meta-config/project.yaml.local", "agent-meta.config.yaml.local"]
+        ".meta-config/project.yaml.local", "agent-meta.config.yaml.local",
+        "*.user-backup-*"]
 
 
 def test_local_overlay_entries_ignored_on_both_paths():
@@ -56,7 +57,8 @@ def test_local_overlay_entries_ignored_on_both_paths():
     from lib.gitignore import FRAMEWORK_LOCAL_ENTRIES
 
     assert FRAMEWORK_LOCAL_ENTRIES == (
-        ".meta-config/project.yaml.local", "agent-meta.config.yaml.local")
+        ".meta-config/project.yaml.local", "agent-meta.config.yaml.local",
+        "*.user-backup-*")
     exact = compute_base_gitignore_entries(["Claude"], _PC, {})
     for entry in FRAMEWORK_LOCAL_ENTRIES:
         assert entry in exact
