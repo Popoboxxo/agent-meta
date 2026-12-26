@@ -237,14 +237,14 @@ py .agent-meta/scripts/sync.py --add-skill <repo-url> --skill-name <name> --sour
 
 | Datei / Schicht | Verhalten | Wann |
 |-----------------|-----------|------|
-| `.claude/agents/*.md` | **Immer überschreiben** + veraltete löschen | Jeder Sync (wenn "Claude" aktiv) |
+| `.claude/agents/*.md` | **Immer überschreiben** + veraltete löschen; eigene Dateien vorher sichern (siehe unten) | Jeder Sync (wenn "Claude" aktiv) |
 | `.claude/rules/*.md` (verwaltet) | **Immer überschreiben** + stale löschen | Jeder Sync (wenn "Claude" aktiv) |
 | `.claude/hooks/*.sh` (verwaltet) | **Immer überschreiben** + stale löschen | Jeder Sync (wenn "Claude" aktiv) |
 | `.claude/settings.json` (Hooks) | **Hooks mergen** — managed Hooks aktualisieren | Jeder Sync (wenn "Claude" aktiv) |
 | `CLAUDE.md` managed block | **Immer aktualisieren** | Jeder Sync (wenn "Claude" aktiv) |
-| `.gemini/agents/*.md` | **Immer überschreiben** + veraltete löschen | Jeder Sync (wenn "Gemini" aktiv) |
+| `.gemini/agents/*.md` | **Immer überschreiben** + veraltete löschen; eigene Dateien vorher sichern (siehe unten) | Jeder Sync (wenn "Gemini" aktiv) |
 | `.gemini/GEMINI.md` managed block | **Immer aktualisieren** | Jeder Sync (wenn "Gemini" aktiv) |
-| `.continue/agents/*.md` | **Immer überschreiben** + veraltete löschen | Jeder Sync (wenn "Continue" aktiv) |
+| `.continue/agents/*.md` | **Immer überschreiben** + veraltete löschen; eigene Dateien vorher sichern (siehe unten) | Jeder Sync (wenn "Continue" aktiv) |
 | `.continue/rules/project-context.md` managed block | **Immer aktualisieren** | Jeder Sync (wenn "Continue" aktiv) |
 | `.gitignore` | **Fehlende Einträge ergänzen** | Jeder Sync |
 | `CLAUDE.md` | **Einmalig anlegen** aus Template | Einmalig, wenn nicht vorhanden |
@@ -258,10 +258,27 @@ py .agent-meta/scripts/sync.py --add-skill <repo-url> --skill-name <name> --sour
 | `.claude/3-project/*-ext.md` | **Einmalig anlegen** via `--create-ext` | Manuell angefordert |
 | `.claude/rules/*.md` (projekt-eigen) | **Nie anfassen** — nicht in `.agent-meta-managed` | — |
 | `.meta-config/context-hashes.json` | **Aktualisieren** mit Hashes der generierten Static Header | Jeder Sync |
+| Wrapper und Dateien eines inaktiven externen Skills | **Nur Eigenes löschen**, je Datei mit Sicherung | Jeder Sync |
+| Agenten eines nicht aktiven Providers | **Nur Dateien mit agent-meta-Marker löschen**, mit Sicherung | Jeder Sync |
+| Kontextdatei eines nicht aktiven Providers (z. B. `AGENTS.md`) | **Nur nach Zustimmung löschen**, mit Sicherung | Jeder Sync |
 | `sync.log` | Überschreiben | Jeder Lauf |
 
 > Einmalige Aktionen für Claude (CLAUDE.md, settings.json, CLAUDE.local.md) sind nur aktiv wenn `"Claude"` in `ai-providers` steht.
 > Für Gemini und Continue: Kontext-Datei + Settings werden beim ersten sync ohne `--init` angelegt.
+
+### Schutz eigener Dateien (#1742)
+
+- **Besitz:** Ein Agent gilt nur dann als generiert, wenn er einen agent-meta-Marker trägt (z. B. `generated-from:` im Frontmatter). Der Index `.agent-meta-managed` ist dafür kein Nachweis. Bei Commands zählt weiterhin der Index.
+- **Sicherung:** Heißt ein eigener Agent oder Command wie ein generierter, sichert der Sync ihn vor dem Überschreiben byte-genau als `<datei>.user-backup-<YYYYmmdd-HHMMSS>`. Diese Sicherungen löscht agent-meta nie; sie sind gitignored und können von Hand entfernt werden. `.sync-backup-*` wird dagegen nach Alter und Anzahl aufgeräumt.
+- **Marker bleibt, Datei von Hand geändert:** Der Agent wird ohne `.user-backup-*` überschrieben. Hier hilft nur die Drift-Sicherung (`.sync-backup-*`).
+- **Sicherung schlägt fehl:** Im Terminal fragt der Sync je Datei (`[j/N]`, Standard: behalten). Ohne Terminal (CI, Admin-UI, Agent) bleibt die Datei, mit Warnung.
+- **Kontextdateien nicht aktiver Provider:** Der Sync fragt im Terminal bei jedem Lauf und löscht nur nach Zustimmung. Ohne Terminal bleiben sie. Symlinks werden nie gelöscht oder verfolgt.
+- **`--force-user-files`:** ersetzt die Rückfrage. Nur mit ausdrücklicher Freigabe des Nutzers verwenden; Agenten müssen vorher fragen. Eine Kontextdatei wird auch damit nur nach erfolgreicher Sicherung gelöscht. `--force` hat hier keine Wirkung.
+- **`--dry-run` / `--check`:** fragt nie und zeigt `would ask: …`.
+- **Inaktive externe Skills:** Entfernt werden nur der Wrapper mit Marker sowie unveränderte Skill-Dateien, die der Sync geschrieben hat. Der Skill-Ordner bleibt wegen der Sicherungen stehen.
+- **Skill-Repos** (`external/<repo>`) mit geänderten, neuen oder ignorierten Dateien, Stash oder ungepushten Commits bleiben, ebenso ein `.git/modules/<repo>` ohne Checkout. Die Warnung nennt den Pfad; aufräumen muss der Nutzer.
+
+**Noch ungeschützt:** Hooks, Release-Gates, Snippets, die Dateien **aktiver** externer Skills, Lazy-Rule-Skills, Continue-Rollen-Prompts und `--deactivate-providers`. Gleichnamige eigene Dateien werden dort weiterhin ohne diese Prüfung ersetzt oder gelöscht.
 
 ### CLAUDE.md managed block
 
@@ -568,6 +585,7 @@ Das gilt für alle generisch generierten Agenten. **Externe Skill-Agenten** (`.c
 .claude/agents/*.md    ← vollständig generiert
                           Manuelle Änderungen werden beim nächsten sync überschrieben
                           Nicht mehr benötigte Dateien werden automatisch gelöscht
+                          Eigene Dateien ohne Marker: siehe "Schutz eigener Dateien"
 ```
 
 Projektspezifisches Wissen gehört in:

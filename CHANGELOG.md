@@ -25,6 +25,14 @@
 - **Fleet audit: fewer `auth_oidc ok` lines (behaviour change):** a GET is audited at most once per subject and role level every 15 minutes; every POST is still audited.
 
 ### Fixed
+- **Sync no longer destroys user files (#1742, behaviour change):**
+  - A user's own agent or command with a generated name is backed up as `<file>.user-backup-<ts>` before it is overwritten. These backups are gitignored and never pruned. Commands used the prunable `.sync-backup-<ts>` before.
+  - An agent file belongs to agent-meta only if it carries the provenance marker; being listed in `.agent-meta-managed` is no longer enough. Stale agents without a marker are kept with a warning.
+  - If the backup fails, sync asks in a terminal and otherwise keeps the file. The new flag `--force-user-files` answers yes; it is only for explicit user approval, and agents must ask first.
+  - Providers that are not active, including ones never configured, lose only marked agent files, with a backup. Their context file (`AGENTS.md`, `.github/copilot-instructions.md`) is deleted only after a yes or with the flag, and only backup-first unless a second question is confirmed. Symlinks are left alone.
+  - Inactive external skills lose only the files sync wrote, each with a backup, so the skill folder stays. Files changed by hand and additional files are kept.
+  - Skill repos with local changes, ignored files, stashes or unpushed commits are kept, as is a `.git/modules/<repo>` without a checkout; clean these up by hand.
+  - Not covered yet: hooks, release gates, snippets, active external skills, lazy-rule skills, Continue role prompts and `--deactivate-providers`.
 - **`pre-commit` hook is managed only at the Git root (#1741):** a project nested inside another repository, or one whose `core.hooksPath` points outside its repository, no longer installs, refreshes or deletes that hook; sync and `--validate` warn in `commit` mode and the rendered agent prose names the manual scan. The artifact-locations scenario test now runs under `tmp_path`, so the suite no longer deletes the checkout's hook. Hooks installed earlier by such a project are orphaned and are not removed: delete `<hooks>/pre-commit` in the parent repository (or `<core.hooksPath>/pre-commit`) by hand if it carries the line `# agent-meta:secret-scan`.
 - **`--validate` keeps the last sync's `sync.log`:** `--validate` and `--validate-config-only` print their log without writing the file; `--check` already did not write it.
 - **External skill pins in shallow clones:** a pinned commit missing from a `--depth 1` clone is now fetched when sync creates the clone; existing checkouts are never touched by the fetch. A `pinned_commit` that is not a hex SHA is ignored with a warning and never passed to git.
