@@ -128,6 +128,8 @@ from .roles import (
     build_role_map,
     load_roles_config,
     resolve_activation_gates,
+    resolve_local_delegation,
+    resolve_local_workers,
 )
 
 try:
@@ -2594,7 +2596,12 @@ def _validate_model_inheritance(config: dict, config_path: Path) -> None:
 _ROUTING_MODES = ("static", "orchestrator-decides")
 
 #: Boolean ignore switches (``model-routing.ignore-type`` is checked here).
-_ROUTING_IGNORE_FLAGS = ("ignore-tiers", "ignore-free", "ignore-preferred")
+_ROUTING_IGNORE_FLAGS = (
+    "ignore-tiers",
+    "ignore-free",
+    "ignore-preferred",
+    "ignore-local",
+)
 
 #: Keys whose presence in the *project* turns on the empty-pool check; registry
 #: defaults alone never trigger it (IC-5).
@@ -2605,10 +2612,27 @@ _ROUTING_PROJECT_KEYS = frozenset(
         "ignore-tiers",
         "ignore-free",
         "ignore-preferred",
+        "ignore-local",
         "allow-free-for-security",
+        "allow-local-for-security",
         "free-models",
         "preferred-models",
+        "local-models",
+        "local-workers",
+        "local-delegation",
         "model-literal-overrides",
+    }
+)
+
+#: Allowed keys of a ``local-delegation`` block (IC-3; schema
+#: ``additionalProperties: false`` is only soft-validated in the CLI).
+_LOCAL_DELEGATION_BLOCK_KEYS = frozenset(
+    {
+        "mode",
+        "allowed-roles",
+        "max-task-size",
+        "on-zero-write",
+        "runtime-instructions",
     }
 )
 
@@ -2739,7 +2763,7 @@ def _validate_collector_entries(
     from .roles import apply_model_format
 
     seen: dict[str, str] = {}
-    for key in ("free-models", "preferred-models"):
+    for key in ("free-models", "preferred-models", "local-models"):
         raw, from_project = _collector_raw_list(config, provider_config, provider, key)
         if not isinstance(raw, list):
             # Wrong container types are a schema warning, not an IC-5 code; the
@@ -3060,6 +3084,177 @@ def _collect_task_size_errors(block: object, error) -> None:
         )
 
 
+def _validate_local_delegation_scope(
+    label: str, block: object, known_roles: set[str], error
+) -> None:
+    """Validate one declared ``local-delegation`` block (IC-3 item 1)."""
+    if not isinstance(block, dict):
+        error(
+            "local-delegation.invalid",
+            f"{label}.local-delegation must be a mapping, "
+            f"got {type(block).__name__}",
+        )
+        return
+
+    for key in sorted(block, key=str):
+        if key not in _LOCAL_DELEGATION_BLOCK_KEYS:
+            error(
+                "local-delegation.invalid",
+                f"{label}.local-delegation unknown key {key!r}; allowed: "
+                f"{sorted(_LOCAL_DELEGATION_BLOCK_KEYS)}",
+            )
+
+    if "mode" in block:
+        raw_mode = block["mode"]
+        if not (
+            isinstance(raw_mode, str) and raw_mode in _LOCAL_DELEGATION_MODES
+        ):
+            error(
+                "local-delegation.invalid",
+                f"{label}.local-delegation.mode: {raw_mode!r} is not one of "
+                f"{list(_LOCAL_DELEGATION_MODES)}",
+            )
+
+    if "allowed-roles" in block:
+        raw_roles = block["allowed-roles"]
+        if not isinstance(raw_roles, list):
+            error(
+                "local-delegation.unknown-role",
+                f"{label}.local-delegation.allowed-roles must be a list of "
+                f"role names, got {type(raw_roles).__name__}",
+            )
+        else:
+            seen_roles: set[str] = set()
+            for index, entry in enumerate(raw_roles):
+                if not isinstance(entry, str) or not entry.strip():
+                    error(
+                        "local-delegation.unknown-role",
+                        f"{label}.local-delegation.allowed-roles[{index}] must "
+                        f"be a non-empty role name string, got {entry!r}",
+                    )
+                    continue
+                if entry in seen_roles:
+                    error(
+                        "local-delegation.invalid",
+                        f"{label}.local-delegation.allowed-roles[{index}]: "
+                        f"duplicate role {entry!r}",
+                    )
+                    continue
+                seen_roles.add(entry)
+                if known_roles and entry not in known_roles:
+                    error(
+                        "local-delegation.unknown-role",
+                        f"{label}.local-delegation.allowed-roles[{index}]: "
+                        f"role {entry!r} is not in the roles registry",
+                    )
+
+    if "max-task-size" in block:
+        raw_size = block["max-task-size"]
+        if raw_size is not None and not (
+            isinstance(raw_size, str) and raw_size in ("S", "M")
+        ):
+            error(
+                "local-delegation.invalid",
+                f"{label}.local-delegation.max-task-size: {raw_size!r} is not "
+                "one of ['S', 'M', None]",
+            )
+
+    if "on-zero-write" in block:
+        raw_zero = block["on-zero-write"]
+        if not (
+            isinstance(raw_zero, str)
+            and raw_zero in _LOCAL_ON_ZERO_WRITE_VALUES
+        ):
+            error(
+                "local-delegation.on-zero-write-invalid",
+                f"{label}.local-delegation.on-zero-write: {raw_zero!r} is not "
+                f"one of {list(_LOCAL_ON_ZERO_WRITE_VALUES)}",
+            )
+
+    if "runtime-instructions" in block:
+        raw_runtime = block["runtime-instructions"]
+        if not isinstance(raw_runtime, bool):
+            error(
+                "local-delegation.runtime-instructions-invalid",
+                f"{label}.local-delegation.runtime-instructions: "
+                f"{raw_runtime!r} is not a boolean",
+            )
+
+
+def _static_local_token_path(
+    role: str,
+    config: dict,
+    provider: str,
+    roles_cfg: dict,
+) -> str | None:
+    """Path of the explicit static token that resolves ``role`` to ``local``.
+
+    Mirrors the static precedence of ``_resolve_model_raw`` (``model-override-
+    all.<P>`` > ``model-inherit-main-chat.<P>`` > per-role ``model-overrides``
+    > ``role-defaults`` > ``tier-overrides``). ``local-workers`` is deliberately
+    excluded: it is owned by ``local-workers.security-blocked`` (IC-3 item 6).
+    Defensive, never raises.
+    """
+    try:
+        override_all = config.get("model-override-all")
+        if isinstance(override_all, dict):
+            raw_all = override_all.get(provider)
+            if raw_all:
+                if str(raw_all) == "local":
+                    return f"model-override-all.{provider}"
+                return None
+
+        inherit = config.get("model-inherit-main-chat")
+        if isinstance(inherit, dict) and inherit.get(provider):
+            return None
+
+        tier_or_id = ""
+        explicit_override = False
+        path = ""
+        model_overrides = config.get("model-overrides")
+        if not isinstance(model_overrides, dict):
+            model_overrides = {}
+        provider_specific = model_overrides.get(provider)
+        if isinstance(provider_specific, dict) and role in provider_specific:
+            tier_or_id = str(provider_specific[role])
+            explicit_override = True
+            path = f"model-overrides.{provider}.{role}"
+        elif role in model_overrides:
+            flat_value = model_overrides[role]
+            if not isinstance(flat_value, dict):
+                tier_or_id = str(flat_value)
+                explicit_override = True
+                path = f"model-overrides.{role}"
+
+        if (
+            not tier_or_id
+            and role != "orchestrator"
+            and resolve_local_workers(config, provider)
+        ):
+            tier_or_id = "local"
+            path = ""
+
+        if not tier_or_id:
+            roles = roles_cfg.get("roles") if isinstance(roles_cfg, dict) else None
+            entry = roles.get(role) if isinstance(roles, dict) else None
+            default_model = entry.get("model") if isinstance(entry, dict) else None
+            if default_model:
+                tier_or_id = str(default_model)
+                path = f"role-defaults.{role}.model"
+
+        if not explicit_override:
+            tier_overrides = config.get("tier-overrides")
+            if isinstance(tier_overrides, dict) and role in tier_overrides:
+                tier_or_id = str(tier_overrides[role])
+                path = f"tier-overrides.{role}"
+
+        if tier_or_id == "local" and path:
+            return path
+        return None
+    except Exception:  # noqa: BLE001 - validators never raise raw exceptions
+        return None
+
+
 def _validate_model_routing(
     config: dict,
     config_path: Path,
@@ -3103,6 +3298,15 @@ def _validate_model_routing(
         return
     provider_config = provider_config or {}
     errors: list[tuple[str, str]] = []
+    try:
+        roles_cfg = load_roles_config(_framework_root()) or {}
+    except Exception:  # noqa: BLE001 - validator must never raise raw errors
+        roles_cfg = {}
+    if not isinstance(roles_cfg, dict):
+        roles_cfg = {}
+    known_roles = set(roles_cfg.get("roles") or {}) if isinstance(
+        roles_cfg.get("roles"), dict
+    ) else set()
 
     def error(code: str, message: str) -> None:
         errors.append((code, message))
@@ -3122,6 +3326,32 @@ def _validate_model_routing(
                     "model-routing.ignore-type",
                     f"{label}.{flag}: expected a boolean, got {scope[flag]!r}",
                 )
+        if "allow-local-for-security" in scope and not isinstance(
+            scope["allow-local-for-security"], bool
+        ):
+            error(
+                "model-routing.flag-type",
+                f"{label}.allow-local-for-security: expected a boolean, got "
+                f"{scope['allow-local-for-security']!r}",
+            )
+        if "local-workers" in scope:
+            if label == "orchestrator":
+                error(
+                    "local-workers.scope-invalid",
+                    f"{label}.local-workers: only allowed under "
+                    "orchestrator.provider-overrides.<P>, got "
+                    f"{scope['local-workers']!r}",
+                )
+            elif not isinstance(scope["local-workers"], bool):
+                error(
+                    "model-routing.local-workers-type",
+                    f"{label}.local-workers: expected a boolean, got "
+                    f"{scope['local-workers']!r}",
+                )
+        if "local-delegation" in scope:
+            _validate_local_delegation_scope(
+                label, scope["local-delegation"], known_roles, error
+            )
         if (
             mode_value == "orchestrator-decides"
             and str(scope.get("mode") or "").strip().lower() == "main-chat"
@@ -3173,6 +3403,9 @@ def _validate_model_routing(
 
     override_all = config.get("model-override-all")
     inherit = config.get("model-inherit-main-chat")
+    active_roles = (
+        active_set.roles if active_set is not None else frozenset()
+    )
 
     for provider in sorted(targeted):
         scope = resolve_routing_scope(config, provider)
@@ -3181,6 +3414,10 @@ def _validate_model_routing(
             override_all.get(provider)
         )
         inherit_active = isinstance(inherit, dict) and bool(inherit.get(provider))
+        security_roles = sorted(_security_critical_roles() & active_roles)
+        collectors = resolve_model_collectors(provider, provider_config, config)
+        ignore = collectors.get("ignore") or {}
+        local_active = not ignore.get("local") and bool(collectors.get("local"))
 
         if decides and override_all_active:
             error(
@@ -3207,8 +3444,6 @@ def _validate_model_routing(
                     f"{provider}: the orchestrator pin {pin!r} conflicts with "
                     f"'{conflicting}'",
                 )
-            collectors = resolve_model_collectors(provider, provider_config, config)
-            ignore = collectors.get("ignore") or {}
             if pin in _SOURCE_TOKENS and ignore.get(pin):
                 error(
                     "orchestrator-model.ignored-source",
@@ -3236,8 +3471,6 @@ def _validate_model_routing(
         if mode != "main-chat" and (
             decides or _routing_project_configured(config, provider)
         ):
-            collectors = resolve_model_collectors(provider, provider_config, config)
-            ignore = collectors.get("ignore") or {}
             free_active = not ignore.get("free") and bool(collectors.get("free"))
             preferred_active = not ignore.get("preferred") and bool(
                 collectors.get("preferred")
@@ -3245,24 +3478,124 @@ def _validate_model_routing(
             routing_tiers = has_routing_effective_tiers(
                 provider, provider_config, config
             )
-            if not routing_tiers and not free_active and not preferred_active:
+            if (
+                not routing_tiers
+                and not free_active
+                and not preferred_active
+                and not local_active
+            ):
                 error(
                     "model-routing.empty-pool",
                     f"{provider}: the effective pool is empty (no "
-                    "routing-effective tiers, no active free/preferred entries)",
+                    "routing-effective tiers, no active free/preferred/local "
+                    "entries)",
                 )
-            elif not routing_tiers and free_active and not preferred_active:
-                security_roles = sorted(
-                    _security_critical_roles()
-                    & (active_set.roles if active_set is not None else frozenset())
-                )
-                if security_roles and not scope.get("allow-free-for-security"):
+            else:
+                if (
+                    not routing_tiers
+                    and local_active
+                    and not free_active
+                    and not preferred_active
+                    and security_roles
+                    and not scope.get("allow-local-for-security")
+                ):
+                    error(
+                        "model-routing.security-local-only",
+                        f"{provider}: the effective pool is local-only and "
+                        f"security-critical role(s) {', '.join(security_roles)} "
+                        "are active without 'allow-local-for-security'",
+                    )
+                if (
+                    not routing_tiers
+                    and free_active
+                    and not preferred_active
+                    and not local_active
+                    and security_roles
+                    and not scope.get("allow-free-for-security")
+                ):
                     error(
                         "model-routing.security-free-only",
                         f"{provider}: the effective pool is free-only and "
                         f"security-critical role(s) {', '.join(security_roles)} "
                         "are active without 'allow-free-for-security'",
                     )
+
+        # --- local-workers validation (per targeted provider).
+        if resolve_local_workers(config, provider):
+            if override_all_active:
+                error(
+                    "local-workers.override-all-conflict",
+                    f"{provider}: local-workers conflicts with "
+                    f"'model-override-all.{provider}'",
+                )
+            if inherit_active:
+                error(
+                    "local-workers.inherit-conflict",
+                    f"{provider}: local-workers conflicts with "
+                    f"'model-inherit-main-chat.{provider}: true'",
+                )
+            if ignore.get("local"):
+                error(
+                    "local-workers.ignored-local",
+                    f"{provider}: local-workers is enabled while the local "
+                    "collector is ignored",
+                )
+            elif not local_active:
+                error(
+                    "local-workers.unresolved",
+                    f"{provider}: local-workers is enabled but no active local "
+                    "model resolves",
+                )
+            if security_roles and not scope.get("allow-local-for-security"):
+                error(
+                    "local-workers.security-blocked",
+                    f"{provider}: local-workers is enabled and active "
+                    f"security-critical role(s) {', '.join(security_roles)} "
+                    "have no 'allow-local-for-security' opt-in",
+                )
+
+        # --- Explicit static local assignment security check.
+        if security_roles and not scope.get("allow-local-for-security"):
+            by_path: dict[str, list[str]] = {}
+            for role in security_roles:
+                path = _static_local_token_path(
+                    role, config, provider, roles_cfg
+                )
+                if path:
+                    by_path.setdefault(path, []).append(role)
+            for path in sorted(by_path):
+                error(
+                    "model-routing.security-local-override",
+                    f"{provider}: security-critical role(s) "
+                    f"{', '.join(by_path[path])} resolve the local model via "
+                    f"{path} without 'allow-local-for-security'",
+                )
+
+        # --- Effective local-delegation policy checks.
+        policy = resolve_local_delegation(config, provider)
+        policy_mode = policy.get("mode")
+        if policy_mode != "off" and not local_active:
+            error(
+                "local-delegation.unresolved",
+                f"{provider}: local-delegation mode {policy_mode!r} requires "
+                "an active, non-ignored local model pool",
+            )
+        if policy_mode == "allowlist" and not scope.get("allow-local-for-security"):
+            critical = _security_critical_roles()
+            blocked = sorted(
+                {
+                    role
+                    for role in (policy.get("allowed-roles") or [])
+                    if isinstance(role, str) and role in critical
+                }
+            )
+            if blocked:
+                error(
+                    "local-delegation.security-role-blocked",
+                    f"{provider}: local-delegation allowlist contains "
+                    f"security-critical role(s) {', '.join(blocked)} without "
+                    "'allow-local-for-security'",
+                )
 
         # --- Collectors and literal role names (per provider, every scope).
         _validate_collector_entries(config, provider, provider_config, error)
