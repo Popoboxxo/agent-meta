@@ -94,7 +94,7 @@ Signatur unverändert. Neue Regel vor dem Schreiben:
 - Nicht als UTF-8 dekodierbar oder unlesbar: gilt als fremd.
 - Fremde Datei: `backup_user_original(..., label="agents")`, danach überschreiben.
 - Liefert das Backup `False`: `confirm_destructive("<pfad> ohne Sicherung überschreiben?", ...)` (IC-17). `True`: schreiben, erst **nach** erfolgreichem Schreiben `log.warning` "ohne Sicherung überschrieben". Ein Verzeichnis als Ziel bleibt ohne Frage stehen. `False`: **nicht** schreiben, `log.warning` mit `FORCE_USER_FILES_NOTICE` (IC-17), Datei bleibt stehen. Da der Index nicht zählt, versucht der nächste Sync erneut zu sichern; ungesichert wird nur mit ausdrücklicher Zustimmung überschrieben. Bei `dry_run` liefert IC-1 nur für eine unlesbare Datei (oder ohne freien Sicherungsnamen) `False`: Ohne Flag meldet IC-17 dann "would ask" und die Datei gilt als behalten, mit `--force-user-files` wird das Schreiben nur angekündigt.
-- `io.py:is_unchanged` liefert bei `OSError` und `UnicodeDecodeError` `False` statt zu werfen (heute bricht `write_checked` an einer Nicht-UTF-8-Datei ab).
+- `io.py:write_checked(..., tolerate_unreadable=True)` behandelt bei `OSError` und `UnicodeDecodeError` das Ziel als geändert. Nur die Agenten- und Command-Schreibpfade setzen das; `is_unchanged` und alle übrigen Aufrufer werfen wie bisher, damit nichts ungesichert überschrieben wird.
 
 Eine Datei **mit** Provenienz wird ohne zusätzliche Sicherung überschrieben, auch wenn sie von Hand geändert wurde (O-12 = nein); `_write_agent_file` liest keinen Hash-Stand.
 

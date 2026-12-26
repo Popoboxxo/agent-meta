@@ -2135,7 +2135,8 @@ def _write_agent_file(
         if approval is None:
             return
     allow_secrets = config.get("allow-committed-secrets", False) if config else False
-    if write_checked(target_path, content, log, rel_label, config=config, dry_run=dry_run, allow_secrets=allow_secrets):
+    if write_checked(target_path, content, log, rel_label, config=config, dry_run=dry_run, allow_secrets=allow_secrets,
+                     tolerate_unreadable=True):
         log.action('WRITE', rel_out, rel_label)
         if approval == UNSAVED:
             log_unsaved_overwrite(rel_out, log, dry_run, label="agents")

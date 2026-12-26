@@ -444,7 +444,8 @@ def sync_commands_for_provider(
         now_managed.add(final_name)
         if not dry_run:
             target_path.parent.mkdir(parents=True, exist_ok=True)
-        if write_checked(target_path, content, log, rel_source, dry_run=dry_run):
+        if write_checked(target_path, content, log, rel_source, dry_run=dry_run,
+                         tolerate_unreadable=True):
             log.action("COPY", rel_out, rel_source)
             if approval == UNSAVED:
                 log_unsaved_overwrite(rel_out, log, dry_run, label="commands")

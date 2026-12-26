@@ -902,7 +902,19 @@ def test_failed_write_is_not_reported_as_overwritten(tmp_path, monkeypatch):
     assert not any("ohne Sicherung" in w for w in log.warnings)
 
 
-def test_is_unchanged_tolerates_non_utf8(tmp_path):
+@pytest.mark.parametrize("unreadable", [False, True])
+def test_other_writers_never_overwrite_unreadable_files(tmp_path, unreadable):
+    """Only the guarded agent/command paths may pass ``tolerate_unreadable``."""
+    if unreadable and os.geteuid() == 0:
+        pytest.skip("root reads any file")
     path = tmp_path / "x"
     path.write_bytes(b"\xff")
-    assert is_unchanged(path, "text") is False
+    if unreadable:
+        path.chmod(0)
+    error = PermissionError if unreadable else UnicodeDecodeError
+    with pytest.raises(error):
+        is_unchanged(path, "text")
+    with pytest.raises(error):
+        io_mod.write_checked(path, "text", SyncLog(), "x")
+    path.chmod(0o600)
+    assert path.read_bytes() == b"\xff"

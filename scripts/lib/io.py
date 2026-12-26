@@ -675,11 +675,8 @@ def is_unchanged(path: Path, new_content: str) -> bool:
     """
     if not path.exists():
         return False
-    try:
-        with path.open("r", encoding="utf-8", newline="") as f:
-            return f.read() == new_content
-    except (OSError, UnicodeDecodeError):
-        return False  # unreadable or not text: not proven equal
+    with path.open("r", encoding="utf-8", newline="") as f:
+        return f.read() == new_content
 
 
 def write_checked(
@@ -692,6 +689,7 @@ def write_checked(
     config: dict | None = None,
     dry_run: bool = False,
     verify_gitignored: bool = False,
+    tolerate_unreadable: bool = False,
 ) -> bool:
     """Write content to path unless it is already identical (incremental sync).
 
@@ -723,10 +721,19 @@ def write_checked(
              provider configs), not for the allow-committed-secrets override
              above.
 
+    tolerate_unreadable: treat an unreadable or non-UTF-8 target as changed
+             instead of raising. Only for callers that have already guarded a
+             user's file (agents, commands): it lets the write replace it.
+
     Returns True when the file was written, False when skipped as unchanged.
     """
-    if not force and is_unchanged(path, content):
-        return False
+    if not force:
+        try:
+            if is_unchanged(path, content):
+                return False
+        except (OSError, UnicodeDecodeError):
+            if not tolerate_unreadable:
+                raise
     if dry_run:
         # Change detected but do not touch the filesystem (or scan secrets —
         # dry-run must never fail on secrets it would not write).
