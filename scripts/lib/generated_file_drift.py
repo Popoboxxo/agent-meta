@@ -1222,20 +1222,34 @@ def confirm_destructive(question: str, log: SyncLog, dry_run: bool) -> bool:
     return answer.strip().lower() in ("j", "ja", "y", "yes")
 
 
+#: :func:`may_overwrite_user_file`: approved although no backup exists.
+UNSAVED: str = "unsaved"
+
+
 def may_overwrite_user_file(
     target_path: Path, rel_out: str, log: SyncLog, dry_run: bool, *, label: str
-) -> bool:
-    """Back up a user file; without a backup only explicit approval overwrites it."""
+) -> "str | None":
+    """Back up a user file; without a backup only explicit approval overwrites it.
+
+    Returns ``None`` when the file must be kept, ``UNSAVED`` when it may be
+    overwritten without a backup (the caller reports that after the write),
+    else ``"backed-up"``.
+    """
     if backup_user_original(target_path, rel_out, log, dry_run, label=label):
-        return True
+        return "backed-up"
     if confirm_destructive(f"{rel_out} ohne Sicherung überschreiben?", log, dry_run):
-        log.warning(f"{label}: '{rel_out}' ohne Sicherung überschrieben")
-        return True
+        return UNSAVED
     log.warning(
         f"{label}: '{rel_out}' was kept because it could not be backed up. "
         f"{FORCE_USER_FILES_NOTICE}"
     )
-    return False
+    return None
+
+
+def log_unsaved_overwrite(rel_out: str, log: SyncLog, dry_run: bool, *, label: str) -> None:
+    """Report an overwrite without backup; call only after the write succeeded."""
+    verb = "würde ohne Sicherung überschrieben" if dry_run else "ohne Sicherung überschrieben"
+    log.warning(f"{label}: '{rel_out}' {verb}")
 
 
 def _project_rel(path: Path, project_root: Path) -> str:

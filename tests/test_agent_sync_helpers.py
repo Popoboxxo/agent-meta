@@ -9,6 +9,7 @@ Covers the two risk-staged helpers in isolation:
   managed-index contract and the DELETE-log/dry-run semantics.
 """
 
+import os
 import sys
 from pathlib import Path
 
@@ -29,6 +30,7 @@ from lib.agent_sync import (
     sync_agents_for_provider,
 )
 import lib.generated_file_drift as drift_mod
+import lib.io as io_mod
 from lib.io import dry_run_overlay, dry_run_pending_text, is_unchanged
 from lib.log import SyncLog
 from lib.providers import load_providers_config
@@ -852,6 +854,52 @@ def test_kept_agent_survives_repeated_syncs_and_role_removal(tmp_path, monkeypat
         assert agent.read_bytes() == b"my own agent\n"
         if "developer" in roles:
             assert any("developer.md' was kept" in w for w in log.warnings)
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root reads any file")
+@pytest.mark.parametrize("force", [False, True])
+def test_unreadable_agent_does_not_raise(tmp_path, force):
+    target = tmp_path / "agents" / "developer.md"
+    target.parent.mkdir()
+    target.write_bytes(b"mine\n")
+    target.chmod(0)
+    log = SyncLog()
+    log.force_user_files = force
+    _write_agent_file(target, _NEW, tmp_path / "developer.md", tmp_path, tmp_path,
+                      {}, False, log)
+    target.chmod(0o600)
+    assert target.read_bytes() == (_NEW.encode() if force else b"mine\n")
+
+
+@pytest.mark.parametrize("dry_run", [False, True])
+def test_directory_target_is_kept_without_asking(tmp_path, monkeypatch, dry_run):
+    target = tmp_path / "agents" / "developer.md"
+    target.mkdir(parents=True)
+    monkeypatch.setattr(drift_mod, "_is_interactive", lambda: True)
+    monkeypatch.setattr("builtins.input", lambda *_a: pytest.fail("asked"))
+    log = SyncLog()
+    log.force_user_files = True
+    _write_agent_file(target, _NEW, tmp_path / "developer.md", tmp_path, tmp_path,
+                      {}, dry_run, log)
+    assert target.is_dir() and log.actions == []
+    assert any("is a directory" in w for w in log.warnings)
+
+
+def test_failed_write_is_not_reported_as_overwritten(tmp_path, monkeypatch):
+    _fail_user_backups(monkeypatch)
+
+    def _raise(*_args, **_kwargs):
+        raise OSError("read-only")
+
+    monkeypatch.setattr(io_mod, "write_atomic", _raise)
+    log = SyncLog()
+    log.force_user_files = True
+    target = tmp_path / "developer.md"
+    target.write_bytes(b"mine\n")
+    with pytest.raises(OSError):
+        _write_agent_file(target, _NEW, tmp_path / "src.md", tmp_path, tmp_path,
+                          {}, False, log)
+    assert not any("ohne Sicherung" in w for w in log.warnings)
 
 
 def test_is_unchanged_tolerates_non_utf8(tmp_path):

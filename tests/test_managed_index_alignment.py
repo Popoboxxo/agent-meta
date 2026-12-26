@@ -86,6 +86,9 @@ def test_commands_write_empty_index_and_clean_stale_entry(tmp_path: Path) -> Non
     index_path = commands_dir / ".agent-meta-managed"
     assert index_path.read_bytes() == b""
     assert not (commands_dir / "stale.md").exists()
+    # #1742: the removal is backup-first.
+    backups = list(commands_dir.glob("stale.md.sync-backup-*"))
+    assert [b.read_bytes() for b in backups] == [b"old\n"]
 
 
 def test_commands_corrupt_index_is_fail_closed(tmp_path: Path) -> None:

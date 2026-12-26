@@ -11,6 +11,7 @@ the plain overwrite.
 """
 from __future__ import annotations
 
+import os
 from datetime import datetime
 from pathlib import Path
 
@@ -193,6 +194,58 @@ def test_failed_backup_overwrites_only_with_consent(tmp_path, monkeypatch, conse
     assert "demo.md" in (project / "out" / ".cmds-managed").read_text(encoding="utf-8")
     assert any("ohne Sicherung" in w for w in log.warnings)
     assert len(questions) == (0 if consent == "flag" else 1)
+
+
+@pytest.mark.parametrize("dry_run", [False, True])
+def test_directory_command_target_is_kept_without_asking(tmp_path, monkeypatch, dry_run):
+    root = _fake_root(tmp_path, commands=True, with_source=True)
+    project = _project(tmp_path)
+    (project / "out" / "demo.md").mkdir()
+    (project / "out" / ".cmds-managed").write_text("demo.md\n", encoding="utf-8")
+    monkeypatch.setattr(drift_mod, "_is_interactive", lambda: True)
+    monkeypatch.setattr("builtins.input", lambda *_a: pytest.fail("asked"))
+    log = SyncLog()
+
+    _run(root, project, log, _PC, dry_run=dry_run)
+
+    assert (project / "out" / "demo.md").is_dir()
+    assert not any("demo.md" in a for a in log.actions)
+    assert any("is a directory" in w for w in log.warnings)
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root reads any file")
+@pytest.mark.parametrize("indexed", [False, True])
+def test_unreadable_command_does_not_raise(tmp_path, indexed):
+    root = _fake_root(tmp_path, commands=True, with_source=True)
+    project = _project(tmp_path, b"mine\n")
+    if indexed:
+        (project / "out" / ".cmds-managed").write_text("demo.md\n", encoding="utf-8")
+    (project / "out" / "demo.md").chmod(0)
+    log = SyncLog()
+    log.force_user_files = True
+
+    _run(root, project, log, _PC)
+
+    (project / "out" / "demo.md").chmod(0o600)
+    assert (project / "out" / "demo.md").read_bytes() == b"# Demo\n"
+
+
+def test_failed_command_write_is_not_reported_as_overwritten(tmp_path, monkeypatch):
+    _fail_backups(monkeypatch)
+
+    def _raise(*_args, **_kwargs):
+        raise OSError("read-only")
+
+    monkeypatch.setattr("scripts.lib.io.write_atomic", _raise)
+    root = _fake_root(tmp_path, commands=True, with_source=True)
+    project = _project(tmp_path, b"mine\n")
+    log = SyncLog()
+    log.force_user_files = True
+
+    with pytest.raises(OSError):
+        _run(root, project, log, _PC)
+
+    assert not any("ohne Sicherung" in w for w in log.warnings)
 
 
 def test_backup_is_still_written_with_the_flag(tmp_path):

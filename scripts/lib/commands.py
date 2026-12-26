@@ -6,7 +6,11 @@ from collections.abc import Callable
 from pathlib import Path
 
 from .frontmatter import _fm_inner, _split_frontmatter
-from .generated_file_drift import may_overwrite_user_file
+from .generated_file_drift import (
+    UNSAVED,
+    log_unsaved_overwrite,
+    may_overwrite_user_file,
+)
 from .io import SyncError, safe_path, write_checked, yaml_safe_load
 from .log import SyncLog
 from .rule_index import (
@@ -425,17 +429,25 @@ def sync_commands_for_provider(
         # Issue #1351: a same-named file the commands managed index does not
         # list is project-owned — back it up before it is replaced. Managed
         # files keep the plain overwrite (no backup, no warning).
-        if (target_path.exists() and final_name not in previously_managed
-                and not may_overwrite_user_file(target_path, rel_out, log, dry_run,
-                                                label="commands")):
-            # Not indexed either: an indexed name is overwritten without a
-            # backup by the next sync (#1742).
+        if target_path.is_dir():
+            log.warning(f"commands: '{rel_out}' is a directory -- kept, command not written")
+            previously_managed.discard(final_name)  # nothing for the cleanup to delete
             continue
+        approval = None
+        if target_path.exists() and final_name not in previously_managed:
+            approval = may_overwrite_user_file(target_path, rel_out, log, dry_run,
+                                               label="commands")
+            if approval is None:
+                # Not indexed either: an indexed name is overwritten without a
+                # backup by the next sync (#1742).
+                continue
         now_managed.add(final_name)
         if not dry_run:
             target_path.parent.mkdir(parents=True, exist_ok=True)
         if write_checked(target_path, content, log, rel_source, dry_run=dry_run):
             log.action("COPY", rel_out, rel_source)
+            if approval == UNSAVED:
+                log_unsaved_overwrite(rel_out, log, dry_run, label="commands")
         else:
             log.note_unchanged(rel_out)
 
@@ -449,7 +461,7 @@ def sync_commands_for_provider(
     # test_managed_index_alignment.py::test_commands_write_empty_index_and_clean_stale_entry.
     cleanup_stale_managed_files(
         target_dir, project_root, previously_managed, now_managed,
-        log, dry_run, "command removed from agent-meta sources",
+        log, dry_run, "command removed from agent-meta sources", backup=True,
     )
 
     # OQ-4/IC-08: write the managed index unconditionally (including the empty

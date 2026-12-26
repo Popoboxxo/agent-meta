@@ -93,8 +93,8 @@ Signatur unverändert. Neue Regel vor dem Schreiben:
 - **Eigene Datei** ist ausschließlich, was `_agent_has_provenance(target_path, text)` erfüllt. Der Index ist **kein** Besitznachweis (eine nachträglich ersetzte Datei steht weiter darin).
 - Nicht als UTF-8 dekodierbar oder unlesbar: gilt als fremd.
 - Fremde Datei: `backup_user_original(..., label="agents")`, danach überschreiben.
-- Liefert das Backup `False`: `confirm_destructive("<pfad> ohne Sicherung überschreiben?", ...)` (IC-17). `True`: schreiben, `log.warning` "ohne Sicherung überschrieben". `False`: **nicht** schreiben, `log.warning` mit `FORCE_USER_FILES_NOTICE` (IC-17), Datei bleibt stehen. Da der Index nicht zählt, versucht der nächste Sync erneut zu sichern; ungesichert wird nur mit ausdrücklicher Zustimmung überschrieben. Bei `dry_run` liefert IC-1 immer `True`, der Fall tritt dort nicht auf.
-- `io.py:is_unchanged` liefert bei `UnicodeDecodeError` `False` statt zu werfen (heute bricht `write_checked` an einer Nicht-UTF-8-Datei ab).
+- Liefert das Backup `False`: `confirm_destructive("<pfad> ohne Sicherung überschreiben?", ...)` (IC-17). `True`: schreiben, erst **nach** erfolgreichem Schreiben `log.warning` "ohne Sicherung überschrieben". Ein Verzeichnis als Ziel bleibt ohne Frage stehen. `False`: **nicht** schreiben, `log.warning` mit `FORCE_USER_FILES_NOTICE` (IC-17), Datei bleibt stehen. Da der Index nicht zählt, versucht der nächste Sync erneut zu sichern; ungesichert wird nur mit ausdrücklicher Zustimmung überschrieben. Bei `dry_run` liefert IC-1 nur für eine unlesbare Datei (oder ohne freien Sicherungsnamen) `False`: Ohne Flag meldet IC-17 dann "would ask" und die Datei gilt als behalten, mit `--force-user-files` wird das Schreiben nur angekündigt.
+- `io.py:is_unchanged` liefert bei `OSError` und `UnicodeDecodeError` `False` statt zu werfen (heute bricht `write_checked` an einer Nicht-UTF-8-Datei ab).
 
 Eine Datei **mit** Provenienz wird ohne zusätzliche Sicherung überschrieben, auch wenn sie von Hand geändert wurde (O-12 = nein); `_write_agent_file` liest keinen Hash-Stand.
 

@@ -34,7 +34,11 @@ from .frontmatter import (
     load_provider_tools_config,
     target_filename,
 )
-from .generated_file_drift import may_overwrite_user_file
+from .generated_file_drift import (
+    UNSAVED,
+    log_unsaved_overwrite,
+    may_overwrite_user_file,
+)
 from .io import SyncError, is_absent_gitignored_target, safe_path, write_checked
 from .log import SyncLog
 from .mcp_manifest import ManifestError
@@ -2121,13 +2125,20 @@ def _write_agent_file(
         except ValueError:
             rel_label = str(source_path)
     rel_out = str(target_path.relative_to(project_root))
-    if _is_user_agent_file(target_path, content) and not may_overwrite_user_file(
-        target_path, rel_out, log, dry_run, label="agents"
-    ):
+    if target_path.is_dir():
+        log.warning(f"agents: '{rel_out}' is a directory -- kept, agent not written")
         return
+    approval = None
+    if _is_user_agent_file(target_path, content):
+        approval = may_overwrite_user_file(target_path, rel_out, log, dry_run,
+                                           label="agents")
+        if approval is None:
+            return
     allow_secrets = config.get("allow-committed-secrets", False) if config else False
     if write_checked(target_path, content, log, rel_label, config=config, dry_run=dry_run, allow_secrets=allow_secrets):
         log.action('WRITE', rel_out, rel_label)
+        if approval == UNSAVED:
+            log_unsaved_overwrite(rel_out, log, dry_run, label="agents")
     elif is_absent_gitignored_target(target_path, dry_run):
         # Absent on a fresh checkout because the provider root is gitignored —
         # not drift (#752). write_checked already returned False for this case.

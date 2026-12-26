@@ -678,8 +678,8 @@ def is_unchanged(path: Path, new_content: str) -> bool:
     try:
         with path.open("r", encoding="utf-8", newline="") as f:
             return f.read() == new_content
-    except UnicodeDecodeError:
-        return False  # new_content is text, so the file differs
+    except (OSError, UnicodeDecodeError):
+        return False  # unreadable or not text: not proven equal
 
 
 def write_checked(
