@@ -6020,8 +6020,10 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # 8 keys, re-pinned d4a1e850.. -> 35ff6b93... Log: tests/test_ac01_render_identity.py.
 # agent-meta-manager 2.3.2 (--validate output hint): ac01-baseline and
 # slimming-golden re-pinned.
+# Issue #1742 (.gitignore entry for user backups, commands-section wording):
+# ac01-baseline re-pinned 7ef380b3.. -> 595525f3... Log: tests/test_ac01_render_identity.py.
 _FIXTURE_TREES = {
-    "ac01-baseline": "7ef380b352601515a0c50ac596d119583332b0ec4732b7c3207e1b9970df5575",
+    "ac01-baseline": "595525f38a96813f38ea9931566f9759759fa31d7ccbc53aea5b50ee22e7c123",
     "slimming-golden": "5f33ac87b6def8d410e29c840219482fe16039b821b1255d02180d255d0044f7",
     "compact-golden": "3ac0e9b0dca2c19f2b693932672a5682b6f5439aa0b665fb9130d3f1bad1d92e",
 }
