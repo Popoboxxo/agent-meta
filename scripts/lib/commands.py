@@ -296,6 +296,14 @@ def _apply_command_capability_fields(
     return content
 
 
+def _is_readable_text(path: Path) -> bool:
+    try:
+        path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return False
+    return True
+
+
 def sync_commands_for_provider(
     agent_meta_root: Path,
     project_root: Path,
@@ -428,18 +436,21 @@ def sync_commands_for_provider(
         rel_out = str(target_path.relative_to(project_root))
         # Issue #1351: a same-named file the commands managed index does not
         # list is project-owned — back it up before it is replaced. Managed
-        # files keep the plain overwrite (no backup, no warning).
+        # files keep the plain overwrite (no backup, no warning), unless their
+        # content cannot be read as text: then nothing shows they are ours.
         if target_path.is_dir():
             log.warning(f"commands: '{rel_out}' is a directory -- kept, command not written")
             previously_managed.discard(final_name)  # nothing for the cleanup to delete
             continue
         approval = None
-        if target_path.exists() and final_name not in previously_managed:
+        if target_path.exists() and (final_name not in previously_managed
+                                     or not _is_readable_text(target_path)):
             approval = may_overwrite_user_file(target_path, rel_out, log, dry_run,
                                                label="commands")
             if approval is None:
                 # Not indexed either: an indexed name is overwritten without a
                 # backup by the next sync (#1742).
+                previously_managed.discard(final_name)  # nothing for the cleanup to delete
                 continue
         now_managed.add(final_name)
         if not dry_run:

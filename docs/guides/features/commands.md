@@ -36,7 +36,7 @@ commands/1-generic/doc-now.md    ← Quelldatei in agent-meta
 Bei gleichem Namen gewinnt die spätere Schicht. Es gibt **keine** `3-project`-Prioritätsschicht:
 Projekt-eigene Commands liegen direkt im `commands_dir` des Providers (Claude: `.claude/commands/`)
 und werden nicht angefasst, solange sie nicht im Index stehen. **Namenskollision:** heißt eine
-Projektdatei wie ein agent-meta-Command, wird sie beim Sync als `<datei>.user-backup-<ts>` gesichert (nie automatisch gelöscht), dann **überschrieben** und landet im Managed-Index. Schlägt die Sicherung fehl, bleibt die Projektdatei, außer der Nutzer stimmt zu (siehe [Schutz eigener Dateien](sync-concept.md#schutz-eigener-dateien-1742)); entfällt der Upstream-Command später, löscht der Stale-Cleanup die Datei.
+Projektdatei wie ein agent-meta-Command, wird sie beim Sync als `<datei>.user-backup-<ts>` gesichert (nie automatisch gelöscht), dann **überschrieben** und landet im Managed-Index. Schlägt die Sicherung fehl, bleibt die Projektdatei, außer der Nutzer stimmt zu (siehe [Schutz eigener Dateien](sync-concept.md#schutz-eigener-dateien-1742)); entfällt der Upstream-Command später, löscht der Stale-Cleanup die Datei. Eine im Index geführte Datei, die nicht als UTF-8-Text lesbar ist, wird wie eine Projektdatei behandelt (erst sichern, sonst behalten).
 
 **Naming für 2-platform:** `<platform>-<thema>.md` → Output: `<thema>.md`
 

@@ -220,14 +220,45 @@ def test_unreadable_command_does_not_raise(tmp_path, indexed):
     project = _project(tmp_path, b"mine\n")
     if indexed:
         (project / "out" / ".cmds-managed").write_text("demo.md\n", encoding="utf-8")
-    (project / "out" / "demo.md").chmod(0)
+    target = project / "out" / "demo.md"
+    target.chmod(0)
+
+    for _ in range(2):
+        log = SyncLog()
+        _run(root, project, log, _PC)
+        assert target.exists()
+        assert any(drift_mod.FORCE_USER_FILES_NOTICE in w for w in log.warnings)
+
+    target.chmod(0o600)
+    assert target.read_bytes() == b"mine\n"
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root reads any file")
+def test_forced_unreadable_indexed_command_is_replaced(tmp_path):
+    root = _fake_root(tmp_path, commands=True, with_source=True)
+    project = _project(tmp_path, b"mine\n")
+    (project / "out" / ".cmds-managed").write_text("demo.md\n", encoding="utf-8")
+    target = project / "out" / "demo.md"
+    target.chmod(0)
     log = SyncLog()
     log.force_user_files = True
 
     _run(root, project, log, _PC)
 
-    (project / "out" / "demo.md").chmod(0o600)
+    target.chmod(0o600)
+    assert target.read_bytes() == b"# Demo\n"
+
+
+def test_non_utf8_indexed_command_is_backed_up_before_replace(tmp_path):
+    root = _fake_root(tmp_path, commands=True, with_source=True)
+    project = _project(tmp_path, b"mine \xff\n")
+    (project / "out" / ".cmds-managed").write_text("demo.md\n", encoding="utf-8")
+
+    _run(root, project, SyncLog(), _PC)
+
     assert (project / "out" / "demo.md").read_bytes() == b"# Demo\n"
+    [backup] = (project / "out").glob("demo.md.user-backup-*")
+    assert backup.read_bytes() == b"mine \xff\n"
 
 
 def test_failed_command_write_is_not_reported_as_overwritten(tmp_path, monkeypatch):
