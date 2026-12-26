@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Changed
+- **Faster `--validate` source scan:** `check_fstring_backslash_hazard` split the whole file into
+  lines for every f-string expression (`ast.get_source_segment` does that per call). The line
+  offsets are now computed once per file; the check measured ~2.9x faster on the framework
+  checkout (18.4 s -> 6.3 s) with identical findings.
+
 ## [2.0.0-beta.19] - 2026-12-26
 
 ### Added

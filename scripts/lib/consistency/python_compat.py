@@ -84,6 +84,56 @@ def check_py39_union_syntax(root: Path) -> list[Finding]:
     return findings
 
 
+def _line_byte_offsets(data: bytes) -> list[int]:
+    """Byte offset of the first byte of every line in *data*.
+
+    Splits exactly like CPython's ``ast._splitlines_no_ff`` (the splitter
+    ``ast.get_source_segment`` uses internally): only ``\\n``, ``\\r\\n`` and
+    ``\\r`` end a line -- form feed and other Unicode separators do not.
+    The returned list has one entry per line start, so line ``n`` (1-based)
+    starts at ``offsets[n - 1]``.
+    """
+    offsets = [0]
+    idx = 0
+    length = len(data)
+    while idx < length:
+        byte = data[idx]
+        if byte == 13:  # \r (optionally followed by \n)
+            idx += 2 if idx + 1 < length and data[idx + 1] == 10 else 1
+            offsets.append(idx)
+        elif byte == 10:  # \n
+            idx += 1
+            offsets.append(idx)
+        else:
+            idx += 1
+    return offsets
+
+
+def _segment_bytes_has_backslash(
+    data: bytes, offsets: list[int], node: ast.AST
+) -> bool:
+    """True when *node*'s original source text contains a backslash byte.
+
+    Same byte range ``ast.get_source_segment`` returns (``col_offset`` /
+    ``end_col_offset`` are UTF-8 byte offsets relative to their line start),
+    without re-splitting the whole file on every call. ``ast.get_source_segment``
+    calls ``str.splitlines`` internally per call, which is O(file size) per
+    f-string expression -- the dominant cost of this check on large files.
+    """
+    lineno = getattr(node, "lineno", None)
+    end_lineno = getattr(node, "end_lineno", None)
+    end_col_offset = getattr(node, "end_col_offset", None)
+    if lineno is None or end_lineno is None or end_col_offset is None:
+        return False
+    if lineno < 1 or end_lineno < lineno or end_lineno > len(offsets):
+        return False
+    start = offsets[lineno - 1] + node.col_offset
+    end = offsets[end_lineno - 1] + end_col_offset
+    if end <= start:
+        return False
+    return b"\\" in data[start:end]
+
+
 def check_fstring_backslash_hazard(root: Path) -> list[Finding]:
     """Flag f-strings with a literal backslash inside a ``{...}`` expression.
 
@@ -91,9 +141,11 @@ def check_fstring_backslash_hazard(root: Path) -> list[Finding]:
     include a backslash`` for this -- even for a backslash buried inside a
     nested raw-string literal (``f"{r'C:\\x'}"``). Detection walks every
     ``ast.JoinedStr``/``ast.FormattedValue`` pair and checks the ORIGINAL
-    source text of each expression (via ``ast.get_source_segment``) for a
-    backslash, since the AST itself parses fine under a 3.12+ interpreter
-    regardless of the target floor.
+    source text of each expression (same byte range as
+    ``ast.get_source_segment``, but with the line split computed once per
+    file instead of once per expression -- see ``_segment_bytes_has_backslash``)
+    for a backslash, since the AST itself parses fine under a 3.12+
+    interpreter regardless of the target floor.
     """
     findings: list[Finding] = []
     for path in _iter_py_files(root):
@@ -101,6 +153,8 @@ def check_fstring_backslash_hazard(root: Path) -> list[Finding]:
             source = path.read_text(encoding="utf-8")
         except OSError:
             continue
+        data = source.encode("utf-8")
+        line_offsets = _line_byte_offsets(data)
         try:
             tree = ast.parse(source, filename=str(path))
         except SyntaxError as exc:
@@ -133,8 +187,7 @@ def check_fstring_backslash_hazard(root: Path) -> list[Finding]:
             for value in node.values:
                 if not isinstance(value, ast.FormattedValue):
                     continue
-                segment = ast.get_source_segment(source, value.value)
-                if segment and "\\" in segment:
+                if _segment_bytes_has_backslash(data, line_offsets, value.value):
                     findings.append(Finding(
                         Severity.ERROR,
                         "python.fstring-backslash-expr",

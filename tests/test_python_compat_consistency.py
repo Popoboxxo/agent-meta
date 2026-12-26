@@ -137,6 +137,71 @@ class TestFstringBackslashHazard:
         )
         assert check_fstring_backslash_hazard(tmp_path) == []
 
+    def test_multiline_expression_segment_is_checked(self, tmp_path: Path) -> None:
+        """A ``{...}`` expression spanning several lines: the backslash on a
+        later line must still be found (triple-quoted f-string so the hazard
+        is also parseable on the 3.9/3.11 matrix interpreters)."""
+        _write(
+            tmp_path, "tests/test_foo.py",
+            "def f():\n"
+            "    return f\"\"\"{len(\n"
+            "        r'C:\\\\x')}\"\"\"\n",
+        )
+        findings = check_fstring_backslash_hazard(tmp_path)
+        assert len(findings) == 1
+        assert findings[0].check == "python.fstring-backslash-expr"
+
+    def test_multiline_expression_without_backslash_is_clean(self, tmp_path: Path) -> None:
+        _write(
+            tmp_path, "tests/test_foo.py",
+            "def f():\n"
+            "    return f\"\"\"{len(\n"
+            "        'abc')}\"\"\"\n",
+        )
+        assert check_fstring_backslash_hazard(tmp_path) == []
+
+    def test_multibyte_text_before_expression_keeps_byte_offsets(self, tmp_path: Path) -> None:
+        """``col_offset`` is a UTF-8 byte offset, not a character index: multibyte
+        text before the f-string on the same line must not shift the range."""
+        _write(
+            tmp_path, "tests/test_foo.py",
+            "# äöüß — Multibyte-Kommentar\ndef f():\n"
+            "    return 'äöü' + f\"{r'C:\\\\x'}\"\n",
+        )
+        findings = check_fstring_backslash_hazard(tmp_path)
+        assert len(findings) == 1
+        assert findings[0].file == "tests/test_foo.py"
+
+    def test_generated_line_offsets_agree_with_get_source_segment(self, tmp_path: Path) -> None:
+        """The byte-offset range equals ``ast.get_source_segment`` on mixed input:
+        multi-line expressions, ``\\r\\n`` line ends, a form feed and multibyte."""
+        import ast as _ast
+
+        source = (
+            "def f(x):\r\n"
+            "    a = f\"{x}\"\r\n"
+            "    b = f\"\"\"{len(\n        'y')}\"\"\"\r\n"
+            "    c = 'ä' + f\"{x!r:>4}\"\n"
+            "    # form feed \x0c stays inside the line\n"
+            "    return a, b, c\n"
+        )
+        _write(tmp_path, "tests/test_foo.py", source)
+        tree = _ast.parse(source)
+        data = source.encode("utf-8")
+        offsets = python_compat._line_byte_offsets(data)
+        values = [
+            v.value
+            for node in _ast.walk(tree)
+            if isinstance(node, _ast.JoinedStr)
+            for v in node.values
+            if isinstance(v, _ast.FormattedValue)
+        ]
+        assert values
+        for node in values:
+            segment = _ast.get_source_segment(source, node) or ""
+            expected = "\\" in segment
+            assert python_compat._segment_bytes_has_backslash(data, offsets, node) is expected
+
     def test_flags_backslash_inside_a_nested_format_spec(self, tmp_path: Path) -> None:
         """#1594/B6: ``f"{x:{r'\\d'}}"`` -- a SyntaxError on Python < 3.12.
 
