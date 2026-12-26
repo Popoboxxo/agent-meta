@@ -104,6 +104,9 @@ Rebaseline log:
   ``agent-meta v...`` version string in the compact gate-card header changed
   (line 4). Re-derived from the real compact render through ``_render``; no
   substantive render change.
+- Release 2.0.0-beta.19 (VERSION bump 2.0.0-beta.18 -> 2.0.0-beta.19): only the
+  ``agent-meta v...`` version string in the compact gate-card header changed
+  (line 4); the golden fixture was updated to match. No substantive render change.
 - Issue #1713 (orchestrator dispatch guard): the ``use-orchestrator``
   gate-card section carries the Direct-Dispatch-Ausnahmen and the
   orchestrator-routing skill-loop sentence; the same rule text was condensed

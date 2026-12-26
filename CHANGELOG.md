@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [2.0.0-beta.19] - 2026-12-26
+
 ### Added
 - **Model library per project (SPEC-model-library-update-models):** consumers own their models, prices and curation in `.meta-config/`. `model-library.source: local | global` picks the layers, `model-library.entries` adds own models that always win. `sync.py --update-models --adopt-upstream` imports the framework library once and keeps user values. New health check `doctor.health.model-library`, known issue `model-library-submodule-dirty`, library selector on the Admin UI Models page, howto `docs/howto/model-library.md`.
 - **Fleet OIDC is provider-neutral (SPEC-fleet-oidc-generic):** Zitadel, Keycloak, Authentik, Entra ID, Okta and Dex are configured through `auth.oidc` alone. `role_claim` accepts a nested path and `audience` a list. Browser login runs through oauth2-proxy (`deploy/fleet/docker-compose.oidc.yml`); `GET /logout` ends the proxy session and, where the IdP offers an end-session endpoint, the IdP session. Howto section 12 holds the provider matrix and the break-glass runbook. Live acceptance with Zitadel and Keycloak is still pending.
@@ -24,8 +26,11 @@
 - **Fleet API: cross-origin browser POSTs are refused (behaviour change):** `POST /api/*` with a foreign `Sec-Fetch-Site` or `Origin` returns `403 cross_origin`; clients without these headers (CLI, curl) are unchanged.
 - **Fleet audit: fewer `auth_oidc ok` lines (behaviour change):** a GET is audited at most once per subject and role level every 15 minutes; every POST is still audited.
 
+### Removed
+- **Orphaned `.agents` hook manifests deleted:** `.agents/hooks/lib/mcp-deny.json` and `.agents/hooks/release-gates/.sha256-checksums` are no longer shipped. Gemini/Antigravity hook behaviour is untested.
+
 ### Fixed
-- **Sync no longer destroys user files (#1742, behaviour change):**
+- **Sync no longer destroys user files (#1742, PR #1754, behaviour change):**
   - A user's own agent or command with a generated name is backed up as `<file>.user-backup-<ts>` before it is overwritten. These backups are gitignored and never pruned. Commands used the prunable `.sync-backup-<ts>` before.
   - An agent file belongs to agent-meta only if it carries the provenance marker; being listed in `.agent-meta-managed` is no longer enough. Stale agents without a marker are kept with a warning.
   - If the backup fails, sync asks in a terminal and otherwise keeps the file. The new flag `--force-user-files` answers yes; it is only for explicit user approval, and agents must ask first.
@@ -34,6 +39,7 @@
   - An unreadable, non-UTF-8 or directory agent or command target no longer aborts the sync; a directory is kept. A command listed in the managed index that cannot be read as UTF-8 text is treated like a user file: backup first, kept if that fails. Other generated files still abort and stay untouched. Command files removed because their source is gone get a `.sync-backup-<ts>` first.
   - Skill repos with local changes, ignored files, stashes or unpushed commits are kept, as is a `.git/modules/<repo>` without a checkout; clean these up by hand.
   - Not covered yet: hooks, release gates, snippets, active external skills, lazy-rule skills, Continue role prompts and `--deactivate-providers`.
+  - Not yet verified: the interactive confirmation prompt and Windows. Follow-up #1753 (renamed user copy of a generated agent for an inactive provider) is open.
 - **`pre-commit` hook is managed only at the Git root (#1741):** a project nested inside another repository, or one whose `core.hooksPath` points outside its repository, no longer installs, refreshes or deletes that hook; sync and `--validate` warn in `commit` mode and the rendered agent prose names the manual scan. The artifact-locations scenario test now runs under `tmp_path`, so the suite no longer deletes the checkout's hook. Hooks installed earlier by such a project are orphaned and are not removed: delete `<hooks>/pre-commit` in the parent repository (or `<core.hooksPath>/pre-commit`) by hand if it carries the line `# agent-meta:secret-scan`.
 - **`--validate` keeps the last sync's `sync.log`:** `--validate` and `--validate-config-only` print their log without writing the file; `--check` already did not write it.
 - **External skill pins in shallow clones:** a pinned commit missing from a `--depth 1` clone is now fetched when sync creates the clone; existing checkouts are never touched by the fetch. A `pinned_commit` that is not a hex SHA is ignored with a warning and never passed to git.
