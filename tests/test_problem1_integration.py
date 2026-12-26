@@ -215,3 +215,24 @@ def test_problem1_foreign_survives_stale_cleanup_and_block_shrink(tmp_path: Path
     assert "| `orchestrator` |" in block_after
     assert len(block_after) < len(block_before), "managed block did not shrink"
     assert prefix_after == prefix_before, "content outside the managed block changed"
+
+
+def test_own_agent_survives_the_first_sync_as_backup(tmp_path: Path) -> None:
+    """#1742 AC-1/AC-33: a real sync over a user's own (non-UTF-8) developer.md."""
+    project_root = tmp_path / "project"
+    _write_project_yaml(project_root, ["developer", "git"])
+    agent = project_root / ".claude" / "agents" / "developer.md"
+    agent.parent.mkdir(parents=True)
+    agent.write_bytes(b"my caf\xe9 agent\n")
+
+    first = _run_sync(project_root)
+    assert first.returncode == 0, first.stderr
+    assert "generated-from:" in agent.read_text(encoding="utf-8")
+    backups = list(agent.parent.glob("developer.md.user-backup-*"))
+    assert [b.read_bytes() for b in backups] == [b"my caf\xe9 agent\n"]
+    assert backups[0].name in first.stdout + first.stderr
+
+    second = _run_sync(project_root)
+    assert second.returncode == 0, second.stderr
+    assert list(agent.parent.glob("developer.md.user-backup-*")) == backups
+    assert "user-backup" not in second.stdout + second.stderr

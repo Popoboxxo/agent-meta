@@ -24,10 +24,12 @@ from lib.agent_sync import (
     _collect_active_skill_wrapper_filenames,
     _collect_all_registry_wrapper_filenames,
     _should_skip_role,
+    _write_agent_file,
     plan_agent_cleanup,
     sync_agents_for_provider,
 )
-from lib.io import dry_run_overlay, dry_run_pending_text
+import lib.generated_file_drift as drift_mod
+from lib.io import dry_run_overlay, dry_run_pending_text, is_unchanged
 from lib.log import SyncLog
 from lib.providers import load_providers_config
   # noqa: E402
@@ -68,6 +70,10 @@ _NO_LOG_PC = {"agent_ext": ".md"}
 # wrapper union must not depend on it (IC-03 / issue #735).
 _PROVIDER = "Opencode"
 _CLEANUP_PC = {"agent_ext": ".md"}
+
+
+#: Ownership is the provenance marker, never the index (#1742).
+_GENERATED = "---\ngenerated-from: 1-generic/x.md@1.0.0\n---\nstale\n"
 
 
 def _cleanup(target_dir, expected, project_root, log, dry_run=False,
@@ -288,7 +294,7 @@ def test_stale_managed_file_deleted_and_index_rewritten(tmp_path):
     target_dir = tmp_path / "agents"
     target_dir.mkdir()
     (target_dir / "developer.md").write_text("keep", encoding="utf-8")
-    (target_dir / "stale-old.md").write_text("stale", encoding="utf-8")
+    (target_dir / "stale-old.md").write_text(_GENERATED, encoding="utf-8")
     (target_dir / "untracked-x.md").write_text("foreign", encoding="utf-8")
     _write_managed_index(target_dir, ["developer.md", "stale-old.md"])
 
@@ -303,14 +309,14 @@ def test_stale_managed_file_deleted_and_index_rewritten(tmp_path):
     assert _read_managed_index(target_dir) == "developer.md\n"
     backups = list(target_dir.glob("stale-old.md.sync-backup-*"))
     assert len(backups) == 1
-    assert backups[0].read_text(encoding="utf-8") == "stale"
+    assert backups[0].read_text(encoding="utf-8") == _GENERATED
 
 
 
 def test_dry_run_logs_delete_but_keeps_files_and_index(tmp_path):
     target_dir = tmp_path / "agents"
     target_dir.mkdir()
-    (target_dir / "stale-old.md").write_text("stale", encoding="utf-8")
+    (target_dir / "stale-old.md").write_text(_GENERATED, encoding="utf-8")
     _write_managed_index(target_dir, ["stale-old.md"])
 
     log = _LogRecorder()
@@ -344,7 +350,7 @@ def test_empty_expected_filenames_writes_empty_index(tmp_path):
     rewrites the index to 0 bytes (replaces the old never-rewrite contract)."""
     target_dir = tmp_path / "agents"
     target_dir.mkdir()
-    (target_dir / "old.md").write_text("stale", encoding="utf-8")
+    (target_dir / "old.md").write_text(_GENERATED, encoding="utf-8")
     _write_managed_index(target_dir, ["old.md"])
 
     log = _LogRecorder()
@@ -405,7 +411,8 @@ def test_stale_detection_is_ext_aware(tmp_path):
     target_dir.mkdir()
     (target_dir / "developer.md").write_text("keep", encoding="utf-8")
     (target_dir / "codex-agent.toml").write_text("keep", encoding="utf-8")
-    (target_dir / "leftover.toml").write_text("stale", encoding="utf-8")
+    (target_dir / "leftover.toml").write_text(
+        "# generated-from: 1-generic/x.md@1.0.0\n", encoding="utf-8")
     _write_managed_index(target_dir, ["codex-agent.toml", "leftover.toml"])
 
     log = _LogRecorder()
@@ -534,22 +541,34 @@ def test_reconciled_external_skill_wrapper_adopted(tmp_path):
     assert backups[0].read_text(encoding="utf-8").endswith("body\n")
 
 
-def test_index_listed_phantom_deleted_with_restorable_backup(tmp_path):
-    """AC-21 (F-07): an index-listed phantom (marker stripped/user-authored) is
-    deleted — trust-the-index — and its backup restores the exact content."""
+def test_index_listed_markerless_file_is_kept_with_warning(tmp_path):
+    """#1742 AC-45 (replaces AC-21/F-07): the index is no proof of ownership, so
+    an indexed file whose marker is gone is kept and named once."""
     target_dir = tmp_path / "agents"
     target_dir.mkdir()
     phantom = target_dir / "phantom.md"
     phantom.write_text("user authored phantom\n", encoding="utf-8")
-    _write_managed_index(target_dir, ["phantom.md"])
+    latin = target_dir / "latin.md"
+    latin.write_bytes(b"\xff\xfe")
+    _write_managed_index(target_dir, ["phantom.md", "latin.md"])
+
+    assert plan_agent_cleanup(
+        target_dir, set(), _PROVIDER, set(), _CLEANUP_PC, tmp_path) == []
 
     log = _LogRecorder()
     _cleanup(target_dir, set(), tmp_path, log)
 
-    assert not phantom.exists()
-    backups = list(target_dir.glob("phantom.md.sync-backup-*"))
-    assert len(backups) == 1
-    assert backups[0].read_text(encoding="utf-8") == "user authored phantom\n"
+    assert phantom.read_bytes() == b"user authored phantom\n"
+    assert latin.read_bytes() == b"\xff\xfe"
+    assert list(target_dir.glob("*-backup-*")) == []
+    assert [e[0] for e in log.events] == ["warning", "warning"]
+    assert "agents/latin.md" in log.events[0][1]
+    assert "agents/phantom.md" in log.events[1][1]
+
+    # The index is rewritten without the file: the warning comes once.
+    again = _LogRecorder()
+    _cleanup(target_dir, set(), tmp_path, again)
+    assert again.events == []
 
 
 def test_reason_precedence_registry_vs_role(tmp_path):
@@ -558,8 +577,8 @@ def test_reason_precedence_registry_vs_role(tmp_path):
     provider and adopted == False."""
     target_dir = tmp_path / "agents"
     target_dir.mkdir()
-    (target_dir / "wrapper.md").write_text("x", encoding="utf-8")
-    (target_dir / "plain.md").write_text("y", encoding="utf-8")
+    (target_dir / "wrapper.md").write_text(_GENERATED, encoding="utf-8")
+    (target_dir / "plain.md").write_text(_GENERATED, encoding="utf-8")
     _write_managed_index(target_dir, ["wrapper.md", "plain.md"])
 
     entries = plan_agent_cleanup(
@@ -731,3 +750,111 @@ def test_ac19_removed_role_backup_restore_and_resync(tmp_path):
     backups[0].rename(agent_path)
     assert agent_path.read_bytes() == original
 
+
+# --- #1742: user agents before the overwrite (IC-3, IC-17) -----------------
+
+_NEW = "---\ngenerated-from: 1-generic/developer.md@2.0.0\n---\nnew\n"
+
+
+def _overwrite(tmp_path, existing: bytes, *, dry_run=False, force=False):
+    """Write a generated ``developer.md`` over *existing*; returns target, log."""
+    target = tmp_path / "agents" / "developer.md"
+    target.parent.mkdir(exist_ok=True)
+    target.write_bytes(existing)
+    log = SyncLog()
+    log.force_user_files = force
+    _write_agent_file(target, _NEW, tmp_path / "developer.md", tmp_path, tmp_path,
+                      {}, dry_run, log)
+    return target, log
+
+
+def _user_backups(target) -> list:
+    return [p.read_bytes() for p in target.parent.glob("developer.md.user-backup-*")]
+
+
+def _fail_user_backups(monkeypatch) -> None:
+    def _raise(*_args):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(drift_mod, "_write_new_file", _raise)
+
+
+@pytest.mark.parametrize("existing", [
+    b"my own agent\n",
+    b"---\nbased-on: 1-generic/developer.md@1.0.0\n---\n",
+    b"caf\xe9\n",
+], ids=["markerless", "based-on", "not-utf8"])
+def test_foreign_agent_is_backed_up_before_overwrite(tmp_path, existing):
+    """AC-1, AC-2, AC-33. The index does not matter: it is not even read."""
+    target, log = _overwrite(tmp_path, existing)
+    assert target.read_text(encoding="utf-8") == _NEW
+    assert _user_backups(target) == [existing]
+    assert any("agents/developer.md" in w and "user-backup" in w for w in log.warnings)
+
+
+@pytest.mark.parametrize("existing", [
+    _GENERATED.encode(), _GENERATED.replace("\n", "\r\n").encode(), _NEW.encode(),
+], ids=["edited-generated", "crlf", "identical"])
+def test_generated_agent_is_overwritten_without_backup(tmp_path, existing):
+    """AC-2: the marker is the proof, also for a hand-edited generated file."""
+    target, log = _overwrite(tmp_path, existing)
+    assert target.read_bytes() == _NEW.encode()
+    assert _user_backups(target) == []
+    assert log.warnings == []
+
+
+def test_foreign_agent_dry_run_only_announces(tmp_path):
+    """AC-3."""
+    target, log = _overwrite(tmp_path, b"my own agent\n", dry_run=True)
+    assert target.read_bytes() == b"my own agent\n"
+    assert [p.name for p in target.parent.iterdir()] == ["developer.md"]
+    assert any("developer.md.user-backup-" in w for w in log.warnings)
+
+
+@pytest.mark.parametrize("answer, force, overwritten", [
+    (None, False, False), ("n", False, False), ("j", False, True), (None, True, True),
+])
+def test_agent_without_backup_needs_consent(tmp_path, monkeypatch, answer, force, overwritten):
+    """AC-4, AC-46, AC-47."""
+    _fail_user_backups(monkeypatch)
+    if answer is not None:
+        monkeypatch.setattr(drift_mod, "_is_interactive", lambda: True)
+        monkeypatch.setattr("builtins.input", lambda *_a: answer)
+    target, log = _overwrite(tmp_path, b"my own agent\n", force=force)
+    if overwritten:
+        assert target.read_text(encoding="utf-8") == _NEW
+        assert any("ohne Sicherung" in w for w in log.warnings)
+    else:
+        assert target.read_bytes() == b"my own agent\n"
+        assert log.actions == []
+        assert any(drift_mod.FORCE_USER_FILES_NOTICE in w for w in log.warnings)
+
+
+def test_flag_still_writes_the_backup(tmp_path):
+    """AC-47."""
+    target, _log = _overwrite(tmp_path, b"my own agent\n", force=True)
+    assert _user_backups(target) == [b"my own agent\n"]
+
+
+def test_kept_agent_survives_repeated_syncs_and_role_removal(tmp_path, monkeypatch):
+    """AC-4: neither the second run nor dropping the role touches the file."""
+    _fail_user_backups(monkeypatch)
+    provider_config = load_providers_config(_REPO_ROOT)
+    agent = tmp_path / provider_config["Claude"]["agents_dir"] / "developer.md"
+    agent.parent.mkdir(parents=True)
+    agent.write_bytes(b"my own agent\n")
+    for roles in (["developer", "git"], ["developer", "git"], ["git"], ["git"]):
+        log = SyncLog()
+        sync_agents_for_provider(
+            _REPO_ROOT, tmp_path, {"roles": roles, "project": {"name": "x"}},
+            {"PROJECT_NAME": "x"}, log, dry_run=False, provider="Claude",
+            provider_config=provider_config)
+        assert agent.read_bytes() == b"my own agent\n"
+        if "developer" in roles:
+            assert any("developer.md' was kept" in w for w in log.warnings)
+
+
+def test_is_unchanged_tolerates_non_utf8(tmp_path):
+    path = tmp_path / "x"
+    path.write_bytes(b"\xff")
+    assert is_unchanged(path, "text") is False

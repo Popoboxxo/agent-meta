@@ -51,7 +51,7 @@ project:
   short: cleanup-preview-test
 """
 
-_INDEX = "developer.md\nstale-old.md\n"
+_INDEX = "developer.md\nstale-old.md\nindexed-own.md\n"
 
 _MARKERLESS = "user-authored file\n"
 
@@ -86,7 +86,7 @@ def _agents_dir(project_root: Path) -> Path:
 
 
 def _write_preview_fixture(project_root: Path) -> Path:
-    """Create a project with one stale, three foreign and five backup files."""
+    """Create a project with one stale, four foreign and five backup files."""
     config_dir = project_root / ".meta-config"
     config_dir.mkdir(parents=True)
     config_path = config_dir / "project.yaml"
@@ -95,7 +95,9 @@ def _write_preview_fixture(project_root: Path) -> Path:
     agents = _agents_dir(project_root)
     agents.mkdir(parents=True)
     (agents / ".agent-meta-managed").write_text(_INDEX, encoding="utf-8")
-    (agents / "stale-old.md").write_text("stale generated role\n", encoding="utf-8")
+    (agents / "stale-old.md").write_text(_NON_EXTERNAL_MARKER, encoding="utf-8")
+    # #1742 AC-45: indexed, but the user replaced it (no marker) -> foreign.
+    (agents / "indexed-own.md").write_text(_MARKERLESS, encoding="utf-8")
     (agents / "my-own.md").write_text(_MARKERLESS, encoding="utf-8")
     (agents / "based-only.md").write_text(_BASED_ONLY, encoding="utf-8")
     (agents / "legacy-gen.md").write_text(_NON_EXTERNAL_MARKER, encoding="utf-8")
@@ -144,6 +146,7 @@ def test_preview_emits_single_json_object(tmp_path):
     assert set(claude) == {"provider", "stale", "foreign", "backups_to_prune"}
 
     stale_by_path = {entry["path"]: entry for entry in claude["stale"]}
+    assert ".claude/agents/indexed-own.md" not in stale_by_path
     stale = stale_by_path[".claude/agents/stale-old.md"]
     assert set(stale) == {"path", "reason", "tracked", "adopted"}
     assert stale["reason"] == "role removed from config"
@@ -264,10 +267,12 @@ def test_foreign_entries_carry_legacy_unmarked(tmp_path):
 
     assert set(foreign) == {
         ".claude/agents/my-own.md",
+        ".claude/agents/indexed-own.md",
         ".claude/agents/based-only.md",
         ".claude/agents/legacy-gen.md",
     }
     assert foreign[".claude/agents/my-own.md"] is True
+    assert foreign[".claude/agents/indexed-own.md"] is True
     assert foreign[".claude/agents/based-only.md"] is True
     # A recognised (non-external) primary marker is NOT legacy-unmarked.
     assert foreign[".claude/agents/legacy-gen.md"] is False

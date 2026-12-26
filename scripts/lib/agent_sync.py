@@ -34,6 +34,7 @@ from .frontmatter import (
     load_provider_tools_config,
     target_filename,
 )
+from .generated_file_drift import may_overwrite_user_file
 from .io import SyncError, is_absent_gitignored_target, safe_path, write_checked
 from .log import SyncLog
 from .mcp_manifest import ManifestError
@@ -2072,6 +2073,28 @@ def _warn_artifact_contract_findings(
     for _finding in _artifact_findings(content, _pc, _rel_out):
         log.warn(f"artifact-contract: {_rel_out}: {_finding.message}")
 
+def _is_user_agent_file(target_path: Path, content: str) -> bool:
+    """True when overwriting *target_path* with *content* loses a user's file.
+
+    Only the provenance marker proves ownership (#1742). The managed index does
+    not: it still lists a file the user has replaced. An unreadable or non-UTF-8
+    file counts as the user's.
+    """
+    try:
+        existing = target_path.read_bytes()
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True
+    if existing == content.encode("utf-8"):
+        return False
+    try:
+        text = existing.decode("utf-8").replace("\r\n", "\n")
+    except UnicodeDecodeError:
+        return True
+    return not _agent_has_provenance(target_path, text)
+
+
 def _write_agent_file(
     target_path: Path,
     content: str,
@@ -2082,7 +2105,11 @@ def _write_agent_file(
     dry_run: bool,
     log: SyncLog,
 ) -> None:
-    """Write the generated agent file and log the WRITE action / skip."""
+    """Write the generated agent file and log the WRITE action / skip.
+
+    A user's file is backed up first; it is kept when that fails and the user
+    does not approve the overwrite (#1742).
+    """
     # A project-local template (#958) is not below ``agents/``: fall back to
     # its project-relative path instead of raising. Framework labels are
     # unchanged byte-for-byte.
@@ -2094,6 +2121,10 @@ def _write_agent_file(
         except ValueError:
             rel_label = str(source_path)
     rel_out = str(target_path.relative_to(project_root))
+    if _is_user_agent_file(target_path, content) and not may_overwrite_user_file(
+        target_path, rel_out, log, dry_run, label="agents"
+    ):
+        return
     allow_secrets = config.get("allow-committed-secrets", False) if config else False
     if write_checked(target_path, content, log, rel_label, config=config, dry_run=dry_run, allow_secrets=allow_secrets):
         log.action('WRITE', rel_out, rel_label)
@@ -2249,6 +2280,12 @@ def _read_text_or_none(path: Path) -> str | None:
         return None
 
 
+def _file_has_provenance(path: Path) -> bool:
+    """:func:`_agent_has_provenance` on disk; an unreadable file has none."""
+    text = _read_text_or_none(path)
+    return text is not None and _agent_has_provenance(path, text)
+
+
 def plan_agent_cleanup(
     target_dir: Path,
     expected_filenames: set,
@@ -2268,7 +2305,8 @@ def plan_agent_cleanup(
     ``previously_managed`` is index-first: a readable index wins even when
     empty; only an absent or unreadable index falls back to the fail-closed
     provenance bootstrap (``_agent_has_provenance``). Foreign files are not
-    returned at all.
+    returned at all; an indexed file without the marker is foreign too, because
+    the index still lists a file the user has replaced (#1742).
     """
     if not target_dir.is_dir():
         return []
@@ -2296,6 +2334,8 @@ def plan_agent_cleanup(
         if candidate.name in expected_filenames:
             continue
         if candidate.name in previously_managed:
+            if not _file_has_provenance(candidate):
+                continue
             # Reason precedence 2/3 (IC-04): a tracked wrapper name means the
             # skill was deactivated; otherwise the role was removed. Step 2
             # keeps tracked=True, step 3 mirrors the admission source (index vs
@@ -2363,14 +2403,25 @@ def _cleanup_stale_agents(
         return
 
     managed_index = target_dir / _MANAGED_INDEX_FILENAME
+    indexed: set = set()
     if managed_index.exists():
         try:
-            read_managed_index(managed_index)
+            indexed = read_managed_index(managed_index)
         except (OSError, UnicodeDecodeError) as exc:
             log.warning(
                 f"agent_sync: managed index '{managed_index}' is unreadable "
                 f"({type(exc).__name__}: {exc}) — falling back to provenance "
                 f"bootstrap; non-provenance files are left untouched"
+            )
+
+    # The planner is pure, so the files it leaves alone are named here. The index
+    # is rewritten without them below, hence one warning per file.
+    for candidate in _iter_agent_candidates(target_dir, pc):
+        if (candidate.name in indexed - expected_filenames
+                and not _file_has_provenance(candidate)):
+            log.warning(
+                f"agent_sync: '{_relative_posix(candidate, project_root)}' is no longer "
+                f"generated and was kept: it carries no agent-meta marker"
             )
 
     entries = plan_agent_cleanup(
