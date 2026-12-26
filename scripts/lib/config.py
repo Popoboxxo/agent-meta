@@ -190,6 +190,118 @@ def resolve_a2a_t_size_limit(config: dict) -> int:
     return max(1, raw)
 
 
+#: Single source of truth for the ``orchestrator.delegation`` granularity
+#: defaults (D5/D9, SPEC-local-model-routing IC-2):
+#: ``task-sizes`` thresholds (XL ``None`` = unlimited), the optional per-dispatch
+#: file cap (``None`` = off) and the local file cap (default 1, one file per
+#: local dispatch).
+DEFAULT_TASK_SIZE_LIMITS: dict = {"S": 2, "M": 8, "L": 20, "XL": None}
+DEFAULT_MAX_FILES_PER_DISPATCH: int | None = None
+DEFAULT_LOCAL_MAX_FILES: int = 1
+#: D10: runtime local-delegation instructions are ON by default.
+DEFAULT_LOCAL_DELEGATION_RUNTIME_INSTRUCTIONS: bool = True
+
+_TASK_SIZE_CLASSES: tuple[str, ...] = ("S", "M", "L", "XL")
+_LOCAL_ON_ZERO_WRITE_VALUES: tuple[str, ...] = ("block", "escalate")
+_LOCAL_DELEGATION_MODES: tuple[str, ...] = ("off", "allowlist", "all-workers")
+
+
+def resolve_delegation_limits(config: dict) -> dict:
+    """Resolve ``orchestrator.delegation`` granularity limits defensively.
+
+    Returns ``{"task-sizes": {"S", "M", "L", "XL"},
+    "max-files-per-dispatch": int | None, "local-max-files": int}``. Missing
+    keys fall back to the defaults; any malformed/non-mapping value falls back
+    to the default for that key. Never raises — load-time validation
+    (``_validate_delegation``) owns hard errors.
+    """
+    orchestrator = config.get("orchestrator") if isinstance(config, dict) else None
+    delegation = orchestrator.get("delegation") if isinstance(orchestrator, dict) else None
+    if not isinstance(delegation, dict):
+        delegation = {}
+
+    sizes: dict = dict(DEFAULT_TASK_SIZE_LIMITS)
+    raw_sizes = delegation.get("task-sizes")
+    if isinstance(raw_sizes, dict):
+        for task_class in _TASK_SIZE_CLASSES:
+            if task_class not in raw_sizes:
+                continue
+            raw = raw_sizes[task_class]
+            if task_class == "XL" and raw is None:
+                sizes[task_class] = None
+            elif isinstance(raw, int) and not isinstance(raw, bool) and raw >= 1:
+                sizes[task_class] = raw
+
+    raw_cap = delegation.get("max-files-per-dispatch", DEFAULT_MAX_FILES_PER_DISPATCH)
+    if raw_cap is None:
+        max_files = None
+    elif isinstance(raw_cap, int) and not isinstance(raw_cap, bool) and raw_cap >= 1:
+        max_files = raw_cap
+    else:
+        max_files = DEFAULT_MAX_FILES_PER_DISPATCH
+
+    raw_local = delegation.get("local-max-files", DEFAULT_LOCAL_MAX_FILES)
+    if isinstance(raw_local, int) and not isinstance(raw_local, bool) and raw_local >= 1:
+        local_max_files = raw_local
+    else:
+        local_max_files = DEFAULT_LOCAL_MAX_FILES
+
+    return {
+        "task-sizes": sizes,
+        "max-files-per-dispatch": max_files,
+        "local-max-files": local_max_files,
+    }
+
+
+def _resolve_global_on_zero_write(orchestrator: object) -> str:
+    """Global-scope effective ``on-zero-write`` enum (default ``block``)."""
+    if not isinstance(orchestrator, dict):
+        return "block"
+    block = orchestrator.get("local-delegation")
+    if not isinstance(block, dict):
+        return "block"
+    raw = block.get("on-zero-write")
+    if isinstance(raw, str) and raw in _LOCAL_ON_ZERO_WRITE_VALUES:
+        return raw
+    return "block"
+
+
+def _local_delegation_configured(config: object) -> bool:
+    """True when any declared scope enables ``local-delegation``/local workers.
+
+    Global or any provider-scope ``local-delegation.mode`` is non-off, or any
+    provider scope sets ``local-workers: true`` (IC-5 base flag).
+    """
+    if not isinstance(config, dict):
+        return False
+    orchestrator = config.get("orchestrator")
+    if not isinstance(orchestrator, dict):
+        return False
+    global_block = orchestrator.get("local-delegation")
+    if (
+        isinstance(global_block, dict)
+        and global_block.get("mode") in _LOCAL_DELEGATION_MODES
+        and global_block.get("mode") != "off"
+    ):
+        return True
+    overrides = orchestrator.get("provider-overrides")
+    if not isinstance(overrides, dict):
+        return False
+    for provider_block in overrides.values():
+        if not isinstance(provider_block, dict):
+            continue
+        if provider_block.get("local-workers") is True:
+            return True
+        block = provider_block.get("local-delegation")
+        if (
+            isinstance(block, dict)
+            and block.get("mode") in _LOCAL_DELEGATION_MODES
+            and block.get("mode") != "off"
+        ):
+            return True
+    return False
+
+
 # Top-level fields with a meaningful default value.
 # Each entry: field_name -> (default_value, description)
 # Schema-driven defaults take precedence; these are fallbacks for fields
@@ -1499,6 +1611,7 @@ def _validate_config(config: dict, config_path: Path) -> None:
     """
     _validate_model_inheritance(config, config_path)
     _validate_model_range(config, config_path)
+    _validate_delegation(config, config_path)
     if _orchestrator_scope(config):
         _validate_model_routing(
             config,
@@ -2830,6 +2943,121 @@ def _collect_model_range_errors(block: dict, error) -> None:
         if size in brackets
     ]
     _validate_model_range_monotonicity(ordered, error)
+
+
+def _validate_delegation(config: dict, config_path: Path) -> None:
+    """Hard-validate ``orchestrator.delegation`` granularity limits (IC-3).
+
+    Single load-time owner of ``delegation.task-sizes.invalid``,
+    ``delegation.task-sizes.non-monotone``,
+    ``delegation.max-files-per-dispatch.invalid`` and
+    ``delegation.local-max-files.invalid``. A missing orchestrator/delegation
+    block or a non-mapping ``delegation`` block is a silent no-op. All
+    findings are collected and reported as
+    ``ERROR: <path>: <code>: <message>`` before exiting 1. Stdlib only,
+    provider-agnostic.
+    """
+    orchestrator = config.get("orchestrator") if isinstance(config, dict) else None
+    if not isinstance(orchestrator, dict):
+        return
+    delegation = orchestrator.get("delegation")
+    if not isinstance(delegation, dict):
+        return
+    errors: list[tuple[str, str]] = []
+
+    def error(code: str, message: str) -> None:
+        errors.append((code, message))
+
+    if "task-sizes" in delegation:
+        _collect_task_size_errors(delegation["task-sizes"], error)
+
+    if "max-files-per-dispatch" in delegation:
+        raw_cap = delegation["max-files-per-dispatch"]
+        if raw_cap is not None and not (
+            isinstance(raw_cap, int)
+            and not isinstance(raw_cap, bool)
+            and raw_cap >= 1
+        ):
+            error(
+                "delegation.max-files-per-dispatch.invalid",
+                "orchestrator.delegation.max-files-per-dispatch must be an "
+                f"integer >= 1 or null, got {raw_cap!r}",
+            )
+
+    if "local-max-files" in delegation:
+        raw_local = delegation["local-max-files"]
+        if not (
+            isinstance(raw_local, int)
+            and not isinstance(raw_local, bool)
+            and raw_local >= 1
+        ):
+            error(
+                "delegation.local-max-files.invalid",
+                "orchestrator.delegation.local-max-files must be an integer "
+                f">= 1, got {raw_local!r}",
+            )
+
+    if errors:
+        for code, message in errors:
+            print(f"ERROR: {config_path}: {code}: {message}", file=sys.stderr)
+        sys.exit(1)
+
+
+def _collect_task_size_errors(block: object, error) -> None:
+    """Validate ``orchestrator.delegation.task-sizes``; report via ``error``."""
+    if not isinstance(block, dict):
+        error(
+            "delegation.task-sizes.invalid",
+            "orchestrator.delegation.task-sizes must be a mapping of "
+            f"S/M/L/XL, got {type(block).__name__}",
+        )
+        return
+
+    known_invalid = False
+    effective: dict = dict(DEFAULT_TASK_SIZE_LIMITS)
+    for size, raw in block.items():
+        if size not in _TASK_SIZE_CLASSES:
+            error(
+                "delegation.task-sizes.invalid",
+                f"orchestrator.delegation.task-sizes unknown class {size!r}; "
+                "allowed: S, M, L, XL",
+            )
+            continue
+        if size == "XL" and raw is None:
+            effective[size] = None
+            continue
+        if isinstance(raw, int) and not isinstance(raw, bool) and raw >= 1:
+            effective[size] = raw
+            continue
+        error(
+            "delegation.task-sizes.invalid",
+            f"orchestrator.delegation.task-sizes.{size} must be an integer >= 1"
+            + (" or null" if size == "XL" else "")
+            + f", got {raw!r}",
+        )
+        known_invalid = True
+
+    if known_invalid:
+        return
+
+    s_val, m_val = effective["S"], effective["M"]
+    l_val, xl_val = effective["L"], effective["XL"]
+    for first_name, first_value, second_name, second_value in (
+        ("S", s_val, "M", m_val),
+        ("M", m_val, "L", l_val),
+    ):
+        if first_value >= second_value:
+            error(
+                "delegation.task-sizes.non-monotone",
+                f"orchestrator.delegation.task-sizes {first_name}="
+                f"{first_value} must be < {second_name}={second_value}",
+            )
+    if xl_val is not None and l_val >= xl_val:
+        error(
+            "delegation.task-sizes.non-monotone",
+            f"orchestrator.delegation.task-sizes L={l_val} must be "
+            f"< XL={xl_val}",
+        )
 
 
 def _validate_model_routing(
@@ -4363,6 +4591,44 @@ def _build_orch_variables(
         _max_depth = 10
     _max_depth = max(1, min(50, _max_depth))  # clamp to valid range
     variables["A2A_MAX_DEPTH"] = str(_max_depth)
+    # Delegation granularity limits and D9/D10 base variables (IC-5). These are
+    # provider-less defaults; provider-effective _model_routing_flags values
+    # overwrite them when the project is model-routing driven.
+    _delegation_limits = resolve_delegation_limits(config)
+    _task_sizes = _delegation_limits["task-sizes"]
+    _ts_s = _task_sizes["S"]
+    _ts_m = _task_sizes["M"]
+    _ts_l = _task_sizes["L"]
+    _ts_xl = _task_sizes["XL"]
+    variables["TASK_SIZE_S_MAX"] = str(_ts_s)
+    variables["TASK_SIZE_M_MIN"] = str(_ts_s + 1)
+    variables["TASK_SIZE_M_MAX"] = str(_ts_m)
+    variables["TASK_SIZE_L_MIN"] = str(_ts_m + 1)
+    variables["TASK_SIZE_L_MAX"] = str(_ts_l)
+    variables["TASK_SIZE_XL_RANGE"] = (
+        ">" + str(_ts_l) if _ts_xl is None else f"{_ts_l + 1}\u2013{_ts_xl}"
+    )
+    _max_files = _delegation_limits["max-files-per-dispatch"]
+    variables["MAX_FILES_PER_DISPATCH"] = "" if _max_files is None else str(_max_files)
+    variables["MAX_FILES_PER_DISPATCH_SET"] = "false" if _max_files is None else "true"
+    variables["LOCAL_MAX_FILES"] = str(_delegation_limits["local-max-files"])
+    variables["ORCH_LOCAL_MINI_TASK_ACTIVE"] = "false"
+    variables["ORCH_LOCAL_MINI_TASK_BLOCK"] = ""
+    variables["ORCH_LOCAL_ZERO_WRITE_RULE"] = ""
+    variables["ORCH_LOCAL_ON_ZERO_WRITE"] = _resolve_global_on_zero_write(orch_config)
+    variables["ORCH_DELEGATION_CAP_ACTIVE"] = (
+        "true"
+        if _max_files is not None
+        or variables["ORCH_LOCAL_MINI_TASK_ACTIVE"] == "true"
+        else "false"
+    )
+    variables["ORCH_LOCAL_DELEGATION_CONFIGURED"] = (
+        "true" if _local_delegation_configured(config) else "false"
+    )
+    # D10 default-ON base value; provider-effective flags overwrite per provider.
+    variables["ORCH_LOCAL_RUNTIME_INSTRUCTIONS"] = (
+        "true" if DEFAULT_LOCAL_DELEGATION_RUNTIME_INSTRUCTIONS else "false"
+    )
     # Pre-resolved block variables for Modern Mode templates (no {{#if}} needed).
     # Each block is either the real content or an empty string when the flag is off.
     variables["A2A_HANDOFF_BLOCK"] = (
