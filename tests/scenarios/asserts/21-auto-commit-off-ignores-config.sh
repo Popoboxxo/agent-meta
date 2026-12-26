@@ -102,6 +102,8 @@ LOGS="$PWD/.scenario-logs"
 mkdir -p "$LOGS"
 rm -rf "$COMPARE"
 mkdir -p "$COMPARE/.meta-config"
+# Same repo scope as the harness project (a git root, see run.sh).
+git -C "$COMPARE" init -q || fail "git init of compare dir failed"
 
 # Mirror the harness fixture (tests/scenarios/run.sh seeds docs/REQUIREMENTS.md
 # into the scenario dir before the first sync). The compare sync must start
@@ -140,6 +142,7 @@ PY
 DIFF_LOG="$LOGS/assert-21-byte-identity.diff"
 diff -r \
     --exclude=".meta-config" \
+    --exclude=".git" \
     --exclude="sync.log" \
     --exclude=".scenario-compare" \
     --exclude=".scenario-logs" \
