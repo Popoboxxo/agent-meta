@@ -114,6 +114,8 @@ def _legacy_base_entries(
     for _local_entry in (
         ".meta-config/project.yaml.local",
         "agent-meta.config.yaml.local",
+        # Issue #1742: backups of user originals.
+        "*.user-backup-*",
     ):
         if _local_entry not in base:
             base.append(_local_entry)

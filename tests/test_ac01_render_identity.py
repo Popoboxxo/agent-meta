@@ -1960,6 +1960,11 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
   added/removed** -- the manager render of the ten providers. Manifest
   regenerated with ``--write``; ``AC01_EXCEPTIONS`` is NOT extended.
 
+- Issue #1742: the managed ``.gitignore`` block ignores ``*.user-backup-*``
+  (backups of user originals): **10 of 1384 hashes changed; 0 added/removed**
+  -- the ``.gitignore`` of the ten providers. Manifest regenerated with
+  ``--write``; ``AC01_EXCEPTIONS`` is NOT extended.
+
 - Issue #1680 (hook-target enforcement status; ``fix/1680-hook-target-enforcement``):
   ``--init``/``--fill-defaults`` now materialize the deterministic
   ``provider-options.Gemini.surface-profile: gemini-cli`` default for provider

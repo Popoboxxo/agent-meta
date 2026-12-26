@@ -241,13 +241,14 @@ def test_resolved_json_has_unmanaged_and_baseline(tmp_path: Path) -> None:
     (legacy_dir / ".gitkeep").write_text("", encoding="utf-8")
     (legacy_dir / "old-note.md").write_text("note", encoding="utf-8")
     (legacy_dir / "old-note.md.sync-backup-1").write_text("x", encoding="utf-8")
+    (legacy_dir / "old-note.md.user-backup-1").write_text("x", encoding="utf-8")
 
     payload = build_resolved_payload({}, _REPO_ROOT, project)
     assert isinstance(payload["unmanaged"], list) and payload["unmanaged"]
     assert set(payload["baseline"]) == {"generated_at", "legacy_files"}
     assert "docs/conclusions/old-note.md" in payload["baseline"]["legacy_files"]
     assert ".gitkeep" not in str(payload["baseline"]["legacy_files"])
-    assert not any(".sync-backup-" in f for f in payload["baseline"]["legacy_files"])
+    assert not any("-backup-" in f for f in payload["baseline"]["legacy_files"])
 
 
 def test_status_json_reports_unmanaged_list(tmp_path: Path) -> None:

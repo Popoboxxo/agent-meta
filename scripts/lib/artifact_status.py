@@ -27,7 +27,6 @@ from pathlib import Path
 from typing import Any, Optional
 
 from .artifact_locations import (
-    BACKUP_MARKER,
     CLASS_REGISTRY,
     ArtifactLocationsError,
     artifact_file_stats,
@@ -35,6 +34,7 @@ from .artifact_locations import (
     validate_path,
 )
 from .artifact_scaffold import MARKER_FILENAMES
+from .generated_file_drift import is_backup_name
 
 #: Machine contract version of both the report and the resolved data file.
 SCHEMA_VERSION = "1"
@@ -247,7 +247,7 @@ def _legacy_inventory(project_root: Path, matrix: Any) -> list[str]:
     root = Path(project_root)
     files: list[str] = []
     for path in _iter_project_files(root):
-        if path.name in MARKER_FILENAMES or BACKUP_MARKER in path.name:
+        if path.name in MARKER_FILENAMES or is_backup_name(path.name):
             continue
         relpath = path.relative_to(root).as_posix()
         if _matches_any(relpath, matrix.unmanaged):

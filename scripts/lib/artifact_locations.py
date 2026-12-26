@@ -29,6 +29,7 @@ from typing import Any, Iterable, Optional
 
 import yaml  # PyYAML: documented runtime exception (docs/adr/0001)
 
+from .generated_file_drift import is_backup_name
 from .io import yaml_safe_load
 
 # ---------------------------------------------------------------------------
@@ -51,7 +52,6 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 _PRESET_RELATIVE_PATH = Path("config") / "artifact-locations-presets.yaml"
 
 _SCRATCH_ALIAS_KEY = "repo_containment.tmp-sink.path"
-BACKUP_MARKER = ".sync-backup-"
 
 
 class ArtifactLocationsError(Exception):
@@ -563,10 +563,10 @@ def resolve_se_projection(
 def artifact_file_stats(names: Iterable[str]) -> tuple[int, Optional[str]]:
     """Count artifact files and return the newest name, ignoring backup siblings.
 
-    ``*.sync-backup-*`` files are tooling artifacts (#1195) and must never
+    ``*.sync-backup-*`` / ``*.user-backup-*`` files are tooling artifacts (#1195) and must never
     contribute to counts or to the "newest artifact" reported by T15.
     """
-    kept = sorted(name for name in names if BACKUP_MARKER not in name)
+    kept = sorted(name for name in names if not is_backup_name(name))
     return len(kept), kept[-1] if kept else None
 
 
@@ -887,7 +887,6 @@ def resolve_artifact_locations(
 
 __all__ = [
     "ALL_KINDS",
-    "BACKUP_MARKER",
     "CLASS_REGISTRY",
     "DEFAULT_SE_ROOT",
     "SOURCE_CODE_FALLBACK",

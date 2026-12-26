@@ -462,8 +462,9 @@ def test_scan_injection_drift_flags_stray_agent_file(tmp_path):
     assert ".claude/agents/developer.md" not in paths
 
 
-def test_scan_injection_drift_ignores_sync_backup_siblings(tmp_path):
-    """`<file>.sync-backup-<ts>` siblings written by the backup-first cleanup
+@pytest.mark.parametrize("suffix", ["sync-backup", "user-backup"])
+def test_scan_injection_drift_ignores_sync_backup_siblings(tmp_path, suffix):
+    """`<file>.sync-backup-<ts>` / `.user-backup-<ts>` siblings written by the backup-first cleanup
     are agent-meta's own ephemeral safety copies, never foreign injections —
     so they must not be flagged. A genuine stray artifact in the same dirs
     still is (proves the exclusion is not a blanket ignore)."""
@@ -476,13 +477,13 @@ def test_scan_injection_drift_ignores_sync_backup_siblings(tmp_path):
     agents_dir.mkdir(parents=True)
     (agents_dir / "developer.md").write_text("x", encoding="utf-8")
     (agents_dir / ".agent-meta-managed").write_text("developer.md\n", encoding="utf-8")
-    (agents_dir / "developer.md.sync-backup-20260913-155157").write_text("b", encoding="utf-8")
+    (agents_dir / f"developer.md.{suffix}-20260913-155157").write_text("b", encoding="utf-8")
     (agents_dir / "rogue-role.md").write_text("x", encoding="utf-8")
 
     rules_dir = project_root / ".claude" / "rules"
     rules_dir.mkdir(parents=True)
     (rules_dir / "some-rule.md").write_text("x", encoding="utf-8")
-    (rules_dir / "some-rule.md.sync-backup-20260913-155157").write_text("b", encoding="utf-8")
+    (rules_dir / f"some-rule.md.{suffix}-20260913-155157").write_text("b", encoding="utf-8")
 
     provider_config = {"Claude": {
         "skills_dir": ".claude/skills", "hooks_dir": ".claude/hooks",
@@ -491,8 +492,8 @@ def test_scan_injection_drift_ignores_sync_backup_siblings(tmp_path):
     }}
     findings = scan_injection_drift(agent_meta_root, project_root, {}, provider_config)
     paths = [f["path"] for f in findings["Claude"]]
-    assert ".claude/agents/developer.md.sync-backup-20260913-155157" not in paths
-    assert ".claude/rules/some-rule.md.sync-backup-20260913-155157" not in paths
+    assert f".claude/agents/developer.md.{suffix}-20260913-155157" not in paths
+    assert f".claude/rules/some-rule.md.{suffix}-20260913-155157" not in paths
     assert ".claude/agents/rogue-role.md" in paths
     assert ".claude/rules/some-rule.md" in paths
 

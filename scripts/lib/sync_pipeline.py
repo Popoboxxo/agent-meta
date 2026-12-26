@@ -77,6 +77,7 @@ from lib.generated_file_drift import (
     backup_drifted_files,
     capture_generated_file_hashes,
     final_content_diff,
+    is_backup_name,
     is_drift_detection_enabled,
     load_provider_migrations,
     migrate_managed_artifact,
@@ -655,7 +656,7 @@ def migrate_discovery_artifacts(
         if not old_dir.is_dir():
             continue
         for old_file in sorted(old_dir.rglob("*")):
-            if not old_file.is_file() or ".sync-backup-" in old_file.name:
+            if not old_file.is_file() or is_backup_name(old_file.name):
                 continue
             relative = old_file.relative_to(old_dir)
             results.append(
@@ -862,7 +863,7 @@ def migrate_provider_paths(
             if not target.is_dir():
                 continue
             for child in sorted(target.rglob("*")):
-                if not child.is_file() or ".sync-backup-" in child.name:
+                if not child.is_file() or is_backup_name(child.name):
                     continue
                 results.append(
                     remove_managed_artifact(

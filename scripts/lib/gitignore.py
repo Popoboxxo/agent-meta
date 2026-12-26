@@ -48,7 +48,7 @@ FRAMEWORK_GENERATED_ENTRIES: tuple[str, ...] = (
     ".meta-config/artifact-locations.resolved.json",
 )
 
-#: Machine-local config overlays (issue #832): `load_effective_config()` merges
+#: Machine-local files. Config overlays (issue #832): `load_effective_config()` merges
 #: `<config>.local` over the shared config, so the overlay must never be
 #: committed. Exactly the two standard YAML config names are listed (a JSON
 #: config has no overlay); an explicitly passed `foo.yml` base produces
@@ -57,6 +57,8 @@ FRAMEWORK_GENERATED_ENTRIES: tuple[str, ...] = (
 FRAMEWORK_LOCAL_ENTRIES: tuple[str, ...] = (
     ".meta-config/project.yaml.local",
     "agent-meta.config.yaml.local",
+    # Backups of user originals (#1742); may contain secrets.
+    "*.user-backup-*",
 )
 
 
