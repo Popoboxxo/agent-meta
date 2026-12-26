@@ -66,6 +66,7 @@ Deklaration: Der Branch `feat/local-model-routing` enthält die geänderten Spec
 - Modify: `schemas/provider-entry.schema.json` — optional `local-models` `$ref: #/definitions/modelChoiceList` (task-3).
 - Modify: `scripts/lib/config.py` — delegation defaults/limits, `_validate_delegation`, `_build_orch_variables` thresholds/base vars/config flag + D10 `DEFAULT_LOCAL_DELEGATION_RUNTIME_INSTRUCTIONS=True`/base `ORCH_LOCAL_RUNTIME_INSTRUCTIONS="true"` (task-4), `_validate_model_routing` extension incl. D10 `local-delegation.runtime-instructions-invalid` (task-5), D11 `SPAWN_LIMIT_CLASSES`/`DEFAULT_SPAWN_LIMITS`/`resolve_max_parallel_agents`/`resolve_spawn_limits`/`resolve_effective_spawn_limits`, `_validate_delegation` spawn-limits codes, `_validate_max_parallel_agents` (`max-parallel-agents.invalid`), `_build_orch_variables` `ORCH_SPAWN_LIMITS_BLOCK`/`ORCH_SPAWN_LIMITS_CONFIGURED` (task-21; conflict pairs task-4↔task-5, task-21↔task-4/task-5).
 - Create: `tests/test_local_model_routing_resolver.py` — resolver local source tests (task-1).
+- Modify: `tests/test_orchestrator_model_routing.py` — stale contract assertions updated to include `local` in collector ignore keys and `_SOURCE_TOKENS` (task-1; plan-gap closure RVW-2026-12-26-018-1).
 - Create: `tests/test_local_model_routing_local_policy.py` — `resolve_local_delegation` (incl. D10 `runtime-instructions` default/precedence/malformed fail-closed)/`resolve_local_workers` tests (task-2).
 - Create: `tests/test_local_model_routing_schema.py` — schema key/default/type tests incl. `runtime-instructions` and `delegation.spawn-limits` 9-class matrix/null semantics (task-3).
 - Create: `tests/test_local_model_routing_delegation_config.py` — delegation limits/validator/base variables tests incl. D10 base `ORCH_LOCAL_RUNTIME_INSTRUCTIONS` (task-4).
@@ -336,20 +337,21 @@ Eine Phase ist genau ein PR. Phasen laufen sequenziell (PR-1 bis PR-5); keine We
 **Files:**
 - Modify: `scripts/lib/model_resolution.py` — IC-1: `_SOURCE_TOKENS` plus `local`; `_ROUTING_SCOPE_DEFAULTS`/`resolve_routing_scope` add `ignore-local`/`allow-local-for-security`; `_collector_entries`/`resolve_model_collectors` add `local` entries and `ignore.local`; `_resolve_tier_to_model` local token only from active local collector with no free/preferred fallback; `_resolve_orchestrator_pin` local pin rules; `_collector_fallback` unchanged; `_resolve_model_raw` local-workers path (after `model-overrides`, before `role-defaults`, worker-only, bypasses presets/model_range/SE focus), explicit local token paths, security guard warning `model-routing.security-local-blocked`, defense warning `local-workers.unresolved`
 - Create: `tests/test_local_model_routing_resolver.py` — resolver tests for local source, collector, flags, pin, local-workers precedence, security guard, fallback, BC matrix
+- Modify: `tests/test_orchestrator_model_routing.py` — update stale contract assertions (`collectors["ignore"]` includes `local`; `_SOURCE_TOKENS` includes `local`); plan-gap closure for RVW-2026-12-26-018-1
 **Interfaces:** IC-1. **Produces:** `_SOURCE_TOKENS = frozenset({"free","preferred","local"})`; `resolve_routing_scope` keys `ignore-local`/`allow-local-for-security`; `resolve_model_collectors` keys `local` and `ignore.local`; `_resolve_tier_to_model("local", ...)`; `_resolve_orchestrator_pin` local handling; `_resolve_model_raw`/`resolve_model` local-workers path and warning channels `model-routing.security-local-blocked`, `local-workers.unresolved`. **Consumes:** existing symbols at `scripts/lib/model_resolution.py:34,142,165,200,230,253,357,392,453,654`; `_security_critical_roles`; `_KNOWN_TIERS`; `_model_range_clamp_applies`; `SyncError`; `SyncLog`.
 **Depends on:** —
 **Parallel with:** task-3
 **Conflicts with:** task-2, task-20
 **Phase:** P1
 **PR:** PR-1
-**Review-Findings:** RVW-2026-12-26-001-1 fixed → task-1
+**Review-Findings:** RVW-2026-12-26-001-1 fixed → task-1; RVW-2026-12-26-016-1 accepted (docstring-only drift in resolve_routing_scope, behavior correct) → task-1; RVW-2026-12-26-016-2 accepted (docstring-only drift in _resolve_model_raw, behavior correct) → task-1; RVW-2026-12-26-018-1 fixed → task-1; RVW-2026-12-26-018-2 fixed → task-1; RVW-2026-12-26-018-3 fixed → task-2; RVW-2026-12-26-018-4 accepted (cosmetic scope.get inconsistency, no behavior impact) → task-1
 **Verification:** `python3 -m pytest tests/test_local_model_routing_resolver.py::test_task_1_local_source -q` → rot vor Implementierung (`failed`), grün danach (`passed`); `python3 -m pytest tests/test_local_model_routing_resolver.py -q` → alle Tests grün; `python3 scripts/sync.py --validate` → `0 errors`
-- [ ] Step 1: Red tests schreiben: local token resolution, collector replacement/normalization, scope flag inheritance, pin errors, local-workers sync/precedence, security guard paths, free-before-preferred fallback, BC matrix (`test_task_1_local_source` und weitere)
-- [ ] Step 2: Roten Lauf beobachten und Ergebnis im Task notieren (`verified: pytest ... → failed`)
-- [ ] Step 3: `_SOURCE_TOKENS`, scope defaults, collector and tier resolution implementieren
-- [ ] Step 4: `local-workers` branch, orchestrator pin handling, security guard and defense warnings implementieren
-- [ ] Step 5: Grün beobachten, `python3 scripts/sync.py --validate` ausführen, Refactor prüfen
-- [ ] Step 6: Commit `feat: add local model source to resolver`
+- [x] Step 1: Red tests schreiben: local token resolution, collector replacement/normalization, scope flag inheritance, pin errors, local-workers sync/precedence, security guard paths, free-before-preferred fallback, BC matrix (`test_task_1_local_source` und weitere)
+- [x] Step 2: Roten Lauf beobachten und Ergebnis im Task notieren (`verified: pytest ... → failed`)
+- [x] Step 3: `_SOURCE_TOKENS`, scope defaults, collector and tier resolution implementieren
+- [x] Step 4: `local-workers` branch, orchestrator pin handling, security guard and defense warnings implementieren
+- [x] Step 5: Grün beobachten, `python3 scripts/sync.py --validate` ausführen, Refactor prüfen
+- [x] Step 6: Commit `feat: add local model source to resolver`
 
 ### Task task-2: Resolver local-delegation and local-workers helpers
 
@@ -364,14 +366,14 @@ Eine Phase ist genau ein PR. Phasen laufen sequenziell (PR-1 bis PR-5); keine We
 **Conflicts with:** task-1, task-20
 **Phase:** P1
 **PR:** PR-1
-**Review-Findings:** —
+**Review-Findings:** RVW-2026-12-26-019-1 accepted (low: behavior verified correct; AC-78 full matrix covered in task-8/19) → task-2; RVW-2026-12-26-020-1 accepted (nitpick DRY; behavior correct, parallel pattern matches spec) → task-2; RVW-2026-12-26-020-2 accepted (nitpick provider arg type; type contract str, malformed config paths guarded) → task-2
 **Verification:** `python3 -m pytest tests/test_local_model_routing_local_policy.py::test_task_2_local_delegation_defaults -q` → rot vor Implementierung (`failed`), grün danach (`passed`); `python3 -m pytest tests/test_local_model_routing_local_policy.py::test_task_2_runtime_instructions -q` → rot vor Implementierung (`failed`), grün danach (`passed`); `python3 -m pytest tests/test_local_model_routing_local_policy.py -q` → alle Tests grün; `python3 scripts/sync.py --validate` → `0 errors`
-- [ ] Step 1: Red tests schreiben: default dict, per-key provider override incl. `on-zero-write` and D10 `runtime-instructions`, malformed block normalization, D10 non-boolean fail-closed `False` for `"false"`/`"true"`/`0`/`1`/`null`/list/mapping with first-present-scope precedence, absent → `True`, literal `True` check, non-mapping input, no exception (`test_task_2_local_delegation_defaults`, `test_task_2_runtime_instructions` und weitere)
-- [ ] Step 2: Roten Lauf beobachten und notieren
-- [ ] Step 3: `resolve_local_delegation` (incl. D10 `runtime-instructions`) und `resolve_local_workers` defensiv implementieren
-- [ ] Step 4: Re-Exporte in `scripts/lib/roles.py` ergänzen
-- [ ] Step 5: Grün beobachten, `python3 scripts/sync.py --validate` ausführen
-- [ ] Step 6: Commit `feat: add local delegation policy resolver helpers`
+- [x] Step 1: Red tests schreiben: default dict, per-key provider override incl. `on-zero-write` and D10 `runtime-instructions`, malformed block normalization, D10 non-boolean fail-closed `False` for `"false"`/`"true"`/`0`/`1`/`null`/list/mapping with first-present-scope precedence, absent → `True`, literal `True` check, non-mapping input, no exception (`test_task_2_local_delegation_defaults`, `test_task_2_runtime_instructions` und weitere)
+- [x] Step 2: Roten Lauf beobachten und notieren
+- [x] Step 3: `resolve_local_delegation` (incl. D10 `runtime-instructions`) und `resolve_local_workers` defensiv implementieren
+- [x] Step 4: Re-Exporte in `scripts/lib/roles.py` ergänzen
+- [x] Step 5: Grün beobachten, `python3 scripts/sync.py --validate` ausführen
+- [x] Step 6: Commit `feat: add local delegation policy resolver helpers`
 
 ### Task task-3: Schema keys for local and delegation config
 
@@ -386,14 +388,14 @@ Eine Phase ist genau ein PR. Phasen laufen sequenziell (PR-1 bis PR-5); keine We
 **Conflicts with:** —
 **Phase:** P1
 **PR:** PR-1
-**Review-Findings:** —
+**Review-Findings:** RVW-2026-12-26-015-1 accepted (documentary provider-scope default annotations explicitly required by plan task-3; descriptions state inherit; non-blocking info) → task-3; RVW-2026-12-26-015-2 accepted (working-tree observation, no code change) → task-3; RVW-2026-12-26-017-1 accepted (same plan-level documentary tension, no behavior impact) → task-3; RVW-2026-12-26-017-2 accepted (matches existing schema pattern, no definitions block; test guards drift) → task-3; RVW-2026-12-26-017-3 accepted (description pins enforce documented semantics; meaningful tests) → task-3; RVW-2026-12-26-017-4 accepted (intentional dual-contract pins) → task-3
 **Verification:** `python3 -m pytest tests/test_local_model_routing_schema.py::test_task_3_schema_keys -q` → rot vor Änderung (`failed`), grün danach (`passed`); `python3 -m pytest tests/test_local_model_routing_schema.py::test_task_3_spawn_limits_schema -q` → rot vor Änderung (`failed`), grün danach (`passed`); `python3 -m pytest tests/test_local_model_routing_schema.py -q` → alle Tests grün; `python3 scripts/sync.py --validate` → `0 errors`
-- [ ] Step 1: Red tests schreiben: each new key present with correct type/enum/default, provider-only `local-workers`, `local-delegation` shapes incl. D10 `runtime-instructions` boolean default `true` in global and provider scope, D11 `spawn-limits` global 9-class object with `additionalProperties: false`, class `max-parallel`/`max-total` `int≥1|null` and documented defaults, no provider-overrides `spawn-limits`, `local-max-files` default 1, `provider-entry` `$ref` (`test_task_3_schema_keys`, `test_task_3_spawn_limits_schema` und weitere)
-- [ ] Step 2: Roten Lauf beobachten und notieren
-- [ ] Step 3: `config/project-config.schema.json` editierten Block ergänzen (D10 `runtime-instructions`, D11 `spawn-limits`)
-- [ ] Step 4: `schemas/provider-entry.schema.json` um `local-models` erweitern
-- [ ] Step 5: Grün beobachten, `python3 scripts/sync.py --validate` ausführen
-- [ ] Step 6: Commit `feat: add local model routing schema keys`
+- [x] Step 1: Red tests schreiben: each new key present with correct type/enum/default, provider-only `local-workers`, `local-delegation` shapes incl. D10 `runtime-instructions` boolean default `true` in global and provider scope, D11 `spawn-limits` global 9-class object with `additionalProperties: false`, class `max-parallel`/`max-total` `int≥1|null` and documented defaults, no provider-overrides `spawn-limits`, `local-max-files` default 1, `provider-entry` `$ref` (`test_task_3_schema_keys`, `test_task_3_spawn_limits_schema` und weitere)
+- [x] Step 2: Roten Lauf beobachten und notieren
+- [x] Step 3: `config/project-config.schema.json` editierten Block ergänzen (D10 `runtime-instructions`, D11 `spawn-limits`)
+- [x] Step 4: `schemas/provider-entry.schema.json` um `local-models` erweitern
+- [x] Step 5: Grün beobachten, `python3 scripts/sync.py --validate` ausführen
+- [x] Step 6: Commit `feat: add local model routing schema keys`
 
 ### Task task-4: Delegation defaults, `_validate_delegation` and base variables
 
@@ -407,14 +409,14 @@ Eine Phase ist genau ein PR. Phasen laufen sequenziell (PR-1 bis PR-5); keine We
 **Conflicts with:** task-5, task-21
 **Phase:** P1
 **PR:** PR-1
-**Review-Findings:** RVW-2026-12-26-005-1 fixed → task-4
+**Review-Findings:** RVW-2026-12-26-005-1 fixed → task-4; RVW-2026-12-26-023-1 accepted (non-blocking levelup CR-02: repeated positive-int guard; behavior verified, dedup advisory) → task-4; RVW-2026-12-26-023-2 accepted (non-blocking levelup CR-02: enum literals duplicated in config/resolver; behavior verified, single-owner advisory) → task-4
 **Verification:** `python3 -m pytest tests/test_local_model_routing_delegation_config.py::test_task_4_limits -q` → rot vor Implementierung (`failed`), grün danach (`passed`); `python3 -m pytest tests/test_local_model_routing_delegation_config.py::test_task_4_runtime_instruction_base -q` → rot vor Implementierung (`failed`), grün danach (`passed`); `python3 -m pytest tests/test_local_model_routing_delegation_config.py -q` → alle Tests grün; `python3 scripts/sync.py --validate` → `0 errors`
-- [ ] Step 1: Red tests schreiben: absent-key default dict, threshold strings (`2`,`3`,`8`,`9`,`20`,`>20`) in base variables, XL finite range, caps, invalid/non-monotone delegation codes with `ERROR:` prefix, non-mapping delegation ignored, malformed values tolerated, base D9 defaults, `ORCH_LOCAL_ON_ZERO_WRITE` base from global effective enum when present and `"block"` when absent or malformed, configured flag, D10 `ORCH_LOCAL_RUNTIME_INSTRUCTIONS` base `"true"` and `DEFAULT_LOCAL_DELEGATION_RUNTIME_INSTRUCTIONS is True` (`test_task_4_limits`, `test_task_4_runtime_instruction_base` und weitere)
-- [ ] Step 2: Roten Lauf beobachten und notieren
-- [ ] Step 3: Konstanten, `resolve_delegation_limits` und `_validate_delegation` implementieren und einhängen
-- [ ] Step 4: `_build_orch_variables` erweitern (Schwellen-Defaults byte-identisch, `ORCH_LOCAL_ON_ZERO_WRITE` global effektiv/defensiv, D10-Basis `"true"`) und `ORCH_LOCAL_DELEGATION_CONFIGURED` ableiten
-- [ ] Step 5: Grün beobachten, `python3 scripts/sync.py --validate` ausführen
-- [ ] Step 6: Commit `feat: add delegation limits and base variables`
+- [x] Step 1: Red tests schreiben: absent-key default dict, threshold strings (`2`,`3`,`8`,`9`,`20`,`>20`) in base variables, XL finite range, caps, invalid/non-monotone delegation codes with `ERROR:` prefix, non-mapping delegation ignored, malformed values tolerated, base D9 defaults, `ORCH_LOCAL_ON_ZERO_WRITE` base from global effective enum when present and `"block"` when absent or malformed, configured flag, D10 `ORCH_LOCAL_RUNTIME_INSTRUCTIONS` base `"true"` and `DEFAULT_LOCAL_DELEGATION_RUNTIME_INSTRUCTIONS is True` (`test_task_4_limits`, `test_task_4_runtime_instruction_base` und weitere)
+- [x] Step 2: Roten Lauf beobachten und notieren
+- [x] Step 3: Konstanten, `resolve_delegation_limits` und `_validate_delegation` implementieren und einhängen
+- [x] Step 4: `_build_orch_variables` erweitern (Schwellen-Defaults byte-identisch, `ORCH_LOCAL_ON_ZERO_WRITE` global effektiv/defensiv, D10-Basis `"true"`) und `ORCH_LOCAL_DELEGATION_CONFIGURED` ableiten
+- [x] Step 5: Grün beobachten, `python3 scripts/sync.py --validate` ausführen
+- [x] Step 6: Commit `feat: add delegation limits and base variables`
 
 ### Task task-5: Load-time `_validate_model_routing` extension
 
@@ -428,14 +430,14 @@ Eine Phase ist genau ein PR. Phasen laufen sequenziell (PR-1 bis PR-5); keine We
 **Conflicts with:** task-4, task-21
 **Phase:** P1
 **PR:** PR-1
-**Review-Findings:** RVW-2026-12-26-008-1 fixed → task-5
+**Review-Findings:** RVW-2026-12-26-008-1 fixed → task-5; RVW-2026-12-26-026-1 accepted (minor: _static_local_token_path duplicates resolver precedence without model-overrides-flat capability gate; matches spec D11 path list; behavior verified) → task-5; Stage-2 review recovery note: reviewer reported APPROVED (1 non-blocking finding) then stalled on a final grep probe; proceeded per worker-liveness recovery, verdict treated as reported input
 **Verification:** `python3 -m pytest tests/test_local_model_routing_validation.py::test_task_5_routing_validation -q` → rot vor Implementierung (`failed`), grün danach (`passed`); `python3 -m pytest tests/test_local_model_routing_validation.py::test_task_5_runtime_instructions_validation -q` → rot vor Implementierung (`failed`), grün danach (`passed`); `python3 -m pytest tests/test_local_model_routing_validation.py -q` → alle Tests grün; `python3 scripts/sync.py --validate` → `0 errors`
-- [ ] Step 1: Red tests schreiben: every IC-3 code, `model-collector.duplicate` union across `free ∪ preferred ∪ local`, `model-collector.empty-model` / `best-for-invalid` / `invalid-model` identically for local entries, mixed pool no load error, free-only predicate narrowing, `local-workers` orthogonality with `orchestrator-decides`, `local-delegation` effective checks, on-zero-write non-string/null/bool/list, D10 `runtime-instructions` non-boolean (`"true"`/`"false"` strings, `0`, `1`, `null`, list, mapping) → `local-delegation.runtime-instructions-invalid` per offending scope, near-miss key `runtime-instruction` → `local-delegation.invalid`, valid boolean accepted in every mode incl. `off`, absent key emits no finding, error collection before exit, BC config unchanged (`test_task_5_routing_validation`, `test_task_5_runtime_instructions_validation` und weitere)
-- [ ] Step 2: Roten Lauf beobachten und notieren
-- [ ] Step 3: Scope-/Type-/Collector-Union-Prüfungen implementieren
-- [ ] Step 4: Pool-, Security-, `local-workers`-, `local-delegation`- (inkl. D10 `runtime-instructions`) Prüfungen implementieren, Fehler sammeln
-- [ ] Step 5: Grün beobachten, `python3 scripts/sync.py --validate` ausführen
-- [ ] Step 6: Commit `feat: validate local model routing config`
+- [x] Step 1: Red tests schreiben: every IC-3 code, `model-collector.duplicate` union across `free ∪ preferred ∪ local`, `model-collector.empty-model` / `best-for-invalid` / `invalid-model` identically for local entries, mixed pool no load error, free-only predicate narrowing, `local-workers` orthogonality with `orchestrator-decides`, `local-delegation` effective checks, on-zero-write non-string/null/bool/list, D10 `runtime-instructions` non-boolean (`"true"`/`"false"` strings, `0`, `1`, `null`, list, mapping) → `local-delegation.runtime-instructions-invalid` per offending scope, near-miss key `runtime-instruction` → `local-delegation.invalid`, valid boolean accepted in every mode incl. `off`, absent key emits no finding, error collection before exit, BC config unchanged (`test_task_5_routing_validation`, `test_task_5_runtime_instructions_validation` und weitere)
+- [x] Step 2: Roten Lauf beobachten und notieren
+- [x] Step 3: Scope-/Type-/Collector-Union-Prüfungen implementieren
+- [x] Step 4: Pool-, Security-, `local-workers`-, `local-delegation`- (inkl. D10 `runtime-instructions`) Prüfungen implementieren, Fehler sammeln
+- [x] Step 5: Grün beobachten, `python3 scripts/sync.py --validate` ausführen
+- [x] Step 6: Commit `feat: validate local model routing config`
 
 ### Task task-6: Render state, pool, flags and conditional registration
 
@@ -787,13 +789,13 @@ Eine Phase ist genau ein PR. Phasen laufen sequenziell (PR-1 bis PR-5); keine We
 **Conflicts with:** task-1, task-2
 **Phase:** P1
 **PR:** PR-1
-**Review-Findings:** —
+**Review-Findings:** RVW-2026-12-26-022-1 accepted (info: flat model-overrides local path without capability gate matches spec D11 path list; resolver divergence documented) → task-20; RVW-2026-12-26-022-2 accepted (info: model-inherit-main-chat not in spec D11 path list) → task-20; RVW-2026-12-26-022-3 accepted (info: malformed empty tier-overrides edge only) → task-20; RVW-2026-12-26-024-1 accepted (low: _spawn_static_local_path mirror divergences for unrequested capability/inherit paths; spec contract met, downstream consumer parity handled in task-11/12 if needed) → task-20; RVW-2026-12-26-024-2 accepted (low: latent tier contract leak if _KNOWN_TIERS diverges; frozen OMR vocabulary today identical) → task-20; RVW-2026-12-26-024-3 accepted (nitpick unused test constant/AC claim) → task-20
 **Verification:** `python3 -m pytest tests/test_local_model_routing_spawn_class.py::test_task_20_spawn_classifier -q` → rot vor Implementierung (`failed`), grün danach (`passed`); `python3 -m pytest tests/test_local_model_routing_spawn_class.py -q` → alle Tests grün; `python3 scripts/sync.py --validate` → `0 errors`
-- [ ] Step 1: Red tests schreiben: all 9 class names reachable, explicit local path wins over pool (local token in free/preferred-mapped model), source wins over tier (`preferred` + `powerful` → `preferred`), conservative pool order `free` → `preferred` → `local`, tier tokens + legacy aliases, multi-tier ID highest-cost, unclassified literal → `balanced`, `role="orchestrator"`/orchestrator pin informational only, malformed/non-mapping inputs never raise, no provider-name branch (`test_task_20_spawn_classifier` und weitere)
-- [ ] Step 2: Roten Lauf beobachten und im Task notieren (`verified: pytest ... → failed`)
-- [ ] Step 3: Konstanten und `classify_spawn_class` defensiv implementieren (Reihenfolge 1–4, statische Worker-Pfade über `resolve_local_workers`/Config-Lookup)
-- [ ] Step 4: Grün beobachten, `python3 scripts/sync.py --validate` ausführen, Refactor prüfen
-- [ ] Step 5: Commit `feat: add spawn class classifier`
+- [x] Step 1: Red tests schreiben: all 9 class names reachable, explicit local path wins over pool (local token in free/preferred-mapped model), source wins over tier (`preferred` + `powerful` → `preferred`), conservative pool order `free` → `preferred` → `local`, tier tokens + legacy aliases, multi-tier ID highest-cost, unclassified literal → `balanced`, `role="orchestrator"`/orchestrator pin informational only, malformed/non-mapping inputs never raise, no provider-name branch (`test_task_20_spawn_classifier` und weitere)
+- [x] Step 2: Roten Lauf beobachten und im Task notieren (`verified: pytest ... → failed`)
+- [x] Step 3: Konstanten und `classify_spawn_class` defensiv implementieren (Reihenfolge 1–4, statische Worker-Pfade über `resolve_local_workers`/Config-Lookup)
+- [x] Step 4: Grün beobachten, `python3 scripts/sync.py --validate` ausführen, Refactor prüfen
+- [x] Step 5: Commit `feat: add spawn class classifier`
 
 ### Task task-21: D11 spawn-limit config helpers, validators, base variables and render block
 
@@ -807,14 +809,14 @@ Eine Phase ist genau ein PR. Phasen laufen sequenziell (PR-1 bis PR-5); keine We
 **Conflicts with:** task-4, task-5
 **Phase:** P1
 **PR:** PR-1
-**Review-Findings:** —
+**Review-Findings:** RVW-2026-12-26-028-1 accepted (minor: _resolve_max_parallel in consistency/spec_plan.py pre-existing and frozen by plan; follow-up advisory) → task-21; RVW-2026-12-26-028-2 accepted (nitpick: rendered wording uses MAX_PARALLEL_AGENTS token alongside concrete ceiling number; prompt semantics clear, cosmetic) → task-21; RVW-2026-12-26-028-3 accepted (nitpick: class-level malformed spawn-limits render fallback; load-time validator rejects malformed configs) → task-21; RVW-2026-12-26-028-4 accepted (minor: existing MAX_PARALLEL_AGENTS variable raw read on unvalidated input; normal load path hard-validated, follow-up advisory) → task-21
 **Verification:** `python3 -m pytest tests/test_local_model_routing_spawn_limits_config.py::test_task_21_spawn_limits_helpers -q` → rot vor Implementierung (`failed`), grün danach (`passed`); `python3 -m pytest tests/test_local_model_routing_spawn_limits_config.py::test_task_21_spawn_limits_validators -q` → rot vor Implementierung (`failed`), grün danach (`passed`); `python3 -m pytest tests/test_local_model_routing_spawn_limits_config.py::test_task_21_spawn_limits_render -q` → rot vor Implementierung (`failed`), grün danach (`passed`); `python3 -m pytest tests/test_local_model_routing_spawn_limits_config.py -q` → alle Tests grün; `python3 scripts/sync.py --validate` → `0 errors`
-- [ ] Step 1: Red tests schreiben: exact `DEFAULT_SPAWN_LIMITS` matrix and `SPAWN_LIMIT_CLASSES`, absent block/class/key → default, explicit `null` stays `None` (never default), explicit int override, `resolve_max_parallel_agents` default 2/1..5/ceiling 5/malformed fallback, effective min formula (default global 2 → nano/fast/free 2, balanced/preferred 2, local/ultra/max/powerful 1; global 5 → nano/fast/free 4, balanced/preferred 3; explicit class null → global; class cap > global accepted/clamped), validator codes for malformed shapes/types incl. bool/0/negative/strings/list/mapping and explicit null acceptance, class cap > global accepted (no load error), `max-parallel-agents.invalid` for 0/6/`"3"`/bool/list and acceptance of absent/1..5/top-level `null`, malformed never raises, base `ORCH_SPAWN_LIMITS_BLOCK` content with all 9 classes/effective values/`unlimited`/configured changes/counter+stop+audit text, `ORCH_SPAWN_LIMITS_CONFIGURED` present+mapping `"true"` vs absent/non-mapping `"false"` (`test_task_21_spawn_limits_helpers`, `test_task_21_spawn_limits_validators`, `test_task_21_spawn_limits_render` und weitere)
-- [ ] Step 2: Roten Lauf beobachten und notieren
-- [ ] Step 3: Konstanten und Resolver-Helfer (`resolve_max_parallel_agents`, `resolve_spawn_limits`, `resolve_effective_spawn_limits`) implementieren
-- [ ] Step 4: `_validate_delegation`-Spawn-Limits-Prüfungen und `_validate_max_parallel_agents` implementieren und in `_validate_config` einhängen
-- [ ] Step 5: `_build_orch_variables` um `ORCH_SPAWN_LIMITS_BLOCK`/`ORCH_SPAWN_LIMITS_CONFIGURED` erweitern, grün beobachten, `python3 scripts/sync.py --validate` ausführen
-- [ ] Step 6: Commit `feat: add spawn limit config helpers and validator`
+- [x] Step 1: Red tests schreiben: exact `DEFAULT_SPAWN_LIMITS` matrix and `SPAWN_LIMIT_CLASSES`, absent block/class/key → default, explicit `null` stays `None` (never default), explicit int override, `resolve_max_parallel_agents` default 2/1..5/ceiling 5/malformed fallback, effective min formula (default global 2 → nano/fast/free 2, balanced/preferred 2, local/ultra/max/powerful 1; global 5 → nano/fast/free 4, balanced/preferred 3; explicit class null → global; class cap > global accepted/clamped), validator codes for malformed shapes/types incl. bool/0/negative/strings/list/mapping and explicit null acceptance, class cap > global accepted (no load error), `max-parallel-agents.invalid` for 0/6/`"3"`/bool/list and acceptance of absent/1..5/top-level `null`, malformed never raises, base `ORCH_SPAWN_LIMITS_BLOCK` content with all 9 classes/effective values/`unlimited`/configured changes/counter+stop+audit text, `ORCH_SPAWN_LIMITS_CONFIGURED` present+mapping `"true"` vs absent/non-mapping `"false"` (`test_task_21_spawn_limits_helpers`, `test_task_21_spawn_limits_validators`, `test_task_21_spawn_limits_render` und weitere)
+- [x] Step 2: Roten Lauf beobachten und notieren
+- [x] Step 3: Konstanten und Resolver-Helfer (`resolve_max_parallel_agents`, `resolve_spawn_limits`, `resolve_effective_spawn_limits`) implementieren
+- [x] Step 4: `_validate_delegation`-Spawn-Limits-Prüfungen und `_validate_max_parallel_agents` implementieren und in `_validate_config` einhängen
+- [x] Step 5: `_build_orch_variables` um `ORCH_SPAWN_LIMITS_BLOCK`/`ORCH_SPAWN_LIMITS_CONFIGURED` erweitern, grün beobachten, `python3 scripts/sync.py --validate` ausführen
+- [x] Step 6: Commit `feat: add spawn limit config helpers and validator`
 
 ## Live-Verifikation
 
@@ -844,6 +846,12 @@ After each task run, record `verified: <command> → <result>` here. Assumed gre
 | P5 | `python3 scripts/consistency-check.py` | 0 errors |
 | P5 | `python3 scripts/check_plan_scope.py --plan docs/plans/2026-12-26-local-model-routing-plan.md --base origin/main --working-tree` | 0 (branch contains declared spec/design/plan artifacts plus task ownership) |
 | P5 | `python3 -m pytest tests/test_local_model_routing_contract_completeness.py -q` | all passed |
+
+### Beobachtete Verifikation P1 (2026-12-26)
+
+- verified: `python3 -m pytest tests/test_local_model_routing_resolver.py tests/test_local_model_routing_local_policy.py tests/test_local_model_routing_schema.py tests/test_local_model_routing_delegation_config.py tests/test_local_model_routing_validation.py tests/test_local_model_routing_spawn_class.py tests/test_local_model_routing_spawn_limits_config.py -q` → `120 passed in 4.43s` (exit 0)
+- verified: `python3 scripts/sync.py --validate` → exit 0, `0 action(s) | 404 unchanged | 56 skipped | 3 warning(s)`, 0 errors
+- P1-Gate: alle P1-Tasks success (task-1 f018205b, task-2 fe576b91, task-3 921456a3, task-4 5f95b9ad, task-5 d2766c29, task-20 b2bd2cc1, task-21 bd3a78de); keine offenen RVW-Befunde; Phase P1 abgeschlossen.
 
 ## Runtime capability probe gate (D4)
 
