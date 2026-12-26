@@ -191,6 +191,118 @@ def resolve_routing_scope(project_config: dict, provider: str) -> dict:
     return scope
 
 
+# Local delegation policy defaults (SPEC-local-model-routing, IC-1; D3/D9/D10).
+_LOCAL_DELEGATION_MODES = frozenset({"off", "allowlist", "all-workers"})
+_LOCAL_DELEGATION_MAX_TASK_SIZES = frozenset({"S", "M"})
+_LOCAL_DELEGATION_ON_ZERO_WRITE = frozenset({"block", "escalate"})
+
+
+def _local_delegation_scopes(
+    project_config: object, provider: str
+) -> tuple[dict, dict]:
+    """Return ``(provider_block, global_block)`` normalized to mappings.
+
+    Non-mapping configs/blocks are treated as absent so the per-key
+    precedence falls through to the next scope/default (never raises).
+    """
+    if not isinstance(project_config, dict):
+        return {}, {}
+    provider_scope = _provider_orchestrator_scope(project_config, provider)
+    global_scope = _orchestrator_block(project_config)
+    provider_block = provider_scope.get("local-delegation")
+    global_block = global_scope.get("local-delegation")
+    return (
+        provider_block if isinstance(provider_block, dict) else {},
+        global_block if isinstance(global_block, dict) else {},
+    )
+
+
+def resolve_local_delegation(project_config: dict, provider: str) -> dict:
+    """Effective ``local-delegation`` policy for ``provider`` (IC-1).
+
+    Per-key precedence: ``orchestrator.provider-overrides.<P>.
+    local-delegation`` > global ``orchestrator.local-delegation`` > default
+    (``mode=off``, ``allowed-roles=[]``, ``max-task-size=None``,
+    ``on-zero-write=block``, ``runtime-instructions=True``). Defensive
+    normalization only: malformed/non-mapping blocks or values never raise.
+
+    D10 ``runtime-instructions``: the first scope in which the key is
+    present decides; a literal boolean keeps its value, any present
+    non-boolean (``"false"``, ``"true"``, 0, 1, null, list, mapping) is
+    fail-closed ``False`` without fall-through; absent in both scopes -> True.
+    """
+    provider_block, global_block = _local_delegation_scopes(
+        project_config, provider
+    )
+
+    def pick(key: str) -> tuple[bool, object]:
+        if key in provider_block:
+            return True, provider_block[key]
+        if key in global_block:
+            return True, global_block[key]
+        return False, None
+
+    _, raw_mode = pick("mode")
+    mode = (
+        raw_mode
+        if isinstance(raw_mode, str) and raw_mode in _LOCAL_DELEGATION_MODES
+        else "off"
+    )
+
+    _, raw_roles = pick("allowed-roles")
+    allowed_roles = (
+        [role for role in raw_roles if isinstance(role, str)]
+        if isinstance(raw_roles, list)
+        else []
+    )
+
+    _, raw_max_task_size = pick("max-task-size")
+    max_task_size = (
+        raw_max_task_size
+        if isinstance(raw_max_task_size, str)
+        and raw_max_task_size in _LOCAL_DELEGATION_MAX_TASK_SIZES
+        else None
+    )
+
+    _, raw_on_zero_write = pick("on-zero-write")
+    on_zero_write = (
+        raw_on_zero_write
+        if isinstance(raw_on_zero_write, str)
+        and raw_on_zero_write in _LOCAL_DELEGATION_ON_ZERO_WRITE
+        else "block"
+    )
+
+    runtime_present, raw_runtime = pick("runtime-instructions")
+    if runtime_present:
+        runtime_instructions = (
+            raw_runtime if isinstance(raw_runtime, bool) else False
+        )
+    else:
+        runtime_instructions = True
+
+    return {
+        "mode": mode,
+        "allowed-roles": allowed_roles,
+        "max-task-size": max_task_size,
+        "on-zero-write": on_zero_write,
+        "runtime-instructions": runtime_instructions,
+    }
+
+
+def resolve_local_workers(project_config: dict, provider: str) -> bool:
+    """True only when provider-scope ``local-workers`` is literal boolean True.
+
+    Reads only ``orchestrator.provider-overrides.<P>.local-workers`` (global
+    placement is a load-time error, IC-3). Defensive normalization: malformed
+    or non-mapping blocks and non-boolean values (``"false"``, ``"true"``,
+    1, 0, null, list, mapping) yield ``False`` and never raise.
+    """
+    if not isinstance(project_config, dict):
+        return False
+    provider_scope = _provider_orchestrator_scope(project_config, provider)
+    return provider_scope.get("local-workers") is True
+
+
 def _normalize_model_choice(entry: object) -> tuple[str, str]:
     """Normalize a ``modelChoice`` (string | ``{model, best_for}``) to a pair."""
     if isinstance(entry, dict):
@@ -811,8 +923,7 @@ def _resolve_model_raw(
     if (
         not tier_or_id
         and role != ORCHESTRATOR_ROLE
-        and _provider_orchestrator_scope(project_config, provider).get("local-workers")
-        is True
+        and resolve_local_workers(project_config, provider)
     ):
         tier_or_id = "local"
         local_workers_path = True

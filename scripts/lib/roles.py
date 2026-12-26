@@ -44,6 +44,8 @@ from .model_resolution import (  # noqa: F401 - re-exported for existing callers
     _warn_unmapped_tier,
     apply_model_format,
     has_routing_effective_tiers,
+    resolve_local_delegation,
+    resolve_local_workers,
     resolve_model,
     resolve_model_collectors,
     resolve_routing_scope,
