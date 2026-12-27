@@ -977,8 +977,15 @@ def _build_context(args, agent_meta_root: Path, log: "SyncLog"):
     # harness is active.
     harness = _resolve_and_guard_harness(args, agent_meta_root, project_root, log)
 
-    config = load_effective_config(
-        config_path, local=not getattr(args, "no_local_config", False), log=log)
+    try:
+        config = load_effective_config(
+            config_path, local=not getattr(args, "no_local_config", False), log=log)
+    except SyncError as exc:
+        # Load-time config validation (e.g. max-parallel-agents.invalid) raises
+        # a catchable SyncError instead of a deep library SystemExit; surface
+        # the same ERROR line + rc 1 at the CLI boundary (PR #1774 cluster D).
+        print(f"ERROR: {config_path}: {exc}", file=sys.stderr)
+        sys.exit(1)
     # IC-17: single ActiveSet per sync, shared with the variable builder (IC-18
     # no. 18) and every other consumer via ctx.active_set. Unknown-role /
     # gate-dropped diagnostics go to the sync log below.

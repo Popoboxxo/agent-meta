@@ -99,8 +99,14 @@ def test_config_validation_warnings_deduped_by_content(tmp_path):
 
     config_path = tmp_path / "project.yaml"
     config_path.write_text("", encoding="utf-8")
-    bad_a = {"max-parallel-agents": "not-an-int"}
-    bad_b = {"max-parallel-agents": "definitely-not-an-int"}
+    # F1 dedup targets the jsonschema WARNING channel. ``max-parallel-agents``
+    # is now a hard load-time SyncError raised before the schema warning block
+    # (PR #1774 cluster D), so it can no longer serve as the warning-only
+    # fixture here. Use a schema-typed field with no hard validator; the two
+    # distinct wrong values produce distinct warning signatures. The dedup
+    # assertions below are unchanged.
+    bad_a = {"debug-mode": "not-a-bool"}
+    bad_b = {"debug-mode": "definitely-not-a-bool"}
 
     sink = io.StringIO()
     with redirect_stderr(sink):

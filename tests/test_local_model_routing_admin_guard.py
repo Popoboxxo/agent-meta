@@ -45,6 +45,7 @@ def _load_admin_server():
 admin_server = _load_admin_server()
 
 from lib.config import _validate_config  # noqa: E402
+from lib.errors import SyncError  # noqa: E402
 
 
 # --------------------------------------------------------------------------- #
@@ -120,13 +121,24 @@ def _candidate_for_section(existing: dict, section: str, data: Any) -> dict:
 
 
 def _cli_error_detail(candidate: dict) -> str:
-    """Run the CLI load-time validator and return its detail (IC-3 parity)."""
+    """Run the CLI load-time validator and return its detail (IC-3 parity).
+
+    Delegation/routing validators still use the collect-and-exit SystemExit
+    channel; the max-parallel-agents validator raises a catchable SyncError
+    instead of a deep SystemExit (PR #1774 cluster D). Both yield the same
+    ``code: message`` detail the admin guard translates to HTTP 400.
+    """
     captured = io.StringIO()
-    with pytest.raises(SystemExit) as excinfo:
+    try:
         with contextlib.redirect_stderr(captured):
             _validate_config(copy.deepcopy(candidate), Path("project.yaml"))
-    assert excinfo.value.code == 1
-    detail = captured.getvalue().strip().replace("ERROR: project.yaml: ", "")
+    except SystemExit as exc:
+        assert exc.code == 1
+        detail = captured.getvalue().strip().replace("ERROR: project.yaml: ", "")
+    except SyncError as exc:
+        detail = str(exc).strip()
+    else:
+        pytest.fail("expected load-time validation to reject the candidate")
     assert detail
     return detail
 

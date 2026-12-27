@@ -3383,14 +3383,20 @@ def _validate_max_parallel_agents(config: dict, config_path: Path) -> None:
         and 1 <= raw <= MAX_PARALLEL_AGENTS_CEILING
     ):
         return
-    print(
-        f"ERROR: {config_path}: max-parallel-agents.invalid: "
+    # Raise a catchable validation error instead of a deep ``sys.exit``.
+    # SystemExit is a BaseException (not Exception), so the old exit killed
+    # in-process pytest (_validate_config) and the admin pre-write guard's
+    # candidate validation instead of being collected/translated. The CLI
+    # load boundary maps SyncError to ERROR + exit 1 and the admin guard
+    # translates it to HTTP 400 (PR #1774 cluster D). The code/message
+    # contract (max-parallel-agents.invalid, range, default, value) is
+    # unchanged; config_path is added by the CLI boundary handler.
+    raise SyncError(
+        f"max-parallel-agents.invalid: "
         f"max-parallel-agents must be an integer in range "
         f"1..{MAX_PARALLEL_AGENTS_CEILING} "
-        f"(default {DEFAULT_MAX_PARALLEL_AGENTS}), got {raw!r}",
-        file=sys.stderr,
+        f"(default {DEFAULT_MAX_PARALLEL_AGENTS}), got {raw!r}"
     )
-    sys.exit(1)
 
 
 def _collect_task_size_errors(block: object, error) -> None:

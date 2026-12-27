@@ -95,11 +95,12 @@ def _no_delegation_error(config, capsys):
     assert capsys.readouterr().err == ""
 
 
-def _max_parallel_errors(config, capsys):
-    with pytest.raises(SystemExit) as excinfo:
+def _max_parallel_errors(config):
+    # PR #1774 cluster D: the validator raises a catchable SyncError instead
+    # of a deep SystemExit; return its message for the existing content checks.
+    with pytest.raises(config_module.SyncError) as excinfo:
         config_module._validate_max_parallel_agents(config, _CONFIG_PATH)
-    assert excinfo.value.code == 1
-    return capsys.readouterr().err
+    return str(excinfo.value)
 
 
 def _class_lines(block: str) -> dict:
@@ -762,27 +763,25 @@ def test_task_21_max_parallel_agents_validator(capsys):
         [], ["2"], {}, {"value": 2}, 2.5,
     )
     for bad in bad_values:
-        stderr = _max_parallel_errors(
-            {"max-parallel-agents": bad}, capsys
-        )
-        prefix = f"ERROR: {_CONFIG_PATH}: max-parallel-agents.invalid: "
-        assert prefix in stderr, (bad, stderr)
-        message = stderr.split("max-parallel-agents.invalid: ", 1)[1]
-        assert "max-parallel-agents" in message
-        assert "1..5" in message
-        assert "default 2" in message
-        assert repr(bad) in message or str(bad) in message, (bad, message)
+        message = _max_parallel_errors({"max-parallel-agents": bad})
+        assert "max-parallel-agents.invalid: " in message, (bad, message)
+        detail = message.split("max-parallel-agents.invalid: ", 1)[1]
+        assert "max-parallel-agents" in detail
+        assert "1..5" in detail
+        assert "default 2" in detail
+        assert repr(bad) in detail or str(bad) in detail, (bad, detail)
 
     # Unconditional in _validate_config, independent of orchestrator and
-    # delegation blocks (no orchestrator key present).
+    # delegation blocks (no orchestrator key present). The in-process channel
+    # is a catchable SyncError, not a deep SystemExit (PR #1774 cluster D); the
+    # CLI load boundary maps it to ERROR + rc 1 and admin to HTTP 400.
     for bad in (6, 0, True, "3"):
-        with pytest.raises(SystemExit) as excinfo:
-            config_module._validate_config({"max-parallel-agents": bad}, _CONFIG_PATH)
-        assert excinfo.value.code == 1
-        stderr = capsys.readouterr().err
-        assert (
-            f"ERROR: {_CONFIG_PATH}: max-parallel-agents.invalid: " in stderr
-        ), (bad, stderr)
+        with pytest.raises(config_module.SyncError) as excinfo:
+            config_module._validate_config(
+                {"max-parallel-agents": bad}, _CONFIG_PATH
+            )
+        message = str(excinfo.value)
+        assert "max-parallel-agents.invalid: " in message, (bad, message)
 
     # Explicit top-level null is accepted by the unconditional validator too.
     config_module._validate_max_parallel_agents(

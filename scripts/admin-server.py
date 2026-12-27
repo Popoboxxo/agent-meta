@@ -8375,6 +8375,7 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             _validate_max_parallel_agents,
             _validate_model_routing,
         )
+        from lib.io import SyncError  # type: ignore[import]
         from lib.providers import load_providers_config
 
         context = self._service_context()
@@ -8392,6 +8393,12 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
                 detail = captured.getvalue().strip()
                 detail = detail.replace("ERROR: project.yaml: ", "")
                 return detail or fallback
+            except SyncError as exc:
+                # Catchable validation channel (e.g. max-parallel-agents.invalid):
+                # the validator raises SyncError instead of a deep SystemExit and
+                # prints no ERROR line, so use the exception text directly. The
+                # caller raises ValueError -> HTTP 400 (PR #1774 cluster D).
+                return str(exc).strip() or fallback
             return None
 
         details = [
