@@ -1762,7 +1762,9 @@ class TestModelsDevDeprecatedFilter(unittest.TestCase):
         self.assertEqual(admin_server.PROVIDER_MODELSDEV_SLUGS.get("commandcode"), "commandcode")
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            handler = _make_models_handler(root, _sample_registry_models())
+            # commandcode is a models.dev source (default disabled, opt-in source-only).
+            project = {"model-catalog": {"source_overrides": {"commandcode": {"enabled": True}}}}
+            handler = _make_models_handler(root, _sample_registry_models(), project=project)
             handler._load_models_dev_data = mock.Mock(  # type: ignore[method-assign]
                 return_value=self._payload_with_deprecated())
             models = handler._models_service()._suggestions_from_models_dev("commandcode")
@@ -3198,6 +3200,177 @@ class TestGetAiProvidersActiveSurface(unittest.TestCase):
                 },
             )
 
+
+
+class TestModelSourcesConfigEndpoints(unittest.TestCase):
+    """PR2 (Wave 2): /api/model-sources config endpoint + config-aware models.dev behavior."""
+
+    def setUp(self) -> None:
+        _reset_models_dev_class_state()
+
+    def tearDown(self) -> None:
+        _reset_models_dev_class_state()
+        admin_server.AdminRequestHandler.config_manager = None  # type: ignore[assignment]
+
+    def _payload(self) -> dict:
+        return {
+            "source": "api",
+            "providers": {
+                "opencode-go": {
+                    "name": "OpenCode Go",
+                    "models": {
+                        "glm-5": {"id": "glm-5", "name": "GLM 5", "cost": {"input": 1, "output": 2}},
+                        "old-model": {"id": "old-model", "name": "Old", "status": "deprecated", "cost": {"input": 1, "output": 2}},
+                    },
+                },
+                "anthropic": {
+                    "name": "Anthropic",
+                    "models": {
+                        "claude-sonnet-4-6": {"id": "claude-sonnet-4-6", "name": "Sonnet 4.6", "cost": {"input": 3, "output": 15}},
+                    },
+                },
+            },
+        }
+
+    def test_get_model_sources_defaults_when_no_project_block(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            handler = _make_models_handler(root, _sample_registry_models())
+            handler.path = "/api/model-sources"
+            captured: dict = {}
+            handler._send_json = mock.Mock(  # type: ignore[method-assign]
+                side_effect=lambda body, status=200: captured.update({"body": body, "status": status}))
+            handler._handle_get_model_sources()
+            self.assertEqual(captured["status"], 200)
+            body = captured["body"]
+            self.assertIs(body["include_deprecated"], False)
+            self.assertIn("opencode-go", body["enabled_sources"])
+            self.assertIn("anthropic", body["enabled_sources"])
+            self.assertIn("commandcode", body["sources"])
+            self.assertNotIn("commandcode", body["enabled_sources"])  # default disabled
+            self.assertEqual(body["unknown_sources"], [])
+            self.assertIn("defaults", body)
+            self.assertIn("framework_sources", body)
+
+    def test_post_model_sources_persists_and_warns_unknown(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            handler = _make_models_handler(root, _sample_registry_models())
+            handler._read_body = mock.Mock(return_value={  # type: ignore[method-assign]
+                "include_deprecated": True,
+                "enabled_sources": ["opencode-go", "commandcode", "unknown-source"],
+                "source_overrides": {"commandcode": {"enabled": True}, "typo": {"enabled": True}},
+            })
+            captured: dict = {}
+            handler._send_json = mock.Mock(  # type: ignore[method-assign]
+                side_effect=lambda body, status=200: captured.update({"body": body, "status": status}))
+            handler._handle_post_model_sources()
+            self.assertEqual(captured["status"], 200)
+            body = captured["body"]
+            self.assertTrue(body["success"])
+            self.assertTrue(body["include_deprecated"])
+            self.assertIn("opencode-go", body["enabled_sources"])
+            self.assertIn("commandcode", body["enabled_sources"])
+            self.assertIn("unknown-source", body["unknown_sources"])
+            self.assertIn("typo", body["unknown_sources"])
+            self.assertTrue(any("unknown-source" in w for w in body["warnings"]))
+
+            # persisted (unknowns ignored, known normalized)
+            project = yaml.safe_load((root / ".meta-config" / "project.yaml").read_text(encoding="utf-8"))
+            mc = project.get("model-catalog", {})
+            self.assertTrue(mc.get("include_deprecated"))
+            self.assertEqual(mc.get("enabled_sources"), ["opencode-go", "commandcode"])
+            self.assertIn("commandcode", (mc.get("source_overrides") or {}))
+            self.assertNotIn("typo", (mc.get("source_overrides") or {}))
+
+    def test_get_models_dev_respects_enabled_sources_and_deprecated_default(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            # disable opencode-go, keep anthropic enabled (explicit allowlist)
+            project = {"model-catalog": {"enabled_sources": ["anthropic"]}}
+            handler = _make_models_handler(root, _sample_registry_models(), project=project)
+            handler._load_models_dev_data = mock.Mock(return_value=self._payload())  # type: ignore[method-assign]
+            captured: dict = {}
+            handler.path = "/api/models-dev"
+            handler._send_json = mock.Mock(  # type: ignore[method-assign]
+                side_effect=lambda body, status=200: captured.update({"body": body, "status": status}))
+            handler._handle_get_models_dev()
+            self.assertEqual(captured["status"], 200)
+            providers = captured["body"]["providers"]
+            self.assertNotIn("opencode-go", providers)  # disabled source
+            self.assertIn("anthropic", providers)
+
+    def test_get_models_dev_include_deprecated_config_override_and_query(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            # config enables include_deprecated
+            project = {"model-catalog": {"include_deprecated": True}}
+            handler = _make_models_handler(root, _sample_registry_models(), project=project)
+            handler._load_models_dev_data = mock.Mock(return_value=self._payload())  # type: ignore[method-assign]
+
+            # default (no query) -> config true => deprecated included
+            captured: dict = {}
+            handler.path = "/api/models-dev?providers=opencode-go"
+            handler._send_json = mock.Mock(  # type: ignore[method-assign]
+                side_effect=lambda body, status=200: captured.update({"body": body, "status": status}))
+            handler._handle_get_models_dev()
+            models = captured["body"]["providers"]["opencode-go"]["models"]
+            self.assertIn("old-model", models)
+
+            # explicit query overrides config
+            captured2: dict = {}
+            handler.path = "/api/models-dev?providers=opencode-go&include_deprecated=0"
+            handler._send_json = mock.Mock(  # type: ignore[method-assign]
+                side_effect=lambda body, status=200: captured2.update({"body": body, "status": status}))
+            handler._handle_get_models_dev()
+            models2 = captured2["body"]["providers"]["opencode-go"]["models"]
+            self.assertNotIn("old-model", models2)
+
+    def test_get_model_suggestions_respects_disabled_modelsdev_source(self) -> None:
+        ai_providers = {"providers": {"Opencode": {"model-tiers": {"balanced": "opencode-go/glm-5"}}}}
+        # disable opencode-go modelsdev source; preference says modelsdev
+        project = {
+            "model-source-preference": {"Opencode": "modelsdev"},
+            "model-catalog": {"enabled_sources": ["anthropic"]},
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            handler = _make_models_handler(root, _sample_registry_models(),
+                                           ai_providers=ai_providers, project=project)
+            handler._load_models_dev_data = mock.Mock(return_value=self._payload())  # type: ignore[method-assign]
+            captured: dict = {}
+            handler.path = "/api/model-suggestions?provider=Opencode"
+            handler._send_json = mock.Mock(  # type: ignore[method-assign]
+                side_effect=lambda body, status=200: captured.update({"body": body, "status": status}))
+            handler._handle_get_model_suggestions()
+            body = captured["body"]
+            # should fall back to registry because modelsdev source is disabled
+            self.assertEqual(body["source"], "registry")
+            ids = [m["id"] for m in body["models"]]
+            self.assertIn("opencode-go/glm-5", ids)
+
+    def test_model_source_preference_endpoints_still_work(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            handler = _make_models_handler(root, _sample_registry_models())
+
+            # POST set
+            handler._read_body = mock.Mock(return_value={"provider": "Opencode", "source": "modelsdev"})  # type: ignore[method-assign]
+            captured: dict = {}
+            handler._send_json = mock.Mock(  # type: ignore[method-assign]
+                side_effect=lambda body, status=200: captured.update({"body": body, "status": status}))
+            handler._handle_post_model_source()
+            self.assertEqual(captured["status"], 200)
+            self.assertTrue(captured["body"]["success"])
+
+            # GET read
+            captured2: dict = {}
+            handler.path = "/api/model-source"
+            handler._send_json = mock.Mock(  # type: ignore[method-assign]
+                side_effect=lambda body, status=200: captured2.update({"body": body, "status": status}))
+            handler._handle_get_model_source()
+            self.assertEqual(captured2["status"], 200)
+            self.assertEqual(captured2["body"]["preferences"].get("Opencode"), "modelsdev")
 
 if __name__ == "__main__":
     unittest.main()
