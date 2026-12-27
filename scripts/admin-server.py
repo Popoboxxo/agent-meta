@@ -316,7 +316,7 @@ PROJECT_WRITABLE_SECTIONS: frozenset[str] = frozenset({
     "admin-ui", "provider-tier-overrides", "project", "dod-preset",
     "rules-preset", "speech-mode", "conventions", "conventions-preset",
     "tier-preset", "se-focus", "ai-providers", "platforms", "provider-options",
-    "provider-isolation", "environments", "model-source-preference",
+    "provider-isolation", "environments", "model-source-preference", "model-catalog",
     "knowledge-engine", "gitignore", "external-skills", "skills-registry",
     "context_file", "context-profile", "project-context-injection", "plugins",
     "repo_containment",

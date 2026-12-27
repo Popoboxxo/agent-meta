@@ -266,3 +266,275 @@ class TestFilterProviderNode:
     def test_non_dict_node_returned_unchanged_no_crash(self, bad_node):
         # Defensive: unverändert / leer, niemals crashen.
         assert mc.filter_modelsdev_provider_node(bad_node) == bad_node
+
+
+# --------------------------------------------------------------------------- #
+# filter_modelsdev_payload (PR2 Wave 1)                                       #
+# --------------------------------------------------------------------------- #
+
+
+class TestFilterModelsdevPayload:
+    def _payload(self) -> dict:
+        return {
+            "providers": {
+                "opencode-go": {
+                    "id": "opencode-go",
+                    "name": "OpenCode Go",
+                    "models": {
+                        "keep": {"id": "keep", "status": "active"},
+                        "old": {"id": "old", "status": "deprecated"},
+                    },
+                },
+                "commandcode": {
+                    "id": "commandcode",
+                    "name": "CommandCode",
+                    "models": {
+                        "m1": {"id": "m1", "status": "active"},
+                        "m2": {"id": "m2", "status": "deprecated"},
+                    },
+                },
+                "anthropic": {
+                    "id": "anthropic",
+                    "name": "Anthropic",
+                    "models": {
+                        "a1": {"id": "a1", "status": "active"},
+                    },
+                },
+            },
+            "meta": {"source": "test"},
+        }
+
+    def test_filters_deprecated_by_default_and_preserves_shape(self):
+        payload = self._payload()
+        result = mc.filter_modelsdev_payload(payload)
+
+        assert set(result["providers"]) == {"opencode-go", "commandcode", "anthropic"}
+        assert set(result["providers"]["opencode-go"]["models"]) == {"keep"}
+        assert set(result["providers"]["commandcode"]["models"]) == {"m1"}
+        assert result["meta"] == {"source": "test"}
+
+    def test_include_deprecated_true_keeps_deprecated_models(self):
+        payload = self._payload()
+        result = mc.filter_modelsdev_payload(payload, include_deprecated=True)
+
+        assert set(result["providers"]["opencode-go"]["models"]) == {"keep", "old"}
+        assert set(result["providers"]["commandcode"]["models"]) == {"m1", "m2"}
+
+    def test_enabled_slugs_filters_provider_nodes(self):
+        payload = self._payload()
+        result = mc.filter_modelsdev_payload(payload, enabled_slugs=["commandcode", "anthropic"])
+
+        assert set(result["providers"]) == {"commandcode", "anthropic"}
+        assert "opencode-go" not in result["providers"]
+        # deprecated still filtered by default
+        assert set(result["providers"]["commandcode"]["models"]) == {"m1"}
+
+    def test_enabled_slugs_empty_means_keep_none(self):
+        payload = self._payload()
+        result = mc.filter_modelsdev_payload(payload, enabled_slugs=[])
+        assert result["providers"] == {}
+
+    def test_no_mutation_of_payload_or_nodes(self):
+        payload = self._payload()
+        snapshot = copy.deepcopy(payload)
+
+        result = mc.filter_modelsdev_payload(payload, enabled_slugs=["opencode-go"])
+
+        assert payload == snapshot
+        assert result is not payload
+        assert result["providers"] is not payload["providers"]
+        assert result["providers"]["opencode-go"] is not payload["providers"]["opencode-go"]
+        assert result["providers"]["opencode-go"]["models"] is not payload["providers"]["opencode-go"]["models"]
+        # original still has deprecated entry
+        assert "old" in payload["providers"]["opencode-go"]["models"]
+
+
+# --------------------------------------------------------------------------- #
+# resolve_model_catalog_config (PR2 Wave 1)                                   #
+# --------------------------------------------------------------------------- #
+
+
+class TestResolveModelCatalogConfig:
+    def test_defaults_when_no_project_block(self, tmp_path):
+        # No config/model-sources.yaml and no project block => built-in defaults.
+        result = mc.resolve_model_catalog_config(tmp_path, project_config={})
+
+        assert result["include_deprecated"] is False
+        sources = result["sources"]
+        assert isinstance(sources, dict)
+        # regression-safe enabled defaults
+        assert sources["opencode-go"]["enabled"] is True
+        assert sources["anthropic"]["enabled"] is True
+        assert sources["google"]["enabled"] is True
+        assert sources["github-copilot"]["enabled"] is True
+        # commandcode is a disabled source (not a provider)
+        assert sources["commandcode"]["enabled"] is False
+        assert sources["commandcode"]["provider"] is None
+        assert sources["commandcode"]["modelsdev_slug"] == "commandcode"
+        assert sources["commandcode"]["kind"] == "modelsdev"
+        # discovery adapter enabled
+        assert sources["openrouter-anthropic"]["enabled"] is True
+        assert sources["openrouter-anthropic"]["kind"] == "discovery_adapter"
+
+    def test_defaults_when_project_config_none(self, tmp_path):
+        result = mc.resolve_model_catalog_config(tmp_path, project_config=None)
+        assert result["include_deprecated"] is False
+        assert result["sources"]["commandcode"]["enabled"] is False
+
+    def test_project_override_wins_include_deprecated(self, tmp_path):
+        project = {"model-catalog": {"include_deprecated": True}}
+        result = mc.resolve_model_catalog_config(tmp_path, project_config=project)
+        assert result["include_deprecated"] is True
+
+    def test_project_source_overrides_merge_and_win(self, tmp_path):
+        project = {
+            "model-catalog": {
+                "source_overrides": {
+                    "commandcode": {"enabled": True, "label": "Custom CommandCode"}
+                }
+            }
+        }
+        result = mc.resolve_model_catalog_config(tmp_path, project_config=project)
+        cc = result["sources"]["commandcode"]
+        assert cc["enabled"] is True
+        assert cc["label"] == "Custom CommandCode"
+        # non-overridden fields preserved
+        assert cc["provider"] is None
+        assert cc["modelsdev_slug"] == "commandcode"
+        assert cc["kind"] == "modelsdev"
+        # other sources unchanged
+        assert result["sources"]["opencode-go"]["enabled"] is True
+
+    def test_unknown_source_ignored_with_warning_no_crash(self, tmp_path):
+        warnings: list[str] = []
+        project = {
+            "model-catalog": {
+                "source_overrides": {
+                    "not-a-real-source": {"enabled": True},
+                    "commandcode": {"enabled": True},
+                }
+            }
+        }
+        result = mc.resolve_model_catalog_config(
+            tmp_path, project_config=project, warn=warnings.append
+        )
+
+        assert "not-a-real-source" not in result["sources"]
+        assert result["sources"]["commandcode"]["enabled"] is True
+        assert any("not-a-real-source" in w for w in warnings)
+
+    def test_enabled_sources_allowlist(self, tmp_path):
+        warnings: list[str] = []
+        project = {
+            "model-catalog": {
+                "enabled_sources": ["opencode-go", "commandcode", "typo-source"]
+            }
+        }
+        result = mc.resolve_model_catalog_config(
+            tmp_path, project_config=project, warn=warnings.append
+        )
+
+        sources = result["sources"]
+        assert sources["opencode-go"]["enabled"] is True
+        assert sources["commandcode"]["enabled"] is True
+        # not listed => disabled
+        assert sources["anthropic"]["enabled"] is False
+        assert sources["google"]["enabled"] is False
+        assert sources["github-copilot"]["enabled"] is False
+        assert sources["openrouter-anthropic"]["enabled"] is False
+        # unknown ignored with warning, no crash
+        assert any("typo-source" in w for w in warnings)
+        assert "typo-source" not in sources
+
+    def test_enabled_sources_empty_list_disables_all(self, tmp_path):
+        project = {"model-catalog": {"enabled_sources": []}}
+        result = mc.resolve_model_catalog_config(tmp_path, project_config=project)
+        assert all(not s["enabled"] for s in result["sources"].values())
+
+    def test_commandcode_disabled_by_default_and_has_null_provider(self, tmp_path):
+        result = mc.resolve_model_catalog_config(tmp_path, project_config={})
+        cc = result["sources"]["commandcode"]
+        assert cc["enabled"] is False
+        assert cc["provider"] is None
+        assert cc["modelsdev_slug"] == "commandcode"
+
+    def test_reads_framework_yaml_when_present(self, tmp_path):
+        cfg_dir = tmp_path / "config"
+        cfg_dir.mkdir(parents=True)
+        (cfg_dir / "model-sources.yaml").write_text(
+            "version: 1\n"
+            "defaults:\n  include_deprecated: true\n"
+            "sources:\n"
+            "  only-one:\n"
+            "    label: Only One\n"
+            "    kind: modelsdev\n"
+            "    modelsdev_slug: only-one\n"
+            "    enabled: true\n",
+            encoding="utf-8",
+        )
+        result = mc.resolve_model_catalog_config(tmp_path, project_config={})
+        assert result["include_deprecated"] is True
+        assert set(result["sources"]) == {"only-one"}
+        assert result["sources"]["only-one"]["enabled"] is True
+
+    def test_malformed_framework_yaml_falls_back_to_builtins(self, tmp_path):
+        cfg_dir = tmp_path / "config"
+        cfg_dir.mkdir(parents=True)
+        (cfg_dir / "model-sources.yaml").write_text(":\n  - [\n", encoding="utf-8")
+        result = mc.resolve_model_catalog_config(tmp_path, project_config={})
+        # fallback to built-ins
+        assert "commandcode" in result["sources"]
+        assert result["include_deprecated"] is False
+
+    def test_project_overrides_unknown_enabled_sources_warns_no_crash(self, tmp_path):
+        warnings: list[str] = []
+        project = {"model-catalog": {"enabled_sources": ["missing-source"]}}
+        result = mc.resolve_model_catalog_config(
+            tmp_path, project_config=project, warn=warnings.append
+        )
+        assert any("missing-source" in w for w in warnings)
+        # known sources disabled because allowlist was present but only unknown
+        assert all(not s["enabled"] for s in result["sources"].values())
+
+
+class TestModelSourceHelpers:
+    def test_modelsdev_slug_for(self):
+        config = {
+            "sources": {
+                "commandcode": {"kind": "modelsdev", "modelsdev_slug": "commandcode"},
+                "openrouter-anthropic": {"kind": "discovery_adapter"},
+            }
+        }
+        assert mc.modelsdev_slug_for("commandcode", config) == "commandcode"
+        assert mc.modelsdev_slug_for("openrouter-anthropic", config) is None
+        assert mc.modelsdev_slug_for("missing", config) is None
+
+    def test_iter_enabled_discovery_sources_filters_by_kind(self):
+        config = {
+            "sources": {
+                "opencode-go": {"kind": "modelsdev", "enabled": True},
+                "anthropic": {"kind": "modelsdev", "enabled": False},
+                "openrouter-anthropic": {"kind": "discovery_adapter", "enabled": True},
+            }
+        }
+        assert [n for n, _ in mc.iter_enabled_discovery_sources(config)] == [
+            "opencode-go",
+            "openrouter-anthropic",
+        ]
+        assert [n for n, _ in mc.iter_enabled_discovery_sources(config, kind="modelsdev")] == [
+            "opencode-go",
+        ]
+        assert [
+            n for n, _ in mc.iter_enabled_discovery_sources(config, kind="discovery_adapter")
+        ] == ["openrouter-anthropic"]
+
+    def test_enabled_modelsdev_slugs_dedupes_and_preserves_order(self):
+        config = {
+            "sources": {
+                "opencode-go": {"kind": "modelsdev", "modelsdev_slug": "opencode-go", "enabled": True},
+                "alias": {"kind": "modelsdev", "modelsdev_slug": "opencode-go", "enabled": True},
+                "commandcode": {"kind": "modelsdev", "modelsdev_slug": "commandcode", "enabled": False},
+                "google": {"kind": "modelsdev", "modelsdev_slug": "google", "enabled": True},
+            }
+        }
+        assert mc.enabled_modelsdev_slugs(config) == ["opencode-go", "google"]

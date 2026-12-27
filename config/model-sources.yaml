@@ -1,0 +1,36 @@
+version: 1
+defaults:
+  include_deprecated: false
+sources:
+  opencode-go:
+    label: "OpenCode Go (models.dev)"
+    kind: modelsdev
+    modelsdev_slug: opencode-go
+    enabled: true
+    discovery_adapter: opencode_go_api
+  anthropic:
+    label: "Anthropic (models.dev / docs)"
+    kind: modelsdev
+    modelsdev_slug: anthropic
+    enabled: true
+    discovery_adapter: anthropic_docs
+  google:
+    label: "Google (models.dev)"
+    kind: modelsdev
+    modelsdev_slug: google
+    enabled: true
+  github-copilot:
+    label: "GitHub Copilot (models.dev)"
+    kind: modelsdev
+    modelsdev_slug: github-copilot
+    enabled: true
+  commandcode:
+    label: "CommandCode (models.dev, nur Modell-Quelle)"
+    kind: modelsdev
+    modelsdev_slug: commandcode
+    enabled: false
+    provider: null
+  openrouter-anthropic:
+    label: "OpenRouter (anthropic)"
+    kind: discovery_adapter
+    enabled: true
