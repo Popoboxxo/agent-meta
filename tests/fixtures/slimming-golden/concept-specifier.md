@@ -1,6 +1,6 @@
 ---
 name: concept-specifier
-version: 1.5.2
+version: 1.6.0
 description: 'Concept to tech spec: interface contracts, data flow, acceptance criteria.
   Does not implement.'
 hint: 'Turn a concept into a technical specification: interface contracts, data flow,
@@ -12,7 +12,7 @@ tools:
 - Glob
 - Grep
 - TodoWrite
-generated-from: 1-generic/concept-specifier.md@1.5.2
+generated-from: 1-generic/concept-specifier.md@1.6.0
 model: claude-sonnet-5
 memory: project
 ---

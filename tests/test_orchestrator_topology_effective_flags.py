@@ -464,6 +464,54 @@ def _strip_delegation_first_deviations(body: str) -> str:
     return _BRIEF_BLOCK_RE.sub("", body)
 
 
+#: D9/D10/D11 (local model routing, task-8/16): unconditional post-baseline
+#: template additions orthogonal to the topology gate. The frozen baseline
+#: goldens replay the pre-topology template and must not be re-pinned, so the
+#: current body is reverted to the baseline shape before comparison.
+_D10_SECTION_RE = re.compile(
+    r"\n\n## 4b\. Runtime local-delegation instructions\n.*?"
+    r"(?=\n\n## 5\. Pre-delegation self-validation gate)",
+    re.S,
+)
+_SPAWN_LIMITS_BLOCK_RE = re.compile(
+    r"\n\n?Spawn-Limits \(per model class;.*?"
+    r"\n- Audit: record spawn-class=<class> [^\n]*",
+    re.S,
+)
+_D9_WRITE_VERIFICATION_RE = re.compile(
+    r"\n\n\*\*Write verification \(D9, unconditional[^\n]*"
+    r"(?:\n\*\*Runtime local instruction pointer:\*\*[^\n]*)?",
+)
+_D9_D11_RECOVERY_RE = re.compile(
+    r"\n\n\*\*Failed write verification \(D9, §6\):\*\*[^\n]*"
+    r"\n\*\*Spawn-limit recovery \(D11; §6 block\):\*\*[^\n]*",
+)
+_D11_SPAWN_COUNTERS_RE = re.compile(
+    r"\n\*\*Spawn counters \(D11, tracker/checkpoint, assignment-scoped\):\*\*\n.*?"
+    r"never auto-proceeding\)\.",
+    re.S,
+)
+_BARRIER_WRITE_PROOF_SENTENCE = (
+    " A report claiming `done`/`success` without write proof (§6) is captured as "
+    "`status: failed` — never as success: it must not enter the status table as "
+    "success, the BARRIER success count, or the success summary"
+)
+_LOCAL_DELEGATION_MENTION_RE = re.compile(
+    r"\n\*\*Local delegation mention:\*\*[^\n]*",
+)
+
+
+def _strip_local_routing_sections(body: str) -> str:
+    """Strip the post-baseline D9/D10/D11 local-routing template additions."""
+    body = _D10_SECTION_RE.sub("", body)
+    body = _D9_WRITE_VERIFICATION_RE.sub("", body)
+    body = _D9_D11_RECOVERY_RE.sub("", body)
+    body = _SPAWN_LIMITS_BLOCK_RE.sub("", body)
+    body = _D11_SPAWN_COUNTERS_RE.sub("", body)
+    body = _LOCAL_DELEGATION_MENTION_RE.sub("", body)
+    return body.replace(_BARRIER_WRITE_PROOF_SENTENCE, "")
+
+
 def _strip_unconditional_after_baseline(body: str) -> str:
     for line in (
         _UNCONDITIONAL_AFTER_BASELINE,
@@ -473,6 +521,7 @@ def _strip_unconditional_after_baseline(body: str) -> str:
         body = body.replace("\n\n" + line, "")
     body = _strip_delegation_first_deviations(body)
     body = _strip_resume_section(body)
+    body = _strip_local_routing_sections(body)
     return _strip_ask_user_guide(body)
 
 

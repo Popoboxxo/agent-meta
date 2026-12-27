@@ -662,3 +662,26 @@ same `git` change.
 `sync.log`, so `agent-meta-manager.md` `2.3.1 -> 2.3.2` points to the command
 output (§5 and the release-checklist step) and moves its two version pins. The
 other goldens, `_GOLDEN_ROLE_COUNT` and the normalization table are unchanged.
+
+## Diff manifest — local model routing (D9/D10/D11 rebaseline, 2026-12-27)
+
+**Reason:** intended template changes from the local model routing feature
+(D9 unconditional write-verification prose, D10 default-ON runtime instruction
+section, D11 default-on spawn-limit block/tracker) plus their template version
+bumps. Four goldens changed:
+
+- `orchestrator.md` `8.21.0 -> 8.22.0`: D10 default-ON §4b runtime
+  local-delegation instructions, unconditional D9 write-verification paragraph
+  and pointer, the §7 step-6 proof sentence, the D11 default-on spawn-limit
+  block and tracker counters, the D9/D10/D11 recovery/audit rows, the §11 local
+  mention and the two frontmatter pins.
+- `ideation.md` `1.15.3 -> 1.16.0`, `concept-specifier.md` `1.5.2 -> 1.6.0`,
+  `concept-architect.md` `1.4.3 -> 1.5.0`: the two version pins only; the
+  threshold placeholders render byte-identically to the previous literals.
+
+The frozen meta tokens, the `model:` pins and the declared normalization
+regions are unchanged. The other 54 goldens, `_GOLDEN_ROLE_COUNT` (58) and the
+normalization table are unchanged. `compact-golden/orchestrator.md` and the
+three equality-compared topology orchestrator goldens were re-pinned for the
+same template changes. `_GOLDEN_CORPUS_SHA256` and the AC-T4 digest were
+re-pinned with the same reason.

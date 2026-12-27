@@ -13,9 +13,11 @@ Covers IC-4/IC-5 of ``SPEC-model-range-960``:
   ``1998619e`` golden (``tests/fixtures/slimming-golden/orchestrator.md``) only
   by explicitly named deltas — the documenting §4 paragraph and the template
   version/wave pins (``8.18.0`` -> ``8.19.0`` for #960, later re-pinned to
-  ``8.21.0`` by the delegation-first and #1004 §7a waves, whose §1a/``Research
-  Brief`` block and resume subsection are reversed before the digest); every
-  other line and the routing detail file stay free of ``model_range``;
+  ``8.22.0`` by the delegation-first, #1004 §7a and D9/D10/D11 local-routing
+  waves, whose §1a/``Research Brief`` block, resume subsection and local
+  routing/write-verification/spawn-limit additions are reversed before the
+  digest); every other line and the routing detail file stay free of
+  ``model_range``;
 * IC-5: with ``model_range`` present the paragraph is unchanged (clamp values
   never enter the template) and the routing detail file carries no
   ``model_range`` line.
@@ -192,6 +194,77 @@ def _revert_resume_wave(text: str) -> str:
     return _RESUME_SECTION_RE.sub("", text)
 
 
+_LOCAL_ROUTING_SECTION_RE = re.compile(
+    r"\n\n## 4b\. Runtime local-delegation instructions\n.*?"
+    r"(?=\n\n## 5\. Pre-delegation self-validation gate)",
+    re.S,
+)
+_SPAWN_LIMITS_BLOCK_RE = re.compile(
+    r"\n+Spawn-Limits \(per model class; global .*?"
+    r"(?=\n\n\*\*Parallel:\*\*|\n\n## 11\. Unknown intent protocol)",
+    re.S,
+)
+_WRITE_VERIFICATION_BLOCK_RE = re.compile(
+    r"\n\n\*\*Write verification \(D9.*?(?=\n\n\*\*Research Brief)",
+    re.S,
+)
+_OLD_BARRIER_STEP6 = (
+    "6. A worker run that ends without its STATUS/RESULT report (empty or "
+    "missing response) counts as `status: failed` — handle it via step 4 / §10 "
+    "(retry budget, then ask `main_chat`)"
+)
+_NEW_BARRIER_STEP6 = (
+    "6. A worker run that ends without its STATUS/RESULT report (empty or "
+    "missing response) counts as `status: failed` A report claiming "
+    "`done`/`success` without write proof (§6) is captured as `status: failed` "
+    "— never as success: it must not enter the status table as success, the "
+    "BARRIER success count, or the success summary — handle it via step 4 / §10 "
+    "(retry budget, then ask `main_chat`)"
+)
+#: The two §10 D9/D11 recovery rows only (not the following Spawn-Limits block).
+_FAILURE_RECOVERY_BLOCK_RE = re.compile(
+    r"\n\n\*\*Failed write verification \(D9, §6\):\*\*[^\n]*"
+    r"\n\*\*Spawn-limit recovery \(D11; §6 block\):\*\*[^\n]*",
+)
+_LOCAL_MENTION_RE = re.compile(
+    r"\n\n\*\*Local delegation mention:\*\*.*?"
+    r"(?=\n\n## 12\. Few-shot patterns)",
+    re.S,
+)
+_SPAWN_COUNTERS_RE = re.compile(
+    r"\n\*\*Spawn counters \(D11, tracker/checkpoint, assignment-scoped\):\*\*.*?"
+    r"(?=\n\n\*\*Completion)",
+    re.S,
+)
+
+
+def _revert_local_routing_wave(text: str) -> str:
+    """Reverse the post-#960 D9/D10/D11 orchestrator text for the AC-1 pin.
+
+    The local-model-routing write bumps the template to 8.22.0 and adds
+    unconditional/ default-on orchestrator blocks (§4b runtime local-delegation
+    instructions, the §6 spawn-limit block, the §6 D9 write verification and
+    pointer, the §7 step-6 proof sentence, the §10 recovery rows, the §11 local
+    mention and the output-contract spawn counters). They are orthogonal to
+    ``model_range`` and undone here instead of re-pinning the frozen
+    ``1998619e`` digest.
+    """
+    text = _LOCAL_ROUTING_SECTION_RE.sub("", text)
+    text, spawn_limits_removed = _SPAWN_LIMITS_BLOCK_RE.subn("", text)
+    assert spawn_limits_removed == 2, (
+        f"expected both Spawn-Limits blocks, got {spawn_limits_removed}"
+    )
+    text = _WRITE_VERIFICATION_BLOCK_RE.sub("", text)
+    assert _NEW_BARRIER_STEP6 in text, "D9 write-proof step 6 sentence missing"
+    text = text.replace(_NEW_BARRIER_STEP6, _OLD_BARRIER_STEP6, 1)
+    text, recovery_rows_removed = _FAILURE_RECOVERY_BLOCK_RE.subn("", text)
+    assert recovery_rows_removed == 1, (
+        f"expected the two §10 D9/D11 recovery rows once, got {recovery_rows_removed}"
+    )
+    text = _LOCAL_MENTION_RE.sub("", text)
+    return _SPAWN_COUNTERS_RE.sub("", text)
+
+
 def _routing_detail_lines(config: dict, project_root: Path) -> list[str]:
     """Render the routing detail file for *config* and return its lines."""
     project_root.mkdir(parents=True, exist_ok=True)
@@ -280,8 +353,9 @@ def test_without_model_range_only_the_two_named_ac1_deltas(tmp_path):
     1. the documenting §4 paragraph ``Model range (Taskgröße → Tier-Klammer)``,
        rendered unconditionally — present exactly once;
     2. the template version line (``8.18.0`` -> ``8.19.0`` at the #960 wave;
-       the current golden is re-pinned to ``8.21.0`` by the later
-       delegation-first and #1004 §7a waves, which are reversed below).
+       the current golden is re-pinned to ``8.22.0`` by the later
+       delegation-first, #1004 §7a and D9/D10/D11 local-routing waves, which
+       are reversed below).
 
     Every other line stays byte-identical to the frozen ``1998619e`` golden,
     and no line outside the paragraph — nor the routing detail file — mentions
@@ -309,14 +383,15 @@ def test_without_model_range_only_the_two_named_ac1_deltas(tmp_path):
     _paragraph_line(golden)
 
     # Exception 2: the template version line and the pin derived from it.
-    assert _pin_value(golden, "version") == "8.21.0"
-    assert _pin_value(golden, "generated-from").endswith("/orchestrator.md@8.21.0")
+    assert _pin_value(golden, "version") == "8.22.0"
+    assert _pin_value(golden, "generated-from").endswith("/orchestrator.md@8.22.0")
 
     # Everything else: byte-identical to the frozen pre-#960 golden once the
     # #960 deltas and the later waves are reversed (paragraph dropped,
     # delegation-first §1a/Research Brief reverted, §7a resume subsection
     # reverted, pins ported back to 8.18.0).
     without_deltas = _with_version_pin(_without_paragraph(golden), "8.18.0")
+    without_deltas = _revert_local_routing_wave(without_deltas)
     without_deltas = _revert_delegation_first_wave(without_deltas)
     without_deltas = _revert_resume_wave(without_deltas)
     digest = hashlib.sha256(without_deltas.encode("utf-8")).hexdigest()
@@ -355,8 +430,8 @@ def test_model_range_present_leaves_paragraph_unchanged_and_detail_clean(tmp_pat
     assert all("model_range" not in line for line in detail_lines)
 
 
-def test_orchestrator_version_bumped_to_8_21_0():
+def test_orchestrator_version_bumped_to_8_22_0():
     frontmatter = _TEMPLATE.read_text(encoding="utf-8").split("\n---", 1)[0]
     match = re.search(r'^version:\s*"?([^"\n]+)"?', frontmatter, re.MULTILINE)
     assert match, "orchestrator template has no frontmatter version"
-    assert match.group(1) == "8.21.0"
+    assert match.group(1) == "8.22.0"

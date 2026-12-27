@@ -180,12 +180,18 @@ _ALLOWED_KEYS = frozenset({
 #:   overrides the global isolation deny). The v1 orchestrator render loses its
 #:   ``read: allow`` line and moves with the transform, not the template body;
 #:   the v2-strip-map independence guard stays green (no map leakage).
+#: - 8.22.0 (`52359fe0…`): local model routing adds the default-ON §4b
+#:   runtime local-delegation instructions, the unconditional D9 write
+#:   verification and pointer, the default-on D11 spawn-limit block and tracker
+#:   counters, the D9/D10/D11 recovery rows and the §11 local mention, and
+#:   bumps the version (Minor). The v1 render moves with the blocks and the
+#:   pin; the v2-strip-map independence guard stays green (no map leakage).
 #:
 #: The leak question is answered separately and mechanically by
 #: `test_ac1464_6_v1_render_is_independent_of_the_v2_strip_map` — that test is
 #: the AC-6/R3 guard, so a red digest here is not evidence of a leak.
 _V1_ORCHESTRATOR_SHA256 = (
-    "07ff056223f0817a57ce34444db1e678247a6e1c822d4c1aa358bf1cd84e9a6e"
+    "52359fe0e32232f6f4a1bbe1cbcbf185724cf57b9d5186dc513e7d7f5aa0af08"
 )
 
 
@@ -343,7 +349,7 @@ def test_ac1464_5_prompt_mode_appears_exactly_where_the_template_has_it(tmp_path
 
 
 def test_ac1464_6_v1_render_is_byte_frozen(tmp_path):
-    """AC-6: the v1 render is pinned for the CURRENT template state (8.21.0).
+    """AC-6: the v1 render is pinned for the CURRENT template state (8.22.0).
 
     Read the failure message as two questions, in this order:
 

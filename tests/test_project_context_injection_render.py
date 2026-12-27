@@ -947,8 +947,10 @@ def test_all_prose_matches_golden(tmp_path):
 #: the legitimate rebaseline lands in the same commit as the change that
 #: causes it, so a `base..HEAD` diff cannot distinguish an approved rebaseline
 #: from later drift. A content pin keeps the guard meaningful in both layouts.
-# Latest advance: slimming-golden README recipe only; no golden output byte changed.
-_GOLDEN_CORPUS_SHA256 = "b0b7344a508eb9aa41cfb9ca930db8ccaa4faaebe1349160f337d3815e7d7b22"
+# Latest advance: local model routing D9/D10/D11 rebaseline (orchestrator 8.22.0,
+# ideation 1.16.0, concept-specifier 1.6.0, concept-architect 1.5.0) plus the
+# equivalence-harness reason log and the golden README manifest entry.
+_GOLDEN_CORPUS_SHA256 = "47cc7a694d37d118918c86f676e79891e01c19ec3f178266df0e6ff116046b62"
 
 
 def _golden_corpus_paths():
@@ -1121,9 +1123,14 @@ def test_golden_gate_file_untouched_by_this_issue():
     ``agent-meta-manager`` golden and its README manifest entry are rebaselined,
     so the corpus pin follows ``714c50e2..`` -> ``435dca8e..``.
 
-    Latest advance: the equivalence harness renders from the pinned
-    ``tests/fixtures/golden-config`` instead of the live project config;
-    no golden fixture byte changed.
+    Local model routing (D9/D10/D11 rebaseline): the orchestrator golden
+    gains the default-ON §4b runtime local-delegation instructions, the
+    unconditional D9 write verification/pointer, the default-on D11
+    spawn-limit block and tracker counters, the D9/D10/D11 recovery rows and
+    the §11 local mention; the ideation/concept-specifier/concept-architect
+    goldens move by their version pins only, plus the equivalence-harness
+    reason log and the golden README manifest entry, so the corpus pin
+    follows ``435dca8e..`` -> ``47cc7a69..``.
     """
     actual = _golden_corpus_digest()
     assert actual == _GOLDEN_CORPUS_SHA256, (

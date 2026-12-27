@@ -6025,10 +6025,15 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # and compact-golden re-pinned 3ac0e9b0.. -> 18d6d5ec.. (gate-card version line).
 # Issue #1742 (.gitignore entry for user backups, commands-section wording):
 # ac01-baseline re-pinned 7ef380b3.. -> 595525f3... Log: tests/test_ac01_render_identity.py.
+# Local model routing (D9/D10/D11, orchestrator 8.22.0, ideation 1.16.0,
+# concept-specifier 1.6.0, concept-architect 1.5.0): ac01-baseline, slimming-golden
+# and compact-golden re-pinned from the fixture bytes with `_fixture_tree_sha256`
+# (ac01 2e2b369a.. -> dc3e5f45.., slimming 5f33ac87.. -> 8e384230.., compact
+# 18d6d5ec.. -> 2311255e..). Log: tests/test_ac01_render_identity.py.
 _FIXTURE_TREES = {
-    "ac01-baseline": "2e2b369a230196ba9e53ed9d07bfc7bee696ebc3f7cba546eb6da79c944e6a42",
-    "slimming-golden": "5f33ac87b6def8d410e29c840219482fe16039b821b1255d02180d255d0044f7",
-    "compact-golden": "18d6d5ec701533b257e879116cd9b01766174fb16646da00086a82c1c1b81373",
+    "ac01-baseline": "dc3e5f45f98032369bcfca05a8de6b3fd61af5e32c4c397a44d73684c328f46d",
+    "slimming-golden": "8e384230c4f9867e240c5a7c17f960e922cc5c2faa07b3aadcd75f7866d704e4",
+    "compact-golden": "2311255e7016c6c857701e1f4eb469a5badd43ee921146b5329213544f823e9c",
 }
 
 

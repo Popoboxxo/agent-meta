@@ -291,3 +291,16 @@ that one rendered line per file (`_wf-orchestrator-reference.md` ->
 `.agent-meta/agents/1-generic/_wf-orchestrator-reference.md`). The
 masked-baseline fixtures are untouched: `_strip_resume_section` removes the
 whole subsection, prefix included.
+
+Rebaseline (local model routing D9/D10/D11, 2026-12-27):
+`agents/1-generic/orchestrator.md` 8.21.0 -> 8.22.0 adds the D10 default-ON
+§4b runtime local-delegation instructions, the unconditional D9 write
+verification and pointer, the D11 default-on spawn-limit block and tracker
+counters, the D9/D10/D11 recovery rows and the §11 local mention. The three
+equality-compared orchestrator goldens (`orchestrator.declared-primary.md`,
+`orchestrator.declared-subagent.md`, `orchestrator.derived-primary.opencode.md`)
+were regenerated via `render_orchestrator`; the diff is exactly those additions
+plus the release pins (and the Opencode provenance comment). The
+masked-baseline comparisons (`orchestrator.unset-derived-subagent.*`) keep their
+frozen 8.11.1 pins and their bytes. The same change also adds the 42 task-3
+local-routing schema property paths to `schema-property-paths.json`.

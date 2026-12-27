@@ -1278,6 +1278,7 @@ from test_orchestrator_topology_effective_flags import (  # noqa: E402
     _provenance_pins,
     _split_frontmatter,
     _strip_ask_user_guide,
+    _strip_local_routing_sections,
     _strip_resume_section,
     render_orchestrator,
 )
@@ -1386,6 +1387,10 @@ def _without_unconditional_after_baseline(text: str) -> str:
     # (gated by the spec/plan workflow, orthogonal to topology), so it is
     # stripped here too instead of re-pinning the frozen baseline replay.
     text = _strip_resume_section(text)
+    # D9/D10/D11 local-routing additions (task-8/16) are unconditional and
+    # orthogonal to the topology gate: strip them from the current body like
+    # the #1004 resume subsection instead of re-pinning the frozen baseline.
+    text = _strip_local_routing_sections(text)
     return _strip_ask_user_guide(text)
 
 

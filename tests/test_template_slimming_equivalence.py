@@ -594,6 +594,21 @@ Golden rebaseline log (the frozen set is edited only with a documented reason):
   and single-tag push; no other golden or normalization entry changed (diff
   manifest entry in ``tests/fixtures/slimming-golden/README.md``).
 
+* Local model routing (D9/D10/D11, 2026-12-27, ``feat/local-model-routing``;
+  ``orchestrator.md 8.21.0 -> 8.22.0``, ``ideation.md 1.15.3 -> 1.16.0``,
+  ``concept-specifier.md 1.5.2 -> 1.6.0``, ``concept-architect.md 1.4.3 ->
+  1.5.0``): ``orchestrator.md`` gains the D10 default-ON §4b runtime
+  local-delegation instructions, the unconditional D9 write-verification
+  paragraph and pointer, the §7 step-6 proof sentence, the D11 default-on
+  spawn-limit block and tracker counters, the D9/D10/D11 recovery rows, the §11
+  local mention and its two version pins; the three role-level goldens move by
+  their version pins only (threshold placeholders render byte-identical
+  defaults). The frozen meta tokens, ``model:`` pins and normalization regions
+  are untouched. The other 54 goldens, ``_GOLDEN_ROLE_COUNT`` (58) and the
+  normalization table are unchanged. ``_GOLDEN_CORPUS_SHA256`` and the AC-T4
+  digest follow (diff manifest entry in
+  ``tests/fixtures/slimming-golden/README.md``).
+
 The gate is network-free, writes nothing into the repository (the render target
 is a pytest ``tmp_path``) and renders the corpus once per module (~5s).
 """

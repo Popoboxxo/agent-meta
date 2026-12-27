@@ -2038,6 +2038,23 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
   (``92d36c4c..`` -> ``ab51bcd1..``); ``slimming-golden`` unchanged,
   ``compact-golden`` follows the rule line (see ``tests/test_gate_card_compact.py``).
 
+- Local model routing (D9/D10/D11, 2026-12-27, ``feat/local-model-routing``,
+  orchestrator 8.22.0, ideation 1.16.0, concept-specifier 1.6.0,
+  concept-architect 1.5.0): rebaseline after the P2 template changes -- **40 of
+  1384 hashes moved; 0 added/removed** (the orchestrator/ideation/
+  concept-specifier/concept-architect entries of every provider). The
+  orchestrator diff is the D10 default-ON §4b runtime local-delegation
+  instructions, the unconditional D9 write-verification paragraph/pointer and
+  §7 step-6 proof sentence, the D11 default-on spawn-limit block and tracker
+  counters, the D9/D10/D11 recovery/audit/stop text and the §11 local mention
+  plus the version pins; the other three templates move by their version pins
+  only (threshold placeholders render byte-identical defaults). Manifest
+  regenerated with this harness's own ``--write`` helper; ``AC01_EXCEPTIONS``
+  is NOT extended. ``slimming-golden``/``compact-golden``/``topology-golden``
+  orchestrator goldens and the three bumped-version slimming goldens were
+  re-pinned for the same reason (AC 64/77/88); the AC-T4 digest of the
+  fixture trees follows in ``tests/test_opencode_v2_surface.py``.
+
 Run: python -m pytest tests/test_ac01_render_identity.py -q
 """
 
