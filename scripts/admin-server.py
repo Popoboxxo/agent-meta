@@ -82,6 +82,11 @@ from lib.discovery import (  # noqa: E402
 )
 from lib.http_origin import OriginRejected, check_origin_host  # noqa: E402
 from lib.io import yaml_safe_load  # noqa: E402
+from lib.model_catalog import (  # noqa: E402
+    filter_modelsdev_provider_node,
+    is_deprecated_model,
+    model_status,
+)
 from lib.viz import append_event  # noqa: E402
 
 # --------------------------------------------------------------------------- #
@@ -228,7 +233,15 @@ def _derive_modelsdev_slugs() -> dict[str, str]:
     return slugs
 
 
-PROVIDER_MODELSDEV_SLUGS: dict[str, str] = _derive_modelsdev_slugs()
+# Source-only models.dev slugs (no ai-providers.yaml provider entry, no tiers/roles).
+# Data-only mapping; not a provider and no tier/role mapping.
+SOURCE_ONLY_MODELSDEV_SLUGS: dict[str, str] = {
+    "commandcode": "commandcode",
+}
+PROVIDER_MODELSDEV_SLUGS: dict[str, str] = {
+    **_derive_modelsdev_slugs(),
+    **SOURCE_ONLY_MODELSDEV_SLUGS,
+}
 
 # Serializes the atomic invalidation of the models.dev caches across the two
 # refresh routes (issue #1609, IC-3/RVW-04). The fetch that follows runs
@@ -4868,7 +4881,7 @@ class ModelsService:
         if ids_by_provider is None:
             ids_by_provider = self._registry_model_ids_by_provider()
         return resolve_registry_model_id(ids_by_provider, provider_slug, raw_id)
-    def _suggestions_from_models_dev(self, provider_name: str) -> list[dict]:
+    def _suggestions_from_models_dev(self, provider_name: str, *, include_deprecated: bool = False) -> list[dict]:
         """models.dev-sourced model suggestions for ``provider_name``.
 
         Returns ``[]`` for providers without a models.dev catalog slug.
@@ -4896,8 +4909,16 @@ class ModelsService:
             raw_id = m.get("id")
             if not raw_id:
                 continue
+            if not include_deprecated and is_deprecated_model(m):
+                continue
             suggestion_id = self._resolve_registry_model_id(slug, str(raw_id), ids_by_provider)
-            out.append({"id": suggestion_id, "name": m.get("name") or raw_id, "provider": slug})
+            out.append({
+                "id": suggestion_id,
+                "name": m.get("name") or raw_id,
+                "provider": slug,
+                "status": model_status(m),
+                "deprecated": is_deprecated_model(m),
+            })
         return out
     # ------------------------------------------------------------------ #
     # Provider catalog (issue #1609, IC-3)                               #
@@ -5163,7 +5184,7 @@ class ModelsService:
             }
 
     def _suggestions_from_catalog(
-        self, provider_name: str, catalog: dict[str, Any] | None = None
+        self, provider_name: str, catalog: dict[str, Any] | None = None, *, include_deprecated: bool = False
     ) -> list[dict]:
         """Union model suggestions from the provider catalog (AC3/IC-3).
 
@@ -5171,8 +5192,9 @@ class ModelsService:
         provider the suggestions are the union of models.dev, the runtime probe
         and the configured provider API — that is what the runtime can actually
         execute, and new models must reach every dropdown without a reload.
-        ``hidden``/deprecated entries are filtered and
-        ``context_length``/``minimum_plan`` ride along for the UI.
+        ``hidden`` entries are always filtered; deprecated entries are filtered
+        unless ``include_deprecated`` is set. ``context_length``/``minimum_plan``
+        ride along for the UI.
 
         A provider whose registry predates the catalog keys (no live source
         configured) keeps the models.dev-only result; an empty return value is
@@ -5191,13 +5213,15 @@ class ModelsService:
             # Legacy registry without `catalog-sources`: keep the previous
             # models.dev-only behaviour instead of surfacing static tier ids as
             # if they were live catalog entries.
-            return self._suggestions_from_models_dev(provider_name)
+            return self._suggestions_from_models_dev(provider_name, include_deprecated=include_deprecated)
         out: list[dict] = []
         seen: set[str] = set()
         for entry in catalog.get("models") or []:
             if not isinstance(entry, Mapping):
                 continue
-            if entry.get("hidden") or entry.get("deprecated"):
+            if entry.get("hidden"):
+                continue
+            if not include_deprecated and entry.get("deprecated"):
                 continue
             model_id = entry.get("id")
             if not model_id or model_id in seen:
@@ -5207,6 +5231,8 @@ class ModelsService:
                 "id": model_id,
                 "name": entry.get("name") or model_id,
                 "provider": entry.get("provider") or "",
+                "status": str(entry.get("status") or ("deprecated" if entry.get("deprecated") else "")),
+                "deprecated": bool(entry.get("deprecated")),
             }
             if entry.get("context_length") is not None:
                 item["context_length"] = entry["context_length"]
@@ -6596,7 +6622,11 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
 
     def _handle_get_models_dev(self) -> None:
         try:
-            raw = self._models_service()._load_models_dev_data()
+            parsed = urlparse(self.path)
+            qs = parse_qs(parsed.query)
+            raw_include = (qs.get("include_deprecated", [""])[0] or "").strip().lower()
+            include_deprecated = raw_include in {"1", "true", "yes", "on"}
+            raw = self._load_models_dev_data()
             data = dict(raw)
             providers = self._models_service()._apply_pricing_overlay(dict(raw.get("providers", {})))
             # Optional: filter to specific providers via ?providers=a,b,c.
@@ -6604,15 +6634,45 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             # overlay overrides) are resolved against the full catalog —
             # filtering first would make a curated key look "unmatched" and
             # get miscategorized.
-            parsed = urlparse(self.path)
-            qs = parse_qs(parsed.query)
             provider_filter = qs.get('providers', [None])[0]
             if provider_filter:
                 requested = {p.strip() for p in provider_filter.split(',') if p.strip()}
                 if requested:
                     providers = {k: v for k, v in providers.items() if k in requested}
                     data['_filtered'] = True
-            data['providers'] = providers
+            # Filter deprecated models by default (include_deprecated=1 opts in).
+            # Copy nodes so the class-level cache is never mutated.
+            filtered: dict[str, Any] = {}
+            for slug, node in providers.items():
+                filtered_node = filter_modelsdev_provider_node(
+                    node, include_deprecated=include_deprecated
+                )
+                if isinstance(filtered_node, dict):
+                    models = filtered_node.get("models")
+                    if isinstance(models, dict):
+                        annotated: dict[str, Any] = {}
+                        for mid, entry in models.items():
+                            if isinstance(entry, dict):
+                                item = dict(entry)
+                                item["status"] = model_status(entry)
+                                item["deprecated"] = is_deprecated_model(entry)
+                                annotated[mid] = item
+                            else:
+                                annotated[mid] = entry
+                        filtered_node["models"] = annotated
+                    elif isinstance(models, list):
+                        annotated_list: list[Any] = []
+                        for entry in models:
+                            if isinstance(entry, dict):
+                                item = dict(entry)
+                                item["status"] = model_status(entry)
+                                item["deprecated"] = is_deprecated_model(entry)
+                                annotated_list.append(item)
+                            else:
+                                annotated_list.append(entry)
+                        filtered_node["models"] = annotated_list
+                filtered[slug] = filtered_node
+            data['providers'] = filtered
             return self._send_json(data)
         except Exception as exc:  # noqa: BLE001
             status, body = self._handle_error(exc, "ERR_MODELS_DEV")
@@ -7192,6 +7252,8 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         try:
             qs = parse_qs(urlparse(self.path).query)
             provider = (qs.get("provider", [""])[0] or "").strip()
+            raw_include = (qs.get("include_deprecated", [""])[0] or "").strip().lower()
+            include_deprecated = raw_include in {"1", "true", "yes", "on"}
             if not provider:
                 return self._send_json({"error": "provider query param required"}, status=400)
             service = self._models_service()
@@ -7224,7 +7286,7 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             # models.dev-only path there and falls back to the registry below.
             models: list[dict] = []
             if source == "modelsdev":
-                models = service._suggestions_from_catalog(provider, catalog_row or {})
+                models = service._suggestions_from_catalog(provider, catalog_row or {}, include_deprecated=include_deprecated)
             if not models:
                 # Union unavailable (network failure, no catalog entry) or a
                 # registry-only provider: serve the registry suggestions.

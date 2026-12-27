@@ -1677,6 +1677,167 @@ class TestMixedConventionRegistryResolution(unittest.TestCase):
             self.assertEqual(models["claude-opus-5"]["output_cost"], 35.0)
 
 
+class TestModelsDevDeprecatedFilter(unittest.TestCase):
+    """PR1: deprecated models.dev entries hidden by default; commandcode source slug."""
+
+    def setUp(self) -> None:
+        _reset_models_dev_class_state()
+
+    def tearDown(self) -> None:
+        _reset_models_dev_class_state()
+        admin_server.AdminRequestHandler.config_manager = None  # type: ignore[assignment]
+
+    def _payload_with_deprecated(self) -> dict:
+        return {
+            "source": "api",
+            "providers": {
+                "opencode-go": {
+                    "name": "OpenCode Go",
+                    "models": {
+                        "glm-5": {"id": "glm-5", "name": "GLM 5", "status": "active",
+                                  "cost": {"input": 0.0, "output": 0.0}},
+                        "old-model": {"id": "old-model", "name": "Old Model",
+                                      "status": "deprecated", "cost": {"input": 1.0, "output": 2.0}},
+                        "beta-model": {"id": "beta-model", "name": "Beta Model",
+                                       "status": "beta", "cost": {"input": 1.0, "output": 2.0}},
+                        "no-status": {"id": "no-status", "name": "No Status",
+                                      "cost": {"input": 0.0, "output": 0.0}},
+                    },
+                },
+                "commandcode": {
+                    "name": "CommandCode",
+                    "models": {
+                        "cc-model": {"id": "cc-model", "name": "CC Model",
+                                     "status": "active", "cost": {"input": 0.0, "output": 0.0}},
+                        "cc-old": {"id": "cc-old", "name": "CC Old",
+                                   "status": "deprecated", "cost": {"input": 0.0, "output": 0.0}},
+                    },
+                },
+            },
+            "models": {},
+        }
+
+    def test_suggestions_default_excludes_deprecated(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            handler = _make_models_handler(root, _sample_registry_models())
+            handler._load_models_dev_data = mock.Mock(  # type: ignore[method-assign]
+                return_value=self._payload_with_deprecated())
+            models = handler._models_service()._suggestions_from_models_dev("Opencode")
+            ids = [m["id"] for m in models]
+            self.assertIn("opencode-go/glm-5", ids)
+            self.assertIn("opencode-go/beta-model", ids)
+            self.assertIn("opencode-go/no-status", ids)
+            self.assertNotIn("opencode-go/old-model", ids)
+
+    def test_suggestions_include_deprecated_true(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            handler = _make_models_handler(root, _sample_registry_models())
+            handler._load_models_dev_data = mock.Mock(  # type: ignore[method-assign]
+                return_value=self._payload_with_deprecated())
+            models = handler._models_service()._suggestions_from_models_dev(
+                "Opencode", include_deprecated=True)
+            ids = [m["id"] for m in models]
+            self.assertIn("opencode-go/old-model", ids)
+            old = next(m for m in models if m["id"] == "opencode-go/old-model")
+            self.assertTrue(old.get("deprecated"))
+            self.assertEqual(old.get("status"), "deprecated")
+            active = next(m for m in models if m["id"] == "opencode-go/glm-5")
+            self.assertFalse(active.get("deprecated"))
+
+    def test_suggestions_items_expose_status_and_deprecated(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            handler = _make_models_handler(root, _sample_registry_models())
+            handler._load_models_dev_data = mock.Mock(  # type: ignore[method-assign]
+                return_value=self._payload_with_deprecated())
+            models = handler._models_service()._suggestions_from_models_dev("Opencode")
+            for item in models:
+                self.assertIn("status", item)
+                self.assertIn("deprecated", item)
+                self.assertFalse(item["deprecated"])
+
+    def test_commandcode_source_slug_resolves_suggestions(self) -> None:
+        self.assertEqual(admin_server.PROVIDER_MODELSDEV_SLUGS.get("commandcode"), "commandcode")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            handler = _make_models_handler(root, _sample_registry_models())
+            handler._load_models_dev_data = mock.Mock(  # type: ignore[method-assign]
+                return_value=self._payload_with_deprecated())
+            models = handler._models_service()._suggestions_from_models_dev("commandcode")
+            ids = [m["id"] for m in models]
+            self.assertIn("cc-model", ids)
+            self.assertNotIn("cc-old", ids)
+
+    def test_get_models_dev_filters_response_not_cache(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            handler = _make_models_handler(root, _sample_registry_models())
+            payload = self._payload_with_deprecated()
+            handler._load_models_dev_data = mock.Mock(  # type: ignore[method-assign]
+                return_value=payload)
+            captured: dict = {}
+            handler.path = "/api/models-dev?providers=opencode-go"
+            handler._send_json = mock.Mock(  # type: ignore[method-assign]
+                side_effect=lambda body, status=200: captured.update({"body": body, "status": status}))
+            handler._handle_get_models_dev()
+            self.assertEqual(captured["status"], 200)
+            models = captured["body"]["providers"]["opencode-go"]["models"]
+            self.assertIn("glm-5", models)
+            self.assertNotIn("old-model", models)
+            self.assertIn("old-model", payload["providers"]["opencode-go"]["models"])
+
+    def test_get_models_dev_include_deprecated_query(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            handler = _make_models_handler(root, _sample_registry_models())
+            handler._load_models_dev_data = mock.Mock(  # type: ignore[method-assign]
+                return_value=self._payload_with_deprecated())
+            captured: dict = {}
+            handler.path = "/api/models-dev?providers=opencode-go&include_deprecated=1"
+            handler._send_json = mock.Mock(  # type: ignore[method-assign]
+                side_effect=lambda body, status=200: captured.update({"body": body, "status": status}))
+            handler._handle_get_models_dev()
+            models = captured["body"]["providers"]["opencode-go"]["models"]
+            self.assertIn("old-model", models)
+            self.assertTrue(models["old-model"].get("deprecated"))
+
+    def test_get_model_suggestions_passes_include_deprecated(self) -> None:
+        ai_providers = {"providers": {"Opencode": {"model-tiers": {"balanced": "opencode-go/glm-5"}}}}
+        project = {"model-source-preference": {"Opencode": "modelsdev"}}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            handler = _make_models_handler(root, _sample_registry_models(),
+                                           ai_providers=ai_providers, project=project)
+            handler._load_models_dev_data = mock.Mock(  # type: ignore[method-assign]
+                return_value=self._payload_with_deprecated())
+            captured: dict = {}
+            handler.path = "/api/model-suggestions?provider=Opencode&include_deprecated=true"
+            handler._send_json = mock.Mock(  # type: ignore[method-assign]
+                side_effect=lambda body, status=200: captured.update({"body": body, "status": status}))
+            handler._handle_get_model_suggestions()
+            ids = [m["id"] for m in captured["body"]["models"]]
+            self.assertIn("opencode-go/old-model", ids)
+
+    def test_get_model_suggestions_default_filters_deprecated(self) -> None:
+        ai_providers = {"providers": {"Opencode": {"model-tiers": {"balanced": "opencode-go/glm-5"}}}}
+        project = {"model-source-preference": {"Opencode": "modelsdev"}}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            handler = _make_models_handler(root, _sample_registry_models(),
+                                           ai_providers=ai_providers, project=project)
+            handler._load_models_dev_data = mock.Mock(  # type: ignore[method-assign]
+                return_value=self._payload_with_deprecated())
+            captured: dict = {}
+            handler.path = "/api/model-suggestions?provider=Opencode"
+            handler._send_json = mock.Mock(  # type: ignore[method-assign]
+                side_effect=lambda body, status=200: captured.update({"body": body, "status": status}))
+            handler._handle_get_model_suggestions()
+            ids = [m["id"] for m in captured["body"]["models"]]
+            self.assertNotIn("opencode-go/old-model", ids)
+
+
 class TestSuggestionsDegradation(unittest.TestCase):
     """/api/model-suggestions must never serve a silently empty dropdown for
     a modelsdev-sourced provider when the models.dev catalog is unavailable,
