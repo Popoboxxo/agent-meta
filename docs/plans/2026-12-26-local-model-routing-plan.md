@@ -565,14 +565,14 @@ Eine Phase ist genau ein PR. Phasen laufen sequenziell (PR-1 bis PR-5); keine We
 **Conflicts with:** —
 **Phase:** P3
 **PR:** PR-3
-**Review-Findings:** RVW-2026-12-26-008-1 fixed → task-11
+**Review-Findings:** RVW-2026-12-26-008-1 fixed → task-11; RVW-2026-12-26-046-1 fixed → task-11; RVW-2026-12-26-046-2 fixed → task-11; RVW-2026-12-26-046-3 accepted (spec IC-4 lines 402/411 and AC 91 condition per-class listing on configured spawn-limits; no change) → task-11; RVW-2026-12-26-048-1 accepted (nitpick: repeated local imports incl. private _declared_spawn_limits; fail-soft verified) → task-11; RVW-2026-12-26-048-2 accepted (nitpick: test constant name scope; harmless) → task-11; RVW-2026-12-26-048-3 accepted (nitpick: fixture security-role list coupling comment) → task-11
 **Verification:** `python3 -m pytest tests/test_local_model_routing_consistency.py::test_task_11_consistency_checks -q` → rot vor Implementierung (`failed`), grün danach (`passed`); `python3 -m pytest tests/test_local_model_routing_consistency.py::test_task_11_d10_d11_checks -q` → rot vor Implementierung (`failed`), grün danach (`passed`); `python3 -m pytest tests/test_local_model_routing_consistency.py -q` → alle Tests grün; `python3 scripts/sync.py --validate` → `0 errors`
-- [ ] Step 1: Red tests schreiben: each check ID per condition, once per provider, delegation summary only with configured key and once per run (incl. `spawn-limits` trigger and effective per-class spawn-limit values), summary `local` source, failing active-role resolution returns empty set without exception, zero-write-escalate predicate excludes inert policy and orchestrator pin and fires for D10 runtime-instruction path (effective `runtime-instructions: true` + active local pool) but not for `runtime-instructions: false` without local worker path, D11 `delegation.spawn-limits.clamped` fires once per run only when explicitly configured cap > global (names class/cap/global/effective) and never without `spawn-limits` key, D10 default/`false` runtime-instructions emit no own finding, `model-collector.inherit-shadow` includes local entries, `model-routing.prompt-budget` sees local entries via `_POOL_SOURCES`, `model-routing.ignore-static` fires for `ignore-local` via `_IGNORE_SOURCES`, `model-routing.security-free-optin` remains free-only unchanged, no ERROR findings, BC findings unchanged (`test_task_11_consistency_checks`, `test_task_11_d10_d11_checks` und weitere)
-- [ ] Step 2: Roten Lauf beobachten und notieren
-- [ ] Step 3: Active-role seam and constants (incl. `CHECK_SPAWN_LIMITS_CLAMPED`) implementieren
-- [ ] Step 4: New and extended checks plus `delegation.summary` (D11 extended) and D10 predicate implementieren
-- [ ] Step 5: Grün beobachten, `python3 scripts/sync.py --validate` ausführen
-- [ ] Step 6: Commit `feat: add local routing consistency checks`
+- [x] Step 1: Red tests schreiben: each check ID per condition, once per provider, delegation summary only with configured key and once per run (incl. `spawn-limits` trigger and effective per-class spawn-limit values), summary `local` source, failing active-role resolution returns empty set without exception, zero-write-escalate predicate excludes inert policy and orchestrator pin and fires for D10 runtime-instruction path (effective `runtime-instructions: true` + active local pool) but not for `runtime-instructions: false` without local worker path, D11 `delegation.spawn-limits.clamped` fires once per run only when explicitly configured cap > global (names class/cap/global/effective) and never without `spawn-limits` key, D10 default/`false` runtime-instructions emit no own finding, `model-collector.inherit-shadow` includes local entries, `model-routing.prompt-budget` sees local entries via `_POOL_SOURCES`, `model-routing.ignore-static` fires for `ignore-local` via `_IGNORE_SOURCES`, `model-routing.security-free-optin` remains free-only unchanged, no ERROR findings, BC findings unchanged (`test_task_11_consistency_checks`, `test_task_11_d10_d11_checks` und weitere)
+- [x] Step 2: Roten Lauf beobachten und notieren
+- [x] Step 3: Active-role seam and constants (incl. `CHECK_SPAWN_LIMITS_CLAMPED`) implementieren
+- [x] Step 4: New and extended checks plus `delegation.summary` (D11 extended) and D10 predicate implementieren
+- [x] Step 5: Grün beobachten, `python3 scripts/sync.py --validate` ausführen
+- [x] Step 6: Commit `feat: add local routing consistency checks`
 
 ### Task task-12: A2A effective pool local source and override guards
 
@@ -586,14 +586,14 @@ Eine Phase ist genau ein PR. Phasen laufen sequenziell (PR-1 bis PR-5); keine We
 **Conflicts with:** —
 **Phase:** P3
 **PR:** PR-3
-**Review-Findings:** —
+**Review-Findings:** RVW-2026-12-26-047-1 accepted (nitpick: guard chain flatten/policy lookup hoisting; behavior verified) → task-12; RVW-2026-12-26-047-2 accepted (levelup: local-delegation role predicate not excluding orchestrator in dormant resolve_model_override; spec IC-6 wording satisfied, alignment follow-up) → task-12; RVW-2026-12-26-047-3 accepted (nitpick: envelope schema set assertion/boundary test hygiene, meaningful equality guard present) → task-12
 **Verification:** `python3 -m pytest tests/test_local_model_routing_delegation_syntax.py::test_task_12_effective_pool -q` → rot vor Implementierung (`failed`), grün danach (`passed`); `python3 -m pytest tests/test_local_model_routing_delegation_syntax.py::test_task_12_d10_d11_boundary -q` → rot vor Implementierung (`failed`), grün danach (`passed`); `python3 -m pytest tests/test_local_model_routing_delegation_syntax.py -q` → alle Tests grün; `python3 scripts/sync.py --validate` → `0 errors`
-- [ ] Step 1: Red tests schreiben: local entries in pool, ignored local excluded, duplicate label precedence, override allowed by mode all-workers/allowlist, denied with `mode off`, security-critical without opt-in rejected, with opt-in accepted with opt-in reason, outside pool existing code, tier_override local rejected, signatures unchanged, D10 `runtime-instructions: false` changes no override decision / no envelope session field, D11 spawn-limits add no envelope/counter field and `resolve_model_override`/`resolve_tier_override`/`validate_envelope` signatures unchanged (`test_task_12_effective_pool`, `test_task_12_d10_d11_boundary` und weitere)
-- [ ] Step 2: Roten Lauf beobachten und notieren
-- [ ] Step 3: `_effective_model_pool` erweitern
-- [ ] Step 4: Policy- und Security-Guards in `resolve_model_override` implementieren; D10/D11-Boundary-Docstring ergänzen
-- [ ] Step 5: Grün beobachten, `python3 scripts/sync.py --validate` ausführen
-- [ ] Step 6: Commit `feat: extend a2a pool with local models`
+- [x] Step 1: Red tests schreiben: local entries in pool, ignored local excluded, duplicate label precedence, override allowed by mode all-workers/allowlist, denied with `mode off`, security-critical without opt-in rejected, with opt-in accepted with opt-in reason, outside pool existing code, tier_override local rejected, signatures unchanged, D10 `runtime-instructions: false` changes no override decision / no envelope session field, D11 spawn-limits add no envelope/counter field and `resolve_model_override`/`resolve_tier_override`/`validate_envelope` signatures unchanged (`test_task_12_effective_pool`, `test_task_12_d10_d11_boundary` und weitere)
+- [x] Step 2: Roten Lauf beobachten und notieren
+- [x] Step 3: `_effective_model_pool` erweitern
+- [x] Step 4: Policy- und Security-Guards in `resolve_model_override` implementieren; D10/D11-Boundary-Docstring ergänzen
+- [x] Step 5: Grün beobachten, `python3 scripts/sync.py --validate` ausführen
+- [x] Step 6: Commit `feat: extend a2a pool with local models`
 
 ### Task task-13: Runtime capability baseline and probe gate invariants
 
@@ -606,13 +606,13 @@ Eine Phase ist genau ein PR. Phasen laufen sequenziell (PR-1 bis PR-5); keine We
 **Conflicts with:** —
 **Phase:** P3
 **PR:** PR-3
-**Review-Findings:** RVW-2026-12-26-007-1 fixed → task-13, RVW-2026-12-26-010-1 fixed → task-13
+**Review-Findings:** RVW-2026-12-26-007-1 fixed → task-13, RVW-2026-12-26-010-1 fixed → task-13; RVW-2026-12-26-045-1 accepted (minor CR-02: duplicated invariant cases also covered by existing test_provider_agnostic_dispatch; helper reused) → task-13; RVW-2026-12-26-045-2 accepted (nitpick: redundant predicate mirror assertion; parametrized table pins contract) → task-13; RVW-2026-12-26-045-3 accepted (nitpick: temp YAML roundtrip note; real-config immutability asserted) → task-13; RVW-2026-12-26-045-4 accepted (nitpick: plan-prose coupling in D4 reference test) → task-13
 **Verification:** `python3 -m pytest tests/test_local_model_routing_capability_probe.py -q` → rot vor Testdatei (pytest error: file absent), grün nach Anlage der Tests (`passed`); `python3 -m pytest tests/test_local_model_routing_capability_probe.py::test_task_13_capability_baseline -q` → `passed`; `python3 scripts/sync.py --validate` → `0 errors`
-- [ ] Step 1: Red test file anlegen und roten Lauf beobachten (`python3 -m pytest tests/test_local_model_routing_capability_probe.py -q` → `failed`), Ergebnis notieren
-- [ ] Step 2: Tests für Baseline-Status je Provider, `probe_ref`/`token_map`-Invarianten und Effektiv-Prädikat schreiben; bestehende Capability-Invarianten lokalisieren und ohne Duplikat-Prüflogik nutzen
-- [ ] Step 3: Baseline-Test grün beobachten (keine Promotion vorhanden), `git status --porcelain config/provider-capabilities.yaml` bleibt leer
-- [ ] Step 4: Negativprobe nur auf temporärer Kopie/im Speicher (monkeypatched fixture) belegen: `VERIFIED-RUNTIME` ohne `probe_ref` schlägt fehl; die echte `config/provider-capabilities.yaml` wird nie editiert, `git status --porcelain config/provider-capabilities.yaml` bleibt clean; Files-Ownership bleibt nur die neue Testdatei
-- [ ] Step 5: Commit `test: guard runtime model override baseline`
+- [x] Step 1: Red test file anlegen und roten Lauf beobachten (`python3 -m pytest tests/test_local_model_routing_capability_probe.py -q` → `failed`), Ergebnis notieren
+- [x] Step 2: Tests für Baseline-Status je Provider, `probe_ref`/`token_map`-Invarianten und Effektiv-Prädikat schreiben; bestehende Capability-Invarianten lokalisieren und ohne Duplikat-Prüflogik nutzen
+- [x] Step 3: Baseline-Test grün beobachten (keine Promotion vorhanden), `git status --porcelain config/provider-capabilities.yaml` bleibt leer
+- [x] Step 4: Negativprobe nur auf temporärer Kopie/im Speicher (monkeypatched fixture) belegen: `VERIFIED-RUNTIME` ohne `probe_ref` schlägt fehl; die echte `config/provider-capabilities.yaml` wird nie editiert, `git status --porcelain config/provider-capabilities.yaml` bleibt clean; Files-Ownership bleibt nur die neue Testdatei
+- [x] Step 5: Commit `test: guard runtime model override baseline`
 
 ### Task task-14: Admin UI local editors, D10 runtime-instructions select and D11 spawn-limits editor
 
@@ -868,6 +868,13 @@ After each task run, record `verified: <command> → <result>` here. Assumed gre
 - verified: `tests/scenarios/run.sh 119 120 121` → `PASS 119`, `PASS 120`, `PASS 121` (3/3, exit 0)
 - verified: `python3 scripts/sync.py --validate && python3 scripts/sync.py --check` → exit 0, 0 errors, no drift (`487 unchanged | 68 skipped`)
 - P2-Gate: alle P2-Tasks success (task-6 3610b8cd, task-7 89e92343, task-8 fc6b8242, task-9 837f8775, task-10 2a982ea9, task-16 fa83f5e3, task-17 3ab92059); keine offenen RVW-Befunde; Phase P2 abgeschlossen.
+
+### Beobachtete Verifikation P3 (2026-12-27)
+
+- verified: `python3 -m pytest tests/test_local_model_routing_consistency.py tests/test_local_model_routing_delegation_syntax.py tests/test_local_model_routing_capability_probe.py -q` → `27 passed` (exit 0)
+- verified: `git status --porcelain config/provider-capabilities.yaml` → empty (baseline unchanged)
+- verified: `python3 scripts/sync.py --validate` → exit 0, 0 errors
+- P3-Gate: alle P3-Tasks success (task-11 ccb1e265, task-12 b07b11a6, task-13 2337999a); keine offenen RVW-Befunde; Phase P3 abgeschlossen.
 
 ## Runtime capability probe gate (D4)
 
