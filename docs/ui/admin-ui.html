@@ -10907,8 +10907,12 @@ const PROVIDER_MODELSDEV_MAP = {
   "Gemini": "google",
   "Opencode": "opencode-go",
   "Copilot": "github-copilot",
+  "commandcode": "commandcode", // source-only (models.dev), no ai-providers.yaml entry
   // Mammouth & Continue not available in models.dev -> registry-only
 };
+// models.dev source-only slugs: visible in the catalog view as data sources,
+// but NOT configured providers and NOT in ai-providers.yaml.
+const SOURCE_ONLY_MODELSDEV_IDS = new Set(["commandcode"]);
 // Providers that have NO models.dev data (registry-only). For these,
 // admin-server.py synthesizes a "curated" provider node (id = name
 // lowercased, e.g. "mammouth") from config/pricing-overlay.yaml instead of
@@ -12417,6 +12421,7 @@ async function viewModels() {
     registryError: null,
     modelsDevError: null,
     modelsDev: null,           // { providers, models } from models.dev
+    includeDeprecated: false,  // pass include_deprecated=1 to /api/models-dev
     configuredProviders: [],   // provider names from .meta-config/project.yaml → ai-providers
     providerSource: modelSourceState.providerSource,   // central per-provider: "registry" | "modelsdev"
     // Local-only, unsaved per-provider source changes from the "Per provider:"
@@ -12483,6 +12488,19 @@ async function viewModels() {
         }
       };
       srcRow.appendChild(el("button", { class: "btn", "aria-label": "Refresh models.dev catalog", title: "Refresh models.dev catalog", onclick: refreshModelsDevCatalog, style: "font-size:0.85em;" }, ["↻"]));
+    }
+    if (state.source === "modelsdev") {
+      const depLabel = el("label", { style: "display:inline-flex;align-items:center;gap:4px;font-size:0.85em;margin-left:var(--space-2);cursor:pointer;" });
+      const depCb = el("input", { type: "checkbox" });
+      depCb.checked = !!state.includeDeprecated;
+      depCb.onchange = async () => {
+        state.includeDeprecated = depCb.checked;
+        await loadModelsDev();
+        render();
+      };
+      depLabel.appendChild(depCb);
+      depLabel.appendChild(document.createTextNode("Veraltete anzeigen"));
+      srcRow.appendChild(depLabel);
     }
     wrap.appendChild(srcRow);
 
@@ -12931,8 +12949,8 @@ async function viewModels() {
 
     const allProviderIds = state.showAllProviders
       ? allProviderIdsRaw
-      : allProviderIdsRaw.filter(id => configuredProviderIds.has(id));
-    const configuredFirst = allProviderIds.filter(id => configuredProviderIds.has(id));
+      : allProviderIdsRaw.filter(id => configuredProviderIds.has(id) || SOURCE_ONLY_MODELSDEV_IDS.has(id));
+    const configuredFirst = allProviderIds.filter(id => configuredProviderIds.has(id) || SOURCE_ONLY_MODELSDEV_IDS.has(id));
     const otherProviders = state.showAllProviders
       ? allProviderIds.filter(id => !configuredProviderIds.has(id))
       : [];
@@ -12972,7 +12990,9 @@ async function viewModels() {
     configuredFirst.forEach(pid => {
       const count = getEffectiveModelsDevRows(pid).length;
       const active = state.filterProvider === pid;
-      const btn = el("button", { class: "badge" + (active ? " active" : ""), style: "font-weight:600;" }, [mdProviderName(pid) + " (" + count + ")"]);
+      const sourceOnly = SOURCE_ONLY_MODELSDEV_IDS.has(pid);
+      const label = mdProviderName(pid) + (sourceOnly ? " (Quelle)" : "") + " (" + count + ")";
+      const btn = el("button", { class: "badge" + (active ? " active" : ""), style: "font-weight:600;" }, [label]);
       btn.addEventListener("click", () => setProviderFilter(pid));
       strip.appendChild(btn);
       providerStripButtons.set(pid, btn);
@@ -13096,10 +13116,14 @@ async function viewModels() {
     const buildModelRow = (m) => {
       const tr = el("tr");
 
-      tr.appendChild(el("td", {}, [m._providerName || m._providerId]));
+      const provLabel = (m._providerName || m._providerId) + (SOURCE_ONLY_MODELSDEV_IDS.has(m._providerId) ? " (Quelle)" : "");
+      tr.appendChild(el("td", {}, [provLabel]));
 
       const nm = el("td");
       nm.appendChild(el("strong", {}, [m.name || m.id]));
+      if (m.deprecated) {
+        nm.appendChild(el("span", { class: "badge warn", style: "margin-left:4px;" }, ["deprecated"]));
+      }
       nm.appendChild(el("br"));
       nm.appendChild(el("small", { class: "muted mono" }, [m.id]));
       if (m.description) nm.appendChild(el("div", { class: "muted", style: "font-size:0.8em;max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" }, [m.description]));
@@ -13230,7 +13254,8 @@ async function viewModels() {
       // pricing-overlay.yaml providers). Default-scoping to configured
       // providers and the "Show all providers" toggle are applied client-side
       // in renderModelsDevTable so toggling doesn't require a re-fetch.
-      state.modelsDev = await api.get("/api/models-dev");
+      const q = state.includeDeprecated ? "?include_deprecated=1" : "";
+      state.modelsDev = await api.get("/api/models-dev" + q);
       state.modelsDevError = null;
     } catch (err) {
       state.modelsDev = null;
