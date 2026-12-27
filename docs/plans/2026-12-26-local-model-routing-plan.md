@@ -128,6 +128,9 @@ Deklaration: Der Branch `feat/local-model-routing` enthält die geänderten Spec
 - Modify: `tests/fixtures/topology-golden/orchestrator.unset-derived-subagent.opencode.md` — topology golden orchestrator re-pin (task-16).
 - Modify: `tests/fixtures/topology-golden/orchestrator.unset-derived-subagent.zcode.md` — topology golden orchestrator re-pin (task-16).
 - Modify: `tests/fixtures/topology-golden/README.md` — topology golden diff-manifest entry (task-16).
+- Modify: `tests/fixtures/topology-golden/schema-property-paths.json` — add task-3 local/delegation/D10/D11 schema property paths (task-16; plan-gap closure RVW-2026-12-26-041-2)
+- Modify: `tests/test_orchestrator_topology_docs.py` — mask new unconditional D9/D10/D11 blocks in the baseline-replay helper (task-16; plan-gap closure RVW-2026-12-26-041-1)
+- Modify: `tests/test_orchestrator_topology_effective_flags.py` — mask new unconditional D9/D10/D11 blocks in the strip helper (task-16; plan-gap closure RVW-2026-12-26-041-1)
 - Modify: `tests/fixtures/compact-golden/orchestrator.md` — compact golden orchestrator re-pin (task-16).
 - Modify: `tests/fixtures/slimming-golden/orchestrator.md` — slimming golden orchestrator re-pin (task-16).
 - Modify: `tests/fixtures/slimming-golden/ideation.md` — slimming golden version pin (task-16).
@@ -453,14 +456,14 @@ Eine Phase ist genau ein PR. Phasen laufen sequenziell (PR-1 bis PR-5); keine We
 **Conflicts with:** —
 **Phase:** P2
 **PR:** PR-2
-**Review-Findings:** —
+**Review-Findings:** RVW-2026-12-26-032-1 accepted (advisory levelup DRY: third static-local precedence mirror in _has_static_local_assignment; behavior verified against IC-5 formula, shared helper follow-up) → task-6; RVW-2026-12-26-032-2 accepted (advisory efficiency: load_roles_config per call in render hot path; behavior correct, readonly cache follow-up) → task-6; RVW-2026-12-26-032-3 accepted (nitpick: stale docstrings in variables.py; no behavior impact) → task-6; RVW-2026-12-26-032-4 accepted (advisory test gaps: cross-provider isolation/inherit-main-chat/tautological flag assertion; contract tests green, follow-up) → task-6
 **Verification:** `python3 -m pytest tests/test_local_model_routing_render.py::test_task_6_render_flags -q` → rot vor Implementierung (`failed`), grün danach (`passed`); `python3 -m pytest tests/test_local_model_routing_render.py::test_task_6_runtime_instructions_registration -q` → rot vor Implementierung (`failed`), grün danach (`passed`); `python3 -m pytest tests/test_local_model_routing_render.py -q` → alle Tests grün; `python3 scripts/sync.py --validate` → `0 errors`
-- [ ] Step 1: Red tests schreiben: pool byte-identical with empty local, tail-drop priority, every new flag formula incl. inert policy and orchestrator-only pin, D10 `ORCH_LOCAL_RUNTIME_INSTRUCTIONS` formula/default-ON/not stripped/missing flag active/global-vs-provider scope/standalone `"true"`, D11 `ORCH_SPAWN_LIMITS_CONFIGURED` false-default+strip+standalone `"false"` and `ORCH_SPAWN_LIMITS_BLOCK` neutral fallback, mini-task gate exact formula, cap active formula, chunking/mini-task cap minimum, strip/orphan/standalone placeholders, `_BUILTIN_VARS` registration (`test_task_6_render_flags`, `test_task_6_runtime_instructions_registration` und weitere)
-- [ ] Step 2: Roten Lauf beobachten und notieren
-- [ ] Step 3: Pool and flag implementation in `scripts/lib/variables.py` implementieren
-- [ ] Step 4: Registration in `placeholders.py` and `standalone.py` plus conditional whitelist (incl. `_RUNTIME_INSTRUCTION_CONDITIONAL_FLAGS`, D11 `ORCH_SPAWN_LIMITS_CONFIGURED`, `_NEUTRAL_PROJECT_FALLBACKS`) implementieren
-- [ ] Step 5: Grün beobachten, `python3 scripts/sync.py --validate` ausführen
-- [ ] Step 6: Commit `feat: render local model routing flags and pool`
+- [x] Step 1: Red tests schreiben: pool byte-identical with empty local, tail-drop priority, every new flag formula incl. inert policy and orchestrator-only pin, D10 `ORCH_LOCAL_RUNTIME_INSTRUCTIONS` formula/default-ON/not stripped/missing flag active/global-vs-provider scope/standalone `"true"`, D11 `ORCH_SPAWN_LIMITS_CONFIGURED` false-default+strip+standalone `"false"` and `ORCH_SPAWN_LIMITS_BLOCK` neutral fallback, mini-task gate exact formula, cap active formula, chunking/mini-task cap minimum, strip/orphan/standalone placeholders, `_BUILTIN_VARS` registration (`test_task_6_render_flags`, `test_task_6_runtime_instructions_registration` und weitere)
+- [x] Step 2: Roten Lauf beobachten und notieren
+- [x] Step 3: Pool and flag implementation in `scripts/lib/variables.py` implementieren
+- [x] Step 4: Registration in `placeholders.py` and `standalone.py` plus conditional whitelist (incl. `_RUNTIME_INSTRUCTION_CONDITIONAL_FLAGS`, D11 `ORCH_SPAWN_LIMITS_CONFIGURED`, `_NEUTRAL_PROJECT_FALLBACKS`) implementieren
+- [x] Step 5: Grün beobachten, `python3 scripts/sync.py --validate` ausführen
+- [x] Step 6: Commit `feat: render local model routing flags and pool`
 
 ### Task task-7: Driver seam `_MODEL_ROUTING_DRIVER_KEYS` and driven extension
 
@@ -474,13 +477,13 @@ Eine Phase ist genau ein PR. Phasen laufen sequenziell (PR-1 bis PR-5); keine We
 **Conflicts with:** —
 **Phase:** P2
 **PR:** PR-2
-**Review-Findings:** —
+**Review-Findings:** RVW-2026-12-26-035-1 accepted (nit: redundant assertion expression in driver test; contract green) → task-7; RVW-2026-12-26-035-2 accepted (nit: unused tmp_path fixture parameter) → task-7; RVW-2026-12-26-035-3 accepted (info: _LOCAL_ROUTING_DRIVER_KEYS duplicates literals; equality assertion guards drift, derive-follow-up) → task-7
 **Verification:** `python3 -m pytest tests/test_local_model_routing_driver.py::test_task_7_driver_seam -q` → rot vor Implementierung (`failed`), grün danach (`passed`); `python3 -m pytest tests/test_local_model_routing_driver.py -q` → alle Tests grün; `python3 scripts/sync.py --validate` → `0 errors`
-- [ ] Step 1: Red tests schreiben: no keys keeps driven false and merges nothing, old routing keys keep old flags, any local signal drives every provider, non-local provider gets false/empty blocks, static local assignment triggers driven, orchestrator-only pin does not leak, D10 `local-delegation.runtime-instructions: false` in provider scope drives provider-effective `ORCH_LOCAL_RUNTIME_INSTRUCTIONS=false` via existing `local-delegation` driver key without new driver key, D11 `delegation.spawn-limits` alone adds no `_model_routing_flags` key and keeps driven semantics unchanged (`test_task_7_driver_seam` und weitere)
-- [ ] Step 2: Roten Lauf beobachten und notieren
-- [ ] Step 3: Driver keys and driven predicate implementieren
-- [ ] Step 4: Grün beobachten, `python3 scripts/sync.py --validate` ausführen
-- [ ] Step 5: Commit `feat: drive local flags for every provider`
+- [x] Step 1: Red tests schreiben: no keys keeps driven false and merges nothing, old routing keys keep old flags, any local signal drives every provider, non-local provider gets false/empty blocks, static local assignment triggers driven, orchestrator-only pin does not leak, D10 `local-delegation.runtime-instructions: false` in provider scope drives provider-effective `ORCH_LOCAL_RUNTIME_INSTRUCTIONS=false` via existing `local-delegation` driver key without new driver key, D11 `delegation.spawn-limits` alone adds no `_model_routing_flags` key and keeps driven semantics unchanged (`test_task_7_driver_seam` und weitere)
+- [x] Step 2: Roten Lauf beobachten und notieren
+- [x] Step 3: Driver keys and driven predicate implementieren
+- [x] Step 4: Grün beobachten, `python3 scripts/sync.py --validate` ausführen
+- [x] Step 5: Commit `feat: drive local flags for every provider`
 
 ### Task task-8: Orchestrator template local rules, D9 prose, D10 §4b and D11 spawn-limit block/tracker
 
@@ -494,15 +497,15 @@ Eine Phase ist genau ein PR. Phasen laufen sequenziell (PR-1 bis PR-5); keine We
 **Conflicts with:** —
 **Phase:** P2
 **PR:** PR-2
-**Review-Findings:** —
+**Review-Findings:** RVW-2026-12-26-038-1 fixed → task-8; RVW-2026-12-26-038-2 fixed → task-8
 **Verification:** `python3 -m pytest tests/test_local_model_routing_orchestrator_template.py::test_task_8_write_verification_prose -q` → rot vor Template-Änderung (`failed`), grün danach (`passed`); `python3 -m pytest tests/test_local_model_routing_orchestrator_template.py::test_task_8_runtime_instructions_section -q` → rot vor Template-Änderung (`failed`), grün danach (`passed`); `python3 -m pytest tests/test_local_model_routing_orchestrator_template.py::test_task_8_spawn_limits_block -q` → rot vor Template-Änderung (`failed`), grün danach (`passed`); `python3 -m pytest tests/test_local_model_routing_orchestrator_template.py -q` → alle Tests grün; `python3 scripts/sync.py --validate` → `0 errors`
-- [ ] Step 1: Red tests schreiben: unconditional D9 prose present without any local keys, §7 step 6 failed reclassification, §10 local zero-write precedence, conditional blocks absent without flags, audit line unchanged when `ORCH_DYNAMIC_LOCAL` false, chunking cap statements unique, mini-task content exact, threshold placeholders; D10 §4b default branch renders without any local keys (DE/EN trigger examples, incidental-mention distinction, one clarifying question, session scope/no config write, policy override + security/`ignore-local` boundaries, self-contained mini-task envelope + zero-write rule with `{{LOCAL_MAX_FILES}}`/`{{ORCH_LOCAL_ON_ZERO_WRITE}}` incl. explicit `local-max-files: 2` rendering `2` and no hardcoded `1`, preconditions/honesty, audit format + reason vocabulary, precedence), §4b else branch contains only disabled notice + `runtime-instructions-disabled` and no recognition/override text, global `false` vs provider-scoped `false` renders else branch for the right provider only, §11/§6 pointers render only when flag true; D11 unconditional `{{ORCH_SPAWN_LIMITS_BLOCK}}` rendered in §6/§10 without `{{#if}}`, tracker fields `SPAWN_COUNTS`/`SPAWN_INFLIGHT` present, worker-only/orchestrator-spawn exclusion, classification precedence, effective min, stop + tell user options, audit lines, D9/D10 blocks unchanged (`test_task_8_write_verification_prose`, `test_task_8_runtime_instructions_section`, `test_task_8_spawn_limits_block` und weitere)
-- [ ] Step 2: Roten Lauf beobachten und notieren
-- [ ] Step 3: D9 unconditional prose in §6/§7/§10 einfügen
-- [ ] Step 4: §4a local blocks, chunking block, mini-task envelope, zero-write block und Platzhalter implementieren
-- [ ] Step 5: D10 §4b if/else, §11-/§6-Zeiger und D11 Spawn-Limit-Block/Tracker/§10-Recovery implementieren
-- [ ] Step 6: Version auf `8.22.0` bumpen, grün beobachten, `python3 scripts/sync.py --validate` ausführen
-- [ ] Step 7: Commit `feat: document local routing and write verification`
+- [x] Step 1: Red tests schreiben: unconditional D9 prose present without any local keys, §7 step 6 failed reclassification, §10 local zero-write precedence, conditional blocks absent without flags, audit line unchanged when `ORCH_DYNAMIC_LOCAL` false, chunking cap statements unique, mini-task content exact, threshold placeholders; D10 §4b default branch renders without any local keys (DE/EN trigger examples, incidental-mention distinction, one clarifying question, session scope/no config write, policy override + security/`ignore-local` boundaries, self-contained mini-task envelope + zero-write rule with `{{LOCAL_MAX_FILES}}`/`{{ORCH_LOCAL_ON_ZERO_WRITE}}` incl. explicit `local-max-files: 2` rendering `2` and no hardcoded `1`, preconditions/honesty, audit format + reason vocabulary, precedence), §4b else branch contains only disabled notice + `runtime-instructions-disabled` and no recognition/override text, global `false` vs provider-scoped `false` renders else branch for the right provider only, §11/§6 pointers render only when flag true; D11 unconditional `{{ORCH_SPAWN_LIMITS_BLOCK}}` rendered in §6/§10 without `{{#if}}`, tracker fields `SPAWN_COUNTS`/`SPAWN_INFLIGHT` present, worker-only/orchestrator-spawn exclusion, classification precedence, effective min, stop + tell user options, audit lines, D9/D10 blocks unchanged (`test_task_8_write_verification_prose`, `test_task_8_runtime_instructions_section`, `test_task_8_spawn_limits_block` und weitere)
+- [x] Step 2: Roten Lauf beobachten und notieren
+- [x] Step 3: D9 unconditional prose in §6/§7/§10 einfügen
+- [x] Step 4: §4a local blocks, chunking block, mini-task envelope, zero-write block und Platzhalter implementieren
+- [x] Step 5: D10 §4b if/else, §11-/§6-Zeiger und D11 Spawn-Limit-Block/Tracker/§10-Recovery implementieren
+- [x] Step 6: Version auf `8.22.0` bumpen, grün beobachten, `python3 scripts/sync.py --validate` ausführen
+- [x] Step 7: Commit `feat: document local routing and write verification`
 
 ### Task task-9: Reference partial write-proof table, D10/D11 recovery rows
 
@@ -516,14 +519,14 @@ Eine Phase ist genau ein PR. Phasen laufen sequenziell (PR-1 bis PR-5); keine We
 **Conflicts with:** —
 **Phase:** P2
 **PR:** PR-2
-**Review-Findings:** —
+**Review-Findings:** RVW-2026-12-26-030-1 accepted (low: "when possible" wording on pre-dispatch baseline in source partial; behavior contract still verified by tests) → task-9; RVW-2026-12-26-030-2 accepted (info: failed-classification anchor wording; §7 step 4/§10 treatment reference consistent with partial) → task-9; RVW-2026-12-26-031-1 accepted (nitpick: cross-template §6 reference style in partial) → task-9; RVW-2026-12-26-031-2 accepted (nitpick: D10/D11 note heading naming) → task-9; RVW-2026-12-26-031-3 accepted (nitpick: contract-marker assertion granularity) → task-9
 **Verification:** `python3 -m pytest tests/test_local_model_routing_reference_partial.py::test_task_9_reference_rows -q` → rot vor Änderung (`failed`), grün danach (`passed`); `python3 -m pytest tests/test_local_model_routing_reference_partial.py::test_task_9_d10_d11_rows -q` → rot vor Änderung (`failed`), grün danach (`passed`); `python3 -m pytest tests/test_local_model_routing_reference_partial.py -q` → alle Tests grün; `python3 scripts/sync.py --validate` → `0 errors`
-- [ ] Step 1: Red tests schreiben: write-proof table present, recovery rows present, local precedence stated over generic retry rows, D10 rows/scope-audit note present, D11 rows/counter-scope-reset note present, no frontmatter/version line added, partial is not emitted (`test_task_9_reference_rows`, `test_task_9_d10_d11_rows` und weitere)
-- [ ] Step 2: Roten Lauf beobachten und notieren
-- [ ] Step 3: Write-proof-Tabelle und D9-Recovery-Zeilen ergänzen
-- [ ] Step 4: D10-/D11-Rows und Scope-/Counter-Notizen ergänzen
-- [ ] Step 5: Grün beobachten, `python3 scripts/sync.py --validate` ausführen
-- [ ] Step 6: Commit `docs: add write proof recovery rows to reference`
+- [x] Step 1: Red tests schreiben: write-proof table present, recovery rows present, local precedence stated over generic retry rows, D10 rows/scope-audit note present, D11 rows/counter-scope-reset note present, no frontmatter/version line added, partial is not emitted (`test_task_9_reference_rows`, `test_task_9_d10_d11_rows` und weitere)
+- [x] Step 2: Roten Lauf beobachten und notieren
+- [x] Step 3: Write-proof-Tabelle und D9-Recovery-Zeilen ergänzen
+- [x] Step 4: D10-/D11-Rows und Scope-/Counter-Notizen ergänzen
+- [x] Step 5: Grün beobachten, `python3 scripts/sync.py --validate` ausführen
+- [x] Step 6: Commit `docs: add write proof recovery rows to reference`
 
 ### Task task-10: Threshold placeholders, A2A rule local block and D11 spawn-limit note
 
@@ -541,14 +544,14 @@ Eine Phase ist genau ein PR. Phasen laufen sequenziell (PR-1 bis PR-5); keine We
 **Conflicts with:** —
 **Phase:** P2
 **PR:** PR-2
-**Review-Findings:** —
+**Review-Findings:** RVW-2026-12-26-034-1 accepted (info: hardcoded XL >20 in concept-specifier remains per task-10 file contract; custom-threshold spec interpretation noted) → task-10; RVW-2026-12-26-036-1 accepted (advisory low: residual hardcoded threshold prose outside pinned replacement anchors; spec-conformant, parameterize follow-up) → task-10
 **Verification:** `python3 -m pytest tests/test_local_model_routing_threshold_templates.py::test_task_10_thresholds -q` → rot vor Änderung (`failed`), grün danach (`passed`); `python3 -m pytest tests/test_local_model_routing_threshold_templates.py::test_task_10_a2a_d10_d11_gating -q` → rot vor Änderung (`failed`), grün danach (`passed`); `python3 -m pytest tests/test_local_model_routing_threshold_templates.py -q` → alle Tests grün; `python3 scripts/sync.py --validate` → `0 errors`
-- [ ] Step 1: Red tests schreiben: threshold defaults render byte-identical per file (`≤2`, `3–8`, `9–20`, `>20`, ASCII hyphen in `concept-specifier`; AC 47), custom thresholds propagate, punctuation/dash preservation, versions bumped, A2A rule byte-identical with `ORCH_LOCAL_DELEGATION_CONFIGURED` false and `ORCH_SPAWN_LIMITS_CONFIGURED` false, local block present with flag true, local block byte-has no resolved on-zero-write value and points to `orchestrator.md` §10, D10 alignment sentences present only inside `ORCH_LOCAL_DELEGATION_CONFIGURED` block and no `{{ORCH_LOCAL_RUNTIME_INSTRUCTIONS}}`/`{{ORCH_LOCAL_ON_ZERO_WRITE}}` in rules, D11 note present only inside `ORCH_SPAWN_LIMITS_CONFIGURED` block (`test_task_10_thresholds`, `test_task_10_a2a_d10_d11_gating` und weitere)
-- [ ] Step 2: Roten Lauf beobachten und notieren
-- [ ] Step 3: Threshold placeholders in allen vier Dateien einsetzen, Versionen bumpen und Byte-Identity der Defaults belegen
-- [ ] Step 4: Conditional local block (D9/D10) und D11-Spawn-Limit-Block in `rules/1-generic/a2a-delegation-gates.md` ergänzen und flag-false Byte-Identity belegen
-- [ ] Step 5: Grün beobachten, `python3 scripts/sync.py --validate` ausführen
-- [ ] Step 6: Commit `feat: parameterize delegation thresholds in templates`
+- [x] Step 1: Red tests schreiben: threshold defaults render byte-identical per file (`≤2`, `3–8`, `9–20`, `>20`, ASCII hyphen in `concept-specifier`; AC 47), custom thresholds propagate, punctuation/dash preservation, versions bumped, A2A rule byte-identical with `ORCH_LOCAL_DELEGATION_CONFIGURED` false and `ORCH_SPAWN_LIMITS_CONFIGURED` false, local block present with flag true, local block byte-has no resolved on-zero-write value and points to `orchestrator.md` §10, D10 alignment sentences present only inside `ORCH_LOCAL_DELEGATION_CONFIGURED` block and no `{{ORCH_LOCAL_RUNTIME_INSTRUCTIONS}}`/`{{ORCH_LOCAL_ON_ZERO_WRITE}}` in rules, D11 note present only inside `ORCH_SPAWN_LIMITS_CONFIGURED` block (`test_task_10_thresholds`, `test_task_10_a2a_d10_d11_gating` und weitere)
+- [x] Step 2: Roten Lauf beobachten und notieren
+- [x] Step 3: Threshold placeholders in allen vier Dateien einsetzen, Versionen bumpen und Byte-Identity der Defaults belegen
+- [x] Step 4: Conditional local block (D9/D10) und D11-Spawn-Limit-Block in `rules/1-generic/a2a-delegation-gates.md` ergänzen und flag-false Byte-Identity belegen
+- [x] Step 5: Grün beobachten, `python3 scripts/sync.py --validate` ausführen
+- [x] Step 6: Commit `feat: parameterize delegation thresholds in templates`
 
 ### Task task-11: Consistency checks for local routing and delegation
 
@@ -691,21 +694,24 @@ Eine Phase ist genau ein PR. Phasen laufen sequenziell (PR-1 bis PR-5); keine We
 - Modify: `tests/test_opencode_v2_surface.py` — update `_FIXTURE_TREES` digests
 - Modify: `tests/test_project_context_injection_render.py` — update `_GOLDEN_CORPUS_SHA256`
 - Modify: `tests/test_template_slimming_equivalence.py` — add documented rebaseline reason-log entry
+- Modify: `tests/fixtures/topology-golden/schema-property-paths.json` — task-3 schema property paths added (plan-gap closure RVW-2026-12-26-041-2)
+- Modify: `tests/test_orchestrator_topology_docs.py` — mask new unconditional D9/D10/D11 blocks in baseline-replay helper (plan-gap closure RVW-2026-12-26-041-1)
+- Modify: `tests/test_orchestrator_topology_effective_flags.py` — mask new unconditional D9/D10/D11 blocks in strip helper (plan-gap closure RVW-2026-12-26-041-1)
 **Interfaces:** IC-5 (golden), AC 29, AC 47, AC 49, AC 64, AC 77, AC 88. **Produces:** consistent generated state after Tasks 6, 7, 8, 10, 21; documented rebaseline reason covering all three BC exceptions (D9 write-verification prose, D10 default-ON §4b, D11 default-on spawn-limit block/tracker; AC 64/77/88); strict delta limited to orchestrator-class artifacts plus the three bumped templates' version pins. **Consumes:** Task-6/7/8/10/21 rendered output; `scripts/rebaseline.py --reason`; `python3 tests/test_ac01_render_identity.py --write`; existing golden/hash owners.
 **Depends on:** task-6, task-7, task-8, task-10, task-21
 **Parallel with:** task-17
 **Conflicts with:** —
 **Phase:** P2
 **PR:** PR-2
-**Review-Findings:** RVW-2026-12-26-002-1 fixed → task-16, RVW-2026-12-26-007-1 fixed → task-16
+**Review-Findings:** RVW-2026-12-26-002-1 fixed → task-16, RVW-2026-12-26-007-1 fixed → task-16; RVW-2026-12-26-041-1 fixed → task-16; RVW-2026-12-26-041-2 fixed → task-16; RVW-2026-12-26-041-3 fixed → task-16; RVW-2026-12-26-041-4 accepted (foreign working-tree files left unstaged) → task-16; RVW-2026-12-26-042-1 fixed → task-16; RVW-2026-12-26-042-2 fixed → task-16
 **Verification:** `python3 -m pytest tests/test_ac01_render_identity.py -q` → vor Rebaseline `failed` (stale orchestrator hashes), nach Rebaseline `passed`; `python3 -m pytest tests/test_ac01_render_identity.py tests/test_model_range_render.py tests/test_opencode_v2_frontmatter_shape.py tests/test_opencode_v2_surface.py tests/test_project_context_injection_render.py tests/test_template_slimming_equivalence.py tests/test_context_budgets.py -q` → alle grün; `python3 scripts/sync.py --validate` → `0 errors`; `python3 scripts/sync.py --check` → kein Drift
-- [ ] Step 1: Red-before beobachten: `python3 -m pytest tests/test_ac01_render_identity.py -q` → `failed` (stale orchestrator hashes nach den Template-Änderungen aus P2), Ergebnis notieren
-- [ ] Step 2: `python3 scripts/rebaseline.py --reason "Local model routing: D9 unconditional write-verification prose, D10 default-ON runtime instruction section and D11 default-on spawn-limit block with template version bumps (AC 64/77/88)"` ausführen und Diff auf genau die Orchestrator-Klassen plus Versions-Pins prüfen (D10/D11 ändern dieselben Artefaktklassen wie D9)
-- [ ] Step 3: `python3 tests/test_ac01_render_identity.py --write` ausführen, Manifest-Hashes verifizieren, Log-Eintrag ergänzen
-- [ ] Step 4: Goldens (topology, compact, slimming) und Standalone-Render nachziehen, README-Diff-Manifeste aktualisieren
-- [ ] Step 5: Test-Pins (`test_model_range_render.py`, `test_opencode_v2_frontmatter_shape.py`, `test_opencode_v2_surface.py`, `test_project_context_injection_render.py`, `test_template_slimming_equivalence.py`, `test_context_budgets.py`) nachziehen
-- [ ] Step 6: `python3 scripts/sync.py --check` und die gelisteten Golden-Tests grün beobachten (`test_ac01_render_identity.py` → `passed`), `git diff --stat` auf unrelated Änderungen prüfen
-- [ ] Step 7: Commit `chore: rebaseline orchestrator renders for local routing`
+- [x] Step 1: Red-before beobachten: `python3 -m pytest tests/test_ac01_render_identity.py -q` → `failed` (stale orchestrator hashes nach den Template-Änderungen aus P2), Ergebnis notieren
+- [x] Step 2: `python3 scripts/rebaseline.py --reason "Local model routing: D9 unconditional write-verification prose, D10 default-ON runtime instruction section and D11 default-on spawn-limit block with template version bumps (AC 64/77/88)"` ausführen und Diff auf genau die Orchestrator-Klassen plus Versions-Pins prüfen (D10/D11 ändern dieselben Artefaktklassen wie D9)
+- [x] Step 3: `python3 tests/test_ac01_render_identity.py --write` ausführen, Manifest-Hashes verifizieren, Log-Eintrag ergänzen
+- [x] Step 4: Goldens (topology, compact, slimming) und Standalone-Render nachziehen, README-Diff-Manifeste aktualisieren
+- [x] Step 5: Test-Pins (`test_model_range_render.py`, `test_opencode_v2_frontmatter_shape.py`, `test_opencode_v2_surface.py`, `test_project_context_injection_render.py`, `test_template_slimming_equivalence.py`, `test_context_budgets.py`) nachziehen
+- [x] Step 6: `python3 scripts/sync.py --check` und die gelisteten Golden-Tests grün beobachten (`test_ac01_render_identity.py` → `passed`), `git diff --stat` auf unrelated Änderungen prüfen
+- [x] Step 7: Commit `chore: rebaseline orchestrator renders for local routing`
 
 ### Task task-17: Scenarios 119, 120 and 121 for local routing, D10 and D11
 
@@ -725,14 +731,14 @@ Eine Phase ist genau ein PR. Phasen laufen sequenziell (PR-1 bis PR-5); keine We
 **Conflicts with:** —
 **Phase:** P2
 **PR:** PR-2
-**Review-Findings:** RVW-2026-12-26-003-1 fixed → task-17, RVW-2026-12-26-009-1 fixed → task-17
+**Review-Findings:** RVW-2026-12-26-003-1 fixed → task-17, RVW-2026-12-26-009-1 fixed → task-17; RVW-2026-12-26-039-1 fixed → task-17; RVW-2026-12-26-039-2 fixed → task-17; RVW-2026-12-26-040-1 accepted (nitpick: mini-block phrase strictness inconsistency; scenario/effect assertions green) → task-17; RVW-2026-12-26-040-2 accepted (levelup: assert script re-implements private rule render pipeline; matches existing 118 pattern) → task-17; RVW-2026-12-26-040-3 accepted (nitpick: single large named test function per plan contract) → task-17; RVW-2026-12-26-040-4 accepted (nitpick: fixture self-assertions guard scenario config contract) → task-17
 **Verification:** `python3 -m pytest tests/test_local_model_routing_scenarios.py::test_task_17_scenarios -q` → rot vor Szenarioanlage (`failed`), grün danach (`passed`); `test -x tests/scenarios/asserts/119-local-model-routing.sh && test -x tests/scenarios/asserts/120-local-model-routing-delegation.sh && test -x tests/scenarios/asserts/121-local-model-routing-runtime-instructions.sh` → exit 0; `tests/scenarios/run.sh 119 120 121` → `PASS` für alle drei Szenarien; `python3 scripts/sync.py --validate` → `0 errors`
-- [ ] Step 1: Red test/config skeleton für alle drei Szenarien anlegen, roten Lauf beobachten
-- [ ] Step 2: Scenario configs 119, 120 und 121 schreiben (static local-workers; local-delegation/on-zero-write/local-max-files/D11 spawn-limits; D10 runtime-instructions false)
-- [ ] Step 3: Assert-Skripte mit konkreten Effekt-Prüfungen schreiben und ausführbar setzen: `chmod +x tests/scenarios/asserts/119-local-model-routing.sh tests/scenarios/asserts/120-local-model-routing-delegation.sh tests/scenarios/asserts/121-local-model-routing-runtime-instructions.sh`
-- [ ] Step 4: `tests/scenarios/registry.md` erweitern, `test -x` für alle drei Assert-Skripte prüfen und `tests/scenarios/run.sh 119 120 121` beobachten
-- [ ] Step 5: `python3 scripts/sync.py --validate` ausführen
-- [ ] Step 6: Commit `test: add local model routing scenarios`
+- [x] Step 1: Red test/config skeleton für alle drei Szenarien anlegen, roten Lauf beobachten
+- [x] Step 2: Scenario configs 119, 120 und 121 schreiben (static local-workers; local-delegation/on-zero-write/local-max-files/D11 spawn-limits; D10 runtime-instructions false)
+- [x] Step 3: Assert-Skripte mit konkreten Effekt-Prüfungen schreiben und ausführbar setzen: `chmod +x tests/scenarios/asserts/119-local-model-routing.sh tests/scenarios/asserts/120-local-model-routing-delegation.sh tests/scenarios/asserts/121-local-model-routing-runtime-instructions.sh`
+- [x] Step 4: `tests/scenarios/registry.md` erweitern, `test -x` für alle drei Assert-Skripte prüfen und `tests/scenarios/run.sh 119 120 121` beobachten
+- [x] Step 5: `python3 scripts/sync.py --validate` ausführen
+- [x] Step 6: Commit `test: add local model routing scenarios`
 
 ### Task task-18: Docs index, example config, admin reference and changelog
 
@@ -852,6 +858,16 @@ After each task run, record `verified: <command> → <result>` here. Assumed gre
 - verified: `python3 -m pytest tests/test_local_model_routing_resolver.py tests/test_local_model_routing_local_policy.py tests/test_local_model_routing_schema.py tests/test_local_model_routing_delegation_config.py tests/test_local_model_routing_validation.py tests/test_local_model_routing_spawn_class.py tests/test_local_model_routing_spawn_limits_config.py -q` → `120 passed in 4.43s` (exit 0)
 - verified: `python3 scripts/sync.py --validate` → exit 0, `0 action(s) | 404 unchanged | 56 skipped | 3 warning(s)`, 0 errors
 - P1-Gate: alle P1-Tasks success (task-1 f018205b, task-2 fe576b91, task-3 921456a3, task-4 5f95b9ad, task-5 d2766c29, task-20 b2bd2cc1, task-21 bd3a78de); keine offenen RVW-Befunde; Phase P1 abgeschlossen.
+
+### Beobachtete Verifikation P2 (2026-12-27)
+
+- verified: `python3 -m pytest tests/test_local_model_routing_render.py tests/test_local_model_routing_driver.py tests/test_local_model_routing_orchestrator_template.py tests/test_local_model_routing_reference_partial.py tests/test_local_model_routing_threshold_templates.py -q` → `44 passed` (exit 0)
+- verified: `python3 -m pytest tests/test_ac01_render_identity.py tests/test_orchestrator_model_routing_render.py tests/test_model_range_render.py tests/test_opencode_v2_frontmatter_shape.py tests/test_opencode_v2_surface.py tests/test_project_context_injection_render.py tests/test_template_slimming_equivalence.py tests/test_context_budgets.py -q` → `276 passed` (exit 0)
+- verified: `python3 -m pytest tests/test_orchestrator_topology_docs.py tests/test_orchestrator_topology_effective_flags.py -q` → `54 passed` (exit 0)
+- verified: `test -x tests/scenarios/asserts/119-local-model-routing.sh && test -x tests/scenarios/asserts/120-local-model-routing-delegation.sh && test -x tests/scenarios/asserts/121-local-model-routing-runtime-instructions.sh` → exit 0
+- verified: `tests/scenarios/run.sh 119 120 121` → `PASS 119`, `PASS 120`, `PASS 121` (3/3, exit 0)
+- verified: `python3 scripts/sync.py --validate && python3 scripts/sync.py --check` → exit 0, 0 errors, no drift (`487 unchanged | 68 skipped`)
+- P2-Gate: alle P2-Tasks success (task-6 3610b8cd, task-7 89e92343, task-8 fc6b8242, task-9 837f8775, task-10 2a982ea9, task-16 fa83f5e3, task-17 3ab92059); keine offenen RVW-Befunde; Phase P2 abgeschlossen.
 
 ## Runtime capability probe gate (D4)
 
