@@ -626,14 +626,14 @@ Eine Phase ist genau ein PR. Phasen laufen sequenziell (PR-1 bis PR-5); keine We
 **Conflicts with:** —
 **Phase:** P4
 **PR:** PR-4
-**Review-Findings:** —
+**Review-Findings:** RVW-2026-12-26-052-1 accepted (low: invalid spawn-limit input deletes key while showing rejected value; UI polish follow-up) → task-14; RVW-2026-12-26-052-2 accepted (low: numeric parse/validate logic duplicated across editors; behavior verified, helper follow-up) → task-14; RVW-2026-12-26-052-3 accepted (low/nitpick: test brittleness/gaps incl. spawn-limit defaults parity; behavior verified, test hygiene follow-up) → task-14
 **Verification:** `python3 -m pytest tests/test_local_model_routing_admin_ui.py::test_task_14_admin_ui_editors -q` → rot vor UI-Änderung (`failed`), grün danach (`passed`); `python3 -m pytest tests/test_local_model_routing_admin_ui.py::test_task_14_d10_d11_editors -q` → rot vor UI-Änderung (`failed`), grün danach (`passed`); `python3 -m pytest tests/test_local_model_routing_admin_ui.py -q` → alle Tests grün; `python3 scripts/sync.py --validate` → `0 errors`
-- [ ] Step 1: Red tests schreiben: collector editor encoding/decoding, each checkbox/select writes only explicit keys, provider inherit semantics, empty object deletion, placeholder 1, unknown key preservation and roundtrip, D10 select `""/true/false` empty=unset/default-true vs empty=inherit-per-key + boolean JSON roundtrip, D11 spawn-limits rows per class, three-state omitted/int/explicit-null, labels/help semantics (`max-total` unlimited vs `max-parallel` no class cap/global ceiling), default-matrix placeholders, all-unset deletes `spawn-limits`/`delegation`, no provider-overrides spawn-limits editor (`test_task_14_admin_ui_editors`, `test_task_14_d10_d11_editors` und weitere)
-- [ ] Step 2: Roten Lauf beobachten und notieren
-- [ ] Step 3: General- und Delegation-Panel-Editoren (inkl. D10 select und D11 Spawn-limits-Sektion) implementieren
-- [ ] Step 4: Provider-Panel-Editoren (inkl. D10 `runtime-instructions`) und Inherit-/Preservation-Logik implementieren
-- [ ] Step 5: Grün beobachten, `python3 scripts/sync.py --validate` ausführen
-- [ ] Step 6: Commit `feat: add local routing editors to admin ui`
+- [x] Step 1: Red tests schreiben: collector editor encoding/decoding, each checkbox/select writes only explicit keys, provider inherit semantics, empty object deletion, placeholder 1, unknown key preservation and roundtrip, D10 select `""/true/false` empty=unset/default-true vs empty=inherit-per-key + boolean JSON roundtrip, D11 spawn-limits rows per class, three-state omitted/int/explicit-null, labels/help semantics (`max-total` unlimited vs `max-parallel` no class cap/global ceiling), default-matrix placeholders, all-unset deletes `spawn-limits`/`delegation`, no provider-overrides spawn-limits editor (`test_task_14_admin_ui_editors`, `test_task_14_d10_d11_editors` und weitere)
+- [x] Step 2: Roten Lauf beobachten und notieren
+- [x] Step 3: General- und Delegation-Panel-Editoren (inkl. D10 select und D11 Spawn-limits-Sektion) implementieren
+- [x] Step 4: Provider-Panel-Editoren (inkl. D10 `runtime-instructions`) und Inherit-/Preservation-Logik implementieren
+- [x] Step 5: Grün beobachten, `python3 scripts/sync.py --validate` ausführen
+- [x] Step 6: Commit `feat: add local routing editors to admin ui`
 
 ### Task task-15: Admin server pre-write guard for local, delegation, D10 and D11 config
 
@@ -647,13 +647,13 @@ Eine Phase ist genau ein PR. Phasen laufen sequenziell (PR-1 bis PR-5); keine We
 **Conflicts with:** —
 **Phase:** P4
 **PR:** PR-4
-**Review-Findings:** —
+**Review-Findings:** RVW-2026-12-26-049-1 accepted (info: guard joins multiple validator details in different order than CLI first-error; single-code parity verified, non-blocking) → task-15; RVW-2026-12-26-051-1 accepted (low: multi-error detail order/superset vs CLI; single-failure parity asserted, follow-up advisory) → task-15; RVW-2026-12-26-051-2 accepted (nitpick: schema-gate vs guard detail assertion; HTTP 400 + unchanged bytes verified, test hygiene follow-up) → task-15
 **Verification:** `python3 -m pytest tests/test_local_model_routing_admin_guard.py::test_task_15_admin_guard -q` → rot vor Änderung (`failed`), grün danach (`passed`); `python3 -m pytest tests/test_local_model_routing_admin_guard.py::test_task_15_d10_d11_guard -q` → rot vor Änderung (`failed`), grün danach (`passed`); `python3 -m pytest tests/test_local_model_routing_admin_guard.py -q` → alle Tests grün; `python3 scripts/sync.py --validate` → `0 errors`
-- [ ] Step 1: Red tests schreiben: every rejected local/delegation case yields HTTP 400 with same IC-3 code/message, D10 non-boolean `runtime-instructions` → HTTP 400 with `local-delegation.runtime-instructions-invalid`, D11 invalid spawn-limits (`delegation.spawn-limits.invalid`/`.max-parallel-invalid`/`.max-total-invalid`) and invalid top-level `max-parallel-agents` (`max-parallel-agents.invalid`) → HTTP 400 with CLI-identical code/message, explicit `null` for `max-parallel`/`max-total` and top-level `max-parallel-agents: null` accepted, bytes of `project.yaml` unchanged, no backup written, schema remains structural gate (`test_task_15_admin_guard`, `test_task_15_d10_d11_guard` und weitere)
-- [ ] Step 2: Roten Lauf beobachten und notieren
-- [ ] Step 3: Guard um `_validate_delegation`, `_validate_max_parallel_agents` und kombinierte Fehlerübersetzung erweitern
-- [ ] Step 4: Grün beobachten, `python3 scripts/sync.py --validate` ausführen
-- [ ] Step 5: Commit `feat: validate local routing in admin guard`
+- [x] Step 1: Red tests schreiben: every rejected local/delegation case yields HTTP 400 with same IC-3 code/message, D10 non-boolean `runtime-instructions` → HTTP 400 with `local-delegation.runtime-instructions-invalid`, D11 invalid spawn-limits (`delegation.spawn-limits.invalid`/`.max-parallel-invalid`/`.max-total-invalid`) and invalid top-level `max-parallel-agents` (`max-parallel-agents.invalid`) → HTTP 400 with CLI-identical code/message, explicit `null` for `max-parallel`/`max-total` and top-level `max-parallel-agents: null` accepted, bytes of `project.yaml` unchanged, no backup written, schema remains structural gate (`test_task_15_admin_guard`, `test_task_15_d10_d11_guard` und weitere)
+- [x] Step 2: Roten Lauf beobachten und notieren
+- [x] Step 3: Guard um `_validate_delegation`, `_validate_max_parallel_agents` und kombinierte Fehlerübersetzung erweitern
+- [x] Step 4: Grün beobachten, `python3 scripts/sync.py --validate` ausführen
+- [x] Step 5: Commit `feat: validate local routing in admin guard`
 
 ### Task task-16: Golden and hash rebaseline for D9/D10/D11 unconditional prompt changes
 
@@ -875,6 +875,13 @@ After each task run, record `verified: <command> → <result>` here. Assumed gre
 - verified: `git status --porcelain config/provider-capabilities.yaml` → empty (baseline unchanged)
 - verified: `python3 scripts/sync.py --validate` → exit 0, 0 errors
 - P3-Gate: alle P3-Tasks success (task-11 ccb1e265, task-12 b07b11a6, task-13 2337999a); keine offenen RVW-Befunde; Phase P3 abgeschlossen.
+
+### Beobachtete Verifikation P4 (2026-12-27)
+
+- verified: `python3 -m pytest tests/test_local_model_routing_admin_ui.py tests/test_local_model_routing_admin_guard.py -q` → `10 passed` (exit 0)
+- verified: `git status --porcelain .meta-config/project.yaml` → empty (project.yaml unchanged)
+- verified: `python3 scripts/sync.py --validate` → exit 0, 0 errors
+- P4-Gate: alle P4-Tasks success (task-14 36178bf5, task-15 b6a1e615); keine offenen RVW-Befunde; Phase P4 abgeschlossen.
 
 ## Runtime capability probe gate (D4)
 
