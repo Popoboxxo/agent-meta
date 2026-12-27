@@ -85,7 +85,6 @@ from lib.io import yaml_safe_load  # noqa: E402
 from lib.model_catalog import (  # noqa: E402
     enabled_modelsdev_slugs,
     filter_modelsdev_payload,
-    filter_modelsdev_provider_node,
     is_deprecated_model,
     load_framework_model_sources,
     model_status,
@@ -7260,7 +7259,14 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
                     unknown_sources.append(name)
                     warnings.append(f"model-catalog: unknown source {name!r} ignored")
 
-            new_block: dict[str, Any] = {}
+            project = self.__class__.config_manager.read("project")
+            if not isinstance(project, dict):
+                project = {}
+            existing_block = project.get("model-catalog")
+            # Merge with existing project block so partial POSTs (UI sends only the
+            # changed field) do not wipe other model-catalog keys. Unknown keys are
+            # preserved; only fields present in the request are updated.
+            new_block: dict[str, Any] = dict(existing_block) if isinstance(existing_block, dict) else {}
 
             if "include_deprecated" in body:
                 val = body.get("include_deprecated")
@@ -7299,10 +7305,11 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
                     normalized_overrides[name] = dict(override)
                 if normalized_overrides:
                     new_block["source_overrides"] = normalized_overrides
+                else:
+                    # Request explicitly provided source_overrides but all entries
+                    # were unknown/empty; remove stale key instead of keeping old value.
+                    new_block.pop("source_overrides", None)
 
-            project = self.__class__.config_manager.read("project")
-            if not isinstance(project, dict):
-                project = {}
             project["model-catalog"] = new_block
             self.__class__.config_manager.write("project", project)
 
