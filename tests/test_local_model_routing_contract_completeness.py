@@ -767,6 +767,65 @@ def _top_level_imports(rel_path: str) -> set[str]:
     return modules
 
 
+def _stdlib_top_level_names() -> set[str]:
+    """Return top-level stdlib module names allowed by the import contract.
+
+    Python 3.10+ provides the authoritative ``sys.stdlib_module_names``
+    frozenset; return an exact copy of it on those interpreters so the
+    result is unchanged. On Python 3.9 that attribute does not exist, so
+    derive a conservative superset from the compiled-in modules, the
+    stdlib directory and the extension directory -- without importing
+    every module -- so a legitimate stdlib/built-in/extension import is
+    never falsely rejected.
+    """
+    names = getattr(sys, "stdlib_module_names", None)
+    if names is not None:
+        return set(names)
+
+    # Python 3.9 fallback: sys.stdlib_module_names is unavailable.
+    import sysconfig
+
+    result: set[str] = set(getattr(sys, "builtin_module_names", ()))
+
+    stdlib_dir = sysconfig.get_paths().get("stdlib")
+    stdlib_path = Path(stdlib_dir) if stdlib_dir else None
+    if stdlib_path is not None and stdlib_path.is_dir():
+        for entry in stdlib_path.iterdir():
+            name = entry.name
+            if entry.is_file():
+                if not name.endswith(".py"):
+                    continue
+                stem = name[: -len(".py")]
+                if stem.isidentifier():
+                    result.add(stem)
+            elif entry.is_dir():
+                # Explicitly skip __pycache__ (it IS a valid identifier);
+                # isidentifier() excludes hyphenated non-importable dirs
+                # such as lib-dynload, site-packages and dist-packages.
+                if name == "__pycache__" or not name.isidentifier():
+                    continue
+                result.add(name)
+
+    ext_dir = sysconfig.get_config_var("DESTSHARED")
+    if not ext_dir and stdlib_path is not None:
+        ext_dir = str(stdlib_path / "lib-dynload")
+    if ext_dir:
+        ext_path = Path(ext_dir)
+        if ext_path.is_dir():
+            for entry in ext_path.iterdir():
+                if not entry.is_file() or not entry.name.endswith(".so"):
+                    continue
+                # Strip ".so", then the platform/ABI tag up to the first dot:
+                #   _socket.cpython-39-x86_64-linux-gnu.so -> _socket
+                #   _ssl.abi3.so                          -> _ssl
+                #   math.so                               -> math
+                stem = entry.name[: -len(".so")].split(".", 1)[0]
+                if stem.isidentifier():
+                    result.add(stem)
+
+    return result
+
+
 def _provider_name_branch_violations() -> list[str]:
     violations: list[str] = []
     provider_names = {"provider", "provider_name", "prov"}
@@ -1309,7 +1368,7 @@ def test_task_19_contract_completeness(tmp_path):
 
     assert _provider_name_branch_violations() == []
 
-    allowed_top_level = set(sys.stdlib_module_names) | {"__future__", "yaml"}
+    allowed_top_level = _stdlib_top_level_names() | {"__future__", "yaml"}
     for rel_path in _CHANGED_PY_MODULES:
         imports = _top_level_imports(rel_path)
         unexpected = imports - allowed_top_level
