@@ -117,6 +117,58 @@ def _output_contract(rendered: str) -> str:
     return _section(rendered, "<output_contract>", "</output_contract>")
 
 
+def _spawn_limit_rows(section: str) -> list[str]:
+    """Nested D11 per-class spawn rows under the "Effective per-class limits" parent.
+
+    The nine class rows are deliberately rendered as indented 2-space children
+    (``  - <class>: …``) of the column-0 "Effective per-class limits" parent
+    bullet, not as top-level pool items: a spawn row such as
+    ``  - preferred: …`` must not satisfy the anchored ``^- preferred: ``
+    pool-line grep (scenario 109). Extraction is scoped to that parent's nested
+    children and stops at the next column-0 sibling bullet, so genuine column-0
+    model-pool lines can never be returned. A de-indented/col-0 spawn row ends
+    the child group immediately (yielding no class match -> loud failure);
+    there is deliberately no global ``lstrip`` fallback that would silently
+    re-conflate spawn rows with pool lines.
+    """
+    lines = section.splitlines()
+    parent = next(
+        (
+            i
+            for i, line in enumerate(lines)
+            if line.startswith("- Effective per-class limits")
+        ),
+        None,
+    )
+    assert parent is not None, (
+        "D11 'Effective per-class limits' parent bullet not found in section"
+    )
+    rows: list[str] = []
+    for line in lines[parent + 1:]:
+        if not line.strip():
+            continue  # tolerate blank separator lines
+        if not line[0].isspace():
+            break  # next column-0 sibling bullet ends the nested sub-block
+        rows.append(line)
+    return rows
+
+
+def _spawn_limit_line(section: str, class_name: str) -> str:
+    """Return the indented D11 spawn-limit row for ``class_name`` in a §6/§10 section."""
+    pattern = re.compile(r"^\s+- " + re.escape(class_name) + r":")
+    rows = _spawn_limit_rows(section)
+    matches = [line for line in rows if pattern.match(line)]
+    assert matches, (
+        f"nested D11 spawn row for class {class_name!r} not found under the "
+        f"'Effective per-class limits' parent; rows={rows!r}"
+    )
+    line = matches[0]
+    # Structural lock: spawn rows are nested children (leading whitespace),
+    # never column-0 pool bullets (scenario 109 anchored pool grep).
+    assert line[0].isspace(), f"spawn row must be an indented nested bullet: {line!r}"
+    return line
+
+
 # ---------------------------------------------------------------------------
 # Named task-8 tests
 # ---------------------------------------------------------------------------
@@ -463,10 +515,13 @@ def test_task_8_spawn_limits_block(tmp_path):
     section10 = _section_10(rendered)
     assert cfg_block in section6
     assert cfg_block in section10
-    local_line = next(line for line in section6.splitlines() if line.startswith("- local:"))
+    # D11 spawn rows are nested (2-space) children of the "Effective per-class
+    # limits" parent bullet, not col-0 pool bullets: extract them block-scoped
+    # and indent-aware so the anchored scenario-109 pool grep stays unambiguous.
+    local_line = _spawn_limit_line(section6, "local")
     assert "max-total=2" in local_line
     assert "configured" in local_line
-    ultra_line = next(line for line in section10.splitlines() if line.startswith("- ultra:"))
+    ultra_line = _spawn_limit_line(section10, "ultra")
     assert "max-parallel=2" in ultra_line
 
     # §10 recovery rule repeats: no retry, stop + tell user with options.
