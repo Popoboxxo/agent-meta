@@ -947,12 +947,14 @@ def test_all_prose_matches_golden(tmp_path):
 #: the legitimate rebaseline lands in the same commit as the change that
 #: causes it, so a `base..HEAD` diff cannot distinguish an approved rebaseline
 #: from later drift. A content pin keeps the guard meaningful in both layouts.
-# Latest advance: D11 spawn-row namespace nesting fix (source commit 230e77e4,
-# PR #1774): the orchestrator golden indents the nine per-class spawn rows in
-# both D11 blocks to avoid the anchored pool-line grep collision, plus the
-# equivalence-harness Golden rebaseline log reason entry; reviewed pin advance,
-# corpus digest 47cc7a69 -> afe80d15.
-_GOLDEN_CORPUS_SHA256 = "afe80d15191d4337fb05a6b84cbcfa8b6c09dd19340682e3524db5c041898610"
+# Latest advance: D11 nested-spawn provenance completion (post-fa83f5e3; render
+# 230e77e4, PR #1774, CI 52093968710): the missing slimming-golden README
+# diff-manifest row and rebaseline-log.jsonl reason for the nested-spawn render
+# were added after the fact; the README manifest row itself moves the
+# rglob-hashed corpus, so the pin follows afe80d15 -> a26079ee. The nested-spawn
+# golden bytes, in-corpus reason log and the first 47cc7a69 -> afe80d15 pin
+# advance already landed in 230e77e4/80de7c92.
+_GOLDEN_CORPUS_SHA256 = "a26079ee46f37ad5bb9f0497d86a60432256449cae7c903effb0a2efa5f31b65"
 
 
 def _golden_corpus_paths():
@@ -1153,6 +1155,19 @@ def test_golden_gate_file_untouched_by_this_issue():
     reviewed, approved pin advance, not a silent gate bypass, and future
     unauthorized corpus drift still fails loudly. The corpus pin follows
     ``47cc7a69..`` -> ``afe80d15..``.
+
+    D11 nested-spawn provenance completion (2026-12-27, ``feat/local-model-routing``;
+    render ``230e77e4``, PR #1774, CI run 52093968710): the formal slimming-golden
+    README diff-manifest row and the ``rebaseline-log.jsonl`` reason for the
+    post-``fa83f5e3`` nested-spawn render were added after the fact — the golden
+    bytes, the in-corpus reason log and the AC-01/compact/topology re-pins landed
+    in ``230e77e4``, and the first corpus-pin advance to ``afe80d15..`` in
+    ``80de7c92``. The README manifest addition itself moves the rglob-hashed
+    corpus, so the content pin follows ``afe80d15..`` -> ``a26079ee..``; the
+    AC-T4 slimming tree follows via the narrow local
+    ``rebaseline.py --base HEAD --steps digests`` path. No template, golden byte,
+    assertion, whitelist or normalization entry changed in this bookkeeping
+    follow-up.
     """
     actual = _golden_corpus_digest()
     assert actual == _GOLDEN_CORPUS_SHA256, (

@@ -685,3 +685,38 @@ normalization table are unchanged. `compact-golden/orchestrator.md` and the
 three equality-compared topology orchestrator goldens were re-pinned for the
 same template changes. `_GOLDEN_CORPUS_SHA256` and the AC-T4 digest were
 re-pinned with the same reason.
+
+## Diff manifest — D11 spawn-row namespace nesting follow-up (2026-12-27)
+
+**Reason:** post-`fa83f5e3` follow-up to the local model routing wave (source
+render commit `230e77e4`, `scripts/lib/config.py` `_render_spawn_limits_block`;
+PR #1774, CI run 52093968710). The D11 per-class spawn-limit rows in the
+rendered `orchestrator.md` are intentionally nested two-space children of the
+column-0 `Effective per-class limits` parent, so a doc row such as
+`- preferred: max-parallel=…` no longer satisfies the anchored top-level
+pool-line grep `^- preferred: ` (scenario 109 false-fail under
+`ignore-preferred: true`; the real preferred pool line is correctly absent).
+Among the 58 slimming goldens only `orchestrator.md` moved, by exactly the
+two-space indent on the nine spawn class rows in each of the §6 and §10 blocks
+(18 rows total); no value, prose, meta token, `model:` pin or other golden line
+changed. `compact-golden/orchestrator.md`, the three equality-compared
+topology orchestrator goldens and the per-provider AC-01 orchestrator hashes
+took the identical re-pin in `230e77e4`; the in-corpus Golden rebaseline log
+entry in `tests/test_template_slimming_equivalence.py` was added by the same
+commit, and the `_GOLDEN_CORPUS_SHA256` content pin advanced for the
+nested-spawn render in `80de7c92` (gate-docstring provenance,
+`47cc7a69..` -> `afe80d15..`). The other 57 goldens, `_GOLDEN_ROLE_COUNT` (58),
+the frozen meta tokens, the `model:` pins and the normalization table are
+unchanged.
+
+The formal README manifest row and the `.meta-config/rebaseline-log.jsonl`
+reason for that post-`fa83f5e3` move were omitted from `230e77e4`/`80de7c92`
+and are completed here. This row is documentation-only: adding it changes the
+rglob-hashed slimming-golden tree, so the SG corpus digest and the AC-T4
+slimming digest re-pin with the same reason — the SG content pin by the
+reviewed hand-advance convention (the SG pin class is report-only, no
+`scripts/` writer), and the AC-T4 tree through the narrow local
+`scripts/rebaseline.py --base HEAD --steps digests` path (jsonl precedent:
+`base: HEAD`, `steps: ["digests"]`). No template, production render, golden
+byte, assertion, whitelist or normalization entry changed in this provenance
+completion.
