@@ -148,6 +148,58 @@ Defines whether the Orchestrator runs sub-agents `synchronously` (one after anot
 <!-- author: Agent Meta Admin -->
 Defines what the Orchestrator should do if a user requests a task but no specialized sub-agent is available (or they are all disabled). `graceful_decline` forces the Orchestrator to reject the task. `generic_attempt` allows the Orchestrator to try and solve the problem itself using its baseline coding tools.
 
+### Local Model Routing and Spawn Limits (D1–D11)
+<!-- help-id: project_instance-local_model_routing -->
+<!-- last-updated: 2026-12-27 -->
+<!-- author: Agent Meta Admin -->
+The Orchestrator view edits the local model routing keys (`SPEC-local-model-routing`, D1–D11): a provider-scoped local pool, local security opt-in, default-deny dynamic local delegation (including the D10 runtime-instruction switch) and the delegation granularity/spawn-limit fields. Only explicitly set keys are written; empty selects/inputs omit the key and an empty nested block is deleted, while unknown keys are preserved by the clone-on-load pattern. Writes are validated by the server-side pre-write guard (the same `_validate_model_routing` / `_validate_delegation` / `_validate_max_parallel_agents` functions as CLI sync); a refusal returns HTTP 400 and leaves `project.yaml` byte-unchanged. Explicit JSON `null` values are valid where the schema allows them.
+
+#### Field: Local routing checkboxes (General and Provider Overrides)
+<!-- help-id: field-local_routing_checkboxes -->
+<!-- last-updated: 2026-12-27 -->
+<!-- author: Agent Meta Admin -->
+The **General** panel has checkboxes **Ignore local models** (`orchestrator.ignore-local`, default `false`) and **Allow local models for security roles** (`orchestrator.allow-local-for-security`, default `false`; opt-in for security-critical roles on every local path, otherwise resolution stays fail-closed). The **Provider Overrides** panel repeats both checkboxes per provider (provider value wins per key) and adds **Local workers** (`orchestrator.provider-overrides.<P>.local-workers`, default `false`). `local-workers` exists in the provider scope only — there is no global checkbox — and enables the static local-worker resolution path for worker roles (never for the orchestrator).
+
+#### Field: Local models collector (Provider Overrides only)
+<!-- help-id: field-local_models -->
+<!-- last-updated: 2026-12-27 -->
+<!-- author: Agent Meta Admin -->
+**Local models** (`orchestrator.provider-overrides.<P>.local-models`) uses the same row editor as **Free models** and **Preferred models**: each entry is a `model` id with an optional `best_for` one-line hint (max 120 characters). It is provider-scoped only (there is no global/General editor) and a non-empty list replaces the provider's local pool wholly; the registry seed is empty, so a provider without a `local-models` list has no local models. Removing every row removes the key (`entries.length ? entries : ""`).
+
+#### Field: Local delegation (General and Provider Overrides)
+<!-- help-id: field-local_delegation -->
+<!-- last-updated: 2026-12-27 -->
+<!-- author: Agent Meta Admin -->
+**Local delegation** edits the optional `orchestrator.local-delegation` object (and the per-provider `orchestrator.provider-overrides.<P>.local-delegation` counterpart). The dynamic local delegation policy is default-deny: `mode` (`""/off/allowlist/all-workers`, default `off`), `allowed-roles` (role checkboxes fed by `/api/roles` when available, otherwise a comma-separated text input; empty removes the key), `max-task-size` (`""/S/M`, empty = unset), `on-zero-write` and `runtime-instructions` (D10). In the **General** panel an empty select means "unset → resolver default"; in the **Provider Overrides** panel an empty select means "inherit the global value per key" and only explicit non-empty selections are written, so a provider block never silently overrides global defaults. When every field of the block is unset the whole `local-delegation` object is deleted (and an empty provider entry is pruned).
+- **On zero write** (`on-zero-write`, D9): `""/block/escalate`. Empty = unset in General (resolver default `block`) or inherit global per key in Provider Overrides; `block` stops and reports to `main_chat`, `escalate` allows at most one non-local external dispatch. Invalid values (including explicit `null`) are rejected with `local-delegation.on-zero-write-invalid`.
+- **Runtime local instructions** (`runtime-instructions`, D10): select `""/true/false`, written as a real JSON boolean (`true`/`false`, never a string). On load, a stored boolean `true`/`false` maps to `"true"`/`"false"` and an absent key to `""`. In General, empty = unset → resolver default `true` (runtime local-delegation instructions are on by default); in Provider Overrides, empty = inherit the global value per key (absent in both scopes → `true`). A value that is not a literal boolean is rejected with `local-delegation.runtime-instructions-invalid` (HTTP 400) and the resolver fails closed to `false`.
+- **Local max files** (`orchestrator.delegation.local-max-files`): edited in the **Delegation** panel, not in the `local-delegation` block. The input is an integer ≥1 with placeholder `1` (the D9 default: one file per local dispatch; an explicit `2` remains valid). Empty input removes the key (unset → default `1`).
+
+#### Field: Delegation granularity
+<!-- help-id: field-delegation_granularity -->
+<!-- last-updated: 2026-12-27 -->
+<!-- author: Agent Meta Admin -->
+The **Delegation** panel edits `orchestrator.delegation` and preserves unknown keys:
+- **Task size S / M / L / XL**: `task-sizes` upper file-count bounds. Inputs show the defaults as placeholders (`2`, `8`, `20`, `unlimited` for XL = `null`); empty input removes the key (unset → default) and integers must be ≥1.
+- **Max files per dispatch** (`max-files-per-dispatch`): optional integer ≥1; empty = unset (`null`, off).
+- **Local max files** (`local-max-files`): integer ≥1, placeholder `1` (see above).
+When all delegation fields are unset the empty `delegation` object is removed.
+
+#### Field: Spawn limits (Delegation panel, global only)
+<!-- help-id: field-spawn_limits -->
+<!-- last-updated: 2026-12-27 -->
+<!-- author: Agent Meta Admin -->
+The **Delegation** panel adds a **Spawn limits** section for `orchestrator.delegation.spawn-limits` (D11). It is global project scope only — the Provider Overrides panel has no spawn-limits editor and `spawn-limits` is not accepted under `provider-overrides`. There is one row per class in `SPAWN_LIMIT_CLASSES`: `local`, `free`, `preferred`, `nano`, `fast`, `balanced`, `powerful`, `max`, `ultra`, each with two controls, `max-parallel` and `max-total`.
+
+Each control is three-state:
+- empty input + unchecked checkbox → key omitted (unset → built-in default, shown as the placeholder);
+- positive integer → JSON integer (`≥1`);
+- checkbox checked → explicit JSON `null` (the adjacent input is disabled and ignored).
+
+The `null` labels and help distinguish the two meanings: **max-total** checkbox `unlimited` (explicit `null` = unlimited/disabled) and **max-parallel** checkbox `no class cap (use global ceiling)` (explicit `null` = no class cap; the effective value is the global `max-parallel-agents`, **not** unlimited). Default-matrix placeholders are `local 1/1`, `free 4/unlimited`, `preferred 3/4`, `nano 4/unlimited`, `fast 4/unlimited`, `balanced 3/4`, `powerful 1/2`, `max 1/1`, `ultra 1/1`. Missing class/key → built-in default; explicit `null` never silently resets to the default. Effective `max-parallel = min(effective global max-parallel-agents, class cap)`; a configured class cap above the global ceiling is valid and accepted, but effectively clamped (consistency WARNING `delegation.spawn-limits.clamped`). Only changed/explicit keys are written, an empty `spawn-limits` object is deleted, and unknown keys/classes are preserved. Validation rejects malformed values with `delegation.spawn-limits.invalid`, `delegation.spawn-limits.max-parallel-invalid` and `delegation.spawn-limits.max-total-invalid` (HTTP 400 in the pre-write guard).
+
+The top-level `max-parallel-agents` key has no admin editor in this view (unchanged); its pre-write guard still validates the base config and rejects present values outside `1..5` or non-integer/boolean values with `max-parallel-agents.invalid` (HTTP 400; absent, valid `1..5` and explicit `null` are accepted).
+
 ### Repo Containment
 <!-- help-id: project_instance-repo_containment -->
 <!-- last-updated: 2026-09-12 -->

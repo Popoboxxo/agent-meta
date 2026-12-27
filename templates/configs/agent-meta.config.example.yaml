@@ -58,6 +58,7 @@ permission-mode-overrides:
   validator: plan
 
 # Optional: Maximale Anzahl parallel laufender Agenten (1–5). Default: 2.
+# Gültige Werte 1..5; ungültige Werte -> Load-ERROR max-parallel-agents.invalid (D11, Audit N-26).
 max-parallel-agents: 2
 
 # Optional: Kommunikationsstil aller Agenten.
@@ -82,24 +83,42 @@ provider-options:
     generate-prompts: false
     prompt-mode: full
 
-# Optional: Orchestrator-Modell-Routing (Spec 2026-12-07, IC-1).
-# Ohne diese Keys bleibt das heutige Verhalten exakt erhalten:
-# static, alle Ignore-Flags false, allow-free-for-security false.
+# Optional: Orchestrator-Modell-Routing (Spec 2026-12-07, IC-1) und
+# Local Model Routing (D1-D11, Spec 2026-12-26).
+# Ohne diese Keys bleibt die Modellauflösung unverändert; die drei dokumentierten
+# Default-On-Prompt-Änderungen (D9/D10/D11, AC 64/77/88) gelten projektweit.
+# Defaults: static, alle Ignore-Flags false, allow-free-for-security/allow-local-for-security false,
+# local-delegation.mode off, local-workers false, Delegation-Defaults (task-sizes S=2/M=8/L=20/XL=null,
+# max-files-per-dispatch null, local-max-files 1).
 # orchestrator:
 #   model: powerful                  # optional; global nur Tier/Legacy-Alias
 #   model-routing: static            # static (default) | orchestrator-decides
 #   ignore-tiers: false              # bool, default false
 #   ignore-free: false
 #   ignore-preferred: false
+#   ignore-local: false              # bool, default false; blendet den local-models-Collector im Orchestrator-Pool aus
 #   allow-free-for-security: false   # Opt-in für Free-Only + Security-Rollen (global + per Provider)
+#   allow-local-for-security: false  # Opt-in: Security-Rollen dürfen lokale Modelle nutzen (sonst fail-closed); global + per Provider
+#   local-delegation:                # Default-Deny dynamische lokale Delegation (Default: mode off)
+#     mode: off                      # off (default) | allowlist | all-workers
+#     allowed-roles: []              # eindeutige Rollennamen für allowlist; default []
+#     max-task-size: null            # S | M | null (default null); optionales Größenlimit für dynamische lokale Delegation
+#     on-zero-write: block           # block (default) | escalate; Reaktion bei Zero-Write/fehlgeschlagenem Write-Proof (D9)
+#     runtime-instructions: true     # D10, default true; false = Runtime-Instruktionen zur lokalen Delegation aus
 #   provider-overrides:
 #     Opencode:
-#       model: opencode-go/kimi-k3   # konkrete ID, free, preferred nur hier
+#       model: opencode-go/kimi-k3   # konkrete ID, free, preferred, local nur hier
 #       model-routing: orchestrator-decides
 #       ignore-tiers: true
 #       ignore-free: false
 #       ignore-preferred: true
+#       ignore-local: false
 #       allow-free-for-security: false
+#       allow-local-for-security: false
+#       local-workers: false         # D8a, default false; nur Provider-Scope (nicht global); worker-only Pfad
+#       local-models:                # optional; ersetzt die leere Registry-Liste vollständig; best_for ≤120 Zeichen
+#         - model: local/qwen3-32b   # Beispiel-ID; konkretes lokales Modell eintragen
+#           best_for: "Lokales Modell, Offline"
 #       free-models:                 # ersetzt die Registry-Liste vollständig
 #         - model: opencode-go/deepseek-v4.1-flash
 #           best_for: "Schnelle Routine-Tasks, einfache Bugfixes, Suche"
@@ -107,8 +126,41 @@ provider-options:
 #       preferred-models:
 #         - model: opencode-go/deepseek-v4-pro
 #           best_for: "Komplexe Architektur, Security-Reviews, schwierige Bugs"
+#       local-delegation:            # pro Key vom globalen Block geerbt; nur explizite Keys schreiben
+#         mode: allowlist
+#         allowed-roles: [developer]
+#         max-task-size: S
+#         on-zero-write: block       # block | escalate; weggelassen = global erben (Default block)
+#         runtime-instructions: true # D10; true | false; weggelassen = global erben (Default true)
 #       model-literal-overrides:     # Provider-Literal je Rolle (Projekt-Override, IC-2)
 #         orchestrator: pro
+#   delegation:                      # D5/D9/D11 Delegation-Limits und -Granularität (default siehe unten)
+#     task-sizes:                    # S/M/L integer >=1, XL integer >=1 | null; default S=2, M=8, L=20, XL=null (unbegrenzt)
+#       S: 2
+#       M: 8
+#       L: 20
+#       XL: null
+#     max-files-per-dispatch: null   # int >= 1 | null (default null = aus)
+#     local-max-files: 1             # D9, default 1 (eine Datei pro lokalem Dispatch; explizit 2 bleibt gültig)
+#     spawn-limits:                  # D11, globaler Projekt-Scope (kein provider-overrides); int >= 1 | explicit null
+#       local: { max-parallel: 1, max-total: 1 }
+#       free: { max-parallel: 4, max-total: null }       # null = unlimited/disabled
+#       preferred: { max-parallel: 3, max-total: 4 }
+#       nano: { max-parallel: 4, max-total: null }
+#       fast: { max-parallel: 4, max-total: null }
+#       balanced: { max-parallel: 3, max-total: 4 }
+#       powerful: { max-parallel: 1, max-total: 2 }
+#       max: { max-parallel: 1, max-total: 1 }
+#       ultra: { max-parallel: 1, max-total: 1 }
+#       # Semantik: fehlende Klasse/Key -> eingebauter Default (Matrix oben);
+#       # explizites null -> max-total unlimited (Limit deaktiviert) bzw. max-parallel ohne Klassen-Cap
+#       # (effektiv = globales max-parallel-agents, NICHT unbegrenzt).
+#       # Effektives max-parallel = min(globales max-parallel-agents (Default 2, 1..5), Klassen-Cap);
+#       # ein explizit konfigurierter Klassen-Cap über dem globalen Wert ist gültig, wird aber geklemmt
+#       # (Konsistenz-WARNUNG delegation.spawn-limits.clamped).
+#       # Zähler (SPAWN_COUNTS/SPAWN_INFLIGHT) leben nur im Orchestrator-Tracker/Checkpoint,
+#       # worker-dispatches only, Reset pro neuem User-Assignment; weiche Convention boundary.
+#       # Top-Level max-parallel-agents bleibt die absolute Obergrenze; ungültige Werte -> max-parallel-agents.invalid.
 
 # Optional: Externe Skills aktivieren.
 # Nur Skills mit approved: true in external-skills.config.yaml können aktiviert werden.

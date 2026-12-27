@@ -136,6 +136,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [plans/2026-12-20-secret-scan-allowlist-plan.md](plans/2026-12-20-secret-scan-allowlist-plan.md) | Secret-Scan-Allowlists (`security.secret-scan-allow`) Implementation Plan | APPROVED (2026-12-20, user decision) | 2026-12-20 |
 | [plans/2026-12-23-fleet-oidc-generic-plan.md](plans/2026-12-23-fleet-oidc-generic-plan.md) | Fleet-OIDC generisch Implementation Plan | APPROVED (2026-12-23) | 2026-12-23 |
 | [plans/2026-12-25-config-defaults-followup-plan.md](plans/2026-12-25-config-defaults-followup-plan.md) | Config-Defaults-Folgearbeiten Implementation Plan | Entwurf | 2026-12-25 |
+| [plans/2026-12-26-local-model-routing-plan.md](plans/2026-12-26-local-model-routing-plan.md) | Local Model Routing Implementation Plan | APPROVED (2026-12-26) | 2026-12-26 |
 
 ### 2026-09
 
