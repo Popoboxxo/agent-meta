@@ -1,6 +1,6 @@
 # Spec + Umsetzungsplan: models.dev `deprecated` filtern + Modellquellen vereinheitlichen (Admin-UI, Fleet-Server-UI, Discovery)
 
-- **Status:** Proposed (Umsetzungsplan, bereit zur Implementierung)
+- **Status:** Implemented on branch (local, unpushed; PR1+PR2)
 - **Datum:** 2026-12-27
 - **Scope:** agent-meta (Admin-Server, Admin-UI, Fleet-Server-UI, Model-Discovery, Config)
 - **Umsetzung:** bewusst in **2 PRs** (aufeinander aufbauend)

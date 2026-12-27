@@ -518,7 +518,7 @@ nicht ladbares Zertifikat/Key.
 ```text
 python3 scripts/fleet-server.py serve [--state-dir PATH] [--host 127.0.0.1] [--port 7430]
         [--tls-cert PATH --tls-key PATH] [--admin-token-file PATH] [--write-token-file PATH]
-        [--config PATH]
+        [--config PATH] [--project-config PATH]
 python3 scripts/fleet-server.py issue-token --name NAME --out PATH [--state-dir PATH]
         [--enroll-hours 24] [--tls-cert PATH]
 python3 scripts/fleet-server.py rotate-token --instance ID --out PATH [--state-dir PATH]
@@ -532,6 +532,10 @@ python3 scripts/fleet-server.py list [--state-dir PATH] [--json]
 - `--config` liest ausschließlich den `auth`-Block (`auth.oidc.*`, `auth.break_glass_token`)
   aus einer Projekt-Config; ohne das Flag bleibt OIDC aus und das Verhalten ist exakt das
   bisherige (Abschnitt 12).
+- `--project-config` liest den `model-catalog`-Block (read-only) für `GET /api/model-sources`
+  (effektive Quellen: Framework-Defaults + Projekt-Override). Default bei fehlendem Flag:
+  `<agent-meta-root>/.meta-config/project.yaml`, falls vorhanden. `POST /api/model-sources`
+  ist im Fleet-Server bewusst `501 read_only` (Persistenz nur über Admin-Server).
 - Default-Port `7430`, Default-State-Dir `~/.agent-meta-fleet`, Default-Enroll-Fenster und
   Default-Grace je `24` Stunden.
 - Kein Flag akzeptiert einen Token-Wert; Tokens existieren nur in Dateien (`0600`).

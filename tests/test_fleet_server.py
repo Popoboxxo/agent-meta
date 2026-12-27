@@ -671,7 +671,9 @@ def _client_tls_context() -> ssl.SSLContext:
 def _running_server(tmp_path: Path, *, registry: Any = None,
                     admin_token: str | None = None,
                     cert_pair: tuple[Path, Path] | None = None,
-                    oidc_validator: Any = None) -> Any:
+                    oidc_validator: Any = None,
+                    agent_meta_root: Path | None = None,
+                    project_config_path: Path | None = None) -> Any:
     """Start a ``FleetHTTPServer`` on an ephemeral loopback port."""
     if registry is None:
         registry = _registry(tmp_path / "state")
@@ -683,7 +685,8 @@ def _running_server(tmp_path: Path, *, registry: Any = None,
         (LOOPBACK, 0), fleet_server.FleetHandler, registry=registry,
         broker=fleet_server.CommandBroker(registry.audit), admin_token=token,
         ui_path=SERVER_UI, ssl_context=ssl_context,
-        oidc_validator=oidc_validator)
+        oidc_validator=oidc_validator,
+        agent_meta_root=agent_meta_root, project_config_path=project_config_path)
     thread = threading.Thread(target=server.serve_forever,
                               kwargs={"poll_interval": 0.02}, daemon=True)
     thread.start()
@@ -1578,3 +1581,106 @@ def test_logout_routes(tmp_path: Path) -> None:
     with _running_server(tmp_path) as (server, _token):
         assert _http(server, "GET", "/logout")[0] == 404
         assert _http(server, "GET", "/logged-out")[0] == 404
+
+
+# --------------------------------------------------------------------------- #
+# Model sources (read-only in fleet-server, issue PR2 7.4/7.5/7.6)            #
+# --------------------------------------------------------------------------- #
+
+
+def _model_sources_root(tmp_path: Path) -> Path:
+    root = tmp_path / "agent-meta-root"
+    cfg = root / "config"
+    cfg.mkdir(parents=True)
+    (cfg / "model-sources.yaml").write_text(
+        "version: 1\n"
+        "defaults:\n"
+        "  include_deprecated: false\n"
+        "sources:\n"
+        "  opencode-go:\n"
+        "    label: OpenCode Go (models.dev)\n"
+        "    kind: modelsdev\n"
+        "    modelsdev_slug: opencode-go\n"
+        "    enabled: true\n"
+        "  commandcode:\n"
+        "    label: CommandCode (models.dev, nur Modell-Quelle)\n"
+        "    kind: modelsdev\n"
+        "    modelsdev_slug: commandcode\n"
+        "    enabled: false\n"
+        "    provider: null\n",
+        encoding="utf-8",
+    )
+    return root
+
+
+def test_model_sources_get_returns_effective_config(tmp_path: Path) -> None:
+    root = _model_sources_root(tmp_path)
+    project_cfg = tmp_path / "project.yaml"
+    project_cfg.write_text(
+        "model-catalog:\n"
+        "  include_deprecated: true\n"
+        "  enabled_sources:\n"
+        "    - opencode-go\n"
+        "    - commandcode\n"
+        "    - unknown-source\n",
+        encoding="utf-8",
+    )
+    with _running_server(tmp_path, agent_meta_root=root,
+                         project_config_path=project_cfg) as (server, admin_token):
+        status, headers, raw = _http(server, "GET", "/api/model-sources",
+                                     token=admin_token)
+        assert status == 200
+        assert headers["content-type"].startswith("application/json")
+        body = json.loads(raw)
+        # expected keys (same semantics as admin-server)
+        assert set(body.keys()) == {
+            "include_deprecated", "enabled_sources", "sources",
+            "unknown_sources", "warnings", "defaults", "framework_sources",
+        }
+        assert body["include_deprecated"] is True
+        assert body["enabled_sources"] == ["opencode-go", "commandcode"]
+        assert body["unknown_sources"] == ["unknown-source"]
+        assert any("unknown-source" in w for w in body["warnings"])
+        # effective sources reflect project override
+        assert body["sources"]["commandcode"]["enabled"] is True
+        assert body["sources"]["opencode-go"]["enabled"] is True
+        # framework defaults/sources exposed
+        assert body["defaults"]["include_deprecated"] is False
+        assert body["framework_sources"]["commandcode"]["enabled"] is False
+        assert body["framework_sources"]["opencode-go"]["enabled"] is True
+
+        # no collision with /api/model-catalog
+        status_mc, _h, raw_mc = _http(server, "GET", "/api/model-catalog",
+                                      token=admin_token)
+        assert status_mc == 200
+        mc = json.loads(raw_mc)
+        assert "catalog" in mc and "instances" in mc
+        assert "enabled_sources" not in mc
+
+
+def test_model_sources_get_defaults_without_project_config(tmp_path: Path) -> None:
+    root = _model_sources_root(tmp_path)
+    with _running_server(tmp_path, agent_meta_root=root) as (server, admin_token):
+        status, _headers, raw = _http(server, "GET", "/api/model-sources",
+                                      token=admin_token)
+        assert status == 200
+        body = json.loads(raw)
+        assert body["include_deprecated"] is False
+        assert body["enabled_sources"] == ["opencode-go"]
+        assert body["sources"]["commandcode"]["enabled"] is False
+        assert body["unknown_sources"] == []
+        assert body["warnings"] == []
+
+
+def test_model_sources_post_is_read_only(tmp_path: Path) -> None:
+    root = _model_sources_root(tmp_path)
+    with _running_server(tmp_path, agent_meta_root=root) as (server, admin_token):
+        status, headers, raw = _http(server, "POST", "/api/model-sources",
+                                     token=admin_token,
+                                     body={"include_deprecated": True})
+        assert status == 501
+        assert headers["content-type"].startswith("application/json")
+        body = json.loads(raw)
+        assert body["code"] == "read_only"
+        assert "read-only" in body["error"]
+        assert "admin-server" in body["error"]

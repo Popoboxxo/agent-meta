@@ -83,6 +83,21 @@ provider-options:
     generate-prompts: false
     prompt-mode: full
 
+# Optional: Model-Catalog-Quellen (Framework-Defaults + Projekt-Override, read-only im Fleet-Server).
+# Steuert, welche Katalogquellen aktiv sind und ob deprecated Modelle angezeigt werden.
+# model-catalog:
+#   include_deprecated: false      # bool; deprecated Modelle im Katalog anzeigen (Default: false)
+#   enabled_sources:               # Allowlist bekannter Quellnamen; unbekannte werden ignoriert + gewarnt
+#     - opencode-go
+#     - anthropic
+#     - google
+#     - github-copilot
+#     # - commandcode              # nur Modell-Quelle (Framework-Default: disabled)
+#     # - openrouter-anthropic
+#   source_overrides:              # pro Quelle shallow merge in bekannte Quelle (Projekt gewinnt)
+#     commandcode:
+#       enabled: false
+
 # Optional: Orchestrator-Modell-Routing (Spec 2026-12-07, IC-1) und
 # Local Model Routing (D1-D11, Spec 2026-12-26).
 # Ohne diese Keys bleibt die Modellauflösung unverändert; die drei dokumentierten

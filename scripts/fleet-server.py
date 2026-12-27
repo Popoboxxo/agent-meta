@@ -55,6 +55,8 @@ from lib.fleet_protocol import (
     create_private_file, hash_token, new_token, private_temp_path, read_secret_file,
     token_matches,
 )
+from lib.io import load_yaml_file
+from lib.model_catalog import load_framework_model_sources, resolve_model_catalog_config
 
 MAX_INSTANCES = 256             # coupled to the connection limit (IC-11)
 RESERVED_SLOTS = 32             # kept free for /api/*, heartbeat, ack, enroll
@@ -816,6 +818,10 @@ class FleetHandler(BaseHTTPRequestHandler):
             return self._reply(200, self.server.registry.instances_view())
         if method == "GET" and parts == ["api", "model-catalog"]:
             return self._model_catalog(principal)
+        if method == "GET" and parts == ["api", "model-sources"]:
+            return self._model_sources_get(principal)
+        if method == "POST" and parts == ["api", "model-sources"]:
+            return self._model_sources_post(principal)
         if method == "GET" and len(parts) == 3 and parts[1] == "instances":
             return self._reply(200, self._instance_row(parts[2]))
         if method == "POST" and len(parts) == 4 and parts[1] == "instances" \
@@ -864,6 +870,46 @@ class FleetHandler(BaseHTTPRequestHandler):
                     aggregate[row["provider"]] = row
         self._reply(200, {"catalog": list(aggregate.values())[:64],
                           "instances": instances, "generated_at": stamp_now()})
+
+    def _model_sources_get(self, principal: _Principal) -> None:
+        """``GET /api/model-sources``: effective model-catalog source config (read-only)."""
+        if principal.level < 2:
+            if principal.via_oidc:
+                self.server.audit.append(
+                    "auth_oidc", outcome="denied", actor="oidc",
+                    detail=f"insufficient_role route=/api/model-sources "
+                           f"required=2 level={principal.level}")
+            raise _HttpError(
+                "insufficient_role",
+                f"role level {principal.level} cannot read model sources", 403)
+        warnings: list[str] = []
+        effective = self.server._effective_model_catalog_config(warnings)
+        project_config = self.server._project_config_snapshot()
+        framework = load_framework_model_sources(self.server.agent_meta_root)
+        unknown_sources = self.server._model_catalog_unknown_sources(project_config, framework)
+        sources = effective.get("sources") if isinstance(effective, dict) else {}
+        if not isinstance(sources, dict):
+            sources = {}
+        enabled_sources = [
+            name for name, sdef in sources.items()
+            if isinstance(name, str) and isinstance(sdef, dict) and sdef.get("enabled", False)
+        ]
+        self._reply(200, {
+            "include_deprecated": bool((effective or {}).get("include_deprecated", False)),
+            "enabled_sources": enabled_sources,
+            "sources": sources,
+            "unknown_sources": unknown_sources,
+            "warnings": warnings,
+            "defaults": (framework.get("defaults") if isinstance(framework, dict) else {}) or {},
+            "framework_sources": (framework.get("sources") if isinstance(framework, dict) else {}) or {},
+        })
+
+    def _model_sources_post(self, _principal: _Principal) -> None:
+        """``POST /api/model-sources``: read-only in fleet-server."""
+        self._reply(501, {
+            "error": "model-sources persistence is not supported by fleet-server (read-only); use admin-server /api/model-sources",
+            "code": "read_only",
+        })
 
     def _api_principal(self) -> _Principal:
         """Authenticate ``/api/*``: break-glass admin token or OIDC JWT.
@@ -1083,15 +1129,19 @@ class FleetHTTPServer(ThreadingHTTPServer):
                  ssl_context: ssl.SSLContext | None = None,
                  write_token: str | None = None,
                  oidc_validator: OidcValidator | None = None,
-                 break_glass_token: bool = True) -> None:
+                 break_glass_token: bool = True,
+                 agent_meta_root: Path | None = None,
+                 project_config_path: Path | None = None) -> None:
         self.registry, self.broker, self.audit = registry, broker, registry.audit
         self.admin_token, self.ui_path = admin_token, Path(ui_path)
         self.write_token = write_token
         # None keeps the historical token-only behaviour (issue #1518, AC 1).
         self.oidc_validator = oidc_validator
-        self.break_glass_token = break_glass_token
+        self.break_glass_token = (break_glass_token)
         self.nonces = NonceStore(ttl=NONCE_TTL)
         self.ssl_context = ssl_context
+        self.agent_meta_root = Path(agent_meta_root) if agent_meta_root is not None else _SCRIPTS_DIR.parent
+        self.project_config_path = Path(project_config_path) if project_config_path is not None else None
         self.connection_slots = threading.BoundedSemaphore(MAX_INSTANCES + RESERVED_SLOTS)
         self.poll_slots = threading.BoundedSemaphore(MAX_INSTANCES)
         self._poll_lock, self._polls = threading.Lock(), {}
@@ -1168,6 +1218,64 @@ class FleetHTTPServer(ThreadingHTTPServer):
                 self._audit_ok.clear()  # bounded memory; costs a few extra lines
             self._audit_ok[key] = now
             return True
+
+    def _project_config_snapshot(self) -> dict[str, Any]:
+        """Read project config YAML as dict, or {} when absent/unusable.
+
+        Read-only: fleet-server never writes project config. When no explicit
+        ``project_config_path`` was given, auto-detect
+        ``<agent_meta_root>/.meta-config/project.yaml`` if present.
+        """
+        path = self.project_config_path
+        if path is None:
+            candidate = self.agent_meta_root / ".meta-config" / "project.yaml"
+            path = candidate if candidate.is_file() else None
+        if path is None:
+            return {}
+        try:
+            data = load_yaml_file(Path(path))
+        except Exception:
+            return {}
+        return data if isinstance(data, dict) else {}
+
+    def _effective_model_catalog_config(self, warnings: list[str]) -> dict[str, Any]:
+        """Resolve effective model-catalog config (framework + project override)."""
+        project_config = self._project_config_snapshot()
+        return resolve_model_catalog_config(
+            self.agent_meta_root,
+            project_config,
+            warn=warnings.append,
+        )
+
+    def _model_catalog_unknown_sources(
+        self, project_config: dict[str, Any], framework: dict[str, Any] | None = None,
+    ) -> list[str]:
+        """Return unknown source names referenced by project model-catalog config."""
+        if not isinstance(project_config, dict):
+            return []
+        block = project_config.get("model-catalog")
+        if not isinstance(block, dict):
+            return []
+        fw = framework if isinstance(framework, dict) else load_framework_model_sources(self.agent_meta_root)
+        known = set((fw.get("sources") or {}).keys()) if isinstance(fw, dict) else set()
+        unknown: list[str] = []
+        seen: set[str] = set()
+
+        def _mark(name: Any) -> None:
+            if not isinstance(name, str) or name in known or name in seen:
+                return
+            seen.add(name)
+            unknown.append(name)
+
+        overrides = block.get("source_overrides")
+        if isinstance(overrides, dict):
+            for name in overrides.keys():
+                _mark(name)
+        enabled = block.get("enabled_sources")
+        if isinstance(enabled, list):
+            for name in enabled:
+                _mark(name)
+        return unknown
 
     def _handshake(self, request: Any, ip: str) -> Any:
         """Run the TLS handshake in the worker thread inside the 10 s deadline."""
@@ -1479,7 +1587,7 @@ def cmd_serve(args: argparse.Namespace) -> int:
             print(f"write token file not found: {write_token_path}", file=sys.stderr)
             return 1
         try:
-            write_token = read_secret_file(write_token_path)
+            write_token = (read_secret_file(write_token_path))
         except FleetProtocolError as exc:
             print(f"error: {exc.code}: {exc}", file=sys.stderr)
             return 2
@@ -1516,12 +1624,15 @@ def cmd_serve(args: argparse.Namespace) -> int:
     audit = AuditLog(state_dir / AUDIT_FILE, "server")
     registry = Registry(state_dir, audit)
     token_file = Path(args.admin_token_file).expanduser() if args.admin_token_file else None
+    agent_meta_root = _SCRIPTS_DIR.parent
+    project_config_path = Path(args.project_config).expanduser() if args.project_config else None
     server = FleetHTTPServer(
         (host, args.port), FleetHandler, registry=registry, broker=CommandBroker(audit),
-        admin_token=ensure_admin_token(state_dir, token_file),
+        admin_token=(ensure_admin_token(state_dir, token_file)),
         ui_path=_SCRIPTS_DIR.parent / "docs" / "ui" / "fleet-ui.html",
         ssl_context=context, write_token=write_token,
-        oidc_validator=oidc_validator, break_glass_token=break_glass_token)
+        oidc_validator=oidc_validator, break_glass_token=(break_glass_token),
+        agent_meta_root=agent_meta_root, project_config_path=project_config_path)
     pid_file = state_dir / SERVE_PID_FILE
     stop = threading.Event()
 
@@ -1721,6 +1832,9 @@ def build_parser() -> argparse.ArgumentParser:
     serve.add_argument("--config", default=None,
                        help="project config file (YAML): reads auth.oidc.* and "
                             "auth.break_glass_token; without it OIDC stays off")
+    serve.add_argument("--project-config", type=Path, default=None,
+                       help="project config YAML for model-catalog source config "
+                            "(read-only); defaults to <agent-meta-root>/.meta-config/project.yaml when present")
 
     issue = command("issue-token", "issue a token for a new instance", cmd_issue_token)
     issue.add_argument("--name", required=True)

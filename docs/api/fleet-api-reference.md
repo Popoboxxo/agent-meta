@@ -97,6 +97,8 @@ Hex-Zeichen).
 | 9 | `POST` | `/api/instances/<id>/commands` | Admin (+ Write-Token bei Schreibkommandos) | `{"type", "args", "confirm_nonce"?}` | `200` Kommandozustand (terminal), `202` (`state: accepted`), sonst Fehler (Abschnitt 5.5) |
 | 10 | `GET` | `/api/commands/<command_id>` | Admin | — | `200` Kommandozustand |
 | 11 | `GET` | `/api/model-catalog[?instance=<id>]` | Admin/Viewer (Level 2) | — | `200` `{"catalog": [...], "instances": [{"instance_id", "model_catalog"}], "generated_at"}` (Katalog-Heartbeats, #1609) |
+| 12 | `GET` | `/api/model-sources` | Admin/Viewer (Level 2) | — | `200` effektive Model-Catalog-Source-Konfiguration (Framework-Defaults + Projekt-Override, read-only) |
+| 13 | `POST` | `/api/model-sources` | Admin/Viewer (Level 2, authentisiert) | beliebig (ignoriert) | `501` `{"error": "...", "code": "read_only"}` (fleet-server persistiert keine Projekt-Config) |
 | E1 | `GET` | `/healthz` | öffentlich | — | `200` `{"status": "ok"}` (**Health-Extension**, nicht Teil der IC-7-Routen) |
 | E2 | `GET` | `/logout` | Proxy-Sitzung (nur mit OIDC) | — | `302` auf `/oauth2/sign_out?rd=…` (Ziel: `end_session_endpoint` des IdP oder Hinweisseite); ohne OIDC `404` |
 | E3 | `GET` | `/logged-out` | öffentlich (nur mit OIDC) | — | `200` `text/html` (Abmeldehinweis mit Link auf `/`); ohne OIDC `404` |
@@ -373,6 +375,29 @@ refresht alle Provider. Ein Hot-Write in `opencode.json(c)` läuft nur bei Proje
 (`REMOTE_WRITE_ALLOWLIST`). Alle Katalogfelder sind auf dem Wire snake_case
 (`catalog_version`, nie `catalogVersion`). Fehlertexte folgen überall dem Format
 `"<code>: <message>"` (bzw. nur `"<code>"`, wenn es keine Meldung gibt).
+
+### 5.8 `GET/POST /api/model-sources` (Model-Catalog-Quellen, read-only im Fleet-Server)
+
+Liefert die effektive Model-Catalog-Source-Konfiguration (Framework-Defaults + Projekt-Override).
+Der Fleet-Server liest nur; er persistiert keine Projekt-Config. Auth wie alle `/api/*`-Routen
+(Dashboard-Token oder OIDC, Viewer-Level 2 für GET).
+
+```
+GET  /api/model-sources
+POST /api/model-sources   -> 501 read_only
+```
+
+- `200` (GET) `{"include_deprecated": <bool>, "enabled_sources": [<name>, ...], "sources": {<name>: <source-def>, ...}, "unknown_sources": [<name>, ...], "warnings": [<string>, ...], "defaults": {<framework-defaults>}, "framework_sources": {<name>: <source-def>, ...}}`.
+  - `include_deprecated`: effektiver Bool (Projekt-Override gewinnt über Framework-Default).
+  - `enabled_sources`: Namen der Quellen mit `enabled: true` in der effektiven Konfiguration (Reihenfolge der effektiven Quelle).
+  - `sources`: effektive Quellen-Map (Framework-Defaults + `source_overrides` pro Quelle, shallow merge; Projekt gewinnt).
+  - `unknown_sources`: unbekannte Quellnamen aus der Projekt-Config (`enabled_sources`/`source_overrides`), ignoriert statt Crash.
+  - `warnings`: Warnungen aus der Auflösung (z. B. unbekannte Quelle ignoriert, falscher Typ für `include_deprecated`).
+  - `defaults` / `framework_sources`: Framework-Defaults aus `config/model-sources.yaml` (`agent-meta`-Root).
+- Projekt-Config-Quelle: `--project-config <path>` (serve), sonst Auto-Detect `<agent-meta-root>/.meta-config/project.yaml` falls vorhanden; fehlt beides, wird mit `{}` aufgelöst (reine Framework-Defaults).
+- `model-catalog`-Block (Projekt): `include_deprecated` (bool), `enabled_sources` (Allowlist bekannter Namen; unbekannte ignoriert+gewarnt), `source_overrides` (Objekt pro Quellname, shallow merge in bekannte Quelle).
+- `501` (POST) `{"error": "model-sources persistence is not supported by fleet-server (read-only); use admin-server /api/model-sources", "code": "read_only"}`. Persistenz nur über Admin-Server `POST /api/model-sources`.
+- Unzureichende Rolle bei GET → `403 insufficient_role`. Keine Kollision mit `/api/model-catalog`.
 
 ---
 
