@@ -17,9 +17,19 @@ Check IDs (spec IC-9)::
     model-routing.ignore-static       ignore flag while model-routing is static
     model-routing.ignore-dead         ignore flag while the source is non-empty
     model-routing.security-free-optin opt-in active and a free-only pool
+    model-routing.security-local-optin allow-local-for-security and local pool
+    model-routing.mixed-security-pool free+local pool without both opt-ins
+    model-routing.local-degraded     local-delegation mode without capability
+    model-routing.local-delegation-inert   local-delegation on static routing
+    model-routing.local-delegation-empty-allowlist allowlist without roles
     model-collector.inherit-shadow    inherit active while collectors are configured
     model-collector.free-priced       "free" entry priced > 0 in the pricing overlay
     orchestrator-model.literal-shadow pin set, provider-wide model-literal wins
+    local-delegation.security-excluded all-workers excludes security roles
+    local-workers.security-optin      local-workers + allow-local-for-security
+    local-delegation.zero-write-escalate escalate with an active local path
+    delegation.summary               INFO line: effective delegation limits
+    delegation.spawn-limits.clamped  explicit class cap above the global ceiling
     model-routing.prompt-budget       pool block over the IC-6 budget
     model-routing.summary            INFO line per provider
     model-range.preset-gap           bracket bound missing from active preset
@@ -42,6 +52,8 @@ from ..roles import (
     has_routing_effective_tiers,
     load_roles_config,
     resolve_active_roles,
+    resolve_local_delegation,
+    resolve_local_workers,
     resolve_model_collectors,
     resolve_routing_scope,
 )
@@ -55,6 +67,7 @@ from ..tier_mapping import (
 from ..surface_view import resolve_runtime_model_capability
 from ..variables import (
     _active_pool_sources,
+    _has_static_local_assignment,
     _model_pool_limits,
     _render_pool_entries,
     _resolve_orch_mode,
@@ -69,9 +82,21 @@ CHECK_INERT = "model-routing.inert"
 CHECK_IGNORE_STATIC = "model-routing.ignore-static"
 CHECK_IGNORE_DEAD = "model-routing.ignore-dead"
 CHECK_SECURITY_FREE_OPTIN = "model-routing.security-free-optin"
+CHECK_SECURITY_LOCAL_OPTIN = "model-routing.security-local-optin"
+CHECK_MIXED_SECURITY_POOL = "model-routing.mixed-security-pool"
+CHECK_LOCAL_DEGRADED = "model-routing.local-degraded"
+CHECK_LOCAL_DELEGATION_INERT = "model-routing.local-delegation-inert"
+CHECK_LOCAL_DELEGATION_EMPTY_ALLOWLIST = (
+    "model-routing.local-delegation-empty-allowlist"
+)
 CHECK_INHERIT_SHADOW = "model-collector.inherit-shadow"
 CHECK_FREE_PRICED = "model-collector.free-priced"
 CHECK_LITERAL_SHADOW = "orchestrator-model.literal-shadow"
+CHECK_LOCAL_DELEGATION_SECURITY_EXCLUDED = "local-delegation.security-excluded"
+CHECK_LOCAL_WORKERS_SECURITY_OPTIN = "local-workers.security-optin"
+CHECK_LOCAL_ZERO_WRITE_ESCALATE = "local-delegation.zero-write-escalate"
+CHECK_DELEGATION_SUMMARY = "delegation.summary"
+CHECK_SPAWN_LIMITS_CLAMPED = "delegation.spawn-limits.clamped"
 CHECK_PROMPT_BUDGET = "model-routing.prompt-budget"
 CHECK_SUMMARY = "model-routing.summary"
 CHECK_MODEL_RANGE_PRESET_GAP = "model-range.preset-gap"
@@ -83,6 +108,7 @@ _IGNORE_SOURCES = {
     "ignore-tiers": "tiers",
     "ignore-free": "free",
     "ignore-preferred": "preferred",
+    "ignore-local": "local",
 }
 
 #: Keys whose presence in the *project* turns on the summary line; registry
@@ -93,14 +119,27 @@ _ROUTING_PROJECT_KEYS = frozenset({
     "ignore-tiers",
     "ignore-free",
     "ignore-preferred",
+    "ignore-local",
     "allow-free-for-security",
+    "allow-local-for-security",
     "free-models",
     "preferred-models",
+    "local-models",
+    "local-workers",
+    "local-delegation",
     "model-literal-overrides",
 })
 
 #: Source order of the rendered prompt pool (also the truncation priority).
-_POOL_SOURCES = ("tiers", "free", "preferred")
+_POOL_SOURCES = ("tiers", "free", "preferred", "local")
+
+#: ``orchestrator.delegation`` keys that turn on the delegation summary INFO.
+_DELEGATION_SUMMARY_KEYS = (
+    "task-sizes",
+    "max-files-per-dispatch",
+    "local-max-files",
+    "spawn-limits",
+)
 
 
 # ── small config readers ─────────────────────────────────────────────────────
@@ -585,6 +624,132 @@ def _model_range_findings(
     return findings
 
 
+# ── delegation (global, provider-agnostic) ──────────────────────────────────
+
+def _delegation_summary_finding(config: dict) -> Finding | None:
+    """INFO line: effective delegation limits (once per run).
+
+    Emitted only when the project's ``orchestrator.delegation`` mapping sets at
+    least one limit key. D11 extends the trigger to ``spawn-limits`` and lists
+    the effective per-class spawn limits from ``resolve_effective_spawn_limits``
+    (``<class> max-parallel=<effective>/<configured-or-unlimited>
+    max-total=<n|unlimited>``). Malformed values fall back defensively.
+    """
+    from ..config import resolve_delegation_limits
+
+    delegation = _orchestrator_block(config).get("delegation")
+    if not isinstance(delegation, dict):
+        return None
+    if not any(key in delegation for key in _DELEGATION_SUMMARY_KEYS):
+        return None
+
+    limits = resolve_delegation_limits(config)
+    sizes = limits.get("task-sizes") or {}
+    size_parts = []
+    for task_class in ("S", "M", "L", "XL"):
+        value = sizes.get(task_class)
+        size_parts.append(
+            f"{task_class}={'unlimited' if value is None else value}"
+        )
+    max_files = limits.get("max-files-per-dispatch")
+    parts = [
+        "task-sizes " + ", ".join(size_parts),
+        "max-files-per-dispatch=" + ("unlimited" if max_files is None else str(max_files)),
+        f"local-max-files={limits.get('local-max-files')}",
+    ]
+
+    from ..config import _declared_spawn_limits
+    if _declared_spawn_limits(config) is not None:
+        from ..config import resolve_effective_spawn_limits, resolve_spawn_limits
+
+        effective = resolve_effective_spawn_limits(config)
+        resolved = resolve_spawn_limits(config)
+        class_parts = []
+        for class_name, effective_cfg in effective.items():
+            resolved_cfg = resolved.get(class_name) or {}
+            effective_parallel = effective_cfg.get("max-parallel")
+            configured_cap = resolved_cfg.get("max-parallel")
+            cap_text = "unlimited" if configured_cap is None else str(configured_cap)
+            total = effective_cfg.get("max-total")
+            total_text = "unlimited" if total is None else str(total)
+            class_parts.append(
+                f"{class_name} max-parallel={effective_parallel}/{cap_text} "
+                f"max-total={total_text}"
+            )
+        parts.append("spawn-limits: " + "; ".join(class_parts))
+
+    return Finding(
+        severity=Severity.INFO,
+        check=CHECK_DELEGATION_SUMMARY,
+        file=_PROJECT_CONFIG,
+        message="delegation: " + "; ".join(parts),
+    )
+
+
+def _spawn_limits_clamped_finding(config: dict) -> Finding | None:
+    """WARNING when an explicit class cap exceeds the global ceiling (D11).
+
+    Only classes whose declared ``orchestrator.delegation.spawn-limits`` entry
+    carries an explicit integer ``max-parallel`` above the effective global
+    ``max-parallel-agents`` are clamped; no ``spawn-limits`` key emits nothing
+    (the built-in default matrix is never warned for BC).
+    """
+    from ..config import (
+        _declared_spawn_limits,
+        resolve_effective_spawn_limits,
+        resolve_max_parallel_agents,
+    )
+
+    declared = _declared_spawn_limits(config)
+    if declared is None:
+        return None
+    ceiling = resolve_max_parallel_agents(config)
+    effective = resolve_effective_spawn_limits(config)
+    clamped: list[str] = []
+    for class_name, class_cfg in declared.items():
+        if class_name not in effective or not isinstance(class_cfg, dict):
+            continue
+        cap = class_cfg.get("max-parallel")
+        if (
+            not isinstance(cap, int)
+            or isinstance(cap, bool)
+            or cap < 1
+            or cap <= ceiling
+        ):
+            continue
+        effective_value = effective[class_name].get("max-parallel")
+        clamped.append(
+            f"{class_name} configured max-parallel={cap} exceeds global "
+            f"max-parallel-agents={ceiling} "
+            f"(effective max-parallel={effective_value})"
+        )
+    if not clamped:
+        return None
+    return Finding(
+        severity=Severity.WARNING,
+        check=CHECK_SPAWN_LIMITS_CLAMPED,
+        file=_PROJECT_CONFIG,
+        message="spawn-limits clamped: " + "; ".join(clamped),
+        suggestion=(
+            "Raise max-parallel-agents (ceiling 5) or lower the class "
+            "max-parallel caps; effective limits stay min(global, class cap)."
+        ),
+    )
+
+
+def _delegation_findings(config: dict) -> list[Finding]:
+    """Global delegation findings; each builder stays fail-soft."""
+    findings: list[Finding] = []
+    for builder in (_delegation_summary_finding, _spawn_limits_clamped_finding):
+        try:
+            finding = builder(config)
+        except Exception:  # noqa: BLE001 - malformed config stays fail-soft
+            finding = None
+        if finding is not None:
+            findings.append(finding)
+    return findings
+
+
 # ── per-provider check ──────────────────────────────────────────────────────
 
 def check_model_routing(
@@ -615,11 +780,23 @@ def check_model_routing(
         capabilities = {}
     prices = _load_prices(root)
 
+    try:
+        active_roles = frozenset(
+            resolve_active_roles(root, config, require_template=False)
+        )
+    except Exception:  # noqa: BLE001 - consistency must never abort a sync
+        active_roles = frozenset()
+
     targeted = _targeted_providers(config, provider_config)
     for provider in targeted:
         findings.extend(
             _check_provider(
-                provider, config, provider_config, capabilities, prices
+                provider,
+                config,
+                provider_config,
+                capabilities,
+                prices,
+                active_roles=active_roles,
             )
         )
     try:
@@ -629,6 +806,7 @@ def check_model_routing(
         # malformed project data; the load-time validation in config.py is the
         # single owner of the model-range.* ERROR channel.
         pass
+    findings.extend(_delegation_findings(config))
     return findings
 
 
@@ -638,6 +816,8 @@ def _check_provider(
     provider_config: dict,
     capabilities: dict,
     prices: dict,
+    *,
+    active_roles: frozenset[str] = frozenset(),
 ) -> list[Finding]:
     findings: list[Finding] = []
     seen: set[str] = set()
@@ -673,8 +853,12 @@ def _check_provider(
     preferred_entries = [
         item for item in collectors.get("preferred") or [] if item.get("model")
     ]
+    local_entries = [
+        item for item in collectors.get("local") or [] if item.get("model")
+    ]
     active_free = [] if ignore.get("free") else free_entries
     active_preferred = [] if ignore.get("preferred") else preferred_entries
+    active_local = [] if ignore.get("local") else local_entries
     routing_tiers = has_routing_effective_tiers(provider, provider_config, config)
 
     mode = scope.get("model-routing")
@@ -682,6 +866,14 @@ def _check_provider(
     capability = _runtime_capability(provider, config, provider_config, capabilities)
     effective = _capability_effective(capability)
     pin = str(scope.get("model") or "")
+    security_roles = _security_critical_roles() & active_roles
+    security_roles_text = ", ".join(sorted(security_roles))
+    all_security_roles = ", ".join(sorted(_security_critical_roles()))
+    allow_free_security = bool(scope.get("allow-free-for-security"))
+    allow_local_security = bool(scope.get("allow-local-for-security"))
+    local_policy = resolve_local_delegation(config, provider)
+    local_mode = local_policy.get("mode", "off")
+    local_workers = resolve_local_workers(config, provider)
 
     # 1. decides without an effective runtime capability -> honest degradation.
     if decides and not effective:
@@ -728,6 +920,8 @@ def _check_provider(
         dead.append(
             f"ignore-preferred (preferred-models: {len(preferred_entries)} entries)"
         )
+    if ignore.get("local") and local_entries:
+        dead.append(f"ignore-local (local-models: {len(local_entries)} entries)")
     if dead:
         add(
             CHECK_IGNORE_DEAD,
@@ -737,26 +931,147 @@ def _check_provider(
 
     # 5. Security opt-in with a free-only pool: visible, never silent.
     free_only = not routing_tiers and not active_preferred and bool(active_free)
-    if scope.get("allow-free-for-security") and free_only:
+    if allow_free_security and free_only:
         models = ", ".join(item["model"] for item in active_free[:3])
         if len(active_free) > 3:
             models += ", ..."
-        security_roles = ", ".join(sorted(_security_critical_roles()))
         add(
             CHECK_SECURITY_FREE_OPTIN,
             "allow-free-for-security is enabled and the effective pool is "
-            f"free-only ({models}); security-critical roles ({security_roles}) "
+            f"free-only ({models}); security-critical roles ({all_security_roles}) "
             "may receive a free model.",
             "Review the free models for security work; disable the opt-in to "
             "keep security roles off the free pool.",
         )
+
+    # 5a. Security opt-in with an active local pool (analog to free-only).
+    if allow_local_security and active_local:
+        models = ", ".join(item["model"] for item in active_local[:3])
+        if len(active_local) > 3:
+            models += ", ..."
+        add(
+            CHECK_SECURITY_LOCAL_OPTIN,
+            "allow-local-for-security is enabled and the effective pool contains "
+            f"local models ({models}); security-critical roles "
+            f"({all_security_roles}) may receive a local model.",
+            "Review the local models for security work; disable the opt-in to "
+            "keep security roles off the local pool.",
+        )
+
+    # 5b. Mixed free+local pool without both security opt-ins.
+    if (
+        not routing_tiers
+        and active_free
+        and active_local
+        and security_roles
+        and not (allow_free_security and allow_local_security)
+    ):
+        missing = []
+        if not allow_free_security:
+            missing.append("allow-free-for-security")
+        if not allow_local_security:
+            missing.append("allow-local-for-security")
+        add(
+            CHECK_MIXED_SECURITY_POOL,
+            "the effective pool mixes free and local entries without "
+            "routing-effective tiers; security-critical roles "
+            f"({security_roles_text}) are covered only when both opt-ins are set "
+            f"(missing: {', '.join(missing)}).",
+            "Set both allow-free-for-security and allow-local-for-security, or "
+            "remove one pool source.",
+        )
+
+    # 5c. Local delegation configured without an effective runtime capability.
+    if local_mode != "off" and not effective:
+        add(
+            CHECK_LOCAL_DEGRADED,
+            f"local-delegation mode={local_mode!r} has no effective runtime model "
+            f"override ({_capability_reason(capability)}); local dispatches "
+            "degrade to the static/role-default model.",
+            "Verify runtime_model_override with a D4 probe (VERIFIED-RUNTIME) or "
+            "switch local-delegation mode to 'off'.",
+        )
+
+    # 5d. Local delegation configured while routing is not decides (inert).
+    if local_mode != "off" and not decides:
+        add(
+            CHECK_LOCAL_DELEGATION_INERT,
+            f"local-delegation mode={local_mode!r} is configured while "
+            f"model-routing is {str(mode or 'static')!r}; dynamic local "
+            "delegation is inert.",
+            "Set model-routing to 'orchestrator-decides' or switch "
+            "local-delegation mode to 'off'.",
+        )
+
+    # 5e. Allowlist mode with no allowed roles.
+    if local_mode == "allowlist" and not local_policy.get("allowed-roles"):
+        add(
+            CHECK_LOCAL_DELEGATION_EMPTY_ALLOWLIST,
+            "local-delegation mode='allowlist' has an empty allowed-roles list; "
+            "no role can be selected for local delegation.",
+            "List the allowed roles or switch to mode 'all-workers'/'off'.",
+        )
+
+    # 5f. all-workers excludes active security roles without the opt-in.
+    if local_mode == "all-workers" and security_roles and not allow_local_security:
+        add(
+            CHECK_LOCAL_DELEGATION_SECURITY_EXCLUDED,
+            "local-delegation mode='all-workers' excludes security-critical roles "
+            f"({security_roles_text}) from local dispatch because "
+            "allow-local-for-security is false.",
+            "Enable allow-local-for-security if security-critical roles should "
+            "be eligible for local models.",
+        )
+
+    # 5g. local-workers with the security opt-in enabled.
+    if local_workers and allow_local_security:
+        add(
+            CHECK_LOCAL_WORKERS_SECURITY_OPTIN,
+            "local-workers: true and allow-local-for-security: true are both "
+            "enabled; security-critical roles "
+            f"({all_security_roles}) receive local models.",
+            "Review the local models used for security work; disable the opt-in "
+            "to keep security roles off local models.",
+        )
+
+    # 5h. Zero-write escalation with a triggerable local dispatch (D9/D10).
+    if local_policy.get("on-zero-write") == "escalate":
+        dynamic_local = bool(
+            active_local
+            and decides
+            and (
+                local_mode == "all-workers"
+                or (
+                    local_mode == "allowlist"
+                    and bool(local_policy.get("allowed-roles"))
+                )
+            )
+        )
+        active_local_worker_path = bool(
+            local_workers
+            or dynamic_local
+            or _has_static_local_assignment(provider, provider_config, config)
+        )
+        runtime_instruction_path = bool(
+            local_policy.get("runtime-instructions", True) is True and active_local
+        )
+        if active_local_worker_path or runtime_instruction_path:
+            add(
+                CHECK_LOCAL_ZERO_WRITE_ESCALATE,
+                "on-zero-write is 'escalate' and the provider can trigger a local "
+                "dispatch; a zero-write local dispatch falls back to the role's "
+                "external/role-default model and crosses the locality boundary "
+                "(opt-in warning, non-blocking).",
+                "Keep on-zero-write 'block' if local dispatches must never fall "
+                "back to an external model.",
+            )
 
     # 6. inherit makes the collector lists statically ineffective.
     inherit = config.get("model-inherit-main-chat")
     if (
         isinstance(inherit, dict)
         and inherit.get(provider)
-        and (free_entries or preferred_entries)
+        and (free_entries or preferred_entries or local_entries)
     ):
         add(
             CHECK_INHERIT_SHADOW,
@@ -813,6 +1128,7 @@ def _check_provider(
                 ("tiers", routing_tiers),
                 ("free", bool(active_free)),
                 ("preferred", bool(active_preferred)),
+                ("local", bool(active_local)),
             )
             if active
         ]
