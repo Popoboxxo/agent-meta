@@ -132,6 +132,15 @@ _NEUTRAL_PROJECT_FALLBACKS: dict[str, str] = {
     "ACTIVE_ROLES": "_(no agent roster in standalone mode)_",
     "PLATFORM": "(not provided — ask the user which platform this project targets)",
     "MAX_PARALLEL_AGENTS": "(not specified — ask the user)",
+    # D11 spawn limits: standalone has no project config, so the rendered
+    # spawn-limit block gets the same neutral ask-the-user fallback as
+    # MAX_PARALLEL_AGENTS (precedent).
+    "ORCH_SPAWN_LIMITS_BLOCK": "(not specified — ask the user)",
+    # Local delegation values (D3): standalone has no project config -> the
+    # honest default policy (`off`, no roles, no max-size).
+    "ORCH_LOCAL_DELEGATION_MODE": "off",
+    "ORCH_LOCAL_DELEGATION_ROLES": "",
+    "ORCH_LOCAL_DELEGATION_MAX_SIZE": "",
     "A2A_MAX_DEPTH": "(not specified — ask the user)",
     "A2A_T_SIZE_LIMIT": "(not specified — ask the user)",
     "MAX_ITERATIONS": "(not specified — ask the user)",
@@ -220,6 +229,9 @@ _ORCHESTRATION_FALLBACKS: dict[str, str] = {
     # {{#if TEST_ENVIRONMENTS_SET}} — an empty string is the correct standalone
     # fallback (no test-environment targets outside a project install).
     "TEST_ENVIRONMENT_BLOCK": "",
+    # Local delegation summary block: only meaningful with a project config;
+    # standalone overlays the empty fallback (no local delegation policy).
+    "ORCH_LOCAL_DELEGATION_BLOCK": "",
 }
 
 # Conditional flags gating {{#if VAR}}/{{#unless VAR}} blocks tied to
@@ -351,6 +363,22 @@ _CONDITIONAL_FALSE_FLAGS: dict[str, str] = {
     # is the conservative default (matches _build_provider_vars' fallback).
     "PROJECT_CONTEXT_INJECTED": "true",
     "PROJECT_CONTEXT_MODE": "all",
+    # Local model routing / delegation gates (SPEC-local-model-routing IC-5):
+    # standalone has no project config -> every false-default boolean gate is
+    # closed (no orphan markers). D10 is the documented exception: runtime
+    # local instructions are default-ON ("true"), matching a project without
+    # config (precedent PROJECT_CONTEXT_INJECTED). D11 spawn-limits note gate
+    # is false-default like the other non-D10 gates.
+    "ORCH_DYNAMIC_LOCAL": "false",
+    "ORCH_LOCAL_WORKERS": "false",
+    "ORCH_LOCAL_DELEGATION_ACTIVE": "false",
+    "ORCH_LOCAL_DELEGATION_DEGRADED": "false",
+    "ORCH_LOCAL_RUNTIME_INSTRUCTIONS": "true",
+    "ORCH_LOCAL_MINI_TASK_ACTIVE": "false",
+    "ORCH_DELEGATION_CAP_ACTIVE": "false",
+    "ORCH_LOCAL_DELEGATION_CONFIGURED": "false",
+    "MAX_FILES_PER_DISPATCH_SET": "false",
+    "ORCH_SPAWN_LIMITS_CONFIGURED": "false",
 }
 # Orchestrator mode flags (mutually exclusive) — reuse the real resolver so
 # standalone matches the schema's own default (orchestrator.enabled=true,

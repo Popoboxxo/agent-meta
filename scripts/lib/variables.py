@@ -86,6 +86,31 @@ _MODEL_ROUTING_CONDITIONAL_FLAGS: frozenset[str] = frozenset({
     "ORCH_DYNAMIC_TIERS",
     "ORCH_DYNAMIC_FREE",
     "ORCH_DYNAMIC_PREFERRED",
+    # D3/D8/D9 local routing render state (SPEC-local-model-routing, IC-5).
+    "ORCH_DYNAMIC_LOCAL",
+    "ORCH_LOCAL_WORKERS",
+    "ORCH_LOCAL_DELEGATION_ACTIVE",
+    "ORCH_LOCAL_DELEGATION_DEGRADED",
+})
+
+#: Boolean gates of the delegation/local-worker render state (IC-5, D9/D11).
+#: Every gate here is opt-in / false-default: an absent flag reads INACTIVE.
+_DELEGATION_CONDITIONAL_FLAGS: frozenset[str] = frozenset({
+    "ORCH_DELEGATION_CAP_ACTIVE",
+    "MAX_FILES_PER_DISPATCH_SET",
+    "ORCH_LOCAL_DELEGATION_CONFIGURED",
+    "ORCH_LOCAL_MINI_TASK_ACTIVE",
+    "ORCH_SPAWN_LIMITS_CONFIGURED",
+})
+
+#: D10 runtime local-delegation instructions gate (default ON). Deliberately
+#: NOT in ``_FALSE_DEFAULT_CONDITIONALS``/``_MODEL_ROUTING_CONDITIONAL_FLAGS``/
+#: ``_DELEGATION_CONDITIONAL_FLAGS``: an absent flag must resolve ACTIVE
+#: (default ON), like ``PROJECT_CONTEXT_INJECTED``. Statically whitelisted in
+#: ``strip_inactive_conditional_blocks`` so an absent wire does not keep both
+#: branches.
+_RUNTIME_INSTRUCTION_CONDITIONAL_FLAGS: frozenset[str] = frozenset({
+    "ORCH_LOCAL_RUNTIME_INSTRUCTIONS",
 })
 
 #: Prompt-budget limits for the rendered model pool (IC-6, AC-14):
@@ -148,7 +173,7 @@ _FALSE_DEFAULT_CONDITIONALS: frozenset[str] = frozenset({
     # {{#if MERGE_GATE_ENABLED}} block falls back to "" and a default project
     # renders byte-identically.
     "MERGE_GATE_ENABLED",
-}) | _MODEL_ROUTING_CONDITIONAL_FLAGS
+}) | _MODEL_ROUTING_CONDITIONAL_FLAGS | _DELEGATION_CONDITIONAL_FLAGS
 
 #: The four boolean topology flags as a static set. The strip helper builds
 #: its whitelist from the *present* variables; the static registration keeps an
@@ -570,9 +595,9 @@ def _active_pool_sources(
 
     ``tiers`` entries carry the resolved model ID (``"<tier> → <id>"``,
     RVW-OMR-13); collector entries are ``"<model>"`` or
-    ``"<model> (<best_for>)"``. The ``tiers``/``free``/``preferred`` order is
-    also the truncation priority: the budget drops from the tail, so tiers
-    survive longest.
+    ``"<model> (<best_for>)"``. The ``tiers``/``free``/``preferred``/``local``
+    order is also the truncation priority: the budget drops from the tail, so
+    tiers survive longest and local entries are dropped first.
     """
     from .roles import (
         _TIER_SEQUENCE,
@@ -613,6 +638,7 @@ def _active_pool_sources(
         "tiers": tiers,
         "free": _collector("free"),
         "preferred": _collector("preferred"),
+        "local": _collector("local"),
     }
 
 
@@ -639,7 +665,7 @@ def _render_pool_entries(entries: list[tuple[str, str]], *, dropped: int) -> str
         grouped.setdefault(source, []).append(item)
     lines = [
         f"- {source}: " + "; ".join(grouped[source])
-        for source in ("tiers", "free", "preferred")
+        for source in ("tiers", "free", "preferred", "local")
         if grouped.get(source)
     ]
     if dropped and lines:
@@ -662,7 +688,7 @@ def _model_pool_block(
     sources = _active_pool_sources(provider, provider_config, project_config)
     ordered = [
         (source, item)
-        for source in ("tiers", "free", "preferred")
+        for source in ("tiers", "free", "preferred", "local")
         for item in sources.get(source, [])
     ]
     if not ordered:
@@ -678,6 +704,141 @@ def _model_pool_block(
     return ""
 
 
+def _has_static_local_assignment(
+    provider: str, provider_config: dict, project_config: dict
+) -> bool:
+    """True iff an effective static worker model assignment resolves to local.
+
+    Worker-only paths (SPEC-local-model-routing IC-5, D9): ``model-override-
+    all.<P>``, ``model-overrides.<P>.<role>``, flat ``model-overrides.<role>``,
+    ``tier-overrides.<role>`` and ``role-defaults.<role>.model``. The provider
+    orchestrator pin (``provider-overrides.<P>.model``) and the ``orchestrator``
+    role key are deliberately excluded; ``local-workers`` is handled by the
+    mini-task gate separately. Defensive and provider-agnostic: malformed
+    configs never raise. ``provider_config`` is accepted for the shared caller
+    signature; static token paths are project/role-default data.
+    """
+    try:
+        project = project_config if isinstance(project_config, dict) else {}
+        provider_name = provider if isinstance(provider, str) else ""
+
+        def _is_local(value: object) -> bool:
+            return isinstance(value, str) and value.strip() == "local"
+
+        override_all = project.get("model-override-all")
+        if isinstance(override_all, dict):
+            raw_all = override_all.get(provider_name)
+            if raw_all:
+                return _is_local(raw_all)
+
+        inherit = project.get("model-inherit-main-chat")
+        if isinstance(inherit, dict) and inherit.get(provider_name):
+            return False
+
+        model_overrides = project.get("model-overrides")
+        model_overrides = model_overrides if isinstance(model_overrides, dict) else {}
+        provider_specific = model_overrides.get(provider_name)
+        provider_specific = (
+            provider_specific if isinstance(provider_specific, dict) else {}
+        )
+        tier_overrides = project.get("tier-overrides")
+        tier_overrides = tier_overrides if isinstance(tier_overrides, dict) else {}
+
+        role_defaults: dict = {}
+        try:
+            from .role_config import _FRAMEWORK_ROOT, load_roles_config
+
+            roles_cfg = load_roles_config(_FRAMEWORK_ROOT) or {}
+            entries = roles_cfg.get("roles") if isinstance(roles_cfg, dict) else None
+            if isinstance(entries, dict):
+                role_defaults = entries
+        except Exception:  # noqa: BLE001 - render helper never raises
+            role_defaults = {}
+
+        candidate_roles: set[str] = set()
+        for role_key in provider_specific:
+            if isinstance(role_key, str):
+                candidate_roles.add(role_key)
+        for role_key, flat_value in model_overrides.items():
+            if isinstance(role_key, str) and not isinstance(flat_value, dict):
+                candidate_roles.add(role_key)
+        for role_key in tier_overrides:
+            if isinstance(role_key, str):
+                candidate_roles.add(role_key)
+        for role_key in role_defaults:
+            if isinstance(role_key, str):
+                candidate_roles.add(role_key)
+        candidate_roles.discard("orchestrator")
+        candidate_roles.discard("")
+
+        for role in candidate_roles:
+            model_choice: object = ""
+            if role in provider_specific:
+                model_choice = provider_specific[role]
+            elif role in model_overrides and not isinstance(
+                model_overrides.get(role), dict
+            ):
+                model_choice = model_overrides.get(role)
+            elif role in tier_overrides:
+                model_choice = tier_overrides[role]
+            else:
+                entry = role_defaults.get(role)
+                if isinstance(entry, dict):
+                    model_choice = entry.get("model")
+            if _is_local(model_choice):
+                return True
+        return False
+    except Exception:  # noqa: BLE001 - defensive render helper
+        return False
+
+
+def _local_delegation_block(mode: str, roles: str, max_size: str) -> str:
+    """Rendered ``ORCH_LOCAL_DELEGATION_BLOCK`` summary when mode != off."""
+    if mode == "off":
+        return ""
+    max_size_text = max_size if mode == "allowlist" and max_size else "-"
+    return (
+        f"Lokale Delegation aktiv: mode={mode}; roles={roles or '-'}; "
+        f"max-task-size={max_size_text}; Sicherheitsrollen erhalten nur mit "
+        "`allow-local-for-security: true` (Opt-in) ein lokales Modell."
+    )
+
+
+def _local_mini_task_block() -> str:
+    """Rendered ``ORCH_LOCAL_MINI_TASK_BLOCK`` (D9, gate active)."""
+    return (
+        "Lokaler Mini-Task (genau ein Deliverable/Finding pro lokalem Dispatch):\n"
+        "- Briefing: exakter Dateipfad, Zeile/Symbol-Anker (falls zutreffend), "
+        "Minimal-Fix-Beschreibung, erwartete Dateimenge.\n"
+        "- Pflichtsequenz: gezielt lesen → editieren → py_compile/zielgerichteter "
+        "Test → Commit → Report.\n"
+        "- Effektiver lokaler Datei-Cap = Minimum aus max-files-per-dispatch "
+        "(falls gesetzt) und local-max-files aus resolve_delegation_limits; die "
+        "Chunking-Regel oben besitzt die Zahlen und die Split-/Ownership-Regeln.\n"
+        "- Zero-Write-Regel: siehe §10 (lokale Zero-Write-Regel)."
+    )
+
+
+def _local_zero_write_rule(on_zero_write: str) -> str:
+    """Rendered ``ORCH_LOCAL_ZERO_WRITE_RULE`` for the effective enum (D9)."""
+    if on_zero_write == "escalate":
+        return (
+            "Lokale Zero-Write-Regel (on-zero-write=escalate): kein weiterer "
+            "lokaler Retry nach Zero-Write oder fehlgeschlagener Write-"
+            "Verifikation; höchstens ein Dispatch auf das rollen-externe/"
+            "Rollen-Default-Modell, nur wenn dieses Modell nicht lokal ist "
+            "(sonst Blocker); wenn dieses Modell lokal ist oder der externe "
+            "Dispatch ebenfalls nichts schreibt → Blocker-Meldung an main_chat, "
+            "kein weiterer Retry; nie Schleife."
+        )
+    return (
+        "Lokale Zero-Write-Regel (on-zero-write=block): kein weiterer lokaler "
+        "Retry nach Zero-Write oder fehlgeschlagener Write-Verifikation; "
+        "Blocker-Meldung an main_chat, kein automatischer externer Dispatch, "
+        "nie Schleife."
+    )
+
+
 def _model_routing_flags(
     config: dict, provider: str, provider_config: dict
 ) -> dict[str, str]:
@@ -691,11 +852,18 @@ def _model_routing_flags(
     (``supported is True and verified_state == "VERIFIED-RUNTIME"``);
     ``DEGRADED`` is the honest complement. No provider name is branched on --
     capability, registry and project data decide.
+
+    Local routing (D3/D8/D9/D10): adds the documented ``ORCH_LOCAL_*`` /
+    ``ORCH_DYNAMIC_LOCAL`` / ``ORCH_DELEGATION_CAP_ACTIVE`` render state.
+    D11 spawn limits are global project config and deliberately add no key
+    and no provider merge here.
     """
     from .providers import load_provider_capabilities
     from .roles import (
         ORCHESTRATOR_ROLE,
         _resolve_orchestrator_pin,
+        resolve_local_delegation,
+        resolve_local_workers,
         resolve_routing_scope,
     )
     from .surface_view import resolve_runtime_model_capability
@@ -711,11 +879,11 @@ def _model_routing_flags(
         provider_config,
         load_provider_capabilities(framework_root()),
     )
-    effective = bool(
-        decides
-        and capability.get("supported") is True
+    runtime_capable = bool(
+        capability.get("supported") is True
         and capability.get("verified_state") == "VERIFIED-RUNTIME"
     )
+    effective = decides and runtime_capable
 
     pin = str(scope.get("model") or "")
     fixed = ""
@@ -730,6 +898,45 @@ def _model_routing_flags(
             fixed = pin
 
     sources = _active_pool_sources(provider, provider_config, project_config)
+    local_policy = resolve_local_delegation(project_config, provider)
+    local_workers = resolve_local_workers(project_config, provider)
+    mode = local_policy.get("mode", "off")
+    allowed_roles = local_policy.get("allowed-roles") or []
+    max_task_size = local_policy.get("max-task-size") or ""
+    on_zero_write = local_policy.get("on-zero-write", "block")
+    runtime_instructions = local_policy.get("runtime-instructions", True) is True
+
+    dynamic_local = bool(
+        sources.get("local")
+        and decides
+        and (
+            mode == "all-workers"
+            or (mode == "allowlist" and bool(allowed_roles))
+        )
+    )
+    mini_task_active = bool(
+        local_workers
+        or dynamic_local
+        or _has_static_local_assignment(provider, provider_config, project_config)
+    )
+    try:
+        from .config import resolve_delegation_limits
+
+        max_files = resolve_delegation_limits(project_config).get(
+            "max-files-per-dispatch"
+        )
+    except Exception:  # noqa: BLE001 - render state stays fail-soft
+        max_files = None
+    cap_active = max_files is not None or mini_task_active
+
+    if mode == "all-workers":
+        roles_text = "all"
+    elif mode == "allowlist":
+        roles_text = ",".join(str(role) for role in allowed_roles)
+    else:
+        roles_text = ""
+    max_size_text = max_task_size if mode == "allowlist" else ""
+
     return {
         "ORCH_MODEL_ROUTING_DECIDES": "true" if decides else "false",
         "ORCH_MODEL_ROUTING_EFFECTIVE": "true" if effective else "false",
@@ -742,6 +949,30 @@ def _model_routing_flags(
         "ORCH_MODEL_POOL_BLOCK": _model_pool_block(
             provider, provider_config, project_config
         ),
+        "ORCH_DYNAMIC_LOCAL": "true" if dynamic_local else "false",
+        "ORCH_LOCAL_WORKERS": "true" if local_workers else "false",
+        "ORCH_LOCAL_DELEGATION_ACTIVE": "true" if mode != "off" else "false",
+        "ORCH_LOCAL_DELEGATION_DEGRADED": (
+            "true" if mode != "off" and not runtime_capable else "false"
+        ),
+        "ORCH_LOCAL_DELEGATION_MODE": mode,
+        "ORCH_LOCAL_DELEGATION_ROLES": roles_text,
+        "ORCH_LOCAL_DELEGATION_MAX_SIZE": max_size_text,
+        "ORCH_LOCAL_DELEGATION_BLOCK": _local_delegation_block(
+            mode, roles_text, max_size_text
+        ),
+        "ORCH_LOCAL_RUNTIME_INSTRUCTIONS": (
+            "true" if runtime_instructions else "false"
+        ),
+        "ORCH_LOCAL_MINI_TASK_ACTIVE": "true" if mini_task_active else "false",
+        "ORCH_LOCAL_MINI_TASK_BLOCK": (
+            _local_mini_task_block() if mini_task_active else ""
+        ),
+        "ORCH_LOCAL_ON_ZERO_WRITE": on_zero_write,
+        "ORCH_LOCAL_ZERO_WRITE_RULE": (
+            _local_zero_write_rule(on_zero_write) if mini_task_active else ""
+        ),
+        "ORCH_DELEGATION_CAP_ACTIVE": "true" if cap_active else "false",
     }
 
 
@@ -969,6 +1200,14 @@ def strip_inactive_conditional_blocks(
     # flag resolves to its (inactive) historic branch instead of keeping both
     # branches. The two value variables are never conditionals and stay out.
     conditional_vars.update(_MODEL_ROUTING_CONDITIONAL_FLAGS)
+    # D9/D11 delegation/local-worker gates: false-default, statically
+    # whitelisted so an absent flag resolves inactive (never keeps both
+    # branches because an unwired render omits the key).
+    conditional_vars.update(_DELEGATION_CONDITIONAL_FLAGS)
+    # D10 default-ON gate: statically whitelisted so an absent flag resolves
+    # ACTIVE (default ON) instead of keeping both branches; deliberately NOT
+    # in _FALSE_DEFAULT_CONDITIONALS (same pattern as PROJECT_CONTEXT_INJECTED).
+    conditional_vars.update(_RUNTIME_INSTRUCTION_CONDITIONAL_FLAGS)
     conditional_vars.update({k for k in variables if k.startswith("REPO_CONTAINMENT_")})
     # #1187: the project-context injection gate. Statically whitelisted so an
     # absent value keeps the historic `all` branch active (deliberately NOT in
