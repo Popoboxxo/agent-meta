@@ -128,6 +128,8 @@ from .roles import (
     build_role_map,
     load_roles_config,
     resolve_activation_gates,
+    resolve_local_delegation,
+    resolve_local_workers,
 )
 
 try:
@@ -188,6 +190,400 @@ def resolve_a2a_t_size_limit(config: dict) -> int:
     if not isinstance(raw, int) or isinstance(raw, bool):
         return DEFAULT_A2A_T_SIZE_LIMIT
     return max(1, raw)
+
+
+#: Single source of truth for the ``orchestrator.delegation`` granularity
+#: defaults (D5/D9, SPEC-local-model-routing IC-2):
+#: ``task-sizes`` thresholds (XL ``None`` = unlimited), the optional per-dispatch
+#: file cap (``None`` = off) and the local file cap (default 1, one file per
+#: local dispatch).
+DEFAULT_TASK_SIZE_LIMITS: dict = {"S": 2, "M": 8, "L": 20, "XL": None}
+DEFAULT_MAX_FILES_PER_DISPATCH: int | None = None
+DEFAULT_LOCAL_MAX_FILES: int = 1
+#: D10: runtime local-delegation instructions are ON by default.
+DEFAULT_LOCAL_DELEGATION_RUNTIME_INSTRUCTIONS: bool = True
+
+#: D11 spawn limits: the nine model classes (three source pool classes and six
+#: tier classes) and their built-in default matrix (``None`` = unlimited /
+#: disabled: unlimited ``max-total`` or no class cap for ``max-parallel``).
+SPAWN_LIMIT_CLASSES: tuple[str, ...] = (
+    "local", "free", "preferred",
+    "nano", "fast", "balanced", "powerful", "max", "ultra",
+)
+DEFAULT_SPAWN_LIMITS: dict[str, dict[str, int | None]] = {
+    "local": {"max-parallel": 1, "max-total": 1},
+    "free": {"max-parallel": 4, "max-total": None},
+    "preferred": {"max-parallel": 3, "max-total": 4},
+    "nano": {"max-parallel": 4, "max-total": None},
+    "fast": {"max-parallel": 4, "max-total": None},
+    "balanced": {"max-parallel": 3, "max-total": 4},
+    "powerful": {"max-parallel": 1, "max-total": 2},
+    "max": {"max-parallel": 1, "max-total": 1},
+    "ultra": {"max-parallel": 1, "max-total": 1},
+}
+_SPAWN_LIMIT_KEYS: tuple[str, ...] = ("max-parallel", "max-total")
+
+_TASK_SIZE_CLASSES: tuple[str, ...] = ("S", "M", "L", "XL")
+_LOCAL_ON_ZERO_WRITE_VALUES: tuple[str, ...] = ("block", "escalate")
+_LOCAL_DELEGATION_MODES: tuple[str, ...] = ("off", "allowlist", "all-workers")
+
+
+def resolve_delegation_limits(config: dict) -> dict:
+    """Resolve ``orchestrator.delegation`` granularity limits defensively.
+
+    Returns ``{"task-sizes": {"S", "M", "L", "XL"},
+    "max-files-per-dispatch": int | None, "local-max-files": int}``. Missing
+    keys fall back to the defaults; any malformed/non-mapping value falls back
+    to the default for that key. Never raises — load-time validation
+    (``_validate_delegation``) owns hard errors.
+    """
+    orchestrator = config.get("orchestrator") if isinstance(config, dict) else None
+    delegation = orchestrator.get("delegation") if isinstance(orchestrator, dict) else None
+    if not isinstance(delegation, dict):
+        delegation = {}
+
+    sizes: dict = dict(DEFAULT_TASK_SIZE_LIMITS)
+    raw_sizes = delegation.get("task-sizes")
+    if isinstance(raw_sizes, dict):
+        for task_class in _TASK_SIZE_CLASSES:
+            if task_class not in raw_sizes:
+                continue
+            raw = raw_sizes[task_class]
+            if task_class == "XL" and raw is None:
+                sizes[task_class] = None
+            elif isinstance(raw, int) and not isinstance(raw, bool) and raw >= 1:
+                sizes[task_class] = raw
+
+    raw_cap = delegation.get("max-files-per-dispatch", DEFAULT_MAX_FILES_PER_DISPATCH)
+    if raw_cap is None:
+        max_files = None
+    elif isinstance(raw_cap, int) and not isinstance(raw_cap, bool) and raw_cap >= 1:
+        max_files = raw_cap
+    else:
+        max_files = DEFAULT_MAX_FILES_PER_DISPATCH
+
+    raw_local = delegation.get("local-max-files", DEFAULT_LOCAL_MAX_FILES)
+    if isinstance(raw_local, int) and not isinstance(raw_local, bool) and raw_local >= 1:
+        local_max_files = raw_local
+    else:
+        local_max_files = DEFAULT_LOCAL_MAX_FILES
+
+    return {
+        "task-sizes": sizes,
+        "max-files-per-dispatch": max_files,
+        "local-max-files": local_max_files,
+    }
+
+
+def _declared_spawn_limits(config: object) -> dict | None:
+    """Return the declared ``orchestrator.delegation.spawn-limits`` mapping.
+
+    Global project scope only (no ``provider-overrides``). Returns ``None``
+    when the config, orchestrator, delegation or spawn-limits block is absent
+    or not a mapping; never raises.
+    """
+    if not isinstance(config, dict):
+        return None
+    orchestrator = config.get("orchestrator")
+    if not isinstance(orchestrator, dict):
+        return None
+    delegation = orchestrator.get("delegation")
+    if not isinstance(delegation, dict):
+        return None
+    spawn_limits = delegation.get("spawn-limits")
+    return spawn_limits if isinstance(spawn_limits, dict) else None
+
+
+def _spawn_limits_configured(config: object) -> bool:
+    """True iff ``orchestrator.delegation.spawn-limits`` is present + mapping."""
+    return _declared_spawn_limits(config) is not None
+
+
+def resolve_max_parallel_agents(config: dict) -> int:
+    """Resolve the effective global ``max-parallel-agents`` ceiling (D11).
+
+    Top-level ``max-parallel-agents`` (default 2, allowed 1..5). Absent,
+    explicit ``null`` or malformed values fall back to
+    :data:`DEFAULT_MAX_PARALLEL_AGENTS`; a value above
+    :data:`MAX_PARALLEL_AGENTS_CEILING` is clamped to the ceiling defensively
+    (load-time validation rejects it with ``max-parallel-agents.invalid``).
+    Never raises.
+    """
+    if not isinstance(config, dict):
+        return DEFAULT_MAX_PARALLEL_AGENTS
+    raw = config.get("max-parallel-agents", DEFAULT_MAX_PARALLEL_AGENTS)
+    if not isinstance(raw, int) or isinstance(raw, bool):
+        return DEFAULT_MAX_PARALLEL_AGENTS
+    if raw < 1:
+        return DEFAULT_MAX_PARALLEL_AGENTS
+    if raw > MAX_PARALLEL_AGENTS_CEILING:
+        return MAX_PARALLEL_AGENTS_CEILING
+    return raw
+
+
+def resolve_spawn_limits(config: dict) -> dict[str, dict[str, int | None]]:
+    """Resolve ``orchestrator.delegation.spawn-limits`` per class (D11).
+
+    Returns all nine :data:`SPAWN_LIMIT_CLASSES` with
+    ``{"max-parallel": int | None, "max-total": int | None}``. A missing
+    block/class/key yields the built-in :data:`DEFAULT_SPAWN_LIMITS` value;
+    an explicit ``null`` stays ``None`` (unlimited/disabled — never replaced
+    by the default); an explicit integer >= 1 overrides; malformed values
+    fall back to the default for that key. Unknown classes/subkeys are
+    ignored; never raises — load-time validation owns hard errors.
+    """
+    resolved: dict[str, dict[str, int | None]] = {
+        class_name: dict(DEFAULT_SPAWN_LIMITS[class_name])
+        for class_name in SPAWN_LIMIT_CLASSES
+    }
+    declared = _declared_spawn_limits(config)
+    if declared is None:
+        return resolved
+    for class_name in SPAWN_LIMIT_CLASSES:
+        if class_name not in declared:
+            continue
+        class_cfg = declared[class_name]
+        if not isinstance(class_cfg, dict):
+            continue
+        for key in _SPAWN_LIMIT_KEYS:
+            if key not in class_cfg:
+                continue
+            raw = class_cfg[key]
+            if raw is None:
+                resolved[class_name][key] = None
+            elif (
+                isinstance(raw, int)
+                and not isinstance(raw, bool)
+                and raw >= 1
+            ):
+                resolved[class_name][key] = raw
+    return resolved
+
+
+def resolve_effective_spawn_limits(
+    config: dict,
+) -> dict[str, dict[str, int | None]]:
+    """Resolve effective per-class spawn limits (D11).
+
+    ``max-parallel = min(resolve_max_parallel_agents(config), class cap)``
+    where an explicit ``null`` class cap uses the global ceiling; the result
+    is always an ``int >= 1`` bounded by the effective global ceiling.
+    ``max-total`` is returned unchanged (``int | None``; ``None`` = unlimited).
+    Never raises.
+    """
+    resolved = resolve_spawn_limits(config)
+    ceiling = resolve_max_parallel_agents(config)
+    effective: dict[str, dict[str, int | None]] = {}
+    for class_name in SPAWN_LIMIT_CLASSES:
+        class_cfg = resolved[class_name]
+        class_cap = class_cfg["max-parallel"]
+        parallel = ceiling if class_cap is None else min(ceiling, class_cap)
+        effective[class_name] = {
+            "max-parallel": max(1, parallel),
+            "max-total": class_cfg["max-total"],
+        }
+    return effective
+
+
+def _spawn_limit_value_state(class_cfg: dict, key: str) -> tuple[str, int | None]:
+    """Classify one configured spawn-limit value defensively.
+
+    Returns ``(state, value)`` where state is ``"default"`` (key absent),
+    ``"null"`` (explicit ``null``), ``"configured"`` (int >= 1) or
+    ``"invalid"`` (malformed, resolver falls back to the default).
+    """
+    if key not in class_cfg:
+        return "default", None
+    raw = class_cfg[key]
+    if raw is None:
+        return "null", None
+    if isinstance(raw, int) and not isinstance(raw, bool) and raw >= 1:
+        return "configured", raw
+    return "invalid", None
+
+
+def _render_spawn_limits_block(config: dict) -> str:
+    """Render ``ORCH_SPAWN_LIMITS_BLOCK`` from ``resolve_effective_spawn_limits``.
+
+    Single render source for the D11 spawn-limit prompt contract: all nine
+    classes with effective values, configured/clamped notes, classification
+    precedence, worker-only scope, tracker counters and stop rule. Global
+    project scope (no provider variation); numbers are never hardcoded in the
+    template prose.
+    """
+    resolved = resolve_spawn_limits(config)
+    effective = resolve_effective_spawn_limits(config)
+    ceiling = resolve_max_parallel_agents(config)
+    declared = _declared_spawn_limits(config) or {}
+    lines = [
+        "Spawn-Limits (per model class; global `orchestrator.delegation.spawn-limits`; "
+        "soft token-burn protection / Convention boundary — no runtime interception, "
+        "no hard quota, no config write at runtime):",
+        f"- Global max-parallel-agents ceiling: {ceiling} (absolute parallelism "
+        "ceiling; effective class max-parallel = min(global ceiling, class cap); "
+        "class caps above the ceiling are allowed in config but clamped; explicit "
+        "null class max-parallel = no class cap and uses the global ceiling).",
+        "- Effective per-class limits (global project scope; missing class/key = "
+        "built-in default; explicit null max-total = unlimited):",
+    ]
+    for class_name in SPAWN_LIMIT_CLASSES:
+        class_cfg = declared.get(class_name)
+        class_cfg = class_cfg if isinstance(class_cfg, dict) else {}
+        eff_parallel = effective[class_name]["max-parallel"]
+        eff_total = effective[class_name]["max-total"]
+        parallel_state, _ = _spawn_limit_value_state(class_cfg, "max-parallel")
+        total_state, _ = _spawn_limit_value_state(class_cfg, "max-total")
+        default_parallel = DEFAULT_SPAWN_LIMITS[class_name]["max-parallel"]
+
+        if parallel_state == "null":
+            parallel_text = (
+                f"max-parallel={eff_parallel} (explicit null = no class cap; "
+                f"uses global ceiling {ceiling})"
+            )
+        elif parallel_state == "configured":
+            configured_parallel = resolved[class_name]["max-parallel"]
+            if configured_parallel > ceiling:
+                parallel_text = (
+                    f"max-parallel={eff_parallel} (configured cap "
+                    f"{configured_parallel}, clamped to global ceiling {ceiling})"
+                )
+            else:
+                parallel_text = (
+                    f"max-parallel={eff_parallel} (configured class cap)"
+                )
+        elif parallel_state == "invalid":
+            parallel_text = (
+                f"max-parallel={eff_parallel} (built-in default; malformed "
+                "configured value ignored)"
+            )
+        elif default_parallel is not None and default_parallel > ceiling:
+            parallel_text = (
+                f"max-parallel={eff_parallel} (default class cap "
+                f"{default_parallel}, clamped to global ceiling {ceiling})"
+            )
+        else:
+            parallel_text = f"max-parallel={eff_parallel} (default)"
+
+        total_value = "unlimited" if eff_total is None else str(eff_total)
+        if total_state == "configured":
+            total_text = f"max-total={total_value} (configured)"
+        elif total_state == "null":
+            total_text = f"max-total={total_value} (explicit null = unlimited)"
+        elif total_state == "invalid":
+            total_text = (
+                f"max-total={total_value} (built-in default; malformed "
+                "configured value ignored)"
+            )
+        else:
+            total_text = f"max-total={total_value} (default)"
+        # Nested under the "Effective per-class limits" parent bullet so the
+        # rendered class rows are not top-level ``- <source>:`` pool items:
+        # a doc row such as ``- preferred: max-parallel=…`` must not satisfy an
+        # anchored ``^- preferred: `` pool-line grep (e.g. scenario 109 under
+        # ``ignore-preferred: true``). The 2-space indent matches the existing
+        # nested-list style (see the §4b sub-bullets in the orchestrator template).
+        lines.append(f"  - {class_name}: {parallel_text}, {total_text}")
+
+    lines.extend([
+        "- Classification (single class per worker dispatch; classify before "
+        "dispatch): explicit local path (local-workers, model: local / "
+        "model-override-all.<P>: local, allowed dynamic local policy pick, D10 "
+        "runtime local instruction with local model/source, source=\"local\") -> "
+        "local; else source pool free -> preferred -> local (source wins over "
+        "tier; a preferred model mapped to the powerful tier -> preferred); else "
+        "tier class/token alias (haiku -> fast, sonnet -> balanced, opus -> "
+        "powerful) or highest-cost mapped tier (ultra > max > powerful > "
+        "balanced > fast > nano); unclassified -> balanced (never exempt). Input "
+        "precedence: source=\"local\"/local token first, else model ID; role only "
+        "resolves static worker paths; a configured dynamic local-delegation "
+        "policy alone never yields local.",
+        "- Scope: worker dispatches only. The orchestrator spawn "
+        "`main_chat -> orchestrator` is NOT a SPAWN_COUNTS entry and is never "
+        "limit-checked (classification for role=\"orchestrator\" is informational "
+        "only). Every worker dispatch counts, including retries, re-dispatches "
+        "and D9 escalate dispatches under the target model's class; D3/D8/D10 "
+        "local dispatches count under `local`.",
+        "- Assignment: one assignment = one orchestrator run from the user "
+        "request to the final answer across all waves/turns/barriers; counters "
+        "survive turns/resume of the same assignment and reset only on a new "
+        "user assignment (new user request/session).",
+        "- Tracker/checkpoint counters: `SPAWN_COUNTS: "
+        "<class>=<n>/<max-total|unlimited>` per class (assignment-scoped) and "
+        "in-flight per class `SPAWN_INFLIGHT: <class>=<n>` (or derived from "
+        "status-table `in_progress` rows carrying `spawn-class=<class>`). "
+        "Increment at dispatch: SPAWN_COUNTS[class]++ and "
+        "SPAWN_INFLIGHT[class]++; decrement SPAWN_INFLIGHT[class] only on the "
+        "terminal report/barrier when the row leaves `in_progress`. Retries and "
+        "re-dispatches are new spawns and increment SPAWN_COUNTS again.",
+        "- Pre-dispatch check: per-class effective max-parallel = "
+        "min(MAX_PARALLEL_AGENTS, class cap) (explicit null = global ceiling); "
+        "max-total per assignment. Split into waves when concurrency would "
+        "exceed a class max-parallel; never dispatch a spawn that exceeds "
+        "max-total.",
+        "- Exceed rule (never silent, never looped): default = stop and tell "
+        "the user (no silent continue, no config write, no auto-increase, no "
+        "retry, no loop). Blocker names class, counter/limit and planned "
+        "target, and offers options: another non-exhausted class/role, a new "
+        "assignment (resets counters), or the user raises/removes "
+        "orchestrator.delegation.spawn-limits.<class>.max-parallel|max-total or "
+        "sets it to null. For max-parallel: split into waves; if simultaneous "
+        "over-cap parallelism is explicitly demanded, stop and tell the user. "
+        "When the §11 ask channel is available the stop notice may be one "
+        "single question; never auto-proceed without a user reply.",
+        "- Audit: record spawn-class=<class> (<source|tier|default>) and "
+        "`spawn-limit: <class> blocked (...)` / `spawn-limit: <class> split "
+        "(...)` in the tracker/audit.",
+    ])
+    return "\n".join(lines)
+
+
+def _resolve_global_on_zero_write(orchestrator: object) -> str:
+    """Global-scope effective ``on-zero-write`` enum (default ``block``)."""
+    if not isinstance(orchestrator, dict):
+        return "block"
+    block = orchestrator.get("local-delegation")
+    if not isinstance(block, dict):
+        return "block"
+    raw = block.get("on-zero-write")
+    if isinstance(raw, str) and raw in _LOCAL_ON_ZERO_WRITE_VALUES:
+        return raw
+    return "block"
+
+
+def _local_delegation_configured(config: object) -> bool:
+    """True when any declared scope enables ``local-delegation``/local workers.
+
+    Global or any provider-scope ``local-delegation.mode`` is non-off, or any
+    provider scope sets ``local-workers: true`` (IC-5 base flag).
+    """
+    if not isinstance(config, dict):
+        return False
+    orchestrator = config.get("orchestrator")
+    if not isinstance(orchestrator, dict):
+        return False
+    global_block = orchestrator.get("local-delegation")
+    if (
+        isinstance(global_block, dict)
+        and global_block.get("mode") in _LOCAL_DELEGATION_MODES
+        and global_block.get("mode") != "off"
+    ):
+        return True
+    overrides = orchestrator.get("provider-overrides")
+    if not isinstance(overrides, dict):
+        return False
+    for provider_block in overrides.values():
+        if not isinstance(provider_block, dict):
+            continue
+        if provider_block.get("local-workers") is True:
+            return True
+        block = provider_block.get("local-delegation")
+        if (
+            isinstance(block, dict)
+            and block.get("mode") in _LOCAL_DELEGATION_MODES
+            and block.get("mode") != "off"
+        ):
+            return True
+    return False
 
 
 # Top-level fields with a meaningful default value.
@@ -1499,6 +1895,8 @@ def _validate_config(config: dict, config_path: Path) -> None:
     """
     _validate_model_inheritance(config, config_path)
     _validate_model_range(config, config_path)
+    _validate_delegation(config, config_path)
+    _validate_max_parallel_agents(config, config_path)
     if _orchestrator_scope(config):
         _validate_model_routing(
             config,
@@ -2481,7 +2879,12 @@ def _validate_model_inheritance(config: dict, config_path: Path) -> None:
 _ROUTING_MODES = ("static", "orchestrator-decides")
 
 #: Boolean ignore switches (``model-routing.ignore-type`` is checked here).
-_ROUTING_IGNORE_FLAGS = ("ignore-tiers", "ignore-free", "ignore-preferred")
+_ROUTING_IGNORE_FLAGS = (
+    "ignore-tiers",
+    "ignore-free",
+    "ignore-preferred",
+    "ignore-local",
+)
 
 #: Keys whose presence in the *project* turns on the empty-pool check; registry
 #: defaults alone never trigger it (IC-5).
@@ -2492,10 +2895,27 @@ _ROUTING_PROJECT_KEYS = frozenset(
         "ignore-tiers",
         "ignore-free",
         "ignore-preferred",
+        "ignore-local",
         "allow-free-for-security",
+        "allow-local-for-security",
         "free-models",
         "preferred-models",
+        "local-models",
+        "local-workers",
+        "local-delegation",
         "model-literal-overrides",
+    }
+)
+
+#: Allowed keys of a ``local-delegation`` block (IC-3; schema
+#: ``additionalProperties: false`` is only soft-validated in the CLI).
+_LOCAL_DELEGATION_BLOCK_KEYS = frozenset(
+    {
+        "mode",
+        "allowed-roles",
+        "max-task-size",
+        "on-zero-write",
+        "runtime-instructions",
     }
 )
 
@@ -2626,7 +3046,7 @@ def _validate_collector_entries(
     from .roles import apply_model_format
 
     seen: dict[str, str] = {}
-    for key in ("free-models", "preferred-models"):
+    for key in ("free-models", "preferred-models", "local-models"):
         raw, from_project = _collector_raw_list(config, provider_config, provider, key)
         if not isinstance(raw, list):
             # Wrong container types are a schema warning, not an IC-5 code; the
@@ -2832,6 +3252,387 @@ def _collect_model_range_errors(block: dict, error) -> None:
     _validate_model_range_monotonicity(ordered, error)
 
 
+def _validate_delegation(config: dict, config_path: Path) -> None:
+    """Hard-validate ``orchestrator.delegation`` granularity limits (IC-3).
+
+    Single load-time owner of ``delegation.task-sizes.invalid``,
+    ``delegation.task-sizes.non-monotone``,
+    ``delegation.max-files-per-dispatch.invalid`` and
+    ``delegation.local-max-files.invalid``. A missing orchestrator/delegation
+    block or a non-mapping ``delegation`` block is a silent no-op. All
+    findings are collected and reported as
+    ``ERROR: <path>: <code>: <message>`` before exiting 1. Stdlib only,
+    provider-agnostic.
+    """
+    orchestrator = config.get("orchestrator") if isinstance(config, dict) else None
+    if not isinstance(orchestrator, dict):
+        return
+    delegation = orchestrator.get("delegation")
+    if not isinstance(delegation, dict):
+        return
+    errors: list[tuple[str, str]] = []
+
+    def error(code: str, message: str) -> None:
+        errors.append((code, message))
+
+    if "task-sizes" in delegation:
+        _collect_task_size_errors(delegation["task-sizes"], error)
+
+    if "max-files-per-dispatch" in delegation:
+        raw_cap = delegation["max-files-per-dispatch"]
+        if raw_cap is not None and not (
+            isinstance(raw_cap, int)
+            and not isinstance(raw_cap, bool)
+            and raw_cap >= 1
+        ):
+            error(
+                "delegation.max-files-per-dispatch.invalid",
+                "orchestrator.delegation.max-files-per-dispatch must be an "
+                f"integer >= 1 or null, got {raw_cap!r}",
+            )
+
+    if "local-max-files" in delegation:
+        raw_local = delegation["local-max-files"]
+        if not (
+            isinstance(raw_local, int)
+            and not isinstance(raw_local, bool)
+            and raw_local >= 1
+        ):
+            error(
+                "delegation.local-max-files.invalid",
+                "orchestrator.delegation.local-max-files must be an integer "
+                f">= 1, got {raw_local!r}",
+            )
+
+    if "spawn-limits" in delegation:
+        _collect_spawn_limits_errors(delegation["spawn-limits"], error)
+
+    if errors:
+        for code, message in errors:
+            print(f"ERROR: {config_path}: {code}: {message}", file=sys.stderr)
+        sys.exit(1)
+
+
+def _collect_spawn_limits_errors(block: object, error) -> None:
+    """Validate ``orchestrator.delegation.spawn-limits`` (D11); report via ``error``."""
+    if not isinstance(block, dict):
+        error(
+            "delegation.spawn-limits.invalid",
+            "orchestrator.delegation.spawn-limits must be a mapping of class "
+            f"limits, got {type(block).__name__}",
+        )
+        return
+
+    for class_name in sorted(block, key=str):
+        class_cfg = block[class_name]
+        if class_name not in SPAWN_LIMIT_CLASSES:
+            error(
+                "delegation.spawn-limits.invalid",
+                f"orchestrator.delegation.spawn-limits unknown class "
+                f"{class_name!r}; allowed: {', '.join(SPAWN_LIMIT_CLASSES)}",
+            )
+            continue
+        if not isinstance(class_cfg, dict):
+            error(
+                "delegation.spawn-limits.invalid",
+                f"orchestrator.delegation.spawn-limits.{class_name} must be a "
+                f"mapping, got {type(class_cfg).__name__}",
+            )
+            continue
+        for subkey in sorted(class_cfg, key=str):
+            if subkey not in _SPAWN_LIMIT_KEYS:
+                error(
+                    "delegation.spawn-limits.invalid",
+                    f"orchestrator.delegation.spawn-limits.{class_name} unknown "
+                    f"key {subkey!r}; allowed: max-parallel, max-total",
+                )
+        for subkey, code in (
+            ("max-parallel", "delegation.spawn-limits.max-parallel-invalid"),
+            ("max-total", "delegation.spawn-limits.max-total-invalid"),
+        ):
+            if subkey not in class_cfg:
+                continue
+            raw = class_cfg[subkey]
+            if raw is None:
+                continue
+            if (
+                isinstance(raw, int)
+                and not isinstance(raw, bool)
+                and raw >= 1
+            ):
+                continue
+            error(
+                code,
+                f"orchestrator.delegation.spawn-limits.{class_name}.{subkey} "
+                f"must be an integer >= 1 or null, got {raw!r}",
+            )
+
+
+def _validate_max_parallel_agents(config: dict, config_path: Path) -> None:
+    """Hard-validate top-level ``max-parallel-agents`` (D11, Audit N-26).
+
+    Runs unconditionally in :func:`_validate_config`, independent of any
+    orchestrator/delegation block. A present, non-``None`` value that is not
+    an integer (Python ``bool`` rejected) in 1..``MAX_PARALLEL_AGENTS_CEILING``
+    fails with ``max-parallel-agents.invalid``. An explicit ``null`` is
+    treated defensively as absent/unset (even on an un-normalized admin
+    candidate config); absent or valid 1..5 is accepted. Stdlib only.
+    """
+    if not isinstance(config, dict) or "max-parallel-agents" not in config:
+        return
+    raw = config["max-parallel-agents"]
+    if raw is None:
+        return
+    if (
+        isinstance(raw, int)
+        and not isinstance(raw, bool)
+        and 1 <= raw <= MAX_PARALLEL_AGENTS_CEILING
+    ):
+        return
+    # Raise a catchable validation error instead of a deep ``sys.exit``.
+    # SystemExit is a BaseException (not Exception), so the old exit killed
+    # in-process pytest (_validate_config) and the admin pre-write guard's
+    # candidate validation instead of being collected/translated. The CLI
+    # load boundary maps SyncError to ERROR + exit 1 and the admin guard
+    # translates it to HTTP 400 (PR #1774 cluster D). The code/message
+    # contract (max-parallel-agents.invalid, range, default, value) is
+    # unchanged; config_path is added by the CLI boundary handler.
+    raise SyncError(
+        f"max-parallel-agents.invalid: "
+        f"max-parallel-agents must be an integer in range "
+        f"1..{MAX_PARALLEL_AGENTS_CEILING} "
+        f"(default {DEFAULT_MAX_PARALLEL_AGENTS}), got {raw!r}"
+    )
+
+
+def _collect_task_size_errors(block: object, error) -> None:
+    """Validate ``orchestrator.delegation.task-sizes``; report via ``error``."""
+    if not isinstance(block, dict):
+        error(
+            "delegation.task-sizes.invalid",
+            "orchestrator.delegation.task-sizes must be a mapping of "
+            f"S/M/L/XL, got {type(block).__name__}",
+        )
+        return
+
+    known_invalid = False
+    effective: dict = dict(DEFAULT_TASK_SIZE_LIMITS)
+    for size, raw in block.items():
+        if size not in _TASK_SIZE_CLASSES:
+            error(
+                "delegation.task-sizes.invalid",
+                f"orchestrator.delegation.task-sizes unknown class {size!r}; "
+                "allowed: S, M, L, XL",
+            )
+            continue
+        if size == "XL" and raw is None:
+            effective[size] = None
+            continue
+        if isinstance(raw, int) and not isinstance(raw, bool) and raw >= 1:
+            effective[size] = raw
+            continue
+        error(
+            "delegation.task-sizes.invalid",
+            f"orchestrator.delegation.task-sizes.{size} must be an integer >= 1"
+            + (" or null" if size == "XL" else "")
+            + f", got {raw!r}",
+        )
+        known_invalid = True
+
+    if known_invalid:
+        return
+
+    s_val, m_val = effective["S"], effective["M"]
+    l_val, xl_val = effective["L"], effective["XL"]
+    for first_name, first_value, second_name, second_value in (
+        ("S", s_val, "M", m_val),
+        ("M", m_val, "L", l_val),
+    ):
+        if first_value >= second_value:
+            error(
+                "delegation.task-sizes.non-monotone",
+                f"orchestrator.delegation.task-sizes {first_name}="
+                f"{first_value} must be < {second_name}={second_value}",
+            )
+    if xl_val is not None and l_val >= xl_val:
+        error(
+            "delegation.task-sizes.non-monotone",
+            f"orchestrator.delegation.task-sizes L={l_val} must be "
+            f"< XL={xl_val}",
+        )
+
+
+def _validate_local_delegation_scope(
+    label: str, block: object, known_roles: set[str], error
+) -> None:
+    """Validate one declared ``local-delegation`` block (IC-3 item 1)."""
+    if not isinstance(block, dict):
+        error(
+            "local-delegation.invalid",
+            f"{label}.local-delegation must be a mapping, "
+            f"got {type(block).__name__}",
+        )
+        return
+
+    for key in sorted(block, key=str):
+        if key not in _LOCAL_DELEGATION_BLOCK_KEYS:
+            error(
+                "local-delegation.invalid",
+                f"{label}.local-delegation unknown key {key!r}; allowed: "
+                f"{sorted(_LOCAL_DELEGATION_BLOCK_KEYS)}",
+            )
+
+    if "mode" in block:
+        raw_mode = block["mode"]
+        if not (
+            isinstance(raw_mode, str) and raw_mode in _LOCAL_DELEGATION_MODES
+        ):
+            error(
+                "local-delegation.invalid",
+                f"{label}.local-delegation.mode: {raw_mode!r} is not one of "
+                f"{list(_LOCAL_DELEGATION_MODES)}",
+            )
+
+    if "allowed-roles" in block:
+        raw_roles = block["allowed-roles"]
+        if not isinstance(raw_roles, list):
+            error(
+                "local-delegation.unknown-role",
+                f"{label}.local-delegation.allowed-roles must be a list of "
+                f"role names, got {type(raw_roles).__name__}",
+            )
+        else:
+            seen_roles: set[str] = set()
+            for index, entry in enumerate(raw_roles):
+                if not isinstance(entry, str) or not entry.strip():
+                    error(
+                        "local-delegation.unknown-role",
+                        f"{label}.local-delegation.allowed-roles[{index}] must "
+                        f"be a non-empty role name string, got {entry!r}",
+                    )
+                    continue
+                if entry in seen_roles:
+                    error(
+                        "local-delegation.invalid",
+                        f"{label}.local-delegation.allowed-roles[{index}]: "
+                        f"duplicate role {entry!r}",
+                    )
+                    continue
+                seen_roles.add(entry)
+                if known_roles and entry not in known_roles:
+                    error(
+                        "local-delegation.unknown-role",
+                        f"{label}.local-delegation.allowed-roles[{index}]: "
+                        f"role {entry!r} is not in the roles registry",
+                    )
+
+    if "max-task-size" in block:
+        raw_size = block["max-task-size"]
+        if raw_size is not None and not (
+            isinstance(raw_size, str) and raw_size in ("S", "M")
+        ):
+            error(
+                "local-delegation.invalid",
+                f"{label}.local-delegation.max-task-size: {raw_size!r} is not "
+                "one of ['S', 'M', None]",
+            )
+
+    if "on-zero-write" in block:
+        raw_zero = block["on-zero-write"]
+        if not (
+            isinstance(raw_zero, str)
+            and raw_zero in _LOCAL_ON_ZERO_WRITE_VALUES
+        ):
+            error(
+                "local-delegation.on-zero-write-invalid",
+                f"{label}.local-delegation.on-zero-write: {raw_zero!r} is not "
+                f"one of {list(_LOCAL_ON_ZERO_WRITE_VALUES)}",
+            )
+
+    if "runtime-instructions" in block:
+        raw_runtime = block["runtime-instructions"]
+        if not isinstance(raw_runtime, bool):
+            error(
+                "local-delegation.runtime-instructions-invalid",
+                f"{label}.local-delegation.runtime-instructions: "
+                f"{raw_runtime!r} is not a boolean",
+            )
+
+
+def _static_local_token_path(
+    role: str,
+    config: dict,
+    provider: str,
+    roles_cfg: dict,
+) -> str | None:
+    """Path of the explicit static token that resolves ``role`` to ``local``.
+
+    Mirrors the static precedence of ``_resolve_model_raw`` (``model-override-
+    all.<P>`` > ``model-inherit-main-chat.<P>`` > per-role ``model-overrides``
+    > ``role-defaults`` > ``tier-overrides``). ``local-workers`` is deliberately
+    excluded: it is owned by ``local-workers.security-blocked`` (IC-3 item 6).
+    Defensive, never raises.
+    """
+    try:
+        override_all = config.get("model-override-all")
+        if isinstance(override_all, dict):
+            raw_all = override_all.get(provider)
+            if raw_all:
+                if str(raw_all) == "local":
+                    return f"model-override-all.{provider}"
+                return None
+
+        inherit = config.get("model-inherit-main-chat")
+        if isinstance(inherit, dict) and inherit.get(provider):
+            return None
+
+        tier_or_id = ""
+        explicit_override = False
+        path = ""
+        model_overrides = config.get("model-overrides")
+        if not isinstance(model_overrides, dict):
+            model_overrides = {}
+        provider_specific = model_overrides.get(provider)
+        if isinstance(provider_specific, dict) and role in provider_specific:
+            tier_or_id = str(provider_specific[role])
+            explicit_override = True
+            path = f"model-overrides.{provider}.{role}"
+        elif role in model_overrides:
+            flat_value = model_overrides[role]
+            if not isinstance(flat_value, dict):
+                tier_or_id = str(flat_value)
+                explicit_override = True
+                path = f"model-overrides.{role}"
+
+        if (
+            not tier_or_id
+            and role != "orchestrator"
+            and resolve_local_workers(config, provider)
+        ):
+            tier_or_id = "local"
+            path = ""
+
+        if not tier_or_id:
+            roles = roles_cfg.get("roles") if isinstance(roles_cfg, dict) else None
+            entry = roles.get(role) if isinstance(roles, dict) else None
+            default_model = entry.get("model") if isinstance(entry, dict) else None
+            if default_model:
+                tier_or_id = str(default_model)
+                path = f"role-defaults.{role}.model"
+
+        if not explicit_override:
+            tier_overrides = config.get("tier-overrides")
+            if isinstance(tier_overrides, dict) and role in tier_overrides:
+                tier_or_id = str(tier_overrides[role])
+                path = f"tier-overrides.{role}"
+
+        if tier_or_id == "local" and path:
+            return path
+        return None
+    except Exception:  # noqa: BLE001 - validators never raise raw exceptions
+        return None
+
+
 def _validate_model_routing(
     config: dict,
     config_path: Path,
@@ -2875,6 +3676,15 @@ def _validate_model_routing(
         return
     provider_config = provider_config or {}
     errors: list[tuple[str, str]] = []
+    try:
+        roles_cfg = load_roles_config(_framework_root()) or {}
+    except Exception:  # noqa: BLE001 - validator must never raise raw errors
+        roles_cfg = {}
+    if not isinstance(roles_cfg, dict):
+        roles_cfg = {}
+    known_roles = set(roles_cfg.get("roles") or {}) if isinstance(
+        roles_cfg.get("roles"), dict
+    ) else set()
 
     def error(code: str, message: str) -> None:
         errors.append((code, message))
@@ -2894,6 +3704,32 @@ def _validate_model_routing(
                     "model-routing.ignore-type",
                     f"{label}.{flag}: expected a boolean, got {scope[flag]!r}",
                 )
+        if "allow-local-for-security" in scope and not isinstance(
+            scope["allow-local-for-security"], bool
+        ):
+            error(
+                "model-routing.flag-type",
+                f"{label}.allow-local-for-security: expected a boolean, got "
+                f"{scope['allow-local-for-security']!r}",
+            )
+        if "local-workers" in scope:
+            if label == "orchestrator":
+                error(
+                    "local-workers.scope-invalid",
+                    f"{label}.local-workers: only allowed under "
+                    "orchestrator.provider-overrides.<P>, got "
+                    f"{scope['local-workers']!r}",
+                )
+            elif not isinstance(scope["local-workers"], bool):
+                error(
+                    "model-routing.local-workers-type",
+                    f"{label}.local-workers: expected a boolean, got "
+                    f"{scope['local-workers']!r}",
+                )
+        if "local-delegation" in scope:
+            _validate_local_delegation_scope(
+                label, scope["local-delegation"], known_roles, error
+            )
         if (
             mode_value == "orchestrator-decides"
             and str(scope.get("mode") or "").strip().lower() == "main-chat"
@@ -2945,6 +3781,9 @@ def _validate_model_routing(
 
     override_all = config.get("model-override-all")
     inherit = config.get("model-inherit-main-chat")
+    active_roles = (
+        active_set.roles if active_set is not None else frozenset()
+    )
 
     for provider in sorted(targeted):
         scope = resolve_routing_scope(config, provider)
@@ -2953,6 +3792,10 @@ def _validate_model_routing(
             override_all.get(provider)
         )
         inherit_active = isinstance(inherit, dict) and bool(inherit.get(provider))
+        security_roles = sorted(_security_critical_roles() & active_roles)
+        collectors = resolve_model_collectors(provider, provider_config, config)
+        ignore = collectors.get("ignore") or {}
+        local_active = not ignore.get("local") and bool(collectors.get("local"))
 
         if decides and override_all_active:
             error(
@@ -2979,8 +3822,6 @@ def _validate_model_routing(
                     f"{provider}: the orchestrator pin {pin!r} conflicts with "
                     f"'{conflicting}'",
                 )
-            collectors = resolve_model_collectors(provider, provider_config, config)
-            ignore = collectors.get("ignore") or {}
             if pin in _SOURCE_TOKENS and ignore.get(pin):
                 error(
                     "orchestrator-model.ignored-source",
@@ -3008,8 +3849,6 @@ def _validate_model_routing(
         if mode != "main-chat" and (
             decides or _routing_project_configured(config, provider)
         ):
-            collectors = resolve_model_collectors(provider, provider_config, config)
-            ignore = collectors.get("ignore") or {}
             free_active = not ignore.get("free") and bool(collectors.get("free"))
             preferred_active = not ignore.get("preferred") and bool(
                 collectors.get("preferred")
@@ -3017,24 +3856,124 @@ def _validate_model_routing(
             routing_tiers = has_routing_effective_tiers(
                 provider, provider_config, config
             )
-            if not routing_tiers and not free_active and not preferred_active:
+            if (
+                not routing_tiers
+                and not free_active
+                and not preferred_active
+                and not local_active
+            ):
                 error(
                     "model-routing.empty-pool",
                     f"{provider}: the effective pool is empty (no "
-                    "routing-effective tiers, no active free/preferred entries)",
+                    "routing-effective tiers, no active free/preferred/local "
+                    "entries)",
                 )
-            elif not routing_tiers and free_active and not preferred_active:
-                security_roles = sorted(
-                    _security_critical_roles()
-                    & (active_set.roles if active_set is not None else frozenset())
-                )
-                if security_roles and not scope.get("allow-free-for-security"):
+            else:
+                if (
+                    not routing_tiers
+                    and local_active
+                    and not free_active
+                    and not preferred_active
+                    and security_roles
+                    and not scope.get("allow-local-for-security")
+                ):
+                    error(
+                        "model-routing.security-local-only",
+                        f"{provider}: the effective pool is local-only and "
+                        f"security-critical role(s) {', '.join(security_roles)} "
+                        "are active without 'allow-local-for-security'",
+                    )
+                if (
+                    not routing_tiers
+                    and free_active
+                    and not preferred_active
+                    and not local_active
+                    and security_roles
+                    and not scope.get("allow-free-for-security")
+                ):
                     error(
                         "model-routing.security-free-only",
                         f"{provider}: the effective pool is free-only and "
                         f"security-critical role(s) {', '.join(security_roles)} "
                         "are active without 'allow-free-for-security'",
                     )
+
+        # --- local-workers validation (per targeted provider).
+        if resolve_local_workers(config, provider):
+            if override_all_active:
+                error(
+                    "local-workers.override-all-conflict",
+                    f"{provider}: local-workers conflicts with "
+                    f"'model-override-all.{provider}'",
+                )
+            if inherit_active:
+                error(
+                    "local-workers.inherit-conflict",
+                    f"{provider}: local-workers conflicts with "
+                    f"'model-inherit-main-chat.{provider}: true'",
+                )
+            if ignore.get("local"):
+                error(
+                    "local-workers.ignored-local",
+                    f"{provider}: local-workers is enabled while the local "
+                    "collector is ignored",
+                )
+            elif not local_active:
+                error(
+                    "local-workers.unresolved",
+                    f"{provider}: local-workers is enabled but no active local "
+                    "model resolves",
+                )
+            if security_roles and not scope.get("allow-local-for-security"):
+                error(
+                    "local-workers.security-blocked",
+                    f"{provider}: local-workers is enabled and active "
+                    f"security-critical role(s) {', '.join(security_roles)} "
+                    "have no 'allow-local-for-security' opt-in",
+                )
+
+        # --- Explicit static local assignment security check.
+        if security_roles and not scope.get("allow-local-for-security"):
+            by_path: dict[str, list[str]] = {}
+            for role in security_roles:
+                path = _static_local_token_path(
+                    role, config, provider, roles_cfg
+                )
+                if path:
+                    by_path.setdefault(path, []).append(role)
+            for path in sorted(by_path):
+                error(
+                    "model-routing.security-local-override",
+                    f"{provider}: security-critical role(s) "
+                    f"{', '.join(by_path[path])} resolve the local model via "
+                    f"{path} without 'allow-local-for-security'",
+                )
+
+        # --- Effective local-delegation policy checks.
+        policy = resolve_local_delegation(config, provider)
+        policy_mode = policy.get("mode")
+        if policy_mode != "off" and not local_active:
+            error(
+                "local-delegation.unresolved",
+                f"{provider}: local-delegation mode {policy_mode!r} requires "
+                "an active, non-ignored local model pool",
+            )
+        if policy_mode == "allowlist" and not scope.get("allow-local-for-security"):
+            critical = _security_critical_roles()
+            blocked = sorted(
+                {
+                    role
+                    for role in (policy.get("allowed-roles") or [])
+                    if isinstance(role, str) and role in critical
+                }
+            )
+            if blocked:
+                error(
+                    "local-delegation.security-role-blocked",
+                    f"{provider}: local-delegation allowlist contains "
+                    f"security-critical role(s) {', '.join(blocked)} without "
+                    "'allow-local-for-security'",
+                )
 
         # --- Collectors and literal role names (per provider, every scope).
         _validate_collector_entries(config, provider, provider_config, error)
@@ -4363,6 +5302,50 @@ def _build_orch_variables(
         _max_depth = 10
     _max_depth = max(1, min(50, _max_depth))  # clamp to valid range
     variables["A2A_MAX_DEPTH"] = str(_max_depth)
+    # Delegation granularity limits and D9/D10 base variables (IC-5). These are
+    # provider-less defaults; provider-effective _model_routing_flags values
+    # overwrite them when the project is model-routing driven.
+    _delegation_limits = resolve_delegation_limits(config)
+    _task_sizes = _delegation_limits["task-sizes"]
+    _ts_s = _task_sizes["S"]
+    _ts_m = _task_sizes["M"]
+    _ts_l = _task_sizes["L"]
+    _ts_xl = _task_sizes["XL"]
+    variables["TASK_SIZE_S_MAX"] = str(_ts_s)
+    variables["TASK_SIZE_M_MIN"] = str(_ts_s + 1)
+    variables["TASK_SIZE_M_MAX"] = str(_ts_m)
+    variables["TASK_SIZE_L_MIN"] = str(_ts_m + 1)
+    variables["TASK_SIZE_L_MAX"] = str(_ts_l)
+    variables["TASK_SIZE_XL_RANGE"] = (
+        ">" + str(_ts_l) if _ts_xl is None else f"{_ts_l + 1}\u2013{_ts_xl}"
+    )
+    _max_files = _delegation_limits["max-files-per-dispatch"]
+    variables["MAX_FILES_PER_DISPATCH"] = "" if _max_files is None else str(_max_files)
+    variables["MAX_FILES_PER_DISPATCH_SET"] = "false" if _max_files is None else "true"
+    variables["LOCAL_MAX_FILES"] = str(_delegation_limits["local-max-files"])
+    variables["ORCH_LOCAL_MINI_TASK_ACTIVE"] = "false"
+    variables["ORCH_LOCAL_MINI_TASK_BLOCK"] = ""
+    variables["ORCH_LOCAL_ZERO_WRITE_RULE"] = ""
+    variables["ORCH_LOCAL_ON_ZERO_WRITE"] = _resolve_global_on_zero_write(orch_config)
+    variables["ORCH_DELEGATION_CAP_ACTIVE"] = (
+        "true"
+        if _max_files is not None
+        or variables["ORCH_LOCAL_MINI_TASK_ACTIVE"] == "true"
+        else "false"
+    )
+    variables["ORCH_LOCAL_DELEGATION_CONFIGURED"] = (
+        "true" if _local_delegation_configured(config) else "false"
+    )
+    # D10 default-ON base value; provider-effective flags overwrite per provider.
+    variables["ORCH_LOCAL_RUNTIME_INSTRUCTIONS"] = (
+        "true" if DEFAULT_LOCAL_DELEGATION_RUNTIME_INSTRUCTIONS else "false"
+    )
+    # D11 spawn limits are global project config (no provider scope), so they
+    # add no _model_routing_flags key and no provider merge: base values only.
+    variables["ORCH_SPAWN_LIMITS_BLOCK"] = _render_spawn_limits_block(config)
+    variables["ORCH_SPAWN_LIMITS_CONFIGURED"] = (
+        "true" if _spawn_limits_configured(config) else "false"
+    )
     # Pre-resolved block variables for Modern Mode templates (no {{#if}} needed).
     # Each block is either the real content or an empty string when the flag is off.
     variables["A2A_HANDOFF_BLOCK"] = (

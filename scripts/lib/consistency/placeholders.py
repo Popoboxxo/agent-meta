@@ -108,6 +108,23 @@ _BUILTIN_VARS: frozenset[str] = frozenset({
     # variables._FALSE_DEFAULT_CONDITIONALS. They are values, never gates
     # (RVW-OMR-08).
     "ORCH_MODEL_FIXED", "ORCH_MODEL_POOL_BLOCK",
+    # Local model routing + delegation granularity (SPEC-local-model-routing,
+    # IC-5): emitted by config._build_orch_variables and/or
+    # variables._model_routing_flags. Register here — the builder ratchet is
+    # shrink-only and must not take new entries.
+    "ORCH_DYNAMIC_LOCAL", "ORCH_LOCAL_WORKERS",
+    "ORCH_LOCAL_DELEGATION_ACTIVE", "ORCH_LOCAL_DELEGATION_DEGRADED",
+    "ORCH_LOCAL_DELEGATION_MODE", "ORCH_LOCAL_DELEGATION_ROLES",
+    "ORCH_LOCAL_DELEGATION_MAX_SIZE", "ORCH_LOCAL_DELEGATION_BLOCK",
+    "ORCH_LOCAL_DELEGATION_CONFIGURED", "ORCH_LOCAL_RUNTIME_INSTRUCTIONS",
+    "ORCH_LOCAL_MINI_TASK_ACTIVE", "ORCH_LOCAL_MINI_TASK_BLOCK",
+    "ORCH_LOCAL_ON_ZERO_WRITE", "ORCH_LOCAL_ZERO_WRITE_RULE",
+    "ORCH_DELEGATION_CAP_ACTIVE",
+    "TASK_SIZE_S_MAX", "TASK_SIZE_M_MIN", "TASK_SIZE_M_MAX",
+    "TASK_SIZE_L_MIN", "TASK_SIZE_L_MAX", "TASK_SIZE_XL_RANGE",
+    "MAX_FILES_PER_DISPATCH", "MAX_FILES_PER_DISPATCH_SET", "LOCAL_MAX_FILES",
+    # D11 spawn limits (global project scope, base variables).
+    "ORCH_SPAWN_LIMITS_BLOCK", "ORCH_SPAWN_LIMITS_CONFIGURED",
     "A2A_PROTOCOL_ENABLED", "CHECKPOINTING_ENABLED", "AUTO_COMMIT_ENABLED",
     # Issue-label taxonomy (SPEC-issue-label-taxonomy-2026-11-09, T9): rendered
     # by config._build_convention_variables, always set (neutral legacy block in

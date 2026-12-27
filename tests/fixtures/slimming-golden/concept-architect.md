@@ -1,6 +1,6 @@
 ---
 name: concept-architect
-version: 1.4.3
+version: 1.5.0
 description: 'System design for cross-cutting changes: components, interfaces, trade-offs.
   Does not implement.'
 hint: 'System design for complex changes: components, interfaces, trade-offs — never
@@ -12,7 +12,7 @@ tools:
 - Glob
 - Grep
 - TodoWrite
-generated-from: 1-generic/concept-architect.md@1.4.3
+generated-from: 1-generic/concept-architect.md@1.5.0
 model: claude-opus-4-8
 memory: project
 ---

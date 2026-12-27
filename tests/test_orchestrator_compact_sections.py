@@ -75,6 +75,18 @@ documented reason):
   gated §1a Direct-Read Policy and replaces the §6 ``Context format`` block
   with the ``Research Brief`` format. Both goldens move by the two release
   pins plus those two blocks; no other line changed.
+* D11 spawn-row namespace fix (2026-12-27, ``feat/local-model-routing``
+  follow-up; scenario 109 false-fail under ``ignore-preferred``): the nine
+  per-class D11 spawn rows nest as ``  - <class>: …`` under the "Effective
+  per-class limits" parent bullet so they are not top-level pool items (the
+  anchored ``^- preferred: `` grep no longer matches a doc row when the real
+  preferred pool line is absent). Both the full (slimming) and compact goldens
+  move by exactly the two-space indent on the 9 spawn class rows per block (18
+  rows, two §6/§10 blocks); no value, prose, version pin or other line changed.
+  The three orchestrator topology goldens and the 10 AC-01 orchestrator
+  hashes (``test_ac01_render_identity.py --write``) take the same mechanical
+  delta; the dispatch-form 1344 neutralizers and developer-tiers §4b fixture
+  were regenerated together. No assertion or gating contract was weakened.
 """
 from __future__ import annotations
 

@@ -796,26 +796,63 @@ _MODEL_ROUTING_DRIVER_KEYS = frozenset({
     "ignore-preferred",
     "free-models",
     "preferred-models",
+    "ignore-local",
+    "allow-local-for-security",
+    "local-models",
+    "local-workers",
+    "local-delegation",
+})
+
+#: Local-routing subset (D1/D3/D8/D10). Any of these in ANY declared scope
+#: drives the provider-effective merge for every provider; D10 adds no key
+#: (``local-delegation`` already covers ``runtime-instructions``) and D11
+#: spawn limits are global base variables (no provider routing flags).
+_LOCAL_ROUTING_DRIVER_KEYS = frozenset({
+    "ignore-local",
+    "allow-local-for-security",
+    "local-models",
+    "local-workers",
+    "local-delegation",
 })
 
 
 def _model_routing_driven(config: dict, provider: str) -> bool:
     """Whether ``config`` drives routing/collectors for ``provider``.
 
-    Provider-agnostic and data-only: the global ``orchestrator`` block or the
-    provider's ``provider-overrides`` entry names at least one routing key.
-    Absent keys (the historic default) stay unmerged so an unwired project
-    renders exactly the old bytes.
+    Provider-agnostic and data-only. The legacy seam stays unchanged: the
+    global ``orchestrator`` block or the provider's ``provider-overrides``
+    entry names at least one routing key. Local routing additionally drives
+    the merge when ANY scope declares a local signal (one of the five local
+    driver keys in ``orchestrator`` or in any ``provider-overrides.<P>``
+    block) or when the provider has a static local worker assignment (the
+    orchestrator-only pin is excluded). Every provider then receives its own
+    provider-effective ``_model_routing_flags``; a provider without local
+    configuration gets false/empty values, never a project-wide leak. D11
+    spawn limits are global base variables and deliberately do not drive this
+    seam. Absent keys (the historic default) stay unmerged so an unwired
+    project renders exactly the old bytes.
     """
-    orchestrator = (config or {}).get("orchestrator")
+    from .variables import _has_static_local_assignment
+
+    project_config = config if isinstance(config, dict) else {}
+    orchestrator = project_config.get("orchestrator")
     if not isinstance(orchestrator, dict):
-        return False
+        return _has_static_local_assignment(provider, {}, project_config)
     overrides = orchestrator.get("provider-overrides")
     provider_scope = overrides.get(provider) if isinstance(overrides, dict) else None
-    return any(
+    if any(
         isinstance(block, dict) and _MODEL_ROUTING_DRIVER_KEYS.intersection(block)
         for block in (orchestrator, provider_scope)
-    )
+    ):
+        return True
+    if isinstance(overrides, dict):
+        for scope in overrides.values():
+            if (
+                isinstance(scope, dict)
+                and _LOCAL_ROUTING_DRIVER_KEYS.intersection(scope)
+            ):
+                return True
+    return bool(_has_static_local_assignment(provider, {}, project_config))
 
 
 def _build_provider_vars(

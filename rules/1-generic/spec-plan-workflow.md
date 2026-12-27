@@ -28,10 +28,10 @@ Angekoppelt an das bestehende S/M/L/XL-Routing des Orchestrators:
 
 | Task-Size | Klasse | Pipeline-Stage | Artefakt |
 |---|---|---|---|
-| **S** (≤2 Dateien) | *(Workflow übersprungen)* | — (bestehende Pipeline, Tier via `plan-driven.allowed_agents`) | keines |
-| **M** (3–8 Dateien) | **Bounded** | specify → approve → plan | Spec + Plan |
-| **L** (9–20 Dateien) | **Bounded** (mit Review-Loop) | specify → review (Loop) → approve → plan | Spec + Plan |
-| **XL** (>20 Dateien) | **Architectural** | specify (vorgelagertes Systemdesign) → approve → plan | Design + Spec + Plan |
+| **S** (≤{{TASK_SIZE_S_MAX}} Dateien) | *(Workflow übersprungen)* | — (bestehende Pipeline, Tier via `plan-driven.allowed_agents`) | keines |
+| **M** ({{TASK_SIZE_M_MIN}}–{{TASK_SIZE_M_MAX}} Dateien) | **Bounded** | specify → approve → plan | Spec + Plan |
+| **L** ({{TASK_SIZE_L_MIN}}–{{TASK_SIZE_L_MAX}} Dateien) | **Bounded** (mit Review-Loop) | specify → review (Loop) → approve → plan | Spec + Plan |
+| **XL** ({{TASK_SIZE_XL_RANGE}} Dateien) | **Architectural** | specify (vorgelagertes Systemdesign) → approve → plan | Design + Spec + Plan |
 | Recherche ohne Produktionsänderung | **Spike** | explore | Spike-Doc |
 
 **Routing:** Ich dispatche nicht selbst.

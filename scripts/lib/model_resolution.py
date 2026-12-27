@@ -29,9 +29,9 @@ from .tier_mapping import (
 if TYPE_CHECKING:
     from .log import SyncLog
 
-# Source tokens (SPEC-ORCHESTRATOR-MODEL-ROUTING, IC-4): they select a model
-# collector, they are deliberately NOT tiers.
-_SOURCE_TOKENS = frozenset({"free", "preferred"})
+# Source tokens (SPEC-ORCHESTRATOR-MODEL-ROUTING, IC-4; SPEC-local-model-routing,
+# IC-1): they select a model collector, they are deliberately NOT tiers.
+_SOURCE_TOKENS = frozenset({"free", "preferred", "local"})
 
 # The only role a model pin applies to and the only role excluded from the
 # collector fallback while a pin is set (IC-4).
@@ -62,9 +62,11 @@ def _resolve_tier_to_model(
     """Map an abstract tier name (or legacy alias/source token) to a model ID.
 
     Resolution order:
-    0. Source token (``free``/``preferred``, IC-4) → first active collector
-       entry; ``free`` prefers the free list, ``preferred`` the preferred list,
-       each falling back to the other one (free before preferred, Q2).
+    0. Source token (``free``/``preferred``/``local``, IC-4/IC-1) → first
+       active collector entry; ``free`` prefers the free list, ``preferred``
+       the preferred list, each falling back to the other one (free before
+       preferred, Q2). ``local`` resolves only from the active local collector
+       and never falls back to free/preferred.
     1. Tier name (nano/fast/balanced/powerful/max) → provider model-tiers table
     2. Legacy alias (haiku/sonnet/opus) → provider model-aliases table
     3. Full model ID (e.g. claude-sonnet-5-5) → returned as-is
@@ -87,6 +89,9 @@ def _resolve_tier_to_model(
     # 0. Source token: selects a collector, never a tier.
     if tier_or_alias in _SOURCE_TOKENS:
         collectors = resolve_model_collectors(provider, provider_config, project_config or {})
+        if tier_or_alias == "local":
+            local = _active_collector_models(collectors, "local")
+            return local[0] if local else ""
         free = _active_collector_models(collectors, "free")
         preferred = _active_collector_models(collectors, "preferred")
         chain = free + preferred if tier_or_alias == "free" else preferred + free
@@ -145,7 +150,9 @@ _ROUTING_SCOPE_DEFAULTS: dict[str, object] = {
     "ignore-tiers": False,
     "ignore-free": False,
     "ignore-preferred": False,
+    "ignore-local": False,
     "allow-free-for-security": False,
+    "allow-local-for-security": False,
 }
 
 
@@ -182,6 +189,415 @@ def resolve_routing_scope(project_config: dict, provider: str) -> dict:
         else:
             scope[key] = default
     return scope
+
+
+# Local delegation policy defaults (SPEC-local-model-routing, IC-1; D3/D9/D10).
+_LOCAL_DELEGATION_MODES = frozenset({"off", "allowlist", "all-workers"})
+_LOCAL_DELEGATION_MAX_TASK_SIZES = frozenset({"S", "M"})
+_LOCAL_DELEGATION_ON_ZERO_WRITE = frozenset({"block", "escalate"})
+
+
+def _local_delegation_scopes(
+    project_config: object, provider: str
+) -> tuple[dict, dict]:
+    """Return ``(provider_block, global_block)`` normalized to mappings.
+
+    Non-mapping configs/blocks are treated as absent so the per-key
+    precedence falls through to the next scope/default (never raises).
+    """
+    if not isinstance(project_config, dict):
+        return {}, {}
+    provider_scope = _provider_orchestrator_scope(project_config, provider)
+    global_scope = _orchestrator_block(project_config)
+    provider_block = provider_scope.get("local-delegation")
+    global_block = global_scope.get("local-delegation")
+    return (
+        provider_block if isinstance(provider_block, dict) else {},
+        global_block if isinstance(global_block, dict) else {},
+    )
+
+
+def resolve_local_delegation(project_config: dict, provider: str) -> dict:
+    """Effective ``local-delegation`` policy for ``provider`` (IC-1).
+
+    Per-key precedence: ``orchestrator.provider-overrides.<P>.
+    local-delegation`` > global ``orchestrator.local-delegation`` > default
+    (``mode=off``, ``allowed-roles=[]``, ``max-task-size=None``,
+    ``on-zero-write=block``, ``runtime-instructions=True``). Defensive
+    normalization only: malformed/non-mapping blocks or values never raise.
+
+    D10 ``runtime-instructions``: the first scope in which the key is
+    present decides; a literal boolean keeps its value, any present
+    non-boolean (``"false"``, ``"true"``, 0, 1, null, list, mapping) is
+    fail-closed ``False`` without fall-through; absent in both scopes -> True.
+    """
+    provider_block, global_block = _local_delegation_scopes(
+        project_config, provider
+    )
+
+    def pick(key: str) -> tuple[bool, object]:
+        if key in provider_block:
+            return True, provider_block[key]
+        if key in global_block:
+            return True, global_block[key]
+        return False, None
+
+    _, raw_mode = pick("mode")
+    mode = (
+        raw_mode
+        if isinstance(raw_mode, str) and raw_mode in _LOCAL_DELEGATION_MODES
+        else "off"
+    )
+
+    _, raw_roles = pick("allowed-roles")
+    allowed_roles = (
+        [role for role in raw_roles if isinstance(role, str)]
+        if isinstance(raw_roles, list)
+        else []
+    )
+
+    _, raw_max_task_size = pick("max-task-size")
+    max_task_size = (
+        raw_max_task_size
+        if isinstance(raw_max_task_size, str)
+        and raw_max_task_size in _LOCAL_DELEGATION_MAX_TASK_SIZES
+        else None
+    )
+
+    _, raw_on_zero_write = pick("on-zero-write")
+    on_zero_write = (
+        raw_on_zero_write
+        if isinstance(raw_on_zero_write, str)
+        and raw_on_zero_write in _LOCAL_DELEGATION_ON_ZERO_WRITE
+        else "block"
+    )
+
+    runtime_present, raw_runtime = pick("runtime-instructions")
+    if runtime_present:
+        runtime_instructions = (
+            raw_runtime if isinstance(raw_runtime, bool) else False
+        )
+    else:
+        runtime_instructions = True
+
+    return {
+        "mode": mode,
+        "allowed-roles": allowed_roles,
+        "max-task-size": max_task_size,
+        "on-zero-write": on_zero_write,
+        "runtime-instructions": runtime_instructions,
+    }
+
+
+def resolve_local_workers(project_config: dict, provider: str) -> bool:
+    """True only when provider-scope ``local-workers`` is literal boolean True.
+
+    Reads only ``orchestrator.provider-overrides.<P>.local-workers`` (global
+    placement is a load-time error, IC-3). Defensive normalization: malformed
+    or non-mapping blocks and non-boolean values (``"false"``, ``"true"``,
+    1, 0, null, list, mapping) yield ``False`` and never raise.
+    """
+    if not isinstance(project_config, dict):
+        return False
+    provider_scope = _provider_orchestrator_scope(project_config, provider)
+    return provider_scope.get("local-workers") is True
+
+
+# ---------------------------------------------------------------------------
+# D11 spawn-class classification (SPEC-local-model-routing, IC-1 D11)
+# ---------------------------------------------------------------------------
+
+# Single-class precedence vocabulary (D11). These constants only name the nine
+# spawn classes; limit defaults live in config.py (DEFAULT_SPAWN_LIMITS, IC-2).
+_SPAWN_SOURCE_CLASSES: tuple[str, ...] = ("free", "preferred", "local")
+_SPAWN_TIER_CLASSES: tuple[str, ...] = (
+    "nano",
+    "fast",
+    "balanced",
+    "powerful",
+    "max",
+    "ultra",
+)
+_SPAWN_TIER_ALIASES: dict[str, str] = {
+    "haiku": "fast",
+    "sonnet": "balanced",
+    "opus": "powerful",
+}
+# Documented fallback (never exempt from spawn limits; OQ-A28).
+UNCLASSIFIED_SPAWN_CLASS: str = "balanced"
+
+
+def _spawn_token(value: object) -> str:
+    """Normalize a classification token defensively (non-strings -> ``""``)."""
+    return value.strip() if isinstance(value, str) else ""
+
+
+def _spawn_tier_class(token: object) -> str | None:
+    """Return the canonical spawn tier class for a tier token/alias, else None."""
+    token_str = _spawn_token(token)
+    if not token_str:
+        return None
+    lowered = token_str.lower()
+    alias = _SPAWN_TIER_ALIASES.get(lowered)
+    if alias:
+        return alias
+    if lowered in _SPAWN_TIER_CLASSES or lowered in _KNOWN_TIERS:
+        return lowered
+    return None
+
+
+def _spawn_static_local_path(
+    provider: str, project_config: dict, role: object
+) -> bool:
+    """True when a static worker path resolves ``role`` to the ``local`` token.
+
+    Mirrors the resolver precedence (``model-override-all.<P>`` > provider/flat
+    ``model-overrides`` > ``tier-overrides`` > ``local-workers`` >
+    ``role-defaults.<role>.model``) so a non-local explicit override wins over
+    ``local-workers`` while a local override token always yields ``local``.
+    The orchestrator is never a static worker path (informational only).
+    """
+    if role == ORCHESTRATOR_ROLE:
+        return False
+    role_name = _spawn_token(role) or None
+    if role_name == ORCHESTRATOR_ROLE:
+        return False
+
+    override_all = project_config.get("model-override-all")
+    if isinstance(override_all, dict):
+        raw_all = override_all.get(provider)
+        if raw_all:
+            return _spawn_token(raw_all) == "local"
+
+    explicit_override = False
+    if role_name:
+        model_overrides = project_config.get("model-overrides")
+        if isinstance(model_overrides, dict):
+            provider_specific = model_overrides.get(provider)
+            if isinstance(provider_specific, dict) and role_name in provider_specific:
+                token = _spawn_token(provider_specific[role_name])
+                if token:
+                    return token == "local"
+                explicit_override = True
+            elif role_name in model_overrides:
+                flat_value = model_overrides[role_name]
+                if not isinstance(flat_value, dict):
+                    token = _spawn_token(flat_value)
+                    if token:
+                        return token == "local"
+                    explicit_override = True
+
+    if role_name and not explicit_override:
+        tier_overrides = project_config.get("tier-overrides")
+        if isinstance(tier_overrides, dict) and role_name in tier_overrides:
+            return _spawn_token(tier_overrides[role_name]) == "local"
+
+    if resolve_local_workers(project_config, provider):
+        return True
+
+    if role_name:
+        try:
+            roles_cfg = load_roles_config(_FRAMEWORK_ROOT)
+            entry = (roles_cfg.get("roles") or {}).get(role_name)
+            model = entry.get("model") if isinstance(entry, dict) else None
+            return _spawn_token(model) == "local"
+        except Exception:
+            return False
+    return False
+
+
+def _spawn_policy_allows_role(
+    provider: str, project_config: dict, role: object
+) -> bool:
+    """True when the dynamic ``local-delegation`` policy allows ``role``.
+
+    Only used as an explicit-local-path predicate together with a local model
+    or source; the configured policy alone never yields ``local``.
+    """
+    role_name = _spawn_token(role)
+    if not role_name or role_name == ORCHESTRATOR_ROLE:
+        return False
+    try:
+        policy = resolve_local_delegation(project_config, provider)
+    except Exception:
+        return False
+    mode = policy.get("mode")
+    if mode == "allowlist":
+        if role_name not in (policy.get("allowed-roles") or []):
+            return False
+    elif mode != "all-workers":
+        return False
+    try:
+        if role_name in _security_critical_roles():
+            scope = resolve_routing_scope(project_config, provider)
+            if not scope.get("allow-local-for-security"):
+                return False
+    except Exception:
+        return False
+    return True
+
+
+def _spawn_active_models(
+    provider: str, provider_config: dict, project_config: dict
+) -> dict[str, list[str]]:
+    """Active collector model IDs per source pool (defensive, empty on errors)."""
+    try:
+        collectors = resolve_model_collectors(provider, provider_config, project_config)
+    except Exception:
+        return {pool: [] for pool in _SPAWN_SOURCE_CLASSES}
+    active: dict[str, list[str]] = {}
+    for pool in _SPAWN_SOURCE_CLASSES:
+        try:
+            active[pool] = _active_collector_models(collectors, pool)
+        except Exception:
+            active[pool] = []
+    return active
+
+
+def _spawn_tier_from_model_tiers(
+    provider: str, provider_config: dict, model: str
+) -> str | None:
+    """Highest-cost tier class whose ``model-tiers`` mapping contains ``model``."""
+    entry = (provider_config or {}).get(provider)
+    if not isinstance(entry, dict):
+        return None
+    model_tiers = entry.get("model-tiers")
+    if not isinstance(model_tiers, dict):
+        return None
+    candidates = {model}
+    try:
+        candidates.add(apply_model_format(model, provider_config, provider))
+    except Exception:
+        pass
+    matched: list[str] = []
+    for raw_tier in model_tiers:
+        if not isinstance(raw_tier, str):
+            continue
+        tier_class = _spawn_tier_class(raw_tier)
+        if tier_class is None:
+            continue
+        mapped_value = _mapping_value(model_tiers, raw_tier)
+        if not mapped_value:
+            continue
+        mapped_candidates = {mapped_value}
+        try:
+            mapped_candidates.add(
+                apply_model_format(mapped_value, provider_config, provider)
+            )
+        except Exception:
+            pass
+        if candidates.intersection(mapped_candidates):
+            matched.append(tier_class)
+    if not matched:
+        return None
+    return max(matched, key=_SPAWN_TIER_CLASSES.index)
+
+
+def classify_spawn_class(
+    provider: str,
+    provider_config: dict,
+    project_config: dict,
+    *,
+    role: str | None = None,
+    model: str | None = None,
+    source: str | None = None,
+    tier: str | None = None,
+) -> str:
+    """Classify a worker spawn into one of the nine D11 spawn classes.
+
+    Always returns one of ``local``, ``free``, ``preferred``, ``nano``,
+    ``fast``, ``balanced``, ``powerful``, ``max``, ``ultra``; defensive and
+    provider-agnostic (no config mutation, no provider-name branch, never
+    raises on malformed config/registry/provider args).
+
+    Scope: worker dispatches only. The orchestrator spawn
+    (``main_chat -> orchestrator``) is never counted/limited; a result for
+    ``role="orchestrator"`` or the provider orchestrator pin is informational
+    only, and the orchestrator role is never resolved through static worker
+    paths.
+
+    Single-class precedence (first match wins, IC-1 D11):
+
+    1. Explicit local path -> ``local``: ``source == "local"``, a ``local``
+       token in ``model``/``tier``, or a static worker path resolving the role
+       to ``local`` (``local-workers: true``, ``model-override-all.<P>``,
+       ``model-overrides.<P>.<role>``, flat ``model-overrides.<role>``,
+       ``tier-overrides.<role>``, ``role-defaults.<role>.model``), or an
+       allowed dynamic ``local-delegation`` pick of a local model/source.
+       A configured dynamic policy alone never yields ``local``.
+    2. Source pool membership -> ``free`` -> ``preferred`` -> ``local``
+       (conservative order; source wins over tier).
+    3. Tier token / legacy alias (``haiku``/``sonnet``/``opus`` ->
+       ``fast``/``balanced``/``powerful``) or ``model-tiers`` mapping (a
+       multi-tier model ID resolves to the highest-cost tier
+       ``ultra`` > ``max`` > ``powerful`` > ``balanced`` > ``fast`` > ``nano``).
+    4. Unclassified -> ``UNCLASSIFIED_SPAWN_CLASS`` (``"balanced"``, never
+       exempt).
+    """
+    try:
+        provider_name = provider if isinstance(provider, str) else ""
+        providers = provider_config if isinstance(provider_config, dict) else {}
+        project = project_config if isinstance(project_config, dict) else {}
+
+        source_token = _spawn_token(source).lower()
+        model_token = _spawn_token(model)
+        tier_token = _spawn_token(tier)
+
+        # Rule 1: explicit local tokens/gates first (even when the model ID
+        # also belongs to another active collector pool).
+        if (
+            source_token == "local"
+            or model_token == "local"
+            or tier_token.lower() == "local"
+        ):
+            return "local"
+
+        if _spawn_static_local_path(provider_name, project, role):
+            return "local"
+
+        active_models = _spawn_active_models(provider_name, providers, project)
+
+        if (
+            model_token
+            and _spawn_policy_allows_role(provider_name, project, role)
+            and model_token in (active_models.get("local") or [])
+        ):
+            return "local"
+
+        # Rule 2: source pool membership, conservative order.
+        if model_token:
+            formatted = model_token
+            try:
+                formatted = apply_model_format(model_token, providers, provider_name)
+            except Exception:
+                formatted = model_token
+            candidates = {model_token, formatted}
+            for pool in _SPAWN_SOURCE_CLASSES:
+                if candidates.intersection(active_models.get(pool) or []):
+                    return pool
+        if source_token in ("free", "preferred"):
+            return source_token
+        if model_token.lower() in ("free", "preferred"):
+            return model_token.lower()
+
+        # Rule 3: tier token / legacy alias / model-tiers mapping.
+        tier_class = _spawn_tier_class(tier_token)
+        if tier_class:
+            return tier_class
+        tier_class = _spawn_tier_class(model_token)
+        if tier_class:
+            return tier_class
+        if model_token:
+            mapped = _spawn_tier_from_model_tiers(
+                provider_name, providers, model_token
+            )
+            if mapped:
+                return mapped
+
+        # Rule 4: documented unclassified default (never exempt).
+        return UNCLASSIFIED_SPAWN_CLASS
+    except Exception:
+        return UNCLASSIFIED_SPAWN_CLASS
 
 
 def _normalize_model_choice(entry: object) -> tuple[str, str]:
@@ -232,9 +648,10 @@ def resolve_model_collectors(
 ) -> dict:
     """Resolve the model collectors and ignore flags for ``provider``.
 
-    Returns ``{free: [ModelEntry], preferred: [ModelEntry], ignore: {tiers,
-    free, preferred}}``. ``provider_config`` is the loaded provider registry
-    (provider name -> entry), ``project_config`` the loaded project config.
+    Returns ``{free: [ModelEntry], preferred: [ModelEntry], local:
+    [ModelEntry], ignore: {tiers, free, preferred, local}}``.
+    ``provider_config`` is the loaded provider registry (provider name ->
+    entry), ``project_config`` the loaded project config.
     """
     scope = resolve_routing_scope(project_config, provider)
     return {
@@ -242,10 +659,14 @@ def resolve_model_collectors(
         "preferred": _collector_entries(
             provider, provider_config, project_config, "preferred-models"
         ),
+        "local": _collector_entries(
+            provider, provider_config, project_config, "local-models"
+        ),
         "ignore": {
             "tiers": bool(scope["ignore-tiers"]),
             "free": bool(scope["ignore-free"]),
             "preferred": bool(scope["ignore-preferred"]),
+            "local": bool(scope["ignore-local"]),
         },
     }
 
@@ -351,6 +772,29 @@ def _warn_unmapped_tier(
         log,
         f"model-tier.unmapped: tier '{token}' has no mapping for "
         f"provider '{provider}' (role '{role}')",
+    )
+
+
+def _warn_security_local_blocked(
+    log: Optional["SyncLog"], provider: str, role: str
+) -> None:
+    """Emit the shared ``model-routing.security-local-blocked`` warning."""
+    _emit_warning(
+        log,
+        "model-routing.security-local-blocked: security-critical role "
+        f"'{role}' has no local model without allow-local-for-security "
+        f"(provider '{provider}')",
+    )
+
+
+def _warn_source_unmapped(
+    log: Optional["SyncLog"], token: str, provider: str, role: str
+) -> None:
+    """Emit the shared ``model-source.unmapped`` warning for a source token."""
+    _emit_warning(
+        log,
+        f"model-source.unmapped: source token '{token}' selects "
+        f"no active collector for provider '{provider}' (role '{role}')",
     )
 
 
@@ -670,7 +1114,11 @@ def _resolve_model_raw(
     Stages 1 and 2 are mutually exclusive per provider; validation of that
     constraint happens in scripts/lib/config.py::_validate_config(), not here.
     3. Everything else: per-role overrides, role-defaults, tier-overrides and
-       tier presets. ``ai-providers.yaml`` ``model-tiers`` is authoritative over
+       tier presets. Provider-scope ``local-workers: true`` (worker roles only)
+       resolves the ``local`` token after model-overrides and before
+       role-defaults; explicit per-role model-overrides/tier-overrides still
+       win and presets/model_range/SE focus/ignore-tiers are bypassed for that
+       path. ``ai-providers.yaml`` ``model-tiers`` is authoritative over
        a preset's *global* ``tiers`` fallback; the active preset's own
        provider-specific ``providers.<P>.tiers`` entry (and any project-local
        preset) still wins as an explicit mapping. An explicitly empty
@@ -693,9 +1141,9 @@ def _resolve_model_raw(
     explicit_empty = False
 
     provider_config = provider_config or {}
-    ignore_tiers = bool(
-        resolve_routing_scope(project_config or {}, provider)["ignore-tiers"]
-    )
+    scope = resolve_routing_scope(project_config or {}, provider)
+    ignore_tiers = bool(scope["ignore-tiers"])
+    allow_local_for_security = bool(scope.get("allow-local-for-security"))
 
     # --- Global per-provider "override all" (highest precedence, reversible) ---
     # If ``model-override-all[provider]`` is set (non-empty), EVERY role of that
@@ -707,11 +1155,21 @@ def _resolve_model_raw(
         raw_all = override_all.get(provider)
         if raw_all:
             token = str(raw_all)
+            if (
+                token == "local"
+                and role in _security_critical_roles()
+                and not allow_local_for_security
+            ):
+                _warn_security_local_blocked(log, provider, role)
+                return ""
             resolved_all = _resolve_tier_to_model(
                 token, provider, provider_config, project_config
             )
             if not resolved_all:
-                _warn_unmapped_tier(log, token, provider, role)
+                if token == "local":
+                    _warn_source_unmapped(log, token, provider, role)
+                else:
+                    _warn_unmapped_tier(log, token, provider, role)
             if log:
                 log.debug(f"{provider}/{role}", f"GLOBAL override-all for provider '{provider}' (reversible): {resolved_all}")
             return resolved_all
@@ -752,6 +1210,21 @@ def _resolve_model_raw(
                 if log:
                     log.debug(f"{provider}/{role}", f"Model explicitly overriden via flat map: {tier_or_id}")
 
+    # 1b. Provider-scope local-workers (D8a, IC-1): every worker role except the
+    # orchestrator resolves the active local collector. Inserted after
+    # model-overrides and before role-defaults; tier-overrides below still wins
+    # and the direct token path bypasses role-defaults, presets, SE focus,
+    # ignore-tiers and the model_range clamp. Literal provider-scope boolean
+    # True only (global placement is a load-time error, not a resolver input).
+    local_workers_path = False
+    if (
+        not tier_or_id
+        and role != ORCHESTRATOR_ROLE
+        and resolve_local_workers(project_config, provider)
+    ):
+        tier_or_id = "local"
+        local_workers_path = True
+
     # 2. Meta default from role-defaults.yaml
     if not tier_or_id:
         roles_cfg = load_roles_config(agent_meta_root)
@@ -765,6 +1238,7 @@ def _resolve_model_raw(
         if role in tier_overrides:
             tier_or_id = tier_overrides[role]
             explicit_empty = not tier_or_id
+            local_workers_path = False
             if log:
                 log.debug(f"{provider}/{role}", f"Tier explicitly overridden: {tier_or_id}")
 
@@ -772,18 +1246,28 @@ def _resolve_model_raw(
     # token), resolve it directly. Legacy aliases keep the model-aliases path
     # independent of ignore-tiers (IC-4 step 3).
     if tier_or_id and tier_or_id not in _KNOWN_TIERS:
+        if (
+            tier_or_id == "local"
+            and role in _security_critical_roles()
+            and not allow_local_for_security
+        ):
+            _warn_security_local_blocked(log, provider, role)
+            return ""
         resolved = _resolve_tier_to_model(
             tier_or_id, provider, provider_config, project_config
         )
         if not resolved:
             # Never a silent "": an empty result here means no model: field is
             # injected and the agent inherits the main-chat model (cost risk).
-            if tier_or_id in _SOURCE_TOKENS:
+            if local_workers_path:
                 _emit_warning(
                     log,
-                    f"model-source.unmapped: source token '{tier_or_id}' selects "
-                    f"no active collector for provider '{provider}' (role '{role}')",
+                    f"local-workers.unresolved: local-workers is enabled for "
+                    f"provider '{provider}' but no active local model resolves "
+                    f"(role '{role}')",
                 )
+            elif tier_or_id in _SOURCE_TOKENS:
+                _warn_source_unmapped(log, tier_or_id, provider, role)
             else:
                 _warn_unmapped_tier(log, tier_or_id, provider, role)
         if log:

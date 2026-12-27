@@ -1,0 +1,51 @@
+agent-meta-version: "2.0.0-beta.19"
+ai-providers:
+- Claude
+- Opencode
+dod-preset: rapid-prototyping
+platforms: []
+roles:
+- orchestrator
+- developer
+orchestrator:
+  # SPEC-local-model-routing D10 switch-off scenario: active local pools and a
+  # configured local-delegation policy; provider-scoped
+  # runtime-instructions: false on Claude renders only the disabled §4b
+  # else-branch notice while Opencode keeps the default-ON branch. No
+  # spawn-limits key: the A2A rule carries no spawn-limit note and stays
+  # byte-identical across the runtime-instructions switch.
+  model-routing: orchestrator-decides
+  local-delegation:
+    mode: all-workers
+    on-zero-write: block
+  provider-overrides:
+    Claude:
+      local-models:
+        - model: claude-local-llama-70b
+          best_for: "Offline-Bugfixes"
+      local-delegation:
+        runtime-instructions: false
+    Opencode:
+      local-models:
+        - model: opencode-go/local-qwen-coder
+          best_for: "Offline-Bugfixes"
+project:
+  name: scenario-local-model-routing-runtime-instructions
+  prefix: s121
+  short: local-model-routing-runtime-instructions
+variables:
+  PROJECT_NAME: scenario-local-model-routing-runtime-instructions
+  PROJECT_DESCRIPTION: D10 runtime-instructions switch-off leaves the configured policy untouched.
+  PROJECT_GOAL: Verify the disabled §4b notice, runtime-instructions-disabled rejection note and unchanged A2A rule without spawn-limits.
+  GIT_PLATFORM: GitHub
+  GIT_REMOTE_URL: https://github.com/example/scenario-local-model-routing-runtime-instructions
+  GIT_MAIN_BRANCH: main
+  DOCS_LANGUAGE: Englisch
+rules-preset: default
+speech-mode: full
+tier-preset: Normal
+se-focus: false
+max-parallel-agents: 2
+conventions-preset: default
+debug-mode: false
+allow-committed-secrets: false

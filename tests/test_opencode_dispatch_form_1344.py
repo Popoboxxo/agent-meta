@@ -439,6 +439,86 @@ def _neutralize_resume_section(rendered: str) -> str:
     return _RESUME_SECTION_1004.sub("", rendered)
 
 
+# ---------------------------------------------------------------------------
+# D9/D10/D11 local-model-routing wave (feat/local-model-routing). After the
+# 41dd69ac baseline the branch added a coordinated, provider-agnostic
+# delegation-safety wave that is default-ON for every provider: the D10 §4b
+# runtime local-delegation section, D11 spawn-limit reference blocks (§6
+# dispatch + §10 recovery), the D9 write-verification/pointer paragraphs, an
+# inline status-table write-proof clause, §10 recovery prose and tracker
+# spawn counters. Each helper drops exactly that wave from the current render;
+# the baseline side carries none of these unique markers, so every substitution
+# is a no-op there. Patterns are non-greedy and bounded by literal start/end
+# markers; no matched span contains dispatch vocabulary
+# (``subagent(agent=`` / ``background(agent=``), which
+# ``test_neutralizer_does_not_mask_dispatch_bytes`` pins.
+# ---------------------------------------------------------------------------
+
+#: D10 §4b: the whole section between the §4 tier selection and the §5 gate.
+_LOCAL_DELEGATION_SECTION_D10 = re.compile(
+    r"\n## 4b\. Runtime local-delegation instructions\n.*?"
+    r"(?=\n## 5\. )",
+    re.S,
+)
+
+#: D11 spawn-limit reference block, title through the Audit bullet. The first
+#: occurrence is the §6 dispatch block; the §10 recovery occurrence is removed
+#: together with its adjacent recovery prose by _RECOVERY_SECTION_D9_D11.
+_SPAWN_LIMITS_BLOCK_D11 = re.compile(
+    r"\nSpawn-Limits \(per model class;.*?- Audit: record spawn-class=[^\n]*",
+    re.S,
+)
+
+#: D9 unconditional write-verification paragraph plus the runtime
+#: local-instruction pointer (§6).
+_WRITE_VERIFICATION_D9 = re.compile(
+    r"\n\n\*\*Write verification \(D9, unconditional.*?when their gate is true\.",
+    re.S,
+)
+
+#: Status-table rule 6 inline D9 write-proof clause. The baseline em-dash
+#: separator after the first ``status: failed`` is restored because the
+#: trailing " — handle it" text is left untouched. Single rendered line, so no
+#: DOTALL: the match is confined to the rule-6 line.
+_STATUS_TABLE_D9_CLAUSE = re.compile(
+    r" A report claiming `done`/`success` without write proof \(§6\) is captured "
+    r"as `status: failed`.*?never as success:.*?or the success summary"
+)
+
+#: §10 recovery region as one contiguous post-baseline addition: the D9
+#: failed-write paragraph, the D11 spawn-limit recovery prose and the §10 spawn
+#: block, from the separating blank line through the spawn Audit bullet.
+_RECOVERY_SECTION_D9_D11 = re.compile(
+    r"\n\n\*\*Failed write verification \(D9, §6\):\*\*.*?"
+    r"- Audit: record spawn-class=[^\n]*",
+    re.S,
+)
+
+#: D11 assignment-scoped tracker/checkpoint spawn counters. The block follows
+#: the tracker "Show status" line with a single separating newline and ends at
+#: the last counter bullet; the trailing blank line before Completion is left
+#: in place so the baseline paragraph seam is restored.
+_SPAWN_COUNTERS_D11 = re.compile(
+    r"\n\*\*Spawn counters \(D11, tracker/checkpoint, assignment-scoped\):\*\*\n.*?"
+    r"never auto-proceeding\)\.",
+    re.S,
+)
+
+
+def _neutralize_local_model_routing_wave(rendered: str) -> str:
+    """Drop the D9/D10/D11 local-model-routing wave added after the baseline."""
+    rendered = _LOCAL_DELEGATION_SECTION_D10.sub("", rendered)
+    # Leftmost spawn block is the §6 dispatch copy; the §10 recovery copy is
+    # removed as part of the contiguous recovery region below (avoid a double
+    # consume of the same Audit marker).
+    rendered = _SPAWN_LIMITS_BLOCK_D11.sub("", rendered, count=1)
+    rendered = _WRITE_VERIFICATION_D9.sub("", rendered)
+    rendered = _STATUS_TABLE_D9_CLAUSE.sub("", rendered)
+    rendered = _RECOVERY_SECTION_D9_D11.sub("", rendered)
+    rendered = _SPAWN_COUNTERS_D11.sub("", rendered)
+    return rendered
+
+
 def _neutralize_keyword_table(rendered: str) -> str:
     """Drop role/pipeline keyword rows on both sides of the byte comparison."""
     text = _ROLE_KEYWORD_LINE.sub("", rendered)
@@ -447,16 +527,17 @@ def _neutralize_keyword_table(rendered: str) -> str:
 
 def _normalize(rendered: str) -> str:
     """Apply the release-volatile normalizations used by the byte contract."""
-    return _neutralize_keyword_table(
-        _neutralize_delegation_first(
-            _neutralize_resume_section(
-                _neutralize_ask_user_surface(
-                    _neutralize_dispatch_verification(
-                        _neutralize_model_range_paragraph(
-                            _neutralize_extension_hook_lines(
-                                _neutralize_delivery_contract_pointer(
-                                    _neutralize_version_metadata(
-                                        _neutralize_model_value(rendered))))))))))
+    return _neutralize_local_model_routing_wave(
+        _neutralize_keyword_table(
+            _neutralize_delegation_first(
+                _neutralize_resume_section(
+                    _neutralize_ask_user_surface(
+                        _neutralize_dispatch_verification(
+                            _neutralize_model_range_paragraph(
+                                _neutralize_extension_hook_lines(
+                                    _neutralize_delivery_contract_pointer(
+                                        _neutralize_version_metadata(
+                                            _neutralize_model_value(rendered)))))))))))
 
 
 #: #1418 (440a5cbe, ``frontmatter_strip_fields``): for Gemini the bookkeeping

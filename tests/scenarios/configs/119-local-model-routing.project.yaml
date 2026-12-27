@@ -1,0 +1,51 @@
+agent-meta-version: "2.0.0-beta.19"
+ai-providers:
+- Claude
+- Opencode
+dod-preset: rapid-prototyping
+platforms: []
+roles:
+- orchestrator
+- developer
+- code-reviewer
+orchestrator:
+  # SPEC-local-model-routing D8a: local-workers is the static sync switch for
+  # worker roles; combined orthogonally with orchestrator-decides so the §4a
+  # pool line `- local:` renders (IC-3 explicitly allows the combination).
+  model-routing: orchestrator-decides
+  provider-overrides:
+    Claude:
+      local-models:
+        - model: claude-local-llama-70b
+          best_for: "Offline-Bugfixes und einfache Reviews"
+      local-workers: true
+      allow-local-for-security: true
+    Opencode:
+      # Orchestrator pin check setup: the concrete pin must survive
+      # local-workers (orchestrator is outside the local-workers path).
+      model: opencode-go/kimi-k3
+      local-models:
+        - model: opencode-go/local-qwen-coder
+          best_for: "Offline-Bugfixes und einfache Reviews"
+      local-workers: true
+      allow-local-for-security: true
+project:
+  name: scenario-local-model-routing
+  prefix: s119
+  short: local-model-routing
+variables:
+  PROJECT_NAME: scenario-local-model-routing
+  PROJECT_DESCRIPTION: Static local-workers routing with local models and the security opt-in.
+  PROJECT_GOAL: Verify local worker models, an unaffected orchestrator, pool line, D9/D10/D11 prompt blocks.
+  GIT_PLATFORM: GitHub
+  GIT_REMOTE_URL: https://github.com/example/scenario-local-model-routing
+  GIT_MAIN_BRANCH: main
+  DOCS_LANGUAGE: Englisch
+rules-preset: default
+speech-mode: full
+tier-preset: Normal
+se-focus: false
+max-parallel-agents: 2
+conventions-preset: default
+debug-mode: false
+allow-committed-secrets: false

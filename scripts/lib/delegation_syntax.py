@@ -25,6 +25,7 @@ from .roles import (
     _framework_preset_fallback_blocked,
     apply_model_format,
     has_routing_effective_tiers,
+    resolve_local_delegation,
     resolve_model,
     resolve_model_collectors,
     resolve_routing_scope,
@@ -820,19 +821,27 @@ class DelegationSyntaxEngine:
         provider_config: dict[str, Any],
         project_config: dict[str, Any],
     ) -> dict[str, str]:
-        """Model ID → source (``free``/``preferred``/``tier``) for *provider*.
+        """Model ID → source (``free``/``preferred``/``local``/``tier``) for *provider*.
 
         The effective pool is everything a dispatch may select for this
         provider: the routing-effective tiers (provider registry, project
         ``provider-tier-overrides`` and the active preset) plus the active
-        collector entries. Ignored collectors and tiers under ``ignore-tiers``
-        are excluded. A model listed by several sources keeps the most
-        conservative label (free > preferred > tier) so the security guard
-        sees a free model even when a tier maps onto it.
+        collector entries (``free``, ``preferred`` and ``local``). Ignored
+        collectors and tiers under ``ignore-tiers`` are excluded. A model
+        listed by several sources keeps the most conservative label in the
+        order ``free`` > ``preferred`` > ``local`` > ``tier`` so the security
+        guard sees a free model even when a tier maps onto it, and a local
+        model wins over an unrestricted tier mapping. Signatures and provider
+        handling stay unchanged (IC-6).
         """
         provider_config = provider_config or {}
         project_config = project_config or {}
-        by_source: dict[str, list[str]] = {"tier": [], "preferred": [], "free": []}
+        by_source: dict[str, list[str]] = {
+            "tier": [],
+            "preferred": [],
+            "free": [],
+            "local": [],
+        }
 
         if has_routing_effective_tiers(provider, provider_config, project_config):
             registry_tiers = (provider_config.get(provider) or {}).get("model-tiers") or {}
@@ -875,7 +884,7 @@ class DelegationSyntaxEngine:
 
         collectors = resolve_model_collectors(provider, provider_config, project_config)
         ignore = collectors.get("ignore") or {}
-        for source in ("preferred", "free"):
+        for source in ("preferred", "free", "local"):
             if ignore.get(source):
                 continue
             for entry in collectors.get(source) or []:
@@ -884,7 +893,7 @@ class DelegationSyntaxEngine:
                     by_source[source].append(model)
 
         pool: dict[str, str] = {}
-        for source in ("free", "preferred", "tier"):
+        for source in ("free", "preferred", "local", "tier"):
             for model in by_source[source]:
                 pool.setdefault(
                     apply_model_format(model, provider_config, provider), source
@@ -927,11 +936,13 @@ class DelegationSyntaxEngine:
     ) -> dict[str, Any]:
         """Resolve the optional ``payload.model_override`` A2A envelope field.
 
-        Per-task model override (OMR-12, IC-8): ``payload.model_override:
-        <model-id>`` selects a concrete model from the effective pool of the
-        target provider for exactly one dispatch. Batch entries carry their own
-        ``payload[i].model_override``. ``payload.tier_override`` is unchanged
-        (abstract tiers only).
+        Per-task model override (OMR-12, IC-8; extended for local models by
+        IC-6): ``payload.model_override: <model-id>`` selects a concrete model
+        from the effective pool of the target provider for exactly one
+        dispatch. Batch entries carry their own ``payload[i].model_override``.
+        The pool includes active (not ignored) local collector entries with
+        source ``local``; ``payload.tier_override`` is unchanged (abstract
+        tiers only, ``local`` stays rejected).
 
         .. note:: **Dormant by design — reference implementation.**
 
@@ -950,17 +961,55 @@ class DelegationSyntaxEngine:
         Guardrails, evaluated per entry:
 
         1. **Pool containment** — the model must be in the effective pool
-           after ``apply_model_format`` (tiers, free/preferred collectors with
-           their ignore flags); otherwise the override is discarded and the
-           role default is used.
-        2. **No free model for security-critical roles** unless
+           after ``apply_model_format`` (tiers, free/preferred/local
+           collectors with their ignore flags); otherwise the override is
+           discarded with ``model-override.outside-pool`` and the role
+           default is used.
+        2. **Local delegation policy (default-deny from D3)** — a model whose
+           pool source is ``local`` is applied only when the target role is
+           permitted by the effective ``resolve_local_delegation(project_config,
+           provider)`` policy: ``mode == "all-workers"`` or
+           (``mode == "allowlist"`` and role in effective ``allowed-roles``).
+           Otherwise it is rejected with ``model-override.local-delegation-denied``,
+           audit ``decision: "rejected"`` and effective = role default.
+           (``max-task-size`` is an orchestrator dispatch policy and is not
+           derivable from an A2A envelope; Q-A1.)
+        3. **No free model for security-critical roles** unless
            ``allow-free-for-security`` is set; with the opt-in the override is
            applied and the audit reason records it (the visible WARNING
            ``model-routing.security-free-optin`` is emitted by the consistency
            channel, IC-9).
-        3. **Audit duty** — every attempt, applied or rejected, yields one
+        4. **No local model for security-critical roles** unless
+           ``allow-local-for-security`` is set; without the opt-in the attempt
+           is rejected with ``model-routing.security-local-blocked`` (the
+           resolver/A2A guard channel code, distinct from the load-time ERROR
+           codes ``model-routing.security-local-only`` /
+           ``model-routing.security-local-override``) and the audit reason
+           mirrors the free case. With the opt-in the override is applied and
+           the audit reason records the opt-in.
+        5. **Audit duty** — every attempt, applied or rejected, yields one
            record ``{event, target_agent, role, provider, requested, source:
-           tier|free|preferred|unknown, decision: applied|rejected, reason}``.
+           tier|free|preferred|local|unknown, decision: applied|rejected,
+           reason}``.
+
+        **D9/D10 boundary (doc-only):** ``on-zero-write`` and the mini-task
+        envelope are post-dispatch orchestrator recovery/layout rules and are
+        NOT part of the A2A envelope or this method. The method remains
+        stateless and config-driven: it consults only the effective
+        ``resolve_local_delegation`` policy, never ``runtime-instructions``
+        (D10 exposes that switch for render/prompt only), and a runtime user
+        instruction is prompt/session context that is not transported in the
+        A2A envelope — no session override and no schema field is added. A
+        future session-policy input would be a separate change (OQ-A24).
+
+        **D11 boundary (doc-only):** spawn limits
+        (``orchestrator.delegation.spawn-limits``, effective
+        ``min(max-parallel-agents, class cap)``, assignment ``max-total``) are
+        orchestrator pre-dispatch accounting/tracker prompt state, NOT part of
+        the A2A envelope: no new envelope/schema field, no counter in
+        ``payload``, no config auto-write, and no runtime dispatch
+        interception. ``resolve_model_override``, ``resolve_tier_override``
+        and ``validate_envelope`` stay unchanged in behavior and signature.
 
         Args:
             envelope:        The A2A envelope dict (reads ``payload``).
@@ -1064,7 +1113,36 @@ class DelegationSyntaxEngine:
                         )
                     else:
                         record["source"] = source
-                        if (
+                        local_mode: str | None = None
+                        local_policy_denied = False
+                        if source == "local":
+                            policy = resolve_local_delegation(
+                                project_config, provider
+                            )
+                            local_mode = policy.get("mode")
+                            permitted = (
+                                local_mode == "all-workers"
+                                or (
+                                    local_mode == "allowlist"
+                                    and role_name in policy.get("allowed-roles", [])
+                                )
+                            )
+                            if not permitted:
+                                local_policy_denied = True
+                                errors.append(
+                                    "model-override.local-delegation-denied: "
+                                    f"local model '{model}' for role "
+                                    f"'{role_name}' is not permitted by "
+                                    f"local-delegation policy "
+                                    f"(mode '{local_mode}')"
+                                )
+                                record["reason"] = (
+                                    "local-delegation policy denies role "
+                                    f"'{role_name}' (mode '{local_mode}')"
+                                )
+                        if local_policy_denied:
+                            pass
+                        elif (
                             role_name in critical
                             and source == "free"
                             and not scope["allow-free-for-security"]
@@ -1079,12 +1157,37 @@ class DelegationSyntaxEngine:
                                 "free model blocked for security-critical role "
                                 "without allow-free-for-security"
                             )
+                        elif (
+                            role_name in critical
+                            and source == "local"
+                            and not scope["allow-local-for-security"]
+                        ):
+                            errors.append(
+                                "model-routing.security-local-blocked: "
+                                f"security-critical role '{role_name}' may not "
+                                f"use local model '{model}' without "
+                                "allow-local-for-security"
+                            )
+                            record["reason"] = (
+                                "local model blocked for security-critical "
+                                "role without allow-local-for-security"
+                            )
                         else:
                             record["decision"] = "applied"
                             if role_name in critical and source == "free":
                                 record["reason"] = (
                                     "security-critical role using a free model "
                                     "under the allow-free-for-security opt-in"
+                                )
+                            elif role_name in critical and source == "local":
+                                record["reason"] = (
+                                    "security-critical role using a local model "
+                                    "under the allow-local-for-security opt-in"
+                                )
+                            elif source == "local":
+                                record["reason"] = (
+                                    "local model permitted by local-delegation "
+                                    f"policy (mode '{local_mode}')"
                                 )
                             else:
                                 record["reason"] = (

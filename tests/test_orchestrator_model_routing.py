@@ -151,12 +151,18 @@ def test_collector_format_applied_once(monkeypatch):
 
 def test_ignore_flags_default_false():
     collectors = resolve_model_collectors("Opencode", {}, {})
-    assert collectors["ignore"] == {"tiers": False, "free": False, "preferred": False}
+    assert collectors["ignore"] == {
+        "tiers": False,
+        "free": False,
+        "preferred": False,
+        "local": False,
+    }
 
     scope = resolve_routing_scope({}, "Opencode")
     assert scope["ignore-tiers"] is False
     assert scope["ignore-free"] is False
     assert scope["ignore-preferred"] is False
+    assert scope["ignore-local"] is False
 
     # A single provider override flips only that flag.
     scoped = resolve_model_collectors(
@@ -164,7 +170,12 @@ def test_ignore_flags_default_false():
         {},
         {"orchestrator": {"provider-overrides": {"Opencode": {"ignore-preferred": True}}}},
     )
-    assert scoped["ignore"] == {"tiers": False, "free": False, "preferred": True}
+    assert scoped["ignore"] == {
+        "tiers": False,
+        "free": False,
+        "preferred": True,
+        "local": False,
+    }
 
 
 # --------------------------------------------------------------------------
@@ -749,6 +760,6 @@ def test_pin_not_applied_to_worker_roles():
 def test_tier_sequence_unchanged():
     assert _TIER_SEQUENCE == ["nano", "fast", "balanced", "powerful", "max", "ultra"]
     assert _KNOWN_TIERS == {"nano", "fast", "balanced", "powerful", "max", "ultra"}
-    # free/preferred are source tokens, not tiers.
-    assert _SOURCE_TOKENS == frozenset({"free", "preferred"})
+    # free/preferred/local are source tokens, not tiers.
+    assert _SOURCE_TOKENS == frozenset({"free", "preferred", "local"})
     assert _SOURCE_TOKENS.isdisjoint(_KNOWN_TIERS)

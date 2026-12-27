@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-FWndh67grVtn+EczFM1fz3SFrTaSNstsnTus6O9ATRs=' 'sha256-AVnipv0f3JUCzK5KKh8jjKCPpcV5oVxl7r85YMRupt4='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'self' http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-47nJSLEBfbaYebqyCDyxsYcOtMx8DrNQ2c8OwGP287g=' 'sha256-AVnipv0f3JUCzK5KKh8jjKCPpcV5oVxl7r85YMRupt4='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'self' http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>agent-meta Admin UI</title>
 <link rel="icon" type="image/png" href="/favicon.png">
 <style>
@@ -8053,6 +8053,209 @@ function collectorEditorField(label, entries, onChange, help) {
   return field;
 }
 
+/* Local model routing helpers (SPEC-local-model-routing IC-7, tasks D1-D11). */
+const SPAWN_LIMIT_CLASSES = [
+  "local", "free", "preferred",
+  "nano", "fast", "balanced", "powerful", "max", "ultra",
+];
+const SPAWN_LIMIT_DEFAULTS = {
+  local: { "max-parallel": 1, "max-total": 1 },
+  free: { "max-parallel": 4, "max-total": null },
+  preferred: { "max-parallel": 3, "max-total": 4 },
+  nano: { "max-parallel": 4, "max-total": null },
+  fast: { "max-parallel": 4, "max-total": null },
+  balanced: { "max-parallel": 3, "max-total": 4 },
+  powerful: { "max-parallel": 1, "max-total": 2 },
+  max: { "max-parallel": 1, "max-total": 1 },
+  ultra: { "max-parallel": 1, "max-total": 1 },
+};
+const SPAWN_LIMIT_NULL_LABELS = {
+  "max-parallel": "no class cap (use global ceiling)",
+  "max-total": "unlimited",
+};
+
+/* D10: map a stored boolean to the select value; absent -> "" (unset/inherit). */
+function runtimeInstructionsSelectValue(block) {
+  const raw = (block && typeof block === "object") ? block["runtime-instructions"] : undefined;
+  if (raw === true) return "true";
+  if (raw === false) return "false";
+  return "";
+}
+
+/* D10: map a select value to a real JSON boolean; "" -> undefined (unset/inherit). */
+function runtimeInstructionsWriteValue(selectValue) {
+  if (selectValue === "true") return true;
+  if (selectValue === "false") return false;
+  return undefined;
+}
+
+/* Clone a local-delegation block and set/delete one key (unknown keys preserved). */
+function updatedLocalDelegation(block, key, value) {
+  const next = (block && typeof block === "object") ? { ...block } : {};
+  if (value === "" || value === undefined) delete next[key];
+  else next[key] = value;
+  return next;
+}
+
+function localDelegationField(label, block, roleNames, onChange, opts) {
+  const scope = (opts && opts.scope === "provider") ? "provider" : "general";
+  const field = el("fieldset", { class: "field", style: "border:none; padding:0; margin:0;" });
+  field.appendChild(el("legend", { class: "field-label" }, [label]));
+  field.appendChild(el("div", { class: "field-help" }, [
+    scope === "provider"
+      ? "Per-provider local delegation. Empty selection = inherit the global value per key; only explicit values are written."
+      : "Global local delegation policy. Empty selection = unset (resolver default). Only explicit values are written.",
+  ]));
+  let current = (block && typeof block === "object") ? { ...block } : {};
+  const update = (key, value) => {
+    current = updatedLocalDelegation(current, key, value);
+    onChange(current);
+  };
+  field.appendChild(orchestratorField(
+    "Local delegation mode",
+    selectField(["", "off", "allowlist", "all-workers"],
+      typeof current.mode === "string" ? current.mode : "", v => update("mode", v)),
+    "off = disabled (default); allowlist = only allowed-roles; all-workers = every worker role."));
+  const currentRoles = Array.isArray(current["allowed-roles"]) ? current["allowed-roles"] : [];
+  if (roleNames && roleNames.length) {
+    const options = Array.from(new Set([...currentRoles, ...roleNames]));
+    const prefix = `${scope}-${String(label || "local-delegation").toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+    field.appendChild(checkboxGroupField(
+      "Allowed roles",
+      options.map(name => ({ name, id: `${prefix}-role-${name}` })),
+      currentRoles,
+      selected => update("allowed-roles", selected.length ? selected : ""),
+      "Roles permitted in allowlist mode; empty = unset/inherit."));
+  } else {
+    const roleInput = el("input", {
+      type: "text", value: currentRoles.join(", "),
+      placeholder: "role names, comma-separated", style: "width:100%;box-sizing:border-box;",
+    });
+    roleInput.addEventListener("change", () => {
+      const list = roleInput.value.split(",").map(s => s.trim()).filter(Boolean);
+      update("allowed-roles", list.length ? list : "");
+    });
+    field.appendChild(orchestratorField(
+      "Allowed roles", roleInput,
+      "Roles permitted in allowlist mode; empty = unset/inherit."));
+  }
+  field.appendChild(orchestratorField(
+    "Local max task size",
+    selectField(["", "S", "M"],
+      typeof current["max-task-size"] === "string" ? current["max-task-size"] : "", v => update("max-task-size", v)),
+    "Optional maximum task size for dynamic local delegation (S or M); empty = unset/inherit (default: no limit)."));
+  field.appendChild(orchestratorField(
+    "On zero write",
+    selectField(["", "block", "escalate"],
+      typeof current["on-zero-write"] === "string" ? current["on-zero-write"] : "", v => update("on-zero-write", v)),
+    scope === "provider"
+      ? "D9 zero-write reaction. Empty = inherit global per key; explicit block/escalate overrides the global value."
+      : "D9 zero-write reaction. Empty = unset (resolver default block); block = stop and report, escalate = dispatch to the next allowed class."));
+  field.appendChild(orchestratorField(
+    "Runtime local instructions",
+    selectField(["", "true", "false"],
+      runtimeInstructionsSelectValue(current),
+      v => update("runtime-instructions", runtimeInstructionsWriteValue(v))),
+    scope === "provider"
+      ? "D10 runtime local-delegation instructions. Empty = inherit global per key; explicit true/false writes a JSON boolean."
+      : "D10 runtime local-delegation instructions. Empty = unset (resolver default true); true/false writes a JSON boolean."));
+  return field;
+}
+
+/* D11: default-matrix placeholder for one class/key. */
+function spawnLimitPlaceholder(classKey, limitKey) {
+  const defaults = SPAWN_LIMIT_DEFAULTS[classKey] || {};
+  const value = defaults[limitKey];
+  if (value === null || value === undefined) {
+    return limitKey === "max-total" ? "unlimited" : "no class cap";
+  }
+  return String(value);
+}
+
+/* D11 three-state encoding: checkbox -> explicit null; empty -> omitted;
+ * positive integer -> JSON integer. Never writes strings. */
+function encodeSpawnLimit(inputValue, isNull) {
+  if (isNull) return null;
+  const raw = String(inputValue == null ? "" : inputValue).trim();
+  if (raw === "") return undefined;
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value < 1) return undefined;
+  return value;
+}
+
+/* Update one class/key in a spawn-limits clone, preserving unknown keys and
+ * deleting empty class blocks. */
+function setSpawnLimit(spawnLimits, classKey, limitKey, inputValue, isNull) {
+  const out = (spawnLimits && typeof spawnLimits === "object") ? { ...spawnLimits } : {};
+  const classBlock = (out[classKey] && typeof out[classKey] === "object")
+    ? { ...out[classKey] } : {};
+  const encoded = encodeSpawnLimit(inputValue, isNull);
+  if (encoded === undefined) delete classBlock[limitKey];
+  else classBlock[limitKey] = encoded;
+  if (Object.keys(classBlock).length === 0) delete out[classKey];
+  else out[classKey] = classBlock;
+  return out;
+}
+
+function spawnLimitsField(spawnLimits, onChange) {
+  const field = el("fieldset", { class: "field", style: "border:none; padding:0; margin:0;" });
+  field.appendChild(el("legend", { class: "field-label" }, ["Spawn limits"]));
+  field.appendChild(el("div", { class: "field-help" }, [
+    "D11 global per-class spawn limits (project scope only; no provider override). Empty input + unchecked checkbox = unset (built-in default shown as placeholder). Checkbox = explicit JSON null: max-total \"unlimited\" (limit disabled) vs max-parallel \"no class cap (use global ceiling)\" (effective = global max-parallel-agents, NOT unlimited).",
+  ]));
+  let current = (spawnLimits && typeof spawnLimits === "object") ? { ...spawnLimits } : {};
+  const commit = (classKey, limitKey, inputValue, isNull) => {
+    current = setSpawnLimit(current, classKey, limitKey, inputValue, isNull);
+    onChange(current);
+  };
+  for (const classKey of SPAWN_LIMIT_CLASSES) {
+    const row = el("div", { class: "field-row", "data-spawn-class": classKey });
+    row.appendChild(el("span", { class: "field-label", style: "min-width:90px;" }, [classKey]));
+    for (const limitKey of ["max-parallel", "max-total"]) {
+      const cell = el("div", { class: "flex-row", style: "gap:var(--space-2); align-items:center;" });
+      const classBlock = (current[classKey] && typeof current[classKey] === "object")
+        ? current[classKey] : {};
+      const value = classBlock[limitKey];
+      const isNull = value === null;
+      const input = el("input", {
+        type: "number", min: "1",
+        placeholder: spawnLimitPlaceholder(classKey, limitKey),
+        style: "width:80px;",
+        "aria-label": `${classKey} ${limitKey}`,
+        "data-spawn-limit": `${classKey}.${limitKey}`,
+      });
+      if (!isNull && value !== undefined) input.value = String(value);
+      input.disabled = isNull;
+      const cb = el("input", {
+        type: "checkbox",
+        "aria-label": `${classKey} ${limitKey} ${SPAWN_LIMIT_NULL_LABELS[limitKey]}`,
+      });
+      cb.checked = isNull;
+      input.addEventListener("change", () => {
+        if (!cb.checked) commit(classKey, limitKey, input.value, false);
+      });
+      cb.addEventListener("change", () => {
+        if (cb.checked) {
+          input.disabled = true;
+          input.value = "";
+          commit(classKey, limitKey, "", true);
+        } else {
+          input.disabled = false;
+          commit(classKey, limitKey, input.value, false);
+        }
+      });
+      cell.appendChild(el("span", { class: "muted", style: "font-size:11px; min-width:72px;" }, [limitKey]));
+      cell.appendChild(input);
+      cell.appendChild(el("label", { class: "flex-row", style: "gap:4px; align-items:center; font-size:12px;" }, [
+        cb, el("span", {}, [SPAWN_LIMIT_NULL_LABELS[limitKey]]),
+      ]));
+      row.appendChild(cell);
+    }
+    field.appendChild(row);
+  }
+  return field;
+}
+
 /* Role -> literal editor (model-literal-overrides). Empty result = unset. */
 function literalOverridesField(label, overrides, roleNames, onChange, help) {
   const field = el("div", { class: "field" });
@@ -8152,12 +8355,23 @@ async function viewProjectOrchestrator() {
     ["ignore-tiers", "Ignore tiers", "Drop the tier source from the orchestrator pool."],
     ["ignore-free", "Ignore free models", "Drop the free-models collector from the orchestrator pool."],
     ["ignore-preferred", "Ignore preferred models", "Drop the preferred-models collector from the orchestrator pool."],
+    ["ignore-local", "Ignore local models", "Drop the local-models collector from the orchestrator pool."],
     ["allow-free-for-security", "Allow free models for security roles", "Opt-in: security-critical roles may use the free pool (otherwise it is suppressed with a warning)."],
+    ["allow-local-for-security", "Allow local models for security roles", "Opt-in: security-critical roles may use local models on every local path (otherwise they fail closed)."],
   ]) {
     genPanel.appendChild(checkboxField(label, orch[key], v => {
       if (v) orch[key] = true; else delete orch[key];
     }, help));
   }
+  genPanel.appendChild(localDelegationField(
+    "Local delegation",
+    orch["local-delegation"],
+    roleNames,
+    next => {
+      if (Object.keys(next).length > 0) orch["local-delegation"] = next;
+      else delete orch["local-delegation"];
+    },
+    { scope: "general" }));
   wrap.appendChild(genPanel);
 
   // ── Native Extensions ────────────────────────────────────────────────────
@@ -8237,6 +8451,85 @@ async function viewProjectOrchestrator() {
   mdRow.appendChild(el("span", { class: "muted", style: "margin-left:var(--space-2);" }, ["Default: 10, Range: 1–50"]));
   delPanel.appendChild(mdRow);
 
+  // task-sizes — S/M/L/XL thresholds (D5; empty input = unset default).
+  const ts = (del["task-sizes"] && typeof del["task-sizes"] === "object") ? clone(del["task-sizes"]) : {};
+  for (const [cls, ph] of [["S", "2"], ["M", "8"], ["L", "20"], ["XL", "unlimited"]]) {
+    const inp = el("input", {
+      type: "number", min: "1", placeholder: ph, style: "width:90px;",
+      "aria-label": `Task size ${cls}`, "data-task-size": cls,
+    });
+    if (ts[cls] !== undefined && ts[cls] !== null) inp.value = String(ts[cls]);
+    inp.addEventListener("change", () => {
+      const raw = inp.value.trim();
+      if (raw === "") {
+        delete ts[cls];
+      } else {
+        const n = Number(raw);
+        if (Number.isInteger(n) && n >= 1) ts[cls] = n;
+        else { delete ts[cls]; inp.value = ""; }
+      }
+      if (Object.keys(ts).length > 0) del["task-sizes"] = ts;
+      else delete del["task-sizes"];
+    });
+    delPanel.appendChild(orchestratorField(
+      `Task size ${cls}`, inp,
+      cls === "XL"
+        ? "Upper file-count bound for XL tasks; empty = unset/unbounded (default null)."
+        : `Upper file-count bound for ${cls} tasks (default ${ph}).`));
+  }
+
+  // max-files-per-dispatch — optional cap (empty = unset/null, off).
+  const mfpdInput = el("input", {
+    type: "number", min: "1", placeholder: "unset", style: "width:90px;",
+    "aria-label": "Max files per dispatch", "data-delegation-key": "max-files-per-dispatch",
+  });
+  if (del["max-files-per-dispatch"] !== undefined && del["max-files-per-dispatch"] !== null) {
+    mfpdInput.value = String(del["max-files-per-dispatch"]);
+  }
+  mfpdInput.addEventListener("change", () => {
+    const raw = mfpdInput.value.trim();
+    if (raw === "") {
+      delete del["max-files-per-dispatch"];
+    } else {
+      const n = Number(raw);
+      if (Number.isInteger(n) && n >= 1) del["max-files-per-dispatch"] = n;
+      else { delete del["max-files-per-dispatch"]; mfpdInput.value = ""; }
+    }
+  });
+  delPanel.appendChild(orchestratorField(
+    "Max files per dispatch", mfpdInput,
+    "Optional cap on files changed per worker dispatch (empty = unset/off)."));
+
+  // local-max-files — D9 local cap, built-in default 1 (placeholder "1").
+  const lmfInput = el("input", {
+    type: "number", min: "1", placeholder: "1", style: "width:90px;",
+    "aria-label": "Local max files", "data-delegation-key": "local-max-files",
+  });
+  if (del["local-max-files"] !== undefined && del["local-max-files"] !== null) {
+    lmfInput.value = String(del["local-max-files"]);
+  }
+  lmfInput.addEventListener("change", () => {
+    const raw = lmfInput.value.trim();
+    if (raw === "") {
+      delete del["local-max-files"];
+    } else {
+      const n = Number(raw);
+      if (Number.isInteger(n) && n >= 1) del["local-max-files"] = n;
+      else { delete del["local-max-files"]; lmfInput.value = ""; }
+    }
+  });
+  delPanel.appendChild(orchestratorField(
+    "Local max files", lmfInput,
+    "D9 local file cap per local dispatch (default 1: one file per local dispatch)."));
+
+  // D11 global Spawn limits editor (9 classes × max-parallel/max-total).
+  const spawnLimits = (del["spawn-limits"] && typeof del["spawn-limits"] === "object")
+    ? clone(del["spawn-limits"]) : {};
+  delPanel.appendChild(spawnLimitsField(spawnLimits, next => {
+    if (Object.keys(next).length > 0) del["spawn-limits"] = next;
+    else delete del["spawn-limits"];
+  }));
+
   wrap.appendChild(delPanel);
 
   // ── Provider Overrides ──────────────────────────────────────────────────────
@@ -8273,7 +8566,10 @@ async function viewProjectOrchestrator() {
       ["ignore-tiers", "Ignore tiers"],
       ["ignore-free", "Ignore free models"],
       ["ignore-preferred", "Ignore preferred models"],
+      ["ignore-local", "Ignore local models"],
       ["allow-free-for-security", "Allow free models for security roles"],
+      ["allow-local-for-security", "Allow local models for security roles"],
+      ["local-workers", "Local workers"],
     ]) {
       povPanel.appendChild(checkboxField(label, provEntry[key], v => set(key, v ? true : "")));
     }
@@ -8285,6 +8581,16 @@ async function viewProjectOrchestrator() {
       "Preferred models", provEntry["preferred-models"],
       entries => set("preferred-models", entries.length ? entries : ""),
       "Replaces the provider preferred pool wholly."));
+    povPanel.appendChild(collectorEditorField(
+      "Local models", provEntry["local-models"],
+      entries => set("local-models", entries.length ? entries : ""),
+      "Replaces the provider local pool wholly. best_for is a one-line hint (max 120 chars)."));
+    povPanel.appendChild(localDelegationField(
+      `${prov} Local delegation`,
+      provEntry["local-delegation"],
+      roleNames,
+      next => set("local-delegation", Object.keys(next).length > 0 ? next : ""),
+      { scope: "provider" }));
     povPanel.appendChild(literalOverridesField(
       "Model literal overrides", provEntry["model-literal-overrides"], roleNames,
       overrides => set("model-literal-overrides", overrides || ""),
@@ -8311,8 +8617,10 @@ async function viewProjectOrchestrator() {
       if (Object.keys(hf).length > 0 || orch.handoff !== undefined) {
         orch.handoff = hf;
       }
-      if (Object.keys(del).length > 0 || orch.delegation !== undefined) {
+      if (Object.keys(del).length > 0) {
         orch.delegation = del;
+      } else {
+        delete orch.delegation;
       }
       if (Object.keys(provOverrides).length > 0) {
         orch["provider-overrides"] = provOverrides;

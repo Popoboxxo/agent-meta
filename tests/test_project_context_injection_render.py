@@ -947,8 +947,14 @@ def test_all_prose_matches_golden(tmp_path):
 #: the legitimate rebaseline lands in the same commit as the change that
 #: causes it, so a `base..HEAD` diff cannot distinguish an approved rebaseline
 #: from later drift. A content pin keeps the guard meaningful in both layouts.
-# Latest advance: slimming-golden README recipe only; no golden output byte changed.
-_GOLDEN_CORPUS_SHA256 = "b0b7344a508eb9aa41cfb9ca930db8ccaa4faaebe1349160f337d3815e7d7b22"
+# Latest advance: D11 nested-spawn provenance completion (post-fa83f5e3; render
+# 230e77e4, PR #1774, CI 52093968710): the missing slimming-golden README
+# diff-manifest row and rebaseline-log.jsonl reason for the nested-spawn render
+# were added after the fact; the README manifest row itself moves the
+# rglob-hashed corpus, so the pin follows afe80d15 -> a26079ee. The nested-spawn
+# golden bytes, in-corpus reason log and the first 47cc7a69 -> afe80d15 pin
+# advance already landed in 230e77e4/80de7c92.
+_GOLDEN_CORPUS_SHA256 = "a26079ee46f37ad5bb9f0497d86a60432256449cae7c903effb0a2efa5f31b65"
 
 
 def _golden_corpus_paths():
@@ -1121,9 +1127,47 @@ def test_golden_gate_file_untouched_by_this_issue():
     ``agent-meta-manager`` golden and its README manifest entry are rebaselined,
     so the corpus pin follows ``714c50e2..`` -> ``435dca8e..``.
 
-    Latest advance: the equivalence harness renders from the pinned
-    ``tests/fixtures/golden-config`` instead of the live project config;
-    no golden fixture byte changed.
+    Local model routing (D9/D10/D11 rebaseline): the orchestrator golden
+    gains the default-ON §4b runtime local-delegation instructions, the
+    unconditional D9 write verification/pointer, the default-on D11
+    spawn-limit block and tracker counters, the D9/D10/D11 recovery rows and
+    the §11 local mention; the ideation/concept-specifier/concept-architect
+    goldens move by their version pins only, plus the equivalence-harness
+    reason log and the golden README manifest entry, so the corpus pin
+    follows ``435dca8e..`` -> ``47cc7a69..``.
+
+    D11 spawn-row namespace nesting fix (reviewed pin advance; source commit
+    ``230e77e4``, PR #1774; CI run 52093968710, golden-gate failure #2): the
+    orchestrator golden rebaselines for the intentional nested-spawn render —
+    the nine per-class D11 spawn rows render as two-space nested bullets under
+    the ``Effective per-class limits`` parent in both the §6 and §10 blocks (18
+    rows; ``_render_spawn_limits_block`` in ``scripts/lib/config.py``), so a doc
+    row such as ``- preferred: max-parallel=…`` no longer satisfies the anchored
+    top-level pool-line grep ``^- preferred: `` (scenario 109 false-fail under
+    ``ignore-preferred: true``). No value, prose, meta token or other golden
+    line changed; the in-corpus Golden rebaseline log entry in
+    ``tests/test_template_slimming_equivalence.py`` (added by ``230e77e4``)
+    records the same reason, and the compact/topology orchestrator goldens, the
+    AC-01 per-provider hashes (``test_ac01_render_identity.py --write``), the
+    1344 dispatch-form neutralizers and the developer-tiers §4b fixture were
+    regenerated in that same fix round. No gate, assertion, ignore-*/D10/D11
+    contract or golden check was skipped, deleted or weakened: this is a
+    reviewed, approved pin advance, not a silent gate bypass, and future
+    unauthorized corpus drift still fails loudly. The corpus pin follows
+    ``47cc7a69..`` -> ``afe80d15..``.
+
+    D11 nested-spawn provenance completion (2026-12-27, ``feat/local-model-routing``;
+    render ``230e77e4``, PR #1774, CI run 52093968710): the formal slimming-golden
+    README diff-manifest row and the ``rebaseline-log.jsonl`` reason for the
+    post-``fa83f5e3`` nested-spawn render were added after the fact — the golden
+    bytes, the in-corpus reason log and the AC-01/compact/topology re-pins landed
+    in ``230e77e4``, and the first corpus-pin advance to ``afe80d15..`` in
+    ``80de7c92``. The README manifest addition itself moves the rglob-hashed
+    corpus, so the content pin follows ``afe80d15..`` -> ``a26079ee..``; the
+    AC-T4 slimming tree follows via the narrow local
+    ``rebaseline.py --base HEAD --steps digests`` path. No template, golden byte,
+    assertion, whitelist or normalization entry changed in this bookkeeping
+    follow-up.
     """
     actual = _golden_corpus_digest()
     assert actual == _GOLDEN_CORPUS_SHA256, (
