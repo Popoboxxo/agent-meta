@@ -8319,16 +8319,22 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
     def _guard_orchestrator_model_routing_write(
         self, section: str, data: Any, existing: dict
     ) -> None:
-        """Reject IC-5 orchestrator model-routing conflicts before any write.
+        """Reject invalid orchestrator routing/delegation config before writes.
 
-        The single load-time owner of the IC-5 ERROR codes is
-        ``lib.config._validate_model_routing`` (it aborts a sync with
-        ``sys.exit(1)``). The admin write paths must give the Admin UI the same
-        guarantee *before* persisting, so this guard builds the candidate
-        project config and runs that exact validator, translating its
+        The single load-time owners of the IC-3/IC-5 ERROR codes are
+        ``lib.config._validate_model_routing``, ``lib.config._validate_delegation``
+        and ``lib.config._validate_max_parallel_agents`` (they abort a sync
+        with ``sys.exit(1)``). The admin write paths must give the Admin UI the
+        same guarantee *before* persisting, so this guard builds the candidate
+        project config and runs those exact validators, translating their
         ``SystemExit`` into ``ValueError`` (mapped to HTTP 400 by
         :meth:`do_POST` / :meth:`do_PUT`) with the captured error text. No rule
-        is duplicated here, so the error codes cannot drift from the sync path.
+        is duplicated here, so the error codes cannot drift from the sync path
+        (this includes D10 ``local-delegation.runtime-instructions-invalid`` and
+        D11 ``delegation.spawn-limits.*`` / ``max-parallel-agents.invalid``;
+        explicit ``null`` values — including top-level ``max-parallel-agents:
+        null`` on an un-normalized candidate — are accepted because the
+        validators treat ``None`` defensively as absent/unset).
 
         Effective for:
 
@@ -8365,6 +8371,8 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
 
         from lib.config import (
             _resolve_active_set,
+            _validate_delegation,
+            _validate_max_parallel_agents,
             _validate_model_routing,
         )
         from lib.providers import load_providers_config
@@ -8373,18 +8381,44 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         root = context.agent_meta_root()
         provider_config = load_providers_config(root, base)
         active_set = _resolve_active_set(None, base, root, context.root)
-        captured = io.StringIO()
-        try:
-            with contextlib.redirect_stderr(captured):
-                _validate_model_routing(
-                    base, Path("project.yaml"), provider_config, active_set)
-        except SystemExit:
-            detail = captured.getvalue().strip()
-            detail = detail.replace("ERROR: project.yaml: ", "")
+        config_path = Path("project.yaml")
+
+        def _run_validator(validator, fallback, *args) -> str | None:
+            captured = io.StringIO()
+            try:
+                with contextlib.redirect_stderr(captured):
+                    validator(*args)
+            except SystemExit:
+                detail = captured.getvalue().strip()
+                detail = detail.replace("ERROR: project.yaml: ", "")
+                return detail or fallback
+            return None
+
+        details = [
+            detail
+            for detail in (
+                _run_validator(
+                    _validate_model_routing,
+                    "model routing conflict",
+                    base, config_path, provider_config, active_set,
+                ),
+                _run_validator(
+                    _validate_delegation,
+                    "delegation invalid",
+                    base, config_path,
+                ),
+                _run_validator(
+                    _validate_max_parallel_agents,
+                    "max-parallel-agents invalid",
+                    base, config_path,
+                ),
+            )
+            if detail
+        ]
+        if details:
             raise ValueError(
-                "invalid 'orchestrator': "
-                + (detail or "model routing conflict")
-            ) from None
+                "invalid 'orchestrator': " + "\n".join(details)
+            )
 
     def _guard_context_profile_write(self, section: str, data: Any) -> None:
         """Reject context-profile writes that would abort the next sync.
