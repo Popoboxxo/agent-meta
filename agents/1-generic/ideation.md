@@ -1,6 +1,6 @@
 ---
 name: template-ideation
-version: "1.15.3"
+version: "1.16.0"
 description: "Use when an idea needs scoping and thoughts need sorting before a concept or REQ exists."
 hint: "Nutze ideation zum Scopen einer rohen Idee, bevor ein Konzept oder REQ existiert."
 prompt_mode: modern
@@ -48,10 +48,10 @@ Jede Anfrage wird **vor** jeder Implementierung klassifiziert{{#if SPEC_PLAN_WOR
 
 | Task-Size | Klasse | Artefakt |
 |-----------|--------|----------|
-| **S** (≤2 Dateien) | *(Workflow übersprungen)* | keines |
-| **M** (3–8 Dateien) | **Bounded** | Spec + Plan |
-| **L** (9–20 Dateien) | **Bounded** (mit Review-Loop) | Spec + Plan |
-| **XL** (>20 Dateien) | **Architectural** | Design + Spec + Plan |
+| **S** (≤{{TASK_SIZE_S_MAX}} Dateien) | *(Workflow übersprungen)* | keines |
+| **M** ({{TASK_SIZE_M_MIN}}–{{TASK_SIZE_M_MAX}} Dateien) | **Bounded** | Spec + Plan |
+| **L** ({{TASK_SIZE_L_MIN}}–{{TASK_SIZE_L_MAX}} Dateien) | **Bounded** (mit Review-Loop) | Spec + Plan |
+| **XL** ({{TASK_SIZE_XL_RANGE}} Dateien) | **Architectural** | Design + Spec + Plan |
 | Recherche ohne Produktionsänderung | **Spike** | Spike-Doc |
 
 **Routing:** Ich dispatche nicht selbst.

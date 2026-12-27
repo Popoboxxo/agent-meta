@@ -86,6 +86,22 @@ Rolle→Tier-Auflösung (`role-defaults.yaml` → `model`) nur für genau diesen
 2. **Kein Free-Modell für sicherheitskritische Rollen** ohne `allow-free-for-security: true` (`model-routing.security-free-blocked`; Opt-in: WARNUNG `model-routing.security-free-optin`).
 3. **Audit:** `model_override=<id> (applied|rejected: <reason>)` im Tracker.
 
+{{#if ORCH_LOCAL_DELEGATION_CONFIGURED}}
+## Lokale Modelle: Pool, Policy und Guardrails
+
+- **Pool und Quelle:** Der effektive Modell-Pool für `payload.model_override` enthält aktive, nicht ignorierte `local-models` des Ziel-Providers (Quelle `local`, `ignore-local` beachtet); ein lokales Modell außerhalb des effektiven Pools wird verworfen (Rollen-Default).
+- **Default-Deny-Policy:** Dynamische lokale Delegation ist standardmäßig aus (`local-delegation.mode: off`); ein lokales Modell ist nur zulässig bei `mode: allowlist` mit Rolle in `allowed-roles` oder `mode: all-workers`.
+- **Security-Opt-in:** Sicherheitskritische Rollen erhalten kein lokales Modell ohne `allow-local-for-security: true` (`model-routing.security-local-blocked`); ohne Opt-in bleibt der Rollen-Default.
+- **Kein `tier_override`:** `payload.tier_override: local` ist ungültig (`local` ist kein Tier).
+- **Audit:** `model_override=<id> (source=local, applied|rejected: <reason>)` im Tracker.
+- **D9-Lokal-Guardrails:** Für lokale Dispatches gelten Write-Proof und die lokale Mini-Task-Hülle; die Zero-Write-Reaktion (`local-delegation.on-zero-write: block|escalate`, kein weiterer lokaler Retry, Eskalation nur nicht-lokal, nie Schleife) richtet sich nach dem provider-effektiven Wert; verbindlich ist `orchestrator.md` §10.
+- **D10-Ausrichtung:** Eine explizite Runtime-Nutzerinstruktion (z. B. „delegiere X lokal", „alle Worker lokal") kann die `local-delegation`-Policy für diese Session öffnen, wenn effektiv `local-delegation.runtime-instructions` true ist (Default true); Security-Rollen bleiben fail-closed, D9-Caps/Write-Proof sind unverändert; `resolve_model_override` bleibt zustandslos/config-getrieben und ein Session-Override wird nicht im A2A-Envelope transportiert; verbindlich sind `orchestrator.md` §4b/§10.
+{{/if}}
+{{#if ORCH_SPAWN_LIMITS_CONFIGURED}}
+## Spawn-Limits pro Modellklasse (advisory)
+
+`orchestrator.delegation.spawn-limits` begrenzt pro Modellklasse `max-parallel` (gleichzeitige Worker) und `max-total` (Spawns pro Assignment). Der effektive Parallel-Cap ist `min(max-parallel-agents, class cap)`; die globale `max-parallel-agents` bleibt die absolute Obergrenze. Bei Überschreitung gilt standardmäßig: stop + tell user (stoppen und den User mit Optionen informieren). D3-, D8- und D10-Lokal-Dispatches zählen unter der Klasse `local`. Spawn-Limits bleiben Orchestrator-/Tracker-Zustand: kein neues A2A-Envelope-/Schema-Feld und kein Zähler im `payload`. Verbindlich sind `orchestrator.md` §6/§10.
+{{/if}}
 {{#if SUBAGENT_PERMISSIONS_STRICT}}
 ## Subagent Permission Policy (strict)
 

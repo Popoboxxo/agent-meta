@@ -1,6 +1,6 @@
 ---
 name: template-concept-specifier
-version: "1.5.2"
+version: "1.6.0"
 description: "Concept to tech spec: interface contracts, data flow, acceptance criteria. Does not implement."
 hint: "Turn a concept into a technical specification: interface contracts, data flow, acceptance criteria — never implements"
 reference_standards:
@@ -100,7 +100,7 @@ Orchestrator schreitet die Pipeline `quality_pipelines.concept-driven-dev`
 |--------|------------------------|-------------------|-----------|
 | Scope | Technical spec of a defined change | System design for complex changes | Implementation |
 | Output | Interface contracts, data flow, acceptance criteria | Components, interfaces, trade-offs | Working code |
-| Task size | M (3-8 files), L detail work | XL (>20 files) | S/M/L/XL |
+| Task size | M ({{TASK_SIZE_M_MIN}}-{{TASK_SIZE_M_MAX}} files), L detail work | XL (>20 files) | S/M/L/XL |
 
 **Not your job:** system design for XL changes (`concept-architect`) · spec review (`concept-reviewer`) · implementation (`developer`) · REQ-ID assignment (`requirements`) · codebase research (`explorer`)
 </context>
