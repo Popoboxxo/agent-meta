@@ -947,10 +947,12 @@ def test_all_prose_matches_golden(tmp_path):
 #: the legitimate rebaseline lands in the same commit as the change that
 #: causes it, so a `base..HEAD` diff cannot distinguish an approved rebaseline
 #: from later drift. A content pin keeps the guard meaningful in both layouts.
-# Latest advance: local model routing D9/D10/D11 rebaseline (orchestrator 8.22.0,
-# ideation 1.16.0, concept-specifier 1.6.0, concept-architect 1.5.0) plus the
-# equivalence-harness reason log and the golden README manifest entry.
-_GOLDEN_CORPUS_SHA256 = "47cc7a694d37d118918c86f676e79891e01c19ec3f178266df0e6ff116046b62"
+# Latest advance: D11 spawn-row namespace nesting fix (source commit 230e77e4,
+# PR #1774): the orchestrator golden indents the nine per-class spawn rows in
+# both D11 blocks to avoid the anchored pool-line grep collision, plus the
+# equivalence-harness Golden rebaseline log reason entry; reviewed pin advance,
+# corpus digest 47cc7a69 -> afe80d15.
+_GOLDEN_CORPUS_SHA256 = "afe80d15191d4337fb05a6b84cbcfa8b6c09dd19340682e3524db5c041898610"
 
 
 def _golden_corpus_paths():
@@ -1131,6 +1133,26 @@ def test_golden_gate_file_untouched_by_this_issue():
     goldens move by their version pins only, plus the equivalence-harness
     reason log and the golden README manifest entry, so the corpus pin
     follows ``435dca8e..`` -> ``47cc7a69..``.
+
+    D11 spawn-row namespace nesting fix (reviewed pin advance; source commit
+    ``230e77e4``, PR #1774; CI run 52093968710, golden-gate failure #2): the
+    orchestrator golden rebaselines for the intentional nested-spawn render —
+    the nine per-class D11 spawn rows render as two-space nested bullets under
+    the ``Effective per-class limits`` parent in both the §6 and §10 blocks (18
+    rows; ``_render_spawn_limits_block`` in ``scripts/lib/config.py``), so a doc
+    row such as ``- preferred: max-parallel=…`` no longer satisfies the anchored
+    top-level pool-line grep ``^- preferred: `` (scenario 109 false-fail under
+    ``ignore-preferred: true``). No value, prose, meta token or other golden
+    line changed; the in-corpus Golden rebaseline log entry in
+    ``tests/test_template_slimming_equivalence.py`` (added by ``230e77e4``)
+    records the same reason, and the compact/topology orchestrator goldens, the
+    AC-01 per-provider hashes (``test_ac01_render_identity.py --write``), the
+    1344 dispatch-form neutralizers and the developer-tiers §4b fixture were
+    regenerated in that same fix round. No gate, assertion, ignore-*/D10/D11
+    contract or golden check was skipped, deleted or weakened: this is a
+    reviewed, approved pin advance, not a silent gate bypass, and future
+    unauthorized corpus drift still fails loudly. The corpus pin follows
+    ``47cc7a69..`` -> ``afe80d15..``.
     """
     actual = _golden_corpus_digest()
     assert actual == _GOLDEN_CORPUS_SHA256, (
