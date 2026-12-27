@@ -1186,3 +1186,155 @@ def test_discover_models_hot_write_requires_project_opt_in(tmp_path, monkeypatch
     assert args[0] == tmp_path
     assert args[1] == "Opencode"
     assert kwargs["project_config"]["model-catalog-hotload"] is True
+
+
+# -- source-config driven discovery (model-catalog, PR2 Wave 3) ---------------
+
+
+def _patch_empty_fetchers_for_sources(monkeypatch):
+    """Patch legacy fetchers to empty; return call counters."""
+    calls = {"anthropic": 0, "openrouter": 0, "opencode_go": 0}
+
+    def _mk(name):
+        def _f(blacklist=None, *, timeout=None):
+            calls[name] += 1
+            return []
+        return _f
+
+    monkeypatch.setattr("scripts.lib.model_discovery.fetch_anthropic_models", _mk("anthropic"))
+    monkeypatch.setattr("scripts.lib.model_discovery.fetch_openrouter_models", _mk("openrouter"))
+    monkeypatch.setattr("scripts.lib.model_discovery.fetch_opencode_go_models", _mk("opencode_go"))
+    return calls
+
+
+def test_discover_models_disabled_source_not_queried(tmp_path, monkeypatch):
+    calls = _patch_empty_fetchers_for_sources(monkeypatch)
+    monkeypatch.setattr("scripts.lib.model_discovery.get_all_catalogs", lambda ctx, providers=None: [])
+
+    # Disable openrouter-anthropic explicitly; keep others enabled by default.
+    project_config = {
+        "model-catalog": {
+            "source_overrides": {
+                "openrouter-anthropic": {"enabled": False},
+            }
+        }
+    }
+
+    discover_models(_project_root=str(tmp_path), project_config=project_config)
+
+    assert calls["openrouter"] == 0
+    assert calls["anthropic"] == 1
+    assert calls["opencode_go"] == 1
+
+
+def test_discover_models_enabled_commandcode_source_merged(tmp_path, monkeypatch):
+    calls = _patch_empty_fetchers_for_sources(monkeypatch)
+    monkeypatch.setattr("scripts.lib.model_discovery.get_all_catalogs", lambda ctx, providers=None: [])
+
+    payload = {
+        "providers": {
+            "commandcode": {
+                "id": "commandcode",
+                "models": {
+                    "claude-opus-4.9": {
+                        "id": "claude-opus-4.9",
+                        "name": "Claude Opus 4.9",
+                        "status": "active",
+                        "limit": {"context": 200000},
+                    }
+                },
+            }
+        }
+    }
+    monkeypatch.setattr(
+        "scripts.lib.fleet_client.modelsdev_loader",
+        lambda force=False, *, timeout=0: payload,
+    )
+
+    project_config = {
+        "model-catalog": {
+            "enabled_sources": [
+                "opencode-go",
+                "anthropic",
+                "openrouter-anthropic",
+                "commandcode",
+            ]
+        }
+    }
+
+    registry = discover_models(_project_root=str(tmp_path), project_config=project_config)
+    ids = [m["id"] for m in registry["models"]]
+    assert "commandcode/claude-opus-4.9" in ids
+    m = next(x for x in registry["models"] if x["id"] == "commandcode/claude-opus-4.9")
+    assert m["provider"] == "commandcode"
+    assert m["context_length"] == 200000
+
+
+def test_discover_models_include_deprecated_default_false_for_modelsdev_source(tmp_path, monkeypatch):
+    calls = _patch_empty_fetchers_for_sources(monkeypatch)
+    monkeypatch.setattr("scripts.lib.model_discovery.get_all_catalogs", lambda ctx, providers=None: [])
+
+    payload = {
+        "providers": {
+            "commandcode": {
+                "id": "commandcode",
+                "models": {
+                    "fresh-model": {"id": "fresh-model", "name": "Fresh", "status": "active"},
+                    "old-model": {"id": "old-model", "name": "Old", "status": "deprecated"},
+                },
+            }
+        }
+    }
+    monkeypatch.setattr(
+        "scripts.lib.fleet_client.modelsdev_loader",
+        lambda force=False, *, timeout=0: payload,
+    )
+
+    # Default: include_deprecated is false.
+    project_config = {
+        "model-catalog": {
+            "enabled_sources": ["commandcode"],
+            "source_overrides": {},
+        }
+    }
+    registry = discover_models(_project_root=str(tmp_path), project_config=project_config)
+    ids = [m["id"] for m in registry["models"]]
+    assert "commandcode/fresh-model" in ids
+    assert "commandcode/old-model" not in ids
+
+    # Explicit include_deprecated true keeps deprecated.
+    project_config_true = {
+        "model-catalog": {
+            "include_deprecated": True,
+            "enabled_sources": ["commandcode"],
+        }
+    }
+    registry2 = discover_models(_project_root=str(tmp_path), project_config=project_config_true)
+    ids2 = [m["id"] for m in registry2["models"]]
+    assert "commandcode/fresh-model" in ids2
+    assert "commandcode/old-model" in ids2
+
+
+def test_discover_models_legacy_project_without_model_catalog_unchanged(tmp_path, monkeypatch):
+    calls = _patch_empty_fetchers_for_sources(monkeypatch)
+    monkeypatch.setattr("scripts.lib.model_discovery.get_all_catalogs", lambda ctx, providers=None: [])
+
+    modelsdev_calls = {"count": 0}
+
+    def fake_loader(force=False, *, timeout=0):
+        modelsdev_calls["count"] += 1
+        return {"providers": {}}
+
+    monkeypatch.setattr("scripts.lib.fleet_client.modelsdev_loader", fake_loader)
+
+    # Legacy project config: no model-catalog block.
+    registry = discover_models(_project_root=str(tmp_path), project_config={})
+
+    assert isinstance(registry, dict)
+    assert "models" in registry
+    # Default enabled discovery adapters still queried.
+    assert calls["anthropic"] == 1
+    assert calls["openrouter"] == 1
+    assert calls["opencode_go"] == 1
+    # commandcode is disabled by default -> no models.dev source fetch.
+    assert modelsdev_calls["count"] == 0

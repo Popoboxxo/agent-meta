@@ -50,6 +50,12 @@ from pathlib import Path
 from typing import Any
 
 from .io import load_json_file, load_yaml_file, write_atomic
+from .model_catalog import (
+    filter_modelsdev_models,
+    is_deprecated_model,
+    iter_enabled_discovery_sources,
+    resolve_model_catalog_config,
+)
 from .model_library import (
     MIN_MODELS,
     load_effective_curation,
@@ -726,6 +732,16 @@ def fetch_anthropic_models(
     return models
 
 
+# Discovery adapter key -> fetcher spec. Keys come from source config
+# (discovery_adapter field, or the source name for kind=discovery_adapter).
+# Data-driven dispatch: no provider-name branches.
+_DISCOVERY_FETCHER_SPECS: dict[str, dict[str, str]] = {
+    "anthropic_docs": {"handler": "fetch_anthropic_models", "bucket": "anthropic"},
+    "opencode_go_api": {"handler": "fetch_opencode_go_models", "bucket": "go"},
+    "openrouter-anthropic": {"handler": "fetch_openrouter_models", "bucket": "openrouter"},
+}
+
+
 def _load_providers_document(project_root: Path) -> dict[str, Any]:
     """Load the raw ``config/ai-providers.yaml`` document (root block included).
 
@@ -840,6 +856,77 @@ def _load_project_config(project_root: Path) -> dict[str, Any]:
     return config if isinstance(config, dict) else {}
 
 
+def _fetch_modelsdev_source_models(
+    slug: str,
+    *,
+    blacklist: list[str] | None = None,
+    include_deprecated: bool = False,
+    timeout: float = HTTP_TIMEOUT,
+) -> list[dict[str, Any]]:
+    """Fetch one models.dev provider slug and return registry-shaped model dicts.
+
+    Used for enabled ``modelsdev`` sources that have no dedicated discovery
+    adapter (source-only catalog sources). Fail-soft: returns ``[]`` on any
+    network/parse error. The payload is never mutated.
+    """
+    if blacklist is None:
+        blacklist = []
+    blacklist_set = set(blacklist)
+    try:
+        from .fleet_client import modelsdev_loader
+
+        payload = modelsdev_loader(False, timeout=timeout)
+    except Exception as e:  # noqa: BLE001
+        return _fetch_failed(f"_fetch_modelsdev_source_models({slug})", e)
+    if not isinstance(payload, dict):
+        return []
+    providers = payload.get("providers")
+    if not isinstance(providers, dict):
+        return []
+    node = providers.get(slug)
+    if not isinstance(node, dict):
+        return []
+    # Copy/filter only the models collection; never mutate cached payload.
+    models = filter_modelsdev_models(node.get("models"), include_deprecated=include_deprecated)
+    out: list[dict[str, Any]] = []
+    items = models.values() if isinstance(models, dict) else []
+    for m in items:
+        if not isinstance(m, dict):
+            continue
+        raw_id = m.get("id")
+        if not raw_id:
+            continue
+        namespaced_id = f"{slug}/{raw_id}"
+        if namespaced_id in blacklist_set or str(raw_id) in blacklist_set:
+            continue
+        display_name = m.get("name") or str(raw_id).replace("-", " ").title()
+        context_length = None
+        limit = m.get("limit")
+        if isinstance(limit, dict):
+            context_length = limit.get("context")
+        if context_length is None:
+            context_length = m.get("context_length")
+        item: dict[str, Any] = {
+            "id": namespaced_id,
+            "name": display_name,
+            "provider": slug,
+            "context_length": context_length,
+            "tier": "Standard",
+        }
+        cost = m.get("cost")
+        if isinstance(cost, dict):
+            text = cost.get("text")
+            if isinstance(text, dict):
+                inp = (text.get("input") or {}).get("price") if isinstance(text.get("input"), dict) else None
+                outp = (text.get("output") or {}).get("price") if isinstance(text.get("output"), dict) else None
+                if isinstance(inp, (int, float)) and not isinstance(inp, bool):
+                    item["input_cost_api"] = float(inp)
+                if isinstance(outp, (int, float)) and not isinstance(outp, bool):
+                    item["output_cost_api"] = float(outp)
+        out.append(item)
+    return out
+
+
 def _hotload_after_discovery(
     project_root: Path,
     providers_config: dict[str, Any],
@@ -893,6 +980,18 @@ def _hotload_after_discovery(
             logger.warning(f"model catalog hotload: {provider}: {result.error}")
 
 
+def _filter_deprecated_models(
+    models: list[dict[str, Any]], *, include_deprecated: bool
+) -> list[dict[str, Any]]:
+    """Return models filtered by deprecation status (non-mutating).
+
+    Models without a status field are treated as not deprecated.
+    """
+    if include_deprecated:
+        return list(models)
+    return [m for m in models if not is_deprecated_model(m)]
+
+
 def discover_models(
     _project_root: str | None = None,
     *,
@@ -923,10 +1022,7 @@ def discover_models(
     Raises:
         SyncError: the consumer target lies inside the framework checkout.
     """
-    logger.info(
-        "Discovering models from platform.claude.com (anthropic), "
-        "OpenRouter (anthropic only) and OpenCode Go..."
-    )
+    logger.info("Discovering models from enabled model sources...")
     if _project_root is None:
         script_dir = os.path.dirname(os.path.abspath(__file__))
         framework_root = Path(os.path.abspath(os.path.join(script_dir, "..", "..")))
@@ -935,8 +1031,16 @@ def discover_models(
     project_root = framework_root if project_root is None else Path(project_root)
     registry_path, master = resolve_library_target(framework_root, project_root)
 
+    catalog_project_config = project_config if isinstance(project_config, dict) else _load_project_config(project_root)
     blacklist = load_effective_curation(
         framework_root, project_root, project_config)["blacklist"]
+
+    effective_catalog = resolve_model_catalog_config(
+        framework_root,
+        catalog_project_config,
+        warn=lambda msg: logger.warning(msg),
+    )
+    include_deprecated = bool(effective_catalog.get("include_deprecated", False))
 
     providers_config = _load_providers_document(framework_root)
     exclude = _CATALOG_DISCOVERY_EXCLUDE_SOURCES
@@ -945,16 +1049,61 @@ def discover_models(
     catalog_ctx = _catalog_context(project_root, providers_config, exclude)
     catalog_models, catalogs = _discovery_catalog_models(catalog_ctx)
 
-    anthropic_models = fetch_anthropic_models(blacklist, timeout=catalog_ctx.timeout)
-    or_models = fetch_openrouter_models(blacklist, timeout=catalog_ctx.timeout)
-    # Restrict OpenRouter to providers we actually wire up in
-    # ``config/ai-providers.yaml``. Today that's just ``anthropic``; if a new
-    # provider is added there, extend ``ALLOWED_OPENROUTER_PROVIDER_PREFIXES``.
-    or_models = [
-        m for m in or_models
-        if m.get("provider") in ALLOWED_OPENROUTER_PROVIDER_PREFIXES
-    ]
-    go_models = fetch_opencode_go_models(blacklist, timeout=catalog_ctx.timeout)
+    anthropic_models: list[dict[str, Any]] = []
+    or_models: list[dict[str, Any]] = []
+    go_models: list[dict[str, Any]] = []
+    modelsdev_source_models: list[dict[str, Any]] = []
+
+    for name, source_def in iter_enabled_discovery_sources(effective_catalog):
+        adapter = source_def.get("discovery_adapter")
+        kind = source_def.get("kind")
+        adapter_key = adapter if isinstance(adapter, str) and adapter else (
+            name if kind == "discovery_adapter" else None
+        )
+
+        spec = _DISCOVERY_FETCHER_SPECS.get(str(adapter_key)) if adapter_key else None
+        if spec:
+            handler = globals().get(spec["handler"])
+            if handler is None:
+                continue
+            fetched = handler(blacklist, timeout=catalog_ctx.timeout)
+            bucket = spec.get("bucket")
+            if bucket == "anthropic":
+                anthropic_models = fetched
+            elif bucket == "go":
+                go_models = fetched
+            else:
+                # Generic discovery_adapter fetcher (e.g. openrouter-anthropic).
+                # Apply the existing allowlist to keep registry scope unchanged.
+                or_models.extend(
+                    m for m in fetched
+                    if m.get("provider") in ALLOWED_OPENROUTER_PROVIDER_PREFIXES
+                )
+            continue
+
+        if kind == "modelsdev" and not adapter and source_def.get("provider", "__missing__") is None:
+            slug = source_def.get("modelsdev_slug") or name
+            if isinstance(slug, str) and slug:
+                modelsdev_source_models.extend(
+                    _fetch_modelsdev_source_models(
+                        slug,
+                        blacklist=blacklist,
+                        include_deprecated=include_deprecated,
+                        timeout=catalog_ctx.timeout,
+                    )
+                )
+            continue
+        # google/github-copilot and other modelsdev catalog sources without a
+        # discovery fetcher remain unchanged (no new network fetcher).
+
+    # Deprecation filter (shared normalization). Applied generically; models
+    # without status are treated as not deprecated.
+    anthropic_models = _filter_deprecated_models(anthropic_models, include_deprecated=include_deprecated)
+    or_models = _filter_deprecated_models(or_models, include_deprecated=include_deprecated)
+    go_models = _filter_deprecated_models(go_models, include_deprecated=include_deprecated)
+    modelsdev_source_models = _filter_deprecated_models(
+        modelsdev_source_models, include_deprecated=include_deprecated
+    )
 
     # Prefer platform.claude.com for canonical anthropic/* ids and pricing.
     # OpenRouter is fallback for models not yet in the platform catalog
@@ -977,7 +1126,7 @@ def discover_models(
     else:
         or_models_filtered = or_models
 
-    all_models = anthropic_models + or_models_filtered + go_models + catalog_models
+    all_models = anthropic_models + or_models_filtered + go_models + modelsdev_source_models + catalog_models
 
     # Deduplicate by id, keep first occurrence. Seeding with the blacklist also
     # covers the catalog models, whose adapters do not know it.
@@ -1020,6 +1169,7 @@ def discover_models(
         f"(anthropic={len(anthropic_models)}, "
         f"openrouter-anthropic={len(or_models_filtered)}, "
         f"opencode-go={len(go_models)}, "
+        f"modelsdev-sources={len(modelsdev_source_models)}, "
         f"catalog={len(catalog_models)}, merged={len(deduped)})"
     )
     return registry
