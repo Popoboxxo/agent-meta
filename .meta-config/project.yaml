@@ -403,8 +403,14 @@ allow-committed-secrets: false
 # merely touches those fixtures. Deliberately narrow: no `tests/**` or `docs/**`
 # glob, every exemption is a value regex bound to the exact file that carries the
 # fixture, so a real credential anywhere else still blocks (fail-closed).
+# `.test_durations` is the generated pytest-split baseline: its keys are test
+# node ids, and the parametrized ids of the secret-scan tests themselves carry
+# shapes like `Bearer ...`, `password=...`, `AKIA...` -- no credentials, the file
+# is machine-generated from a CI artifact.
 security:
   secret-scan-allow:
+    paths:
+      - ".test_durations"
     patterns:
       - regex: '^secret = "sk-live-[0-9a-f]{16}$'
         paths:

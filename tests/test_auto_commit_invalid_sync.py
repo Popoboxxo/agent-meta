@@ -60,7 +60,7 @@ def test_invalid_auto_commit_keeps_stale_allowlist(tmp_path):
 def test_validate_reports_error_summary(tmp_path):
     project = _project(tmp_path, _VARIANTS["off-with-triggers"])
     _sync(project, "--init")
-    result = _sync(project, "--validate")
+    result = _sync(project, "--validate-config-only")
     assert result.returncode == 1
     out = result.stdout + result.stderr
     assert "config-audit.auto_commit" in out

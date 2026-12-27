@@ -136,7 +136,7 @@ def _validate(tmp_path, block):
         [sys.executable, str(_SYNC), "--config", str(cfg), *f], cwd=project,
         capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
     assert run("--init").returncode == 0
-    res = run("--validate")
+    res = run("--validate-config-only")
     return res.returncode, res.stdout + res.stderr
 
 

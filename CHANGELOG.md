@@ -10,6 +10,10 @@
 
 ### Changed
 - **Three documented default-on prompt exceptions (AC 64/77/88, behaviour change for projects without the new keys).** (1) The D9 generic write-verification prose in `agents/1-generic/orchestrator.md` is unconditional (AC 64); (2) the D10 §4b runtime local-delegation instructions block is on by default and carries the binding mini-task envelope/zero-write rules itself using the existing `{{LOCAL_MAX_FILES}}`/`{{ORCH_LOCAL_ON_ZERO_WRITE}}` values (AC 77); (3) the D11 unconditional `{{ORCH_SPAWN_LIMITS_BLOCK}}` and `SPAWN_COUNTS`/`SPAWN_INFLIGHT` tracker contract render for every project and the default spawn-limit matrix now clamps existing `ultra`/`max`/`preferred`/`balanced`/etc. dispatches (AC 88; `local` is new/BC-neutral). All other generated artifacts stay byte-identical without new keys. Golden/hash baselines, `standalone/` renders, topology/slimming goldens and context pins are re-pinned with the documented reason; `orchestrator` 8.22.0, `ideation` 1.16.0, `concept-specifier` 1.6.0 and `concept-architect` 1.5.0.
+- **Faster `--validate` source scan:** `check_fstring_backslash_hazard` split the whole file into
+  lines for every f-string expression (`ast.get_source_segment` does that per call). The line
+  offsets are now computed once per file; the check measured ~2.9x faster on the framework
+  checkout (18.4 s -> 6.3 s) with identical findings.
 
 ## [2.0.0-beta.19] - 2026-12-26
 
