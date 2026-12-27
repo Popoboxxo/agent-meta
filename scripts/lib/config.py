@@ -476,7 +476,13 @@ def _render_spawn_limits_block(config: dict) -> str:
             )
         else:
             total_text = f"max-total={total_value} (default)"
-        lines.append(f"- {class_name}: {parallel_text}, {total_text}")
+        # Nested under the "Effective per-class limits" parent bullet so the
+        # rendered class rows are not top-level ``- <source>:`` pool items:
+        # a doc row such as ``- preferred: max-parallel=…`` must not satisfy an
+        # anchored ``^- preferred: `` pool-line grep (e.g. scenario 109 under
+        # ``ignore-preferred: true``). The 2-space indent matches the existing
+        # nested-list style (see the §4b sub-bullets in the orchestrator template).
+        lines.append(f"  - {class_name}: {parallel_text}, {total_text}")
 
     lines.extend([
         "- Classification (single class per worker dispatch; classify before "

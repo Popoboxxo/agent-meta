@@ -609,6 +609,23 @@ Golden rebaseline log (the frozen set is edited only with a documented reason):
   digest follow (diff manifest entry in
   ``tests/fixtures/slimming-golden/README.md``).
 
+* D11 spawn-row namespace fix (2026-12-27, ``feat/local-model-routing``
+  follow-up; scenario 109 false-fail under ``ignore-preferred``): the nine
+  per-class spawn rows in the D11 block render as nested bullets
+  (``  - <class>: …``) under the "Effective per-class limits" parent so a doc
+  row such as ``- preferred: max-parallel=…`` no longer satisfies the anchored
+  top-level pool-line grep ``^- preferred: `` (the real preferred pool line is
+  correctly absent under ``ignore-preferred: true``). The orchestrator golden
+  moves by exactly the two-space indent on the 9 spawn class rows per block
+  (18 rows; the block renders in both §6 and §10); no value, prose, meta token
+  or other line changed. The compact golden and the three orchestrator
+  topology goldens take the identical indent; the 10 per-provider AC-01
+  orchestrator hashes were re-pinned via
+  ``test_ac01_render_identity.py --write``. The dispatch-form 1344 baseline
+  neutralizers and the developer-tiers §4b section fixture were regenerated in
+  the same fix round; no gate, assertion or ignore-*/D10/D11 contract was
+  weakened.
+
 The gate is network-free, writes nothing into the repository (the render target
 is a pytest ``tmp_path``) and renders the corpus once per module (~5s).
 """

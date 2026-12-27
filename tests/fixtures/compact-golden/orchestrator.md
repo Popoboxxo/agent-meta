@@ -288,15 +288,15 @@ Agent(subagent_type="<bg_agent>", prompt="<bg_task>", run_in_background=True)
 Spawn-Limits (per model class; global `orchestrator.delegation.spawn-limits`; soft token-burn protection / Convention boundary — no runtime interception, no hard quota, no config write at runtime):
 - Global max-parallel-agents ceiling: 4 (absolute parallelism ceiling; effective class max-parallel = min(global ceiling, class cap); class caps above the ceiling are allowed in config but clamped; explicit null class max-parallel = no class cap and uses the global ceiling).
 - Effective per-class limits (global project scope; missing class/key = built-in default; explicit null max-total = unlimited):
-- local: max-parallel=1 (default), max-total=1 (default)
-- free: max-parallel=4 (default), max-total=unlimited (default)
-- preferred: max-parallel=3 (default), max-total=4 (default)
-- nano: max-parallel=4 (default), max-total=unlimited (default)
-- fast: max-parallel=4 (default), max-total=unlimited (default)
-- balanced: max-parallel=3 (default), max-total=4 (default)
-- powerful: max-parallel=1 (default), max-total=2 (default)
-- max: max-parallel=1 (default), max-total=1 (default)
-- ultra: max-parallel=1 (default), max-total=1 (default)
+  - local: max-parallel=1 (default), max-total=1 (default)
+  - free: max-parallel=4 (default), max-total=unlimited (default)
+  - preferred: max-parallel=3 (default), max-total=4 (default)
+  - nano: max-parallel=4 (default), max-total=unlimited (default)
+  - fast: max-parallel=4 (default), max-total=unlimited (default)
+  - balanced: max-parallel=3 (default), max-total=4 (default)
+  - powerful: max-parallel=1 (default), max-total=2 (default)
+  - max: max-parallel=1 (default), max-total=1 (default)
+  - ultra: max-parallel=1 (default), max-total=1 (default)
 - Classification (single class per worker dispatch; classify before dispatch): explicit local path (local-workers, model: local / model-override-all.<P>: local, allowed dynamic local policy pick, D10 runtime local instruction with local model/source, source="local") -> local; else source pool free -> preferred -> local (source wins over tier; a preferred model mapped to the powerful tier -> preferred); else tier class/token alias (haiku -> fast, sonnet -> balanced, opus -> powerful) or highest-cost mapped tier (ultra > max > powerful > balanced > fast > nano); unclassified -> balanced (never exempt). Input precedence: source="local"/local token first, else model ID; role only resolves static worker paths; a configured dynamic local-delegation policy alone never yields local.
 - Scope: worker dispatches only. The orchestrator spawn `main_chat -> orchestrator` is NOT a SPAWN_COUNTS entry and is never limit-checked (classification for role="orchestrator" is informational only). Every worker dispatch counts, including retries, re-dispatches and D9 escalate dispatches under the target model's class; D3/D8/D10 local dispatches count under `local`.
 - Assignment: one assignment = one orchestrator run from the user request to the final answer across all waves/turns/barriers; counters survive turns/resume of the same assignment and reset only on a new user assignment (new user request/session).
@@ -458,15 +458,15 @@ After 2 failures on the same intent → ask user for clarification.
 Spawn-Limits (per model class; global `orchestrator.delegation.spawn-limits`; soft token-burn protection / Convention boundary — no runtime interception, no hard quota, no config write at runtime):
 - Global max-parallel-agents ceiling: 4 (absolute parallelism ceiling; effective class max-parallel = min(global ceiling, class cap); class caps above the ceiling are allowed in config but clamped; explicit null class max-parallel = no class cap and uses the global ceiling).
 - Effective per-class limits (global project scope; missing class/key = built-in default; explicit null max-total = unlimited):
-- local: max-parallel=1 (default), max-total=1 (default)
-- free: max-parallel=4 (default), max-total=unlimited (default)
-- preferred: max-parallel=3 (default), max-total=4 (default)
-- nano: max-parallel=4 (default), max-total=unlimited (default)
-- fast: max-parallel=4 (default), max-total=unlimited (default)
-- balanced: max-parallel=3 (default), max-total=4 (default)
-- powerful: max-parallel=1 (default), max-total=2 (default)
-- max: max-parallel=1 (default), max-total=1 (default)
-- ultra: max-parallel=1 (default), max-total=1 (default)
+  - local: max-parallel=1 (default), max-total=1 (default)
+  - free: max-parallel=4 (default), max-total=unlimited (default)
+  - preferred: max-parallel=3 (default), max-total=4 (default)
+  - nano: max-parallel=4 (default), max-total=unlimited (default)
+  - fast: max-parallel=4 (default), max-total=unlimited (default)
+  - balanced: max-parallel=3 (default), max-total=4 (default)
+  - powerful: max-parallel=1 (default), max-total=2 (default)
+  - max: max-parallel=1 (default), max-total=1 (default)
+  - ultra: max-parallel=1 (default), max-total=1 (default)
 - Classification (single class per worker dispatch; classify before dispatch): explicit local path (local-workers, model: local / model-override-all.<P>: local, allowed dynamic local policy pick, D10 runtime local instruction with local model/source, source="local") -> local; else source pool free -> preferred -> local (source wins over tier; a preferred model mapped to the powerful tier -> preferred); else tier class/token alias (haiku -> fast, sonnet -> balanced, opus -> powerful) or highest-cost mapped tier (ultra > max > powerful > balanced > fast > nano); unclassified -> balanced (never exempt). Input precedence: source="local"/local token first, else model ID; role only resolves static worker paths; a configured dynamic local-delegation policy alone never yields local.
 - Scope: worker dispatches only. The orchestrator spawn `main_chat -> orchestrator` is NOT a SPAWN_COUNTS entry and is never limit-checked (classification for role="orchestrator" is informational only). Every worker dispatch counts, including retries, re-dispatches and D9 escalate dispatches under the target model's class; D3/D8/D10 local dispatches count under `local`.
 - Assignment: one assignment = one orchestrator run from the user request to the final answer across all waves/turns/barriers; counters survive turns/resume of the same assignment and reset only on a new user assignment (new user request/session).

@@ -106,9 +106,12 @@ def _max_parallel_errors(config):
 def _class_lines(block: str) -> dict:
     lines = {}
     for line in block.splitlines():
-        if not line.startswith("- "):
+        # Spawn class rows are nested bullets (``  - <class>: …``) under the
+        # "Effective per-class limits" parent bullet; tolerate leading indent.
+        stripped = line.lstrip()
+        if not stripped.startswith("- "):
             continue
-        head = line[2:].split(": ", 1)[0]
+        head = stripped[2:].split(": ", 1)[0]
         if head in _ALL_CLASSES:
             lines[head] = line
     return lines
