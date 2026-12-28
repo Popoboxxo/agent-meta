@@ -4853,7 +4853,10 @@ def _build_core_variables(
     # outside the per-role overlay (e.g. standalone/skill rendering). The
     # role-aware values are resolved later in agent_sync.sync_agents_for_provider
     # from `_AUTO_COMMIT_RESOLVED` (issue #767).
-    variables["AUTO_COMMIT_BLOCK"] = render_auto_commit_block(_auto_commit_resolved)
+    from .secret_scan import scan_command as _scan_command
+    variables["AUTO_COMMIT_BLOCK"] = render_auto_commit_block(
+        _auto_commit_resolved, command=_scan_command(agent_meta_root, project_root))
+
     variables["_AUTO_COMMIT_RESOLVED"] = _auto_commit_resolved
     # PROJECT_GOAL: fall back to the project description when not set explicitly
     if not variables.get("PROJECT_GOAL") and variables.get("PROJECT_DESCRIPTION"):

@@ -397,3 +397,53 @@ def test_hook_has_no_extracted_inline_python_and_has_version_changelog():
     assert not re.search(r"hook_push_arg_parser_py\s*;\s*hook_shell_scan_py", source)
     for filename in _MODULES:
         assert source.count("$SCRIPT_DIR/lib/" + filename) == 1
+
+
+@pytest.mark.parametrize(
+    "command,expected",
+    [
+        ('for x in "git push origin main"; do echo "$x"; done', "none\n"),
+        ("for x in \"echo hi; git push origin main\"; do echo \"$x\"; done", "none\n"),
+        ('select x in "git push origin main"; do echo "$x"; done', "none\n"),
+        ("for x in \"a; git push origin main; b\"; do echo ok; done", "none\n"),
+    ],
+)
+def test_quoted_push_in_for_select_wordlist_is_not_classified_as_push(command, expected):
+    module = _load_module("hook_dod_push_classify.py")
+    assert _call(module, ["main", "feat/x", "main master"], command) == (0, expected, "")
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        'for r in origin; do git push "$r" main; done',
+        'for r in origin; do git push origin main; done',
+        'select x in a b; do git push origin main; done',
+    ],
+)
+def test_real_push_inside_for_select_body_still_blocked(command):
+    module = _load_module("hook_dod_push_classify.py")
+    rc, out, err = _call(module, ["main", "feat/x", "main master"], command)
+    assert rc == 0
+    assert out.startswith("block ") or out.startswith("onbranch ")
+
+
+def test_tag_branch_name_collision_is_not_tag_only(tmp_path, monkeypatch):
+    repo = _init_repo(tmp_path / "repo", "feat/x")
+    # same name exists as both tag and branch -> ambiguous, must not be tag-only
+    subprocess.run(["git", "branch", "v1.0.0"], cwd=str(repo), capture_output=True, text=True, check=True)
+    monkeypatch.chdir(repo)
+    module = _load_module("hook_dod_push_classify.py")
+    rc, out, err = _call(module, ["main", "feat/x", "main master"], "git push origin v1.0.0")
+    assert rc == 0
+    assert out != "tag\n"
+
+
+def test_explicit_tag_keyword_still_tag_only_on_name_collision(tmp_path, monkeypatch):
+    repo = _init_repo(tmp_path / "repo", "feat/x")
+    subprocess.run(["git", "branch", "v1.0.0"], cwd=str(repo), capture_output=True, text=True, check=True)
+    monkeypatch.chdir(repo)
+    module = _load_module("hook_dod_push_classify.py")
+    rc, out, err = _call(module, ["main", "feat/x", "main master"], "git push origin tag v1.0.0")
+    assert rc == 0
+    assert out == "tag\n"

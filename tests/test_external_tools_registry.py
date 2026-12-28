@@ -989,3 +989,32 @@ def test_no_rules_provider_logs_note_only(tmp_path):
     assert not list(tmp_path.rglob("external-tools-drift.md"))
     assert any("only in sync.log" in info for info in log.infos)
     assert len(log.warnings) == 1
+
+def test_scan_injection_drift_clean_when_mcp_server_injection_declared(tmp_path):
+    from scripts.lib.external_tools import scan_injection_drift
+    agent_meta_root = tmp_path / "agent-meta"
+    project_root = tmp_path / "project"
+    _write(
+        agent_meta_root / "config" / "plugin-catalog.yaml",
+        yaml.dump({
+            "version": "1.0.0",
+            "plugins": {
+                "my-mcp": {
+                    "kind": "mcp-server",
+                    "description": "d",
+                    "permitted-injections": [{"kind": "skill", "name": "my-mcp"}],
+                }
+            },
+        }),
+    )
+    skills_dir = project_root / ".claude" / "skills" / "my-mcp"
+    skills_dir.mkdir(parents=True)
+    (skills_dir / "SKILL.md").write_text("x", encoding="utf-8")
+
+    provider_config = {"Claude": {
+        "skills_dir": ".claude/skills", "hooks_dir": ".claude/hooks",
+        "rules_dir": ".claude/rules", "agents_dir": ".claude/agents",
+    }}
+    config = {"mcp-servers": ["my-mcp"]}
+    findings = scan_injection_drift(agent_meta_root, project_root, config, provider_config)
+    assert findings["Claude"] == []

@@ -268,8 +268,16 @@ def test_nested_project_prose_names_the_manual_scan(tmp_path):
     _, sub = _parent_with_hook_and_subproject(tmp_path)
     variables, _ = build_variables(dict(_COMMIT_CONFIG), _REPO_ROOT, sub)
     block = variables["AUTO_COMMIT_BLOCK"]
-    assert secret_scan.SCAN_COMMAND in block
+    assert "python3 .agent-meta/scripts/sync.py --scan-staged" in block
     assert "hook runs" not in block
+
+
+def test_scan_command_framework_vs_consumer(tmp_path):
+    root = tmp_path / "proj"
+    assert secret_scan.scan_command(root, root) == "python3 scripts/sync.py --scan-staged"
+    assert secret_scan.scan_command(root / ".agent-meta", root) == "python3 .agent-meta/scripts/sync.py --scan-staged"
+    # external/unknown layout falls back to stable consumer default
+    assert secret_scan.scan_command(tmp_path / "elsewhere" / "agent-meta", root) == "python3 .agent-meta/scripts/sync.py --scan-staged"
 
 
 # --------------------------------------------------------------------------- #
