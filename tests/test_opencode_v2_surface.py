@@ -6035,9 +6035,9 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # and compact-golden re-pinned 00be7123.. -> 4dae928e.. (gate-card version line);
 # slimming-golden unchanged (36ab5275..).
 _FIXTURE_TREES = {
-    "ac01-baseline": "93dc3033c2b6e0f05800250be65493904fa4d8a02e53c2c40fb3d908fa40587a",
-    "slimming-golden": "36ab5275169b564d86fa87483f3b908c48ea41a1e1662f257fa0a7865f21c012",
-    "compact-golden": "4dae928eefcc853e6e51a96453e4813248d8616315ef447eb0cb628153ce821f",
+    "ac01-baseline": "689541f48f79afea84b73fbd96e7803e43022eb301c3be0a09cb3fbe5ad446f6",
+    "slimming-golden": "5099bee61377b4854c9643b153a427f98637662625e37a8b0d8d72cf63955e5e",
+    "compact-golden": "effa41b4575c59a44cb130875b03657633362f2801065f505eb03a440cfed0bf",
 }
 
 

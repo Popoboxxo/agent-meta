@@ -333,6 +333,7 @@ Mapping onto `task-spec-v1` (no new schema): `t` = TASK line, `ctx` = CONTEXT, `
 
 ## 7. BARRIER protocol
 BARRIER() collects ALL results from the report stream. Reports arrive later as worker reports/wake-ups — later messages, not the tool response of the dispatch call. Never fabricate a result, never paraphrase an outcome that has not arrived. "Wait" does not mean pause — it means process reports as they arrive.
+
 1. Capture each worker report as it arrives
 2. Wrap it verbatim: `||| agent=<name> result_key=<key> status=<status> |||` (wrapper emitted by `scripts/lib/orchestration.py:render_barrier_result`; `status ∈ success | failed | timeout`)
 3. "[N] agents completed" only after N distinct terminal worker reports — the count is derived, never assumed
