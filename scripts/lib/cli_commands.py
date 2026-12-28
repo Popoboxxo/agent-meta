@@ -730,6 +730,9 @@ def handle_scan_staged() -> int:
 
     if any_findings:
         print("Secret scan FAILED -- see findings above. Do not commit.")
+        print("Hint: to allow a false positive, add a scoped exception under "
+              "security.secret-scan-allow in .meta-config/project.yaml "
+              "(requires user approval).")
         return 1
     print("Secret scan passed -- no findings in staged files.")
     return 0

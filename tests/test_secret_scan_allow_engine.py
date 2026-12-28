@@ -226,3 +226,77 @@ def test_task_2_overlay_is_never_read(tmp_path):
         "security:\n  secret-scan-allow:\n    paths: ['docs/**']\n", encoding="utf-8")
     config = allow.load_allow_config(tmp_path)
     assert allow.normalize_allow_config(config) == allow.AllowRules()
+
+
+# --------------------------------------------------------------------------- #
+# #1729 -- // and /* */ comment leaders + pragma-paths scope                  #
+# --------------------------------------------------------------------------- #
+
+def test_task_1729_line_pragma_slash_slash_leader():
+    line = f'AWS_KEY = "{_token()}"  // secret-scan: allow'
+    assert allow.line_pragma_allows(line, line.index("//") - 2) is True
+
+
+def test_task_1729_line_pragma_block_comment_leader():
+    line = f'AWS_KEY = "{_token()}"  /* secret-scan: allow */'
+    assert allow.line_pragma_allows(line, line.index("/*") - 2) is True
+
+
+def test_task_1729_file_pragma_slash_slash_leader():
+    assert allow.file_pragma_in_head("// secret-scan: allow-file\nvalue = 1\n") is True
+
+
+def test_task_1729_file_pragma_block_comment_leader():
+    assert allow.file_pragma_in_head("/* secret-scan: allow-file */\nvalue = 1\n") is True
+
+
+def test_task_1729_pragmas_in_scope_via_pragma_paths():
+    rules = _rules({"pragma-paths": ["tests/fixtures/**"]})
+    # pragma-paths enables pragmas but does NOT suppress by path.
+    assert allow.pragmas_in_scope("tests/fixtures/a.py", rules) is True
+    assert allow.path_allowed("tests/fixtures/a.py", rules) is None
+    assert allow.pragmas_in_scope("src/app.py", rules) is False
+
+
+def test_task_1729_slash_slash_pragma_ignored_outside_scope():
+    # The line pragma text is recognized, but scope is the caller's job.
+    line = f'AWS_KEY = "{_token()}"  // secret-scan: allow'
+    assert allow.line_pragma_allows(line, line.index("//") - 2) is True
+    rules = _rules({"pragma-paths": ["tests/fixtures/**"]})
+    assert allow.pragmas_in_scope("src/app.py", rules) is False
+
+
+def test_task_1729_slash_slash_pragma_works_in_pragma_paths_and_ignored_elsewhere(tmp_path):
+    _init_repo(tmp_path)
+    # Config: pragma-paths enables pragmas only under tests/fixtures/
+    (tmp_path / ".meta-config").mkdir()
+    (tmp_path / ".meta-config" / "project.yaml").write_text(
+        "security:\n  secret-scan-allow:\n    pragma-paths: ['tests/fixtures/**']\n",
+        encoding="utf-8",
+    )
+    token = "Bearer " + "tok_" + "live_" + "ABCDEFGHIJKLMNOP"  # literal
+
+    # Inside pragma-paths: // pragma suppresses the finding.
+    allowed = tmp_path / "tests" / "fixtures" / "a.ts"
+    allowed.parent.mkdir(parents=True, exist_ok=True)
+    allowed.write_text(f'const h = "{token}"; // secret-scan: allow\n', encoding="utf-8")
+    subprocess.run(["git", "add", "tests/fixtures/a.ts"], cwd=tmp_path, check=True)
+
+    # Outside pragma-paths: same // pragma is ignored, finding blocks.
+    blocked = tmp_path / "src" / "a.ts"
+    blocked.parent.mkdir(parents=True, exist_ok=True)
+    blocked.write_text(f'const h = "{token}"; // secret-scan: allow\n', encoding="utf-8")
+    subprocess.run(["git", "add", "src/a.ts"], cwd=tmp_path, check=True)
+
+    repo_root = Path(__file__).resolve().parent.parent
+    result = subprocess.run(
+        [sys.executable, str(repo_root / "scripts" / "sync.py"), "--scan-staged"],
+        cwd=tmp_path, capture_output=True, text=True,
+    )
+    assert result.returncode == 1
+    # The blocked file is reported.
+    assert "src/a.ts" in (result.stdout + result.stderr)
+    # The allowed file is NOT reported as a blocking finding.
+    assert "tests/fixtures/a.ts:1:" not in result.stdout
+    # Suppression counter mentions pragma.
+    assert "pragma=1" in result.stdout

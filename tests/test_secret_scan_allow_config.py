@@ -173,3 +173,27 @@ def test_task_3_validate_clean_without_block(tmp_path):
     result = _sync(project, "--validate")
     assert result.returncode == 0, result.stdout + result.stderr
     assert "secret-scan-allow" not in result.stdout + result.stderr
+
+
+def test_task_1729_pragma_paths_validated_like_paths():
+    # bad glob rejected
+    violations = allow.allow_config_violations(_config({"pragma-paths": ["**"]}))
+    assert violations
+    assert any("pragma-paths" in v for v in violations)
+    # protected path rejected
+    violations = allow.allow_config_violations(
+        _config({"pragma-paths": ["scripts/lib/secrets.py"]}))
+    assert violations and "protected path" in violations[0]
+    # valid pragma-paths accepted
+    assert allow.allow_config_violations(
+        _config({"pragma-paths": ["tests/fixtures/**"]})) == []
+
+
+def test_task_1729_pragma_paths_only_block_is_effective():
+    config = _config({"pragma-paths": ["tests/fixtures/**"]})
+    rules = allow.normalize_allow_config(config)
+    assert rules  # not empty
+    assert rules.pragma_paths == ("tests/fixtures/**",)
+    assert rules.paths == ()
+    # no "no effective entries" warning
+    assert allow.allow_config_warnings(config) == []

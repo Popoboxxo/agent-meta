@@ -75,7 +75,7 @@ CONFIG_REL_PATH = Path(".meta-config") / "project.yaml"
 #: A repository with a slow index must not hang the pre-commit hook.
 _STAGED_READ_TIMEOUT = 15
 
-_BLOCK_KEYS = ("paths", "patterns")
+_BLOCK_KEYS = ("paths", "patterns", "pragma-paths")
 _PATTERN_KEYS = ("regex", "paths", "reason")
 _PREFIX = ".".join(ALLOW_KEY) + "."
 
@@ -86,15 +86,16 @@ _REGEX_SPECIAL = frozenset("\\^$.|?*+()[]{}")
 def _pragma_pattern(token: str) -> "re.Pattern[str]":
     """Compile the textual matcher for one pragma token (F-06).
 
-    ``#`` at line start (whitespace only before it) or after whitespace, then
-    the exact case-sensitive token; a single whitespace run inside the token is
-    flexible and free text after it is ignored. The negative lookahead keeps
-    ``allow`` from being read out of ``allow-file``. The tokens live in
-    :data:`PRAGMA_LINE`/:data:`PRAGMA_FILE` -- one source of truth, no second
-    copy of the strings inside the pattern.
+    A comment leader (``#``, ``//`` or ``/*``) at line start (whitespace only
+    before it) or after whitespace, then the exact case-sensitive token; a
+    single whitespace run inside the token is flexible and free text after it
+    is ignored. The negative lookahead keeps ``allow`` from being read out of
+    ``allow-file``. The tokens live in :data:`PRAGMA_LINE`/:data:`PRAGMA_FILE`
+    -- one source of truth, no second copy of the strings inside the pattern.
     """
     body = r"\s*".join(re.escape(part) for part in token.split())
-    return re.compile(r"(?:^|(?<=\s))#\s*" + body + r"(?![\w-])")
+    leader = r"(?:#|//|/\*)"
+    return re.compile(r"(?:^|(?<=\s))" + leader + r"\s*" + body + r"(?![\w-])")
 
 
 _LINE_PRAGMA_RE = _pragma_pattern(PRAGMA_LINE)
@@ -114,9 +115,10 @@ class AllowRules(NamedTuple):
 
     paths: tuple[str, ...] = ()
     patterns: tuple[AllowPattern, ...] = ()
+    pragma_paths: tuple[str, ...] = ()
 
     def __bool__(self) -> bool:
-        return bool(self.paths or self.patterns)
+        return bool(self.paths or self.patterns or self.pragma_paths)
 
 
 # --------------------------------------------------------------------------- #
@@ -321,6 +323,11 @@ def _resolve(config: Any) -> tuple[list[str], AllowRules]:
         raw_paths = []
     errors.extend(_path_list_errors(raw_paths, "paths"))
 
+    raw_pragma_paths = block.get("pragma-paths", [])
+    if raw_pragma_paths is None:
+        raw_pragma_paths = []
+    errors.extend(_path_list_errors(raw_pragma_paths, "pragma-paths"))
+
     raw_patterns = block.get("patterns", [])
     if raw_patterns is None:
         raw_patterns = []
@@ -344,6 +351,7 @@ def _resolve(config: Any) -> tuple[list[str], AllowRules]:
             )
             for entry in raw_patterns
         ),
+        pragma_paths=tuple(raw_pragma_paths),
     )
     return [], rules
 
@@ -443,11 +451,16 @@ def pragmas_in_scope(rel_path: str, rules: AllowRules) -> bool:
 
     A pragma is self-service text: whoever writes the line can add it. Honoring
     it in an undeclared path would reopen exactly the global exemption channel
-    this module exists to avoid, so a pragma only counts inside a path that at
-    least one declared ``paths`` glob already covers -- the "only declared
-    paths" rule stays binding, pragmas can never widen it.
+    this module exists to avoid, so a pragma only counts inside a path that a
+    declared ``paths`` or ``pragma-paths`` glob already covers -- the "only
+    declared paths" rule stays binding, pragmas can never widen it.
     """
-    return path_allowed(rel_path, rules) is not None
+    if path_allowed(rel_path, rules) is not None:
+        return True
+    if not rules or not rules.pragma_paths:
+        return False
+    normalized = _normalize_rel_path(rel_path)
+    return any(_matches_glob(pattern, normalized) for pattern in rules.pragma_paths)
 
 
 def file_pragma_in_head(text: str) -> bool:
