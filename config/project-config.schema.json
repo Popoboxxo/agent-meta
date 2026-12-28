@@ -656,10 +656,10 @@
     },
     "provider-tier-overrides": {
       "type": "object",
-      "description": "Override the resolved tier per role for a specific provider. Keys are provider names (Claude, Gemini, Opencode, Continue, Copilot, Mammouth). Values are objects mapping role → tier name or model-id string.",
+      "description": "Override the resolved model for a specific provider tier. Keys are provider names (Claude, Gemini, Opencode, Continue, Copilot, Mammouth). Values are objects mapping tier name (nano, fast, balanced, powerful, max, ultra) to a resolved model-id string. For role-to-model overrides use model-overrides.<Provider>.<role> (or flat model-overrides.<role> for Claude).",
       "additionalProperties": {
         "type": "object",
-        "description": "Role-to-tier overrides for this provider. Value is a tier name or a raw model-id string.",
+        "description": "Tier-to-model-id overrides for this provider. Key is a tier name (nano, fast, balanced, powerful, max, ultra); value is the resolved model-id string for that tier.",
         "additionalProperties": {
           "type": "string"
         }

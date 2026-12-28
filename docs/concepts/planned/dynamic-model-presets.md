@@ -64,7 +64,7 @@ role-defaults.yaml
 1. **`base_tier`** — aus `config/role-defaults.yaml` für die jeweilige Rolle.
 2. **SE-Upgrade** — wenn `se-focus: true` und Rolle ist eine SE-Rolle → Tier um eine Stufe erhöhen (nano→fast, fast→balanced, balanced→powerful, powerful→max, max→max).
 3. **Preset-Mapping** — `config/tier-presets.yaml` wird mit dem aktiven Preset (`tier-preset`) nachgeschlagen. Der `effective_tier` wird auf den im Preset definierten Tier gemappt.
-4. **`provider-tier-overrides`** — projektspezifische Overrides in `.meta-config/project.yaml` unter `provider-tier-overrides.<Provider>.<role>` überschreiben den Preset-Tier für einzelne Rollen.
+4. **`provider-tier-overrides`** — projektspezifische Overrides in `.meta-config/project.yaml` unter `provider-tier-overrides.<Provider>.<tier>` überschreiben das aufgelöste Modell für einen Tier (`nano/fast/balanced/powerful/max/ultra`), Wert ist eine konkrete Modell-ID. Rollen-spezifische Modell-Overrides gehören nach `model-overrides.<Provider>.<role>` (bzw. flaches `model-overrides.<role>` für Claude).
 5. **`_resolve_tier_to_model()`** — der resultierende Tier wird über `config/ai-providers.yaml` → `model-tiers` auf das konkrete Modell aufgelöst.
 
 ### Modell-Registry — nur für das Pricing Dashboard
@@ -114,8 +114,8 @@ Das System kann Modelle dynamisch erfassen und in der Registry speichern.
 tier-preset: Normal          # Eines von: Cheap | Normal | Advanced | Expensive | Expensive as Hell
 se-focus: true               # Optional: SE-Rollen um eine Tier-Stufe hochstufen
 
-provider-tier-overrides:     # Optional: Einzelne Rollen gezielt übersteuern
+provider-tier-overrides:     # Optional: Modell pro Tier gezielt übersteuern (Tier → Modell-ID)
   Claude:
-    orchestrator: powerful
-    junior-developer: nano
+    powerful: claude-opus-5-20251101
+    balanced: claude-sonnet-5-5
 ```
