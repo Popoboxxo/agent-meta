@@ -25,6 +25,7 @@ from .io import write_checked
 from .log import SyncLog
 from .registry_query import (
     load_external_tools_registry,
+    load_mcp_registry,
     resolve_active_external_tools,
     resolve_active_mcp_servers,
 )
@@ -348,6 +349,7 @@ def scan_injection_drift(
     registry = load_external_tools_registry(agent_meta_root, config, project_root)
     active_tools = resolve_active_external_tools(config, agent_meta_root, project_root, registry=registry)
     active_mcp = set(resolve_active_mcp_servers(config, agent_meta_root, project_root))
+    mcp_registry = load_mcp_registry(agent_meta_root, config, project_root)
 
     findings_by_provider: dict[str, list[dict]] = {}
 
@@ -371,6 +373,14 @@ def scan_injection_drift(
         permitted_root_extra: set[Path] = set()  # kind: config/other
         for tool_name in active_tools:
             for entry in registry.get(tool_name, {}).get("permitted-injections", []):
+                resolved = resolve_injection_path(entry, pc, project_root)
+                if entry["kind"] in permitted_by_kind:
+                    permitted_by_kind[entry["kind"]].add(resolved)
+                else:
+                    permitted_root_extra.add(resolved)
+
+        for server_name in active_mcp:
+            for entry in mcp_registry.get(server_name, {}).get("permitted-injections", []):
                 resolved = resolve_injection_path(entry, pc, project_root)
                 if entry["kind"] in permitted_by_kind:
                     permitted_by_kind[entry["kind"]].add(resolved)
