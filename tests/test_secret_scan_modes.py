@@ -408,6 +408,55 @@ def test_hook_installed_from_a_linked_worktree_has_no_absolute_path(tmp_path):
     assert str(worktree) not in body
 
 
+@pytest.mark.parametrize("mode", ["manual", "off"])
+def test_linked_worktree_does_not_remove_shared_ours_hook(tmp_path, mode):
+    _init_repo(tmp_path)
+    (tmp_path / "a.txt").write_text("x\n", encoding="utf-8")
+    _git(tmp_path, "add", "a.txt")
+    assert _git(tmp_path, "commit", "-m", "init").returncode == 0
+
+    worktree = tmp_path / "wt"
+    added = _git(tmp_path, "worktree", "add", str(worktree), "-b", "wt-branch")
+    assert added.returncode == 0, added.stderr
+
+    assert secret_scan.install_commit_hook(
+        tmp_path, _REPO_ROOT, "commit", sys.executable) == "installed"
+    target = secret_scan.hook_target(tmp_path)
+    assert target is not None
+    before = target.read_bytes()
+
+    assert secret_scan.install_commit_hook(
+        worktree, _REPO_ROOT, mode, sys.executable) == "skipped-shared-worktree"
+    assert target.exists()
+    assert target.read_bytes() == before
+
+
+@pytest.mark.parametrize("mode", ["manual", "off"])
+def test_linked_worktree_sync_stage_warns_and_keeps_shared_hook(tmp_path, mode):
+    _init_repo(tmp_path)
+    (tmp_path / "a.txt").write_text("x\n", encoding="utf-8")
+    _git(tmp_path, "add", "a.txt")
+    assert _git(tmp_path, "commit", "-m", "init").returncode == 0
+    worktree = tmp_path / "wt"
+    assert _git(tmp_path, "worktree", "add", str(worktree), "-b", "wt-branch").returncode == 0
+
+    assert secret_scan.install_commit_hook(
+        tmp_path, _REPO_ROOT, "commit", sys.executable) == "installed"
+    target = secret_scan.hook_target(tmp_path)
+    before = target.read_bytes()
+
+    config = {"auto_commit": {"secret_scan_mode": mode}}
+    log = SyncLog()
+    _sync_stage_secret_scan_hook(_REPO_ROOT, worktree, config, SimpleNamespace(), log)
+
+    assert target.read_bytes() == before
+    warnings = [w for w in log.warnings if "secret-scan" in w]
+    assert len(warnings) == 1
+    assert "linked worktree" in warnings[0]
+    assert "main checkout" in warnings[0]
+    assert str(target) in warnings[0]
+
+
 # --------------------------------------------------------------------------- #
 # Real commit behaviour (synthetic key only)                                  #
 # --------------------------------------------------------------------------- #

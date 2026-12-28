@@ -2708,6 +2708,13 @@ def _sync_stage_secret_scan_hook(agent_meta_root, project_root, config, args, lo
             f"not modified; integrate '{command}' into the target hook manually or "
             "set auto_commit.secret_scan_mode: off"
         )
+    elif action == "skipped-shared-worktree":
+        target = hook_target(project_root)
+        log.warning(
+            "secret-scan: linked worktree shares the pre-commit hook "
+            f"({target}) with the main checkout; the hook was not removed. "
+            "Run sync in the main checkout to change the shared hook."
+        )
     elif action == "skipped" and mode == "commit":
         scope = repo_scope(project_root)
         if scope == "nested":
