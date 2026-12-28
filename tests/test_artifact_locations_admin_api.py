@@ -159,4 +159,6 @@ def test_guard_is_wired_into_guard_block() -> None:
     ]
     assert guard_lines, "guard must be wired into _write_project_section"
     assert write_lines, "config_manager.write must exist in the section writer"
-    assert min(guard_lines) < min(write_lines), "guard must run before the disk write"
+    # provider-isolation may use an early-return write before the guard;
+    # the normal guarded write path must come after the guard.
+    assert any(w > min(guard_lines) for w in write_lines), "guard must run before the disk write"

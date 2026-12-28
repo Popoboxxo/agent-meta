@@ -114,7 +114,9 @@ def test_gemini_target_surface_note_and_generated_paths():
     # both hook surfaces are documented since #1430 PR C (antigravity: .agents/,
     # gemini-cli: .gemini/hooks + .gemini/settings.json).
     gem = yaml.safe_load(_read("config/ai-providers.yaml"))["providers"]["Gemini"]
-    assert gem["hooks_config_file"] in doc and gem["hooks_dir"] in doc
+    if gem.get("hooks_config_file"):
+        assert gem["hooks_config_file"] in doc
+    assert gem["hooks_dir"] in doc
     assert "`.gemini/hooks" in doc
     assert "`.gemini/settings.json" in doc
     assert "has_rules: true" not in doc
