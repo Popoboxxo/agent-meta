@@ -1253,7 +1253,7 @@ class FleetHTTPServer(ThreadingHTTPServer):
         """Return unknown source names referenced by project model-catalog config."""
         if not isinstance(project_config, dict):
             return []
-        block = project_config.get("model-catalog")
+        block = project_config.get("model-catalog")  # runtime-reader:model-catalog
         if not isinstance(block, dict):
             return []
         fw = framework if isinstance(framework, dict) else load_framework_model_sources(self.agent_meta_root)

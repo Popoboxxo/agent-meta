@@ -911,7 +911,7 @@ def test_project_writable_sections_includes_hotload_optin():
 
 
 def test_modelsdev_slug_facade_is_derived_from_registry():
-    """The facade is derived from ``modelsdev-slug`` — no hardcoded provider map."""
+    """The facade is derived from ``modelsdev-slug`` plus source-only data sources."""
     document = yaml.safe_load(
         (_PROJECT_ROOT / "config" / "ai-providers.yaml").read_text(encoding="utf-8")
     )
@@ -920,6 +920,7 @@ def test_modelsdev_slug_facade_is_derived_from_registry():
         for name, conf in document["providers"].items()
         if isinstance(conf, dict) and conf.get("modelsdev-slug")
     }
+    expected.update(admin_server.SOURCE_ONLY_MODELSDEV_SLUGS)
     assert admin_server.PROVIDER_MODELSDEV_SLUGS == expected
     assert "Opencode" in expected
 
