@@ -558,7 +558,9 @@ def run_checks(
         if project_root is not None and config is not None:
             findings += check_family(
                 root, project_root=project_root, config=config)
-        findings += _changelog_checks(root)
+        # Changelog (framework self-check only; consumers cannot fix framework changelog)
+        if project_root is None or Path(project_root).resolve() == Path(root).resolve():
+            findings += _changelog_checks(root)
 
     return findings
 
