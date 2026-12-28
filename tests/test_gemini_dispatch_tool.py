@@ -89,8 +89,9 @@ def _tools(project: Path, agents_dir: str, role: str) -> list:
 def test_antigravity_orchestrator_gets_the_dispatch_tool(projects):
     tools = _tools(projects["antigravity"], ".agents/agents", "orchestrator")
     assert tools.count(_DISPATCH) == 1
-    # The injected name keeps the order of the template tools (appended last).
-    assert tools[-1] == _DISPATCH
+    # The dispatch tool is injected for the primary role. Other native agent
+    # tools from the capability (e.g. send_message) may also be present.
+    assert _DISPATCH in tools
 
 
 def test_antigravity_non_primary_roles_get_no_dispatch_tool(projects):

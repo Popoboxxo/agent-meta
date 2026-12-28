@@ -214,9 +214,12 @@ def test_kimicode_tools_kept_and_validated_against_whitelist() -> None:
     assert "tools:" in fm
     assert "- Read" in fm
     assert "- Agent" in fm
-    # validation ran against the real kimicode whitelist: TodoWrite is on
-    # the kimicode-silent list → dropped-by-design INFO note
-    assert any("TodoWrite" in i and "not supported" in i for i in log.infos)
+    # TodoWrite has an explicit surface mapping (TodoWrite -> TodoList), so it
+    # is rescued from the silent-drop list and mapped (not reported as
+    # "not supported").
+    assert "- TodoList" in fm
+    assert "- TodoWrite" not in fm
+    assert not any("TodoWrite" in i and "not supported" in i for i in log.infos)
 
 
 def test_kimicode_claude_lines_stripped_body_intact() -> None:

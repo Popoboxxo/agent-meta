@@ -38,12 +38,15 @@ CHECK_ID = "config.unknown-key"
 # ``ALLOW_KEY``) are Python-validated. Without an entry here the self-hosted
 # ``security.secret-scan-allow`` block raises a false ``config.unknown-key``.
 _LEGACY_KNOWN_KEYS = frozenset({
+    "critical-rules-footer",
     "mcp",
+    "pathRules",
     "provider-deactivation",
     "se-export",
     "security",
     "systems-engineering",
     "test-repo",
+    "xml-section-wrapping",
 })
 
 
