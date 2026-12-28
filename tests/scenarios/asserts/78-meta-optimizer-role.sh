@@ -7,8 +7,9 @@
 # agent-meta checkout path. The harness has already run dry-run + real sync +
 # --validate. This scenario proves the generated `meta-optimizer`:
 #   1. is generated at all for every active provider,
-#   2. has ONLY Read/Glob/Grep/TodoWrite in the Claude tools frontmatter
-#      (no Bash/Write/Edit/Agent) and `edit: deny` in the Opencode permission,
+#   2. has ONLY Read/Glob/Grep in the Claude tools frontmatter
+#      (TodoWrite is dropped by the Claude tool-name-map sentinel; no
+#      Bash/Write/Edit/Agent) and `edit: deny` in the Opencode permission,
 #   3. has no `model:` field in its SOURCE template,
 #   4. resolves all placeholders except the escaped doc example `{{ALLEVAR}}`,
 #   5. has NO keyword rule in routing rules (addressability: name_only; it stays
@@ -41,9 +42,11 @@ for prov in .claude .opencode; do
 done
 
 # 2. exact read-only tool set in the Claude frontmatter: only
-#    Read/Glob/Grep/TodoWrite, never Bash/Write/Edit/Agent.
+#    Read/Glob/Grep, never Bash/Write/Edit/Agent/TodoWrite.
+#    (TodoWrite is intentionally dropped from rendered Claude tools via the
+#    generic tool-name-map sentinel — see #1708.)
 CLAUDE_TOOLS="$(sed -n '/^---$/,/^---$/p' .claude/agents/meta-optimizer.md | sed -n '/^tools:/,/^[a-z]/p')"
-for forbidden in Bash Write Edit Agent; do
+for forbidden in Bash Write Edit Agent TodoWrite; do
     if printf '%s\n' "$CLAUDE_TOOLS" | grep -qE "^[-[:space:]]*${forbidden}\$"; then
         fail "meta-optimizer declares forbidden tool '${forbidden}' in Claude frontmatter"
     fi
@@ -52,8 +55,8 @@ TOOLS_ONLY="$(awk '/^---$/{c++; next} c==1' .claude/agents/meta-optimizer.md \
     | sed -n '/^tools:/,$p' \
     | sed -n 's/^[[:space:]]*-[[:space:]]*//p' \
     | tr -d ' \t\r' | sort | tr '\n' ' ')"
-[ "$TOOLS_ONLY" = "Glob Grep Read TodoWrite " ] \
-    || fail "Claude tools must be exactly Read/Glob/Grep/TodoWrite, got: $TOOLS_ONLY"
+[ "$TOOLS_ONLY" = "Glob Grep Read " ] \
+    || fail "Claude tools must be exactly Read/Glob/Grep (TodoWrite dropped by sentinel), got: $TOOLS_ONLY"
 # Opencode must deny edits explicitly.
 grep -q 'edit: deny' .opencode/agents/meta-optimizer.md \
     || fail "Opencode permission block does not deny edit (no write tools)"
@@ -125,4 +128,4 @@ for prov in .claude .opencode; do
     fi
 done
 
-echo "ASSERT OK (78-meta-optimizer-role): generated, exact read-only tool set (no Bash/Write/Edit/Agent), edit: deny, no model field, placeholders resolved, name_only routing (no keyword rule), config-patch-proposal-v1 contract present with literal 'ARTIFACTS: none', warnings verbatim (AC-79, anti-softening rule), literal hint label (AC-91), no execution channel and no write/edit tool instruction"
+echo "ASSERT OK (78-meta-optimizer-role): generated, exact read-only tool set (no Bash/Write/Edit/Agent/TodoWrite), edit: deny, no model field, placeholders resolved, name_only routing (no keyword rule), config-patch-proposal-v1 contract present with literal 'ARTIFACTS: none', warnings verbatim (AC-79, anti-softening rule), literal hint label (AC-91), no execution channel and no write/edit tool instruction"
