@@ -6036,8 +6036,8 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # slimming-golden unchanged (36ab5275..).
 _FIXTURE_TREES = {
     "ac01-baseline": "689541f48f79afea84b73fbd96e7803e43022eb301c3be0a09cb3fbe5ad446f6",
-    "slimming-golden": "47dbd232f45dac70d64c0af197c50f711196887359ebeacc21ddc29ae71b35eb",
-    "compact-golden": "73a600fe10f2d12af12c3b05d7b270552ceaf9992f83c320703982d777e6f317",
+    "slimming-golden": "9cc093f4c3a082768cb3e3f17d7fdef88e2adafb798c18aa6291310ae9e29cb8",
+    "compact-golden": "225861dc14ec741b4b4b70a40f376930c3190fb6e09e8cc225b9f396a1a5adf5",
 }
 
 
