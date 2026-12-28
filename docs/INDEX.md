@@ -86,7 +86,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [analysis/runbooks/antigravity-runtime-probe.md](analysis/runbooks/antigravity-runtime-probe.md) | Antigravity-Runtime-Runbook — Restgates für einen Hermes-Host (#1432, #860) | WIP — Runbook vollständig; Gates R-1…R-7 auf keinem Host ausgeführt | 2026-12-21 |
 | [analysis/runbooks/hermes-o19-runtime-probe.md](analysis/runbooks/hermes-o19-runtime-probe.md) | Hermes-O19-Runtime-Probe — Runbook (P1–P8, Evidenzpfad, Gate-2-Abnahme) | AUSGEFÜHRT (2026-12-21) — Lauf Hermes 1.0.6, Evidenz `TEILWEISE`/W0b-Freigabe ja | 2026-12-21 |
 
-## plans (144)
+## plans (146)
 
 ### 2026-12
 
@@ -137,6 +137,8 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [plans/2026-12-23-fleet-oidc-generic-plan.md](plans/2026-12-23-fleet-oidc-generic-plan.md) | Fleet-OIDC generisch Implementation Plan | APPROVED (2026-12-23) | 2026-12-23 |
 | [plans/2026-12-25-config-defaults-followup-plan.md](plans/2026-12-25-config-defaults-followup-plan.md) | Config-Defaults-Folgearbeiten Implementation Plan | Entwurf | 2026-12-25 |
 | [plans/2026-12-26-local-model-routing-plan.md](plans/2026-12-26-local-model-routing-plan.md) | Local Model Routing Implementation Plan | APPROVED (2026-12-26) | 2026-12-26 |
+| [plans/2026-12-28-fleet-host-connector-decisions.md](plans/2026-12-28-fleet-host-connector-decisions.md) | Fleet Host-Connector / Multi-Host Bridge — Entscheidungsstand v0.3 | Detail-Entscheidungen komplett | 2026-12-28 |
+| [plans/2026-12-28-fleet-host-connector-plan.md](plans/2026-12-28-fleet-host-connector-plan.md) | Umsetzungsplan — Fleet Host-Connector / Multi-Host Hub (v1.0) | DRAFT (Review) | 2026-12-28 |
 
 ### 2026-09
 
@@ -261,7 +263,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [plans/issue-540-baseline.md](plans/issue-540-baseline.md) | Issue #540 — Context-Baseline (Phase A2) | — | — |
 | [plans/issue-540-context-compression.md](plans/issue-540-context-compression.md) | Implementation Plan: #540 Context-File-Overhead Compression | — | — |
 
-## specs (154)
+## specs (155)
 
 ### 2026-12
 
@@ -440,6 +442,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [specs/2026-12-06-handoff-command-spec.md](specs/2026-12-06-handoff-command-spec.md) | `/handoff` — resumable Session-Prompt erzeugen (#1405) — Spec | APPROVED (2026-12-06) | 2026-12-06 |
 | [specs/2026-12-07-viz-event-source-spec.md](specs/2026-12-07-viz-event-source-spec.md) | Viz Event Source (`viz.event_source`) — Spec | APPROVED (2026-12-07) | 2026-12-07 |
 | [specs/2026-12-07-viz-event-writers-spec.md](specs/2026-12-07-viz-event-writers-spec.md) | Viz Event Writers: ein Writer, Lock-Verfall, Legacy-Rotation (#1267) | APPROVED (2026-12-07) | 2026-12-07 |
+| [specs/2026-12-28-fleet-host-connector-spec.md](specs/2026-12-28-fleet-host-connector-spec.md) | Fleet Host-Connector & Multi-Host Hub — Specification (draft v1.0) | DRAFT (Review) | 2026-12-28 |
 
 ### ohne Datum
 
@@ -447,7 +450,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 |---|---|---|---|
 | [specs/767-auto-commit-permission-authority.md](specs/767-auto-commit-permission-authority.md) | auto_commit Commit-Authority vs. tatsächliche Permissions — Spec | Entwurf \| Issue: #767 \| verwandt: #694, #706 | — |
 
-## adr (19)
+## adr (22)
 
 | Datei | Titel | Status | Datum |
 |---|---|---|---|
@@ -472,6 +475,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [adr/0020-hermes-plugin-install-contract.md](adr/0020-hermes-plugin-install-contract.md) | ADR 0020: Plugin-Installation als separater Schritt — `$HERMES_HOME/plugins/agent-meta` (#800) | Accepted (Gate 1, 2026-12-20) | 2026-12-20 |
 | [adr/0021-changelog-default-ebenen.md](adr/0021-changelog-default-ebenen.md) | ADR 0021: CHANGELOG-Default in drei Ebenen — `entry_prefix` folgt der REQ-Traceability | Accepted | 2026-12-23 |
 | [adr/0022-self-host-root-sync-allow.md](adr/0022-self-host-root-sync-allow.md) | ADR 0022: Self-Host Root Full-Sync Allow für Claude Code (Option B) — governte Umkehr des #1735-Root-Ausschlusses mit akzeptiertem Selbstmodifikations-/TOCTOU-/`provider-isolation`-Auto-Run-Risiko (Q1=B/Q2=Claude Code, #1735, PR #1736) | Accepted (APPROVED 2026-12-25) | 2026-12-25 |
+| [adr/0023-fleet-host-connector.md](adr/0023-fleet-host-connector.md) | ADR-0023: Fleet Host-Connector — multi-host hub-and-spoke instead of per-repo sidecars | Proposed (draft) | 2026-12-28 |
 
 ## reviews (31)
 

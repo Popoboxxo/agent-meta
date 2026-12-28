@@ -6034,10 +6034,13 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # (90 hashes, all version-string or derived context-hash drift; Log: tests/test_ac01_render_identity.py)
 # and compact-golden re-pinned 00be7123.. -> 4dae928e.. (gate-card version line);
 # slimming-golden unchanged (36ab5275..).
+# 2.0.0-beta.21 release bump: ac01-baseline re-pinned 689541f4.. -> c932fe3f..,
+# slimming-golden re-pinned 9cc093f4.. -> 097f3931.., compact-golden re-pinned
+# 225861dc.. -> 65397e0a.. (fixture content/version drift).
 _FIXTURE_TREES = {
-    "ac01-baseline": "689541f48f79afea84b73fbd96e7803e43022eb301c3be0a09cb3fbe5ad446f6",
-    "slimming-golden": "9cc093f4c3a082768cb3e3f17d7fdef88e2adafb798c18aa6291310ae9e29cb8",
-    "compact-golden": "225861dc14ec741b4b4b70a40f376930c3190fb6e09e8cc225b9f396a1a5adf5",
+    "ac01-baseline": "c932fe3fbdb0a01b32b9d3c044eaa2f0dc0f9cc885ddb845ecd70a788cce2405",
+    "slimming-golden": "097f3931d606fbe2f0cddca68d8912a8c9b4e2abfbce327255a10291543d8ab9",
+    "compact-golden": "65397e0af7da5f6c4bddb1e8cbd829878c27d3c7a6420bbfdd45a8d8928ed67e",
 }
 
 

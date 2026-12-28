@@ -950,7 +950,8 @@ def test_all_prose_matches_golden(tmp_path):
 # Latest advance: Batch 4 orchestrator-runtime rebaseline (PR #1783): template/
 # contract changes moved multiple slimming goldens, so the corpus pin follows
 # a26079ee -> d0e9ed98.
-_GOLDEN_CORPUS_SHA256 = "d0e9ed9890e44ad398b05adcc9519a786d6284d04df316fc8f970e8339d3ab93"
+# 2.0.0-beta.21 release bump: re-pinned d0e9ed98.. -> 70b371b6.. (corpus drift).
+_GOLDEN_CORPUS_SHA256 = "70b371b639cf7bf4b44f6c5804d81a736715e58fa0a47b02ad8e3945bbc0e3f8"
 
 
 def _golden_corpus_paths():

@@ -96,7 +96,7 @@ Feature/design issues state an explicit **problem** plus an **acceptance criteri
 <context>
 **Project context:** agent-meta ist ein Git-Repository das als Submodul in Projekte eingebunden wird. Es stellt standardisierte Claude-Agenten-Templates bereit (1-generic, 2-platform, 0-external) und generiert via sync.py projektfertige Agenten-Dateien in .claude/agents/. Das Repo verwendet sich selbst — die hier generierten Agenten koordinieren die Weiterentwicklung von agent-meta.
 
-**agent-meta repo:** Popoboxxo/agent-meta (v2.0.0-beta.20)
+**agent-meta repo:** Popoboxxo/agent-meta (v2.0.0-beta.21)
 
 **Scope split:**
 
