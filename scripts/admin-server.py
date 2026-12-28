@@ -82,6 +82,14 @@ from lib.discovery import (  # noqa: E402
 )
 from lib.http_origin import OriginRejected, check_origin_host  # noqa: E402
 from lib.io import yaml_safe_load  # noqa: E402
+from lib.model_catalog import (  # noqa: E402
+    enabled_modelsdev_slugs,
+    filter_modelsdev_payload,
+    is_deprecated_model,
+    load_framework_model_sources,
+    model_status,
+    resolve_model_catalog_config,
+)
 from lib.viz import append_event  # noqa: E402
 
 # --------------------------------------------------------------------------- #
@@ -228,7 +236,15 @@ def _derive_modelsdev_slugs() -> dict[str, str]:
     return slugs
 
 
-PROVIDER_MODELSDEV_SLUGS: dict[str, str] = _derive_modelsdev_slugs()
+# Source-only models.dev slugs (no ai-providers.yaml provider entry, no tiers/roles).
+# Data-only mapping; not a provider and no tier/role mapping.
+SOURCE_ONLY_MODELSDEV_SLUGS: dict[str, str] = {
+    "commandcode": "commandcode",
+}
+PROVIDER_MODELSDEV_SLUGS: dict[str, str] = {
+    **_derive_modelsdev_slugs(),
+    **SOURCE_ONLY_MODELSDEV_SLUGS,
+}
 
 # Serializes the atomic invalidation of the models.dev caches across the two
 # refresh routes (issue #1609, IC-3/RVW-04). The fetch that follows runs
@@ -303,7 +319,7 @@ PROJECT_WRITABLE_SECTIONS: frozenset[str] = frozenset({
     "admin-ui", "provider-tier-overrides", "project", "dod-preset",
     "rules-preset", "speech-mode", "conventions", "conventions-preset",
     "tier-preset", "se-focus", "ai-providers", "platforms", "provider-options",
-    "provider-isolation", "environments", "model-source-preference",
+    "provider-isolation", "environments", "model-source-preference", "model-catalog",
     "knowledge-engine", "gitignore", "external-skills", "skills-registry",
     "context_file", "context-profile", "project-context-injection", "plugins",
     "repo_containment",
@@ -4736,6 +4752,37 @@ class ModelsService:
         """Resolve the effective source for ``provider_name`` (per-provider
         override from ``project.yaml``, or the central default when unset)."""
         return self._read_model_source_prefs().get(provider_name, self._default_model_source())
+
+    def _effective_model_catalog_config(self, *, warn: Any = None) -> dict[str, Any]:
+        """Resolve effective model-catalog config (framework defaults + project override)."""
+        agent_meta_root, _project_root, project_config = self._library_args()
+        return resolve_model_catalog_config(agent_meta_root, project_config, warn=warn)
+
+    def _model_catalog_unknown_sources(self, project_config: Any | None = None) -> list[str]:
+        """Unknown source names referenced by project model-catalog block (ignored, no crash)."""
+        if not isinstance(project_config, dict):
+            project_config = self._project_config_snapshot()
+        block = project_config.get("model-catalog") if isinstance(project_config, dict) else None
+        if not isinstance(block, dict):
+            return []
+        agent_meta_root, _project_root, _cfg = self._library_args()
+        framework = load_framework_model_sources(agent_meta_root)
+        known = set((framework.get("sources") or {}).keys()) if isinstance(framework, dict) else set()
+        unknown: list[str] = []
+        seen: set[str] = set()
+        overrides = block.get("source_overrides")
+        if isinstance(overrides, dict):
+            for name in overrides.keys():
+                if isinstance(name, str) and name not in known and name not in seen:
+                    seen.add(name)
+                    unknown.append(name)
+        enabled = block.get("enabled_sources")
+        if isinstance(enabled, list):
+            for name in enabled:
+                if isinstance(name, str) and name not in known and name not in seen:
+                    seen.add(name)
+                    unknown.append(name)
+        return unknown
     def _provider_model_tiers(self, provider_name: str) -> dict:
         """Return the ``model-tiers`` map for ``provider_name`` from
         ``ai-providers.yaml`` (``{}`` when absent)."""
@@ -4868,7 +4915,7 @@ class ModelsService:
         if ids_by_provider is None:
             ids_by_provider = self._registry_model_ids_by_provider()
         return resolve_registry_model_id(ids_by_provider, provider_slug, raw_id)
-    def _suggestions_from_models_dev(self, provider_name: str) -> list[dict]:
+    def _suggestions_from_models_dev(self, provider_name: str, *, include_deprecated: bool = False) -> list[dict]:
         """models.dev-sourced model suggestions for ``provider_name``.
 
         Returns ``[]`` for providers without a models.dev catalog slug.
@@ -4885,6 +4932,13 @@ class ModelsService:
         slug = PROVIDER_MODELSDEV_SLUGS.get(provider_name)
         if not slug:
             return []
+        # Respect effective model-catalog config: disabled models.dev source -> no suggestions.
+        try:
+            effective = self._effective_model_catalog_config()
+            if slug not in set(enabled_modelsdev_slugs(effective)):
+                return []
+        except Exception:  # noqa: BLE001 - fail open to compatibility for broken config reads
+            pass
         data = (self._ctx.handler or self)._load_models_dev_data()
         providers = self._apply_pricing_overlay(dict(data.get("providers", {})))
         node = providers.get(slug)
@@ -4896,8 +4950,16 @@ class ModelsService:
             raw_id = m.get("id")
             if not raw_id:
                 continue
+            if not include_deprecated and is_deprecated_model(m):
+                continue
             suggestion_id = self._resolve_registry_model_id(slug, str(raw_id), ids_by_provider)
-            out.append({"id": suggestion_id, "name": m.get("name") or raw_id, "provider": slug})
+            out.append({
+                "id": suggestion_id,
+                "name": m.get("name") or raw_id,
+                "provider": slug,
+                "status": model_status(m),
+                "deprecated": is_deprecated_model(m),
+            })
         return out
     # ------------------------------------------------------------------ #
     # Provider catalog (issue #1609, IC-3)                               #
@@ -5163,7 +5225,7 @@ class ModelsService:
             }
 
     def _suggestions_from_catalog(
-        self, provider_name: str, catalog: dict[str, Any] | None = None
+        self, provider_name: str, catalog: dict[str, Any] | None = None, *, include_deprecated: bool = False
     ) -> list[dict]:
         """Union model suggestions from the provider catalog (AC3/IC-3).
 
@@ -5171,8 +5233,9 @@ class ModelsService:
         provider the suggestions are the union of models.dev, the runtime probe
         and the configured provider API — that is what the runtime can actually
         execute, and new models must reach every dropdown without a reload.
-        ``hidden``/deprecated entries are filtered and
-        ``context_length``/``minimum_plan`` ride along for the UI.
+        ``hidden`` entries are always filtered; deprecated entries are filtered
+        unless ``include_deprecated`` is set. ``context_length``/``minimum_plan``
+        ride along for the UI.
 
         A provider whose registry predates the catalog keys (no live source
         configured) keeps the models.dev-only result; an empty return value is
@@ -5191,13 +5254,15 @@ class ModelsService:
             # Legacy registry without `catalog-sources`: keep the previous
             # models.dev-only behaviour instead of surfacing static tier ids as
             # if they were live catalog entries.
-            return self._suggestions_from_models_dev(provider_name)
+            return self._suggestions_from_models_dev(provider_name, include_deprecated=include_deprecated)
         out: list[dict] = []
         seen: set[str] = set()
         for entry in catalog.get("models") or []:
             if not isinstance(entry, Mapping):
                 continue
-            if entry.get("hidden") or entry.get("deprecated"):
+            if entry.get("hidden"):
+                continue
+            if not include_deprecated and entry.get("deprecated"):
                 continue
             model_id = entry.get("id")
             if not model_id or model_id in seen:
@@ -5207,6 +5272,8 @@ class ModelsService:
                 "id": model_id,
                 "name": entry.get("name") or model_id,
                 "provider": entry.get("provider") or "",
+                "status": str(entry.get("status") or ("deprecated" if entry.get("deprecated") else "")),
+                "deprecated": bool(entry.get("deprecated")),
             }
             if entry.get("context_length") is not None:
                 item["context_length"] = entry["context_length"]
@@ -5733,6 +5800,7 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         "/api/model-catalog": "_handle_get_model_catalog",
         "/api/models-dev": "_handle_get_models_dev",
         "/api/model-source": "_handle_get_model_source",
+        "/api/model-sources": "_handle_get_model_sources",
         "/api/model-suggestions": "_handle_get_model_suggestions",
         "/api/ai-providers": "_handle_get_ai_providers",
         "/api/tier-presets": "_handle_get_tier_presets",
@@ -5789,6 +5857,7 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         "/api/model-catalog/refresh": "_handle_post_model_catalog_refresh",
         "/api/model-source": "_handle_post_model_source",
         "/api/model-source/batch": "_handle_post_model_source_batch",
+        "/api/model-sources": "_handle_post_model_sources",
         "/api/model-inherit": "_handle_post_model_inherit",
         "/api/models/exclude": "_handle_post_models_exclude",
         "/api/models/disable": "_handle_post_models_disable",
@@ -6596,23 +6665,80 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
 
     def _handle_get_models_dev(self) -> None:
         try:
-            raw = self._models_service()._load_models_dev_data()
-            data = dict(raw)
-            providers = self._models_service()._apply_pricing_overlay(dict(raw.get("providers", {})))
-            # Optional: filter to specific providers via ?providers=a,b,c.
-            # Applied AFTER the overlay merge so curated providers (and
-            # overlay overrides) are resolved against the full catalog —
-            # filtering first would make a curated key look "unmatched" and
-            # get miscategorized.
             parsed = urlparse(self.path)
             qs = parse_qs(parsed.query)
+            raw_include_values = qs.get("include_deprecated")
+            include_deprecated_explicit = (
+                raw_include_values is not None and str(raw_include_values[0]).strip() != ""
+            )
+            service = self._models_service()
+            effective = service._effective_model_catalog_config()
+            if include_deprecated_explicit:
+                raw_include = (raw_include_values[0] or "").strip().lower()
+                include_deprecated = raw_include in {"1", "true", "yes", "on"}
+            else:
+                include_deprecated = bool((effective or {}).get("include_deprecated", False))
+
+            raw = self._load_models_dev_data()
+            data = dict(raw)
+            providers = service._apply_pricing_overlay(dict(raw.get("providers", {})))
+
+            # Effective config decides which models.dev slugs are enabled.
+            enabled_slugs = set(enabled_modelsdev_slugs(effective))
+
+            # Optional: filter to specific providers via ?providers=a,b,c.
+            # Applied as a narrowing on top of enabled slugs (never re-enables
+            # a disabled source). Applied AFTER the overlay merge so curated
+            # providers resolve against the full catalog.
             provider_filter = qs.get('providers', [None])[0]
+            requested: set[str] | None = None
             if provider_filter:
                 requested = {p.strip() for p in provider_filter.split(',') if p.strip()}
-                if requested:
-                    providers = {k: v for k, v in providers.items() if k in requested}
-                    data['_filtered'] = True
-            data['providers'] = providers
+
+            filtered_payload = filter_modelsdev_payload(
+                {"providers": providers},
+                include_deprecated=include_deprecated,
+                enabled_slugs=enabled_slugs,
+            )
+            filtered = (filtered_payload or {}).get("providers") if isinstance(filtered_payload, dict) else {}
+            if not isinstance(filtered, dict):
+                filtered = {}
+            if requested:
+                filtered = {k: v for k, v in filtered.items() if k in requested}
+                data['_filtered'] = True
+
+            # Annotate status/deprecated for UI (copy; never mutate cache).
+            annotated_providers: dict[str, Any] = {}
+            for slug, node in filtered.items():
+                if not isinstance(node, dict):
+                    annotated_providers[slug] = node
+                    continue
+                node_copy = dict(node)
+                models = node_copy.get("models")
+                if isinstance(models, dict):
+                    annotated: dict[str, Any] = {}
+                    for mid, entry in models.items():
+                        if isinstance(entry, dict):
+                            item = dict(entry)
+                            item["status"] = model_status(entry)
+                            item["deprecated"] = is_deprecated_model(entry)
+                            annotated[mid] = item
+                        else:
+                            annotated[mid] = entry
+                    node_copy["models"] = annotated
+                elif isinstance(models, list):
+                    annotated_list: list[Any] = []
+                    for entry in models:
+                        if isinstance(entry, dict):
+                            item = dict(entry)
+                            item["status"] = model_status(entry)
+                            item["deprecated"] = is_deprecated_model(entry)
+                            annotated_list.append(item)
+                        else:
+                            annotated_list.append(entry)
+                    node_copy["models"] = annotated_list
+                annotated_providers[slug] = node_copy
+            data['providers'] = annotated_providers
             return self._send_json(data)
         except Exception as exc:  # noqa: BLE001
             status, body = self._handle_error(exc, "ERR_MODELS_DEV")
@@ -7077,6 +7203,136 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             status, body = self._handle_error(exc, "ERR_MODEL_SOURCE_BATCH")
             return self._send_json(body, status=status)
 
+    def _handle_get_model_sources(self) -> None:
+        """Return effective model-catalog source config (framework + project override)."""
+        try:
+            service = self._models_service()
+            warnings: list[str] = []
+            effective = service._effective_model_catalog_config(warn=warnings.append)
+            project_config = service._project_config_snapshot()
+            unknown_sources = service._model_catalog_unknown_sources(project_config)
+            agent_meta_root, _project_root, _cfg = service._library_args()
+            framework = load_framework_model_sources(agent_meta_root)
+            sources = effective.get("sources") if isinstance(effective, dict) else {}
+            if not isinstance(sources, dict):
+                sources = {}
+            enabled_sources = [
+                name for name, sdef in sources.items()
+                if isinstance(name, str) and isinstance(sdef, dict) and sdef.get("enabled", False)
+            ]
+            return self._send_json({
+                "include_deprecated": bool((effective or {}).get("include_deprecated", False)),
+                "enabled_sources": enabled_sources,
+                "sources": sources,
+                "unknown_sources": unknown_sources,
+                "warnings": warnings,
+                "defaults": (framework.get("defaults") if isinstance(framework, dict) else {}) or {},
+                "framework_sources": (framework.get("sources") if isinstance(framework, dict) else {}) or {},
+            })
+        except Exception as exc:  # noqa: BLE001
+            status, body = self._handle_error(exc, "ERR_MODEL_SOURCES")
+            return self._send_json(body, status=status)
+
+    def _handle_post_model_sources(self) -> None:
+        """Persist project model-catalog source config (model-catalog section)."""
+        try:
+            body = self._read_body()
+            if not isinstance(body, dict):
+                return self._send_json({"error": "expected JSON body"}, status=400)
+            try:
+                self._assert_project_sections_writable(("model-catalog",))
+            except ValueError as exc:
+                return self._send_json({"error": str(exc)}, status=400)
+
+            service = self._models_service()
+            agent_meta_root, _project_root, _cfg = service._library_args()
+            framework = load_framework_model_sources(agent_meta_root)
+            known = set((framework.get("sources") or {}).keys()) if isinstance(framework, dict) else set()
+
+            warnings: list[str] = []
+            unknown_sources: list[str] = []
+            seen_unknown: set[str] = set()
+
+            def _mark_unknown(name: str) -> None:
+                if name not in seen_unknown:
+                    seen_unknown.add(name)
+                    unknown_sources.append(name)
+                    warnings.append(f"model-catalog: unknown source {name!r} ignored")
+
+            project = self.__class__.config_manager.read("project")
+            if not isinstance(project, dict):
+                project = {}
+            existing_block = project.get("model-catalog")
+            # Merge with existing project block so partial POSTs (UI sends only the
+            # changed field) do not wipe other model-catalog keys. Unknown keys are
+            # preserved; only fields present in the request are updated.
+            new_block: dict[str, Any] = dict(existing_block) if isinstance(existing_block, dict) else {}
+
+            if "include_deprecated" in body:
+                val = body.get("include_deprecated")
+                if not isinstance(val, bool):
+                    return self._send_json({"error": "include_deprecated must be a boolean"}, status=400)
+                new_block["include_deprecated"] = val
+
+            if "enabled_sources" in body:
+                raw_enabled = body.get("enabled_sources")
+                if not isinstance(raw_enabled, list):
+                    return self._send_json({"error": "enabled_sources must be a list"}, status=400)
+                normalized_enabled: list[str] = []
+                for item in raw_enabled:
+                    if not isinstance(item, str):
+                        return self._send_json({"error": "enabled_sources entries must be strings"}, status=400)
+                    if item not in known:
+                        _mark_unknown(item)
+                        continue
+                    if item not in normalized_enabled:
+                        normalized_enabled.append(item)
+                new_block["enabled_sources"] = normalized_enabled
+
+            if "source_overrides" in body:
+                raw_overrides = body.get("source_overrides")
+                if not isinstance(raw_overrides, dict):
+                    return self._send_json({"error": "source_overrides must be an object"}, status=400)
+                normalized_overrides: dict[str, Any] = {}
+                for name, override in raw_overrides.items():
+                    if not isinstance(name, str):
+                        return self._send_json({"error": "source_overrides keys must be strings"}, status=400)
+                    if name not in known:
+                        _mark_unknown(name)
+                        continue
+                    if not isinstance(override, dict):
+                        return self._send_json({"error": f"source_overrides.{name} must be an object"}, status=400)
+                    normalized_overrides[name] = dict(override)
+                if normalized_overrides:
+                    new_block["source_overrides"] = normalized_overrides
+                else:
+                    # Request explicitly provided source_overrides but all entries
+                    # were unknown/empty; remove stale key instead of keeping old value.
+                    new_block.pop("source_overrides", None)
+
+            project["model-catalog"] = new_block
+            self.__class__.config_manager.write("project", project)
+
+            effective = service._effective_model_catalog_config()
+            sources = effective.get("sources") if isinstance(effective, dict) else {}
+            if not isinstance(sources, dict):
+                sources = {}
+            enabled_sources = [
+                name for name, sdef in sources.items()
+                if isinstance(name, str) and isinstance(sdef, dict) and sdef.get("enabled", False)
+            ]
+            return self._send_json({
+                "success": True,
+                "include_deprecated": bool((effective or {}).get("include_deprecated", False)),
+                "enabled_sources": enabled_sources,
+                "sources": sources,
+                "unknown_sources": unknown_sources,
+                "warnings": warnings,
+            })
+        except Exception as exc:  # noqa: BLE001
+            status, body = self._handle_error(exc, "ERR_MODEL_SOURCES")
+            return self._send_json(body, status=status)
+
     def _handle_post_model_inherit(self) -> None:
         """Toggle main-chat model inheritance for one provider.
 
@@ -7192,9 +7448,19 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         try:
             qs = parse_qs(urlparse(self.path).query)
             provider = (qs.get("provider", [""])[0] or "").strip()
+            raw_include_values = qs.get("include_deprecated")
+            include_deprecated_explicit = (
+                raw_include_values is not None and str(raw_include_values[0]).strip() != ""
+            )
             if not provider:
                 return self._send_json({"error": "provider query param required"}, status=400)
             service = self._models_service()
+            effective = service._effective_model_catalog_config()
+            if include_deprecated_explicit:
+                raw_include = (raw_include_values[0] or "").strip().lower()
+                include_deprecated = raw_include in {"1", "true", "yes", "on"}
+            else:
+                include_deprecated = bool((effective or {}).get("include_deprecated", False))
             source = service._resolve_model_source(provider)
             catalog_row: dict[str, Any] | None = None
             try:
@@ -7223,8 +7489,13 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             # (F4). An unavailable catalog (empty row) degrades to the
             # models.dev-only path there and falls back to the registry below.
             models: list[dict] = []
-            if source == "modelsdev":
-                models = service._suggestions_from_catalog(provider, catalog_row or {})
+            modelsdev_slug = PROVIDER_MODELSDEV_SLUGS.get(provider)
+            modelsdev_source_enabled = (
+                modelsdev_slug is None
+                or modelsdev_slug in set(enabled_modelsdev_slugs(effective))
+            )
+            if source == "modelsdev" and modelsdev_source_enabled:
+                models = service._suggestions_from_catalog(provider, catalog_row or {}, include_deprecated=include_deprecated)
             if not models:
                 # Union unavailable (network failure, no catalog entry) or a
                 # registry-only provider: serve the registry suggestions.

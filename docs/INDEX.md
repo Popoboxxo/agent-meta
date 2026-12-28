@@ -316,7 +316,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [specs/2026-12-25-config-defaults-followup-spec.md](specs/2026-12-25-config-defaults-followup-spec.md) | Config-Defaults-Folgearbeiten (H-01, H-02, E-1 bis E-6) — Spec | Entwurf | 2026-12-25 |
 | [specs/2026-12-26-local-model-routing-design.md](specs/2026-12-26-local-model-routing-design.md) | Local Model Routing — Design | Entwurf | 2026-12-26 |
 | [specs/2026-12-26-local-model-routing-spec.md](specs/2026-12-26-local-model-routing-spec.md) | Local Model Routing — Spec | Entwurf | 2026-12-26 |
-| [specs/2026-12-27-model-catalog-deprecated-commandcode-plan.md](specs/2026-12-27-model-catalog-deprecated-commandcode-plan.md) | Spec + Umsetzungsplan: models.dev `deprecated` filtern + Modellquellen vereinheitlichen (Admin-UI, Fleet-Server-UI, Discovery) | Proposed (Umsetzungsplan, bereit zur Implementierung) | 2026-12-27 |
+| [specs/2026-12-27-model-catalog-deprecated-commandcode-plan.md](specs/2026-12-27-model-catalog-deprecated-commandcode-plan.md) | Spec + Umsetzungsplan: models.dev `deprecated` filtern + Modellquellen vereinheitlichen (Admin-UI, Fleet-Server-UI, Discovery) | Implemented on branch (local, unpushed) | 2026-12-27 |
 
 ### 2026-09
 

@@ -676,6 +676,32 @@
         ]
       }
     },
+    "model-catalog": {
+      "type": "object",
+      "description": "Model catalog source/filter configuration (PR2 Wave 1): framework defaults plus project override. Controls which model sources are enabled and whether deprecated catalog models are shown. commandcode is a model source only, never a provider.",
+      "additionalProperties": false,
+      "properties": {
+        "include_deprecated": {
+          "type": "boolean",
+          "default": false,
+          "description": "When true, models with status == \"deprecated\" are included in catalog responses and suggestions."
+        },
+        "enabled_sources": {
+          "type": "array",
+          "description": "Allowlist of enabled model source names. When present, only listed known sources are enabled; unknown names are ignored with warning.",
+          "items": {
+            "type": "string"
+          }
+        },
+        "source_overrides": {
+          "type": "object",
+          "description": "Per-source override objects merged into known framework source definitions (project wins). Unknown source names are ignored with warning.",
+          "additionalProperties": {
+            "type": "object"
+          }
+        }
+      }
+    },
     "model-catalog-hotload": {
       "type": "boolean",
       "description": "Issue #1609 (D3): the single project opt-in for the additive hot-write of missing provider catalog models into the project opencode.json(c). Default false -- without it no catalog model key is ever written. Only providers that declare 'catalog-write-target' in config/ai-providers.yaml are affected; existing keys are never removed or reformatted (manual rollback).",

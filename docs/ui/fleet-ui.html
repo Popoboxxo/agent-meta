@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-fWtVN2Z3tM4aYCxVPJlccIiyYV3Zz8kuTGsW1wadvIE='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-xnA4BPvUOdjfQwgQrVwmqHkVL0iknmrEQDJTUYqYglE='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>agent-meta Fleet</title>
 <style>
   :root {
@@ -137,6 +137,7 @@
   }
   .badge.online { color: var(--ok); border-color: #2c5c34; }
   .badge.stale { color: var(--warn); border-color: #5c4a17; }
+  .badge.warn { color: var(--warn); border-color: #5c4a17; }
   .badge.offline, .badge.error { color: var(--bad); border-color: #5c2222; }
   .badge.never { color: var(--muted); }
   .badge.health-ok { color: var(--ok); border-color: #2c5c34; }
@@ -277,7 +278,19 @@
           (Bestätigung per Dialog).</p>
         <div class="controls">
           <button id="catalog-load" type="button" class="primary">Catalogs neu laden</button>
+          <label style="display:inline-flex;align-items:center;gap:4px;font-size:0.9em;">
+            <input id="catalog-include-deprecated" type="checkbox">
+            Veraltete anzeigen
+          </label>
           <span id="catalog-status" class="meta"></span>
+        </div>
+        <div id="model-sources-panel" class="panel" style="margin-top:10px;padding:10px;">
+          <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+            <strong>Modell-Quellen</strong>
+            <span class="meta">(enabled_sources, /api/model-sources)</span>
+            <span id="model-sources-status" class="meta"></span>
+          </div>
+          <div id="model-sources-list" style="display:flex;flex-direction:column;gap:6px;"></div>
         </div>
         <table>
           <thead>
@@ -401,10 +414,14 @@
     listView: document.getElementById("list-view"),
     catalogView: document.getElementById("catalog-view"),
     catalogLoad: document.getElementById("catalog-load"),
+    catalogIncludeDeprecated: document.getElementById("catalog-include-deprecated"),
     catalogStatus: document.getElementById("catalog-status"),
     catalogMeta: document.getElementById("catalog-meta"),
     catalogBody: document.getElementById("catalog-body"),
     catalogEmpty: document.getElementById("catalog-empty"),
+    modelSourcesPanel: document.getElementById("model-sources-panel"),
+    modelSourcesList: document.getElementById("model-sources-list"),
+    modelSourcesStatus: document.getElementById("model-sources-status"),
     detailView: document.getElementById("detail-view"),
     detailBack: document.getElementById("detail-back"),
     detailName: document.getElementById("detail-name"),
@@ -797,7 +814,12 @@
         var entry = entries[j] && typeof entries[j] === "object" ? entries[j] : {};
         var tr = document.createElement("tr");
         tr.appendChild(make("td", "wrap", displaySafe(name)));
-        tr.appendChild(make("td", "mono", cellText(entry.provider, "-")));
+        var providerCell = make("td", "mono", cellText(entry.provider, "-"));
+        if (entry && entry.deprecated) {
+          providerCell.appendChild(document.createTextNode(" "));
+          providerCell.appendChild(make("span", "badge warn", "deprecated"));
+        }
+        tr.appendChild(providerCell);
         tr.appendChild(make("td", "mono", cellText(entry.source, "-")));
         tr.appendChild(make("td", "num", cellText(entry.count, "0")));
         tr.appendChild(make("td", "mono", cellText(entry.catalog_version, "-")));
@@ -821,6 +843,126 @@
     );
   }
 
+  function setModelSourcesStatus(text) {
+    if (nodes.modelSourcesStatus) nodes.modelSourcesStatus.textContent = text || "";
+  }
+
+  var modelSourcesConfig = null;
+
+  function renderModelSourcesConfig() {
+    var list = nodes.modelSourcesList;
+    if (!list) return;
+    clearChildren(list);
+    var cfg = modelSourcesConfig;
+    if (!cfg || typeof cfg !== "object") {
+      list.appendChild(make("span", "meta", "Keine Modell-Quellen-Konfiguration geladen."));
+      return;
+    }
+    var sources = (cfg.sources && typeof cfg.sources === "object") ? cfg.sources : {};
+    var enabled = {};
+    (Array.isArray(cfg.enabled_sources) ? cfg.enabled_sources : []).forEach(function (n) { enabled[n] = true; });
+    var names = Object.keys(sources);
+    if (!names.length) {
+      list.appendChild(make("span", "meta", "Keine Modell-Quellen definiert."));
+      return;
+    }
+    names.forEach(function (name) {
+      var sdef = (sources[name] && typeof sources[name] === "object") ? sources[name] : {};
+      var row = document.createElement("label");
+      row.style.display = "inline-flex";
+      row.style.alignItems = "center";
+      row.style.gap = "8px";
+      row.style.fontSize = "0.9em";
+      var cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.checked = !!enabled[name];
+      cb.addEventListener("change", function () {
+        var next = [];
+        names.forEach(function (n) {
+          var on = (n === name) ? cb.checked : !!enabled[n];
+          if (on) next.push(n);
+        });
+        saveModelSourcesConfig({ enabled_sources: next });
+      });
+      row.appendChild(cb);
+      var label = (typeof sdef.label === "string" && sdef.label.trim()) ? sdef.label : name;
+      var strong = document.createElement("span");
+      strong.style.fontWeight = "600";
+      strong.textContent = label;
+      row.appendChild(strong);
+      var code = make("span", "meta", "(" + name + ")");
+      row.appendChild(code);
+      // Data-driven: provider === null means model source only (no ai-providers.yaml provider).
+      if (sdef.provider === null) {
+        row.appendChild(make("span", "badge", "nur Modell-Quelle"));
+      } else if (sdef.kind) {
+        var kindBadge = make("span", "badge", String(sdef.kind));
+        kindBadge.style.opacity = "0.7";
+        row.appendChild(kindBadge);
+      }
+      list.appendChild(row);
+    });
+    if (Array.isArray(cfg.unknown_sources) && cfg.unknown_sources.length) {
+      list.appendChild(make("span", "meta", "Unbekannte Quellen (ignoriert): " + cfg.unknown_sources.join(", ")));
+    }
+  }
+
+  function loadModelSourcesConfig() {
+    if (!getToken() && !proxyMode) {
+      modelSourcesConfig = null;
+      renderModelSourcesConfig();
+      setModelSourcesStatus("");
+      return Promise.resolve();
+    }
+    setModelSourcesStatus("lade ...");
+    return apiRequest("/api/model-sources", "GET").then(function (res) {
+      if (!res.ok) {
+        setModelSourcesStatus(failureText(res, "Modell-Quellen konnten nicht geladen werden"));
+        return;
+      }
+      var doc = (res.payload && typeof res.payload === "object") ? res.payload : null;
+      modelSourcesConfig = doc;
+      if (doc && typeof doc.include_deprecated === "boolean" && nodes.catalogIncludeDeprecated) {
+        nodes.catalogIncludeDeprecated.checked = doc.include_deprecated;
+      }
+      renderModelSourcesConfig();
+      setModelSourcesStatus("");
+    }, function (err) {
+      setModelSourcesStatus("Netzwerkfehler: " + String(err));
+    });
+  }
+
+  function saveModelSourcesConfig(patch) {
+    setModelSourcesStatus("speichere ...");
+    return apiRequest("/api/model-sources", "POST", patch).then(function (res) {
+      if (!res.ok) {
+        setModelSourcesStatus(failureText(res, "Modell-Quellen konnten nicht gespeichert werden"));
+        return;
+      }
+      var doc = (res.payload && typeof res.payload === "object") ? res.payload : null;
+      if (doc && doc.success) {
+        modelSourcesConfig = {
+          include_deprecated: !!doc.include_deprecated,
+          enabled_sources: Array.isArray(doc.enabled_sources) ? doc.enabled_sources : [],
+          sources: (doc.sources && typeof doc.sources === "object") ? doc.sources : ((modelSourcesConfig || {}).sources || {}),
+          unknown_sources: Array.isArray(doc.unknown_sources) ? doc.unknown_sources : [],
+          warnings: Array.isArray(doc.warnings) ? doc.warnings : []
+        };
+        if (nodes.catalogIncludeDeprecated) {
+          nodes.catalogIncludeDeprecated.checked = !!doc.include_deprecated;
+        }
+        renderModelSourcesConfig();
+        setModelSourcesStatus("");
+        // Refresh catalog view so deprecated/enabled source changes are visible.
+        loadModelCatalogs();
+      } else {
+        loadModelSourcesConfig().then(function () { loadModelCatalogs(); });
+      }
+    }, function (err) {
+      setModelSourcesStatus("Netzwerkfehler: " + String(err));
+    });
+  }
+
   function loadModelCatalogs() {
     if (!getToken() && !proxyMode) {
       clearChildren(nodes.catalogBody);
@@ -831,7 +973,8 @@
       return;
     }
     setCatalogStatus("lade ...");
-    apiRequest("/api/model-catalog", "GET").then(function (res) {
+    var q = (nodes.catalogIncludeDeprecated && nodes.catalogIncludeDeprecated.checked) ? "?include_deprecated=1" : "";
+    apiRequest("/api/model-catalog" + q, "GET").then(function (res) {
       if (!res.ok) {
         clearChildren(nodes.catalogBody);
         nodes.catalogEmpty.hidden = false;
@@ -1665,7 +1808,7 @@
     closeDetail();
     setStatus("Token gesetzt (nur im Speicher dieser Seite; Neuladen verwirft ihn). Lade Instanzen ...", "ok");
     refreshInstances();
-    loadModelCatalogs();
+    loadModelSourcesConfig().then(function () { loadModelCatalogs(); });
   }
 
   function clearToken() {
@@ -1680,10 +1823,13 @@
     nodes.catalogEmpty.textContent = "Kein Token gesetzt.";
     nodes.catalogMeta.textContent = "";
     setCatalogStatus("");
+    modelSourcesConfig = null;
+    renderModelSourcesConfig();
+    setModelSourcesStatus("");
     setStatus("Token gelöscht.", "warn");
     if (proxyMode) {
       refreshInstances();
-      loadModelCatalogs();
+      loadModelSourcesConfig().then(function () { loadModelCatalogs(); });
     }
   }
 
@@ -1720,6 +1866,9 @@
   nodes.logsLoad.addEventListener("click", loadLogs);
   nodes.configLoad.addEventListener("click", loadConfig);
   nodes.catalogLoad.addEventListener("click", loadModelCatalogs);
+  nodes.catalogIncludeDeprecated.addEventListener("change", function () {
+    saveModelSourcesConfig({ include_deprecated: !!nodes.catalogIncludeDeprecated.checked });
+  });
   nodes.syncTrigger.addEventListener("click", triggerSync);
   nodes.editButton.addEventListener("click", function () {
     openConfigEditor(selectedId ? findInstance(selectedId) : null);
@@ -1753,7 +1902,7 @@
     document.getElementById("logout-link").hidden = false;
     setStatus("Angemeldet über Single Sign-on.", "ok");
     refreshInstances();
-    loadModelCatalogs();
+    loadModelSourcesConfig().then(function () { loadModelCatalogs(); });
   }, function () { /* unreachable: stay in token mode */ });
 
   window.setInterval(refreshInstances, POLL_MS);

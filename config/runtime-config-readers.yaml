@@ -54,6 +54,10 @@ readers:
     reader: scripts/lifecycle_check.py
     evidence: "scripts/lifecycle_check.py#runtime-reader:lifecycle-triggers"
     effect: "Pending-Tasks bei Lifecycle-Events"
+  - key: model-catalog
+    reader: scripts/fleet-server.py
+    evidence: "scripts/fleet-server.py#runtime-reader:model-catalog"
+    effect: "Modellkatalog-Quellenkonfiguration (fleet API, read-only)"
 # Credential mark (IC-35 Rev. 3.1) - data source for IC-24.
 # A path is a credential iff one of its SEGMENTS matches `name_patterns`
 # (case-insensitive; whole segment or segment suffix after `-`/`_`), OR it
