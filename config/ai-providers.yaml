@@ -345,6 +345,10 @@ providers:
         hook_protocol: antigravity-hooks-json
         hooks_dir: .agents/hooks
         hooks_config_file: .agents/hooks.json
+        # Explicitly unset gemini-cli-only registration fields so the antigravity
+        # surface does not inherit the base gemini-cli anchor/event_map.
+        hook-command-anchor: ""
+        hook_event_map: {}
         # #1395 (spec rev 3.6): the primary role gets the dispatch tool
         # `invoke_subagent` in its `tools:`. UNVERIFIED / [LIVE-OFFEN] until
         # #860 (source: config/delegation-syntax.yaml:100-107; open question
@@ -422,6 +426,14 @@ providers:
     hook_protocol: gemini-cli-settings-json
     hooks_dir: .gemini/hooks
     hooks_config_file: null
+    hook-command-anchor: "${GEMINI_PROJECT_DIR}"
+    hook_event_map:
+      PreToolUse: BeforeTool
+      PostToolUse: AfterTool
+      # No hook source declares `# event: Stop` yet, so --validate reports
+      # an expected hook-target WARNING for this key while the profile is
+      # selected, until such a source exists.
+      Stop: AfterAgent
     # #1535: workspace plugin directory of the Antigravity surface
     # (https://antigravity.google/docs/plugins, retrieved 2026-11-30). The
     # managed plugin.json export is capability-gated (antigravity-plugin-export,

@@ -365,9 +365,14 @@ def test_missing_or_null_event_map_has_no_findings(tmp_path):
 
 
 def test_real_registry_has_no_event_map_findings_without_profile():
-    """No profile selected: the block carries no map, so nothing to check."""
-    assert check_hook_event_maps(
-        {}, load_providers_config(_REPO_ROOT, {}), _REPO_ROOT) == []
+    """Default surface (no explicit profile): the block carries the gemini-cli
+    event map, so the real-root Stop warning is expected (same as gemini-cli
+    profile) until a Stop hook source exists."""
+    findings = check_hook_event_maps(
+        {}, load_providers_config(_REPO_ROOT, {}), _REPO_ROOT)
+    assert [f.severity for f in findings] == [Severity.WARNING]
+    assert [f.check for f in findings] == [CHECK_HOOK_TARGET]
+    assert "'Stop'" in findings[0].message
 
 
 def test_event_map_is_read_from_the_selected_profile(tmp_path):
