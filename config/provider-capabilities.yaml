@@ -556,11 +556,21 @@ capabilities:
     structured_handoff: true
     handoff_format: "json"
     handoff_envelope_support: true
-    # Issue #265: multiple Agent()/Task() calls in ONE response run in
-    # parallel and all results arrive as tool results before generation
-    # continues (turn semantics) — native-batch, barrier by construction.
-    fanout_mechanism: native-batch
-    barrier_collect: true
+    # Issue #1723 (2026-12-23, Claude Code 2.1.354, interactive terminal):
+    # Agent/Task calls return "Async agent launched successfully" and the tool
+    # description states "Subagents run in the background; you'll be notified when
+    # one completes" (no run_in_background parameter in the recorded schema).
+    # Dispatch is parallel but results arrive as later wake-up reports, not as tool
+    # results in the same turn — no synchronous barrier. Fork mode (default on in
+    # interactive terminal since v2.1.232; see code.claude.com/docs/en/sub-agents)
+    # means the parent cannot wait in interactive sessions; `claude -p` behaves
+    # differently (parent waits only for foreground children). Modeled as
+    # `default` (background by default, session/mode dependent) rather than
+    # `always`; the render treats `default` as background dispatch with a
+    # single-shot handback contract (no interim SubagentHandback).
+    subagent-background: default
+    fanout_mechanism: background-report
+    barrier_collect: false
     # --- IC-09 context budget / channel keys (SPEC-CONTEXT-PROFILES-2026-10-11, Task 0a.5): pure data, not yet consumed by the render.
     # Source: docs/analysis/2026-10-11-context-budget-provider-study.md. CLAUDE.md hierarchy is concatenated; AGENTS.md is ignored when CLAUDE.md exists (study 3.1), so agents_md_visible_to_subagents=false.
     context_hard_cap_bytes: null

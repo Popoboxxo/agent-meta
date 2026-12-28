@@ -209,8 +209,10 @@ _BUILTIN_VARS: frozenset[str] = frozenset({
     "GIT_PAYLOAD_ATTRIBUTION",
 
     "ROUTE_INTENT_CALLABLE",
-    # #1414: per-provider render flag from capability `subagent-background`.
+    # #1414/#1723: per-provider render flags from capability `subagent-background`.
     "SUBAGENT_BACKGROUND_ALWAYS",
+    "SUBAGENT_BACKGROUND_DISPATCH",
+    "SUBAGENT_BACKGROUND_SINGLE_SHOT",
     # Ask-user surface (issue #1113, IC-2): provider-scoped render flags from
     # agent_sync._build_provider_vars. Registered so --validate sees no
     # unknown/unused placeholder; the tool name/limit are provider data.

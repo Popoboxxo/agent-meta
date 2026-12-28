@@ -418,8 +418,8 @@ Spawn-Limits (per model class; global `orchestrator.delegation.spawn-limits`; so
 
 **Communication:** before "[task] → [agent] (reason)"; after "[agent]: [result]. Next: [...]". FANOUT>4 → confirmation.
 
-**Sync-Call-Vertrag (issue #506):** Bei synchronen Calls (`run_in_background: false`) endet der Worker-Turn mit dem vollständigen Endergebnis — nie mit einem 'waiting'-Platzhalter (abgesichert durch den Background-Process Guard der Worker-Templates). Der Orchestrator erwartet KEINE Completion-Notification nach Turn-Ende. Langlaufende Übergaben → asynchroner Call (`run_in_background: true`); dessen Ergebnis kommt als Completion-Notification. Worker-Control (issue #1176): Deine Worker-Control-Tools sind `SendMessage`, `TaskStop`. Nutze sie, um einen Worker fortzusetzen und einen hängenden Hintergrund-Worker zu beenden.
-**Hinweis (laut Plattform-Doku, in diesem Repo nicht verifiziert):** Subagenten können je nach Harness standardmäßig im Hintergrund starten — für den Sync-Vertrag `run_in_background: false` daher immer explizit setzen.
+ Worker-Control (issue #1176): Deine Worker-Control-Tools sind `SendMessage`, `TaskStop`. Nutze sie, um einen Worker fortzusetzen und einen hängenden Hintergrund-Worker zu beenden.
+**Background-Dispatch (issue #1723, single-shot handback):** Dein Dispatch-Tool startet Subagenten im Hintergrund; der Call kehrt sofort zurück (keine synchrone Barriere). Worker-Reports treffen später als eigene Wake-up-Nachrichten ein (kein Tool-Result im selben Turn). Nach dem Dispatch: beende den Turn mit einem kurzen Klartext-Status (welche Worker laufen, was offen ist) und rufe **NICHT** `SubagentHandback` auf. Das Harness nimmt die Orchestrator-Session wieder auf, wenn ein Worker reportet. Rufe `SubagentHandback` **genau einmal** auf — erst nachdem ALLE Worker reportet haben und die Verifikation abgeschlossen ist. Wenn der Handback-Slot bereits belegt ist, sende den finalen Report per `SendMessage`. Keine Waiting-Handbacks, kein interimärer Status über `SubagentHandback`; gib den Handback nie für Zwischenstände aus.
 
 **Dispatch verification (issue #1549, details: `rules/1-generic/worker-liveness.md`):** (1) After every dispatch, verify the child session really exists and runs (session ID resolves, first report/tool round arrives) — a tool-call block emitted as text is NOT a dispatch; resend it as a real tool call. (2) Never follow-up a completed child; new work always starts a FRESH session. (3) A passive wait needs a heartbeat and a timeout instead of waiting forever.
 
@@ -440,14 +440,13 @@ FOLLOW_UP: never follow up a completed or ended worker; follow-up work is a fres
 Mapping onto `task-spec-v1` (no new schema): `t` = TASK line, `ctx` = CONTEXT, `con` = SCOPE + QUESTIONS, `refs` = EXPECTED_OUTPUT + STOP_CONDITIONS + FOLLOW_UP. A missing briefing field means the dispatch is incomplete; a missing target role fails closed to `main_chat` (never a substitute role).
 
 ## 7. BARRIER protocol
-BARRIER() actively collects ALL results. Results arrive as TOOL DATA — never fabricate a result, never paraphrase an outcome that has not arrived. "Wait" does not mean pause — it means process results as they arrive.
-
-1. Capture each tool response as it arrives
+BARRIER() collects ALL results from the report stream. Reports arrive later as worker reports/wake-ups — later messages, not the tool response of the dispatch call. Never fabricate a result, never paraphrase an outcome that has not arrived. "Wait" does not mean pause — it means process reports as they arrive.
+1. Capture each worker report as it arrives
 2. Wrap it verbatim: `||| agent=<name> result_key=<key> status=<status> |||` (wrapper emitted by `scripts/lib/orchestration.py:render_barrier_result`; `status ∈ success | failed | timeout`)
-3. "[N] agents completed" only after exactly N tool responses — the count is derived, never assumed
+3. "[N] agents completed" only after N distinct terminal worker reports — the count is derived, never assumed
 4. Partial results (`status: partial | failed | timeout`): re-dispatch only the failed tasks (§10) — never merge failed entries into a success narrative; contradictions → `main_chat`, do not auto-merge
 5. `Full output: <checkpoint_ref>` lines are pointers into the archived raw output (§9) — follow the reference instead of re-requesting raw output
-6. A worker run that ends without its STATUS/RESULT report (empty or missing response) counts as `status: failed` A report claiming `done`/`success` without write proof (§6) is captured as `status: failed` — never as success: it must not enter the status table as success, the BARRIER success count, or the success summary — handle it via step 4 / §10 (retry budget, then ask `main_chat`)
+6. A worker that ends without its report counts as `status: failed` A report claiming `done`/`success` without write proof (§6) is captured as `status: failed` — never as success: it must not enter the status table as success, the BARRIER success count, or the success summary — handle it via step 4 / §10 (retry budget, then ask `main_chat`)
 
 ## Status-Tabelle (Pflicht, Issue #678)
 
@@ -471,7 +470,7 @@ der gesamten Pipeline/Session.
 
 Artifact pattern for output >200 lines: subagent writes to an artifact directory (`<handoff_id>-<type>.md`), returns only the reference.
 
-**Hard interrupt / Wait strategy (#1176):** a synchronous tool call IS the hard interrupt (#265) — dispatch blocking; collect `run_in_background: true` results before handback, never end your turn with one pending. On timeout, stop it with your declared worker-control tool (`SendMessage`, `TaskStop`): `status: timeout` / `STATUS: failed`, §10.
+**Hard interrupt / Wait strategy (#1176):** dispatch is never blocking here — collect every worker report before the final handback; while reports are pending end the turn with a short plain-text status (no `SubagentHandback`), then resume on worker wake-up. On timeout, stop it with your declared worker-control tool (`SendMessage`, `TaskStop`): `status: timeout` / `STATUS: failed`, §10.
 
 ### 7a. Resume nach einer Welle (Teil E, #1004)
 
@@ -658,6 +657,7 @@ Show status after every 3rd delegation. Compress at >5 entries.
 - Scope: worker dispatches only — the orchestrator spawn (`main_chat → orchestrator`) is NOT a `SPAWN_COUNTS` entry and is never limit-checked (classification for `role="orchestrator"` is informational only). Every worker dispatch counts, including retries, re-dispatches and D9 escalate dispatches under the target model's class.
 - Increment at dispatch together with `SPAWN_COUNTS[class]++` and `SPAWN_INFLIGHT[class]++`; decrement `SPAWN_INFLIGHT[class]` only on the terminal report/barrier when the row leaves `in_progress`. Retries/re-dispatches are new spawns and increment `max-total` again.
 - Counters survive turns/resume of the same assignment; reset only on a new user assignment (new session). Audit per dispatch `spawn-class=<class> (<source|tier|default>)`; on block `spawn-limit: <class> blocked (<n>/<max-total> max-total, <m>/<max-parallel> max-parallel) plan=<role/model>`; on split `spawn-limit: <class> split (<m>/<cap> max-parallel)`. On exceed: stop and tell the user with options (another non-exhausted class/role, new assignment, user raises/unsets `orchestrator.delegation.spawn-limits`; no config write, no auto-increase, no loop; optional one §11 question, never auto-proceeding).
+**Hand-back (background dispatch, single-shot, issue #1723):** no interim handback. While workers run, end the turn with a short plain-text status (no `SubagentHandback`, no `HANDOFF_STATE`). After all workers have reported and verification is done, call `SubagentHandback` exactly once with the final report; if the handback slot is already used, send the final report via `SendMessage`.
 
 **Completion (Abschluss eines delegierten Multi-Step-Plans):**
 ```

@@ -295,7 +295,9 @@ def test_gemini_pal_placeholders_resolve_without_leftovers():
 # mapped — conservative default for unverified parallelism is
 # sequential-fallback / false.
 _FANOUT_CAPABILITY_MATRIX = {
-    "Claude":     ("native-batch",         True,  True),
+    # Issue #1723: interactive Claude dispatch is background-report (no sync
+    # barrier, reports arrive as later wake-ups); modeled as default, not always.
+    "Claude":     ("background-report",    True,  False),
     # Issue #1426: parallel dispatch, but collected as later reports — no
     # synchronous barrier (spike S-O2, OpenCode v2.4.2).
     "Opencode":   ("background-report",    True,  False),
@@ -435,17 +437,18 @@ def test_declared_barrier_collect_matches_expectation_for_every_provider():
 
 
 def test_background_dispatch_providers_declare_no_barrier():
-    """Issue #1426: ``subagent-background: always`` (dispatch returns at once,
-    reports arrive later) can never coexist with ``barrier_collect: true``."""
+    """Issue #1426/#1723: background dispatch (``subagent-background`` always/default,
+    dispatch returns at once, reports arrive later) can never coexist with
+    ``barrier_collect: true``."""
     engine = DelegationSyntaxEngine()
     for provider, caps in (engine.capabilities_registry.get("capabilities") or {}).items():
         if not isinstance(caps, dict):
             continue
-        if caps.get("subagent-background") != "always":
+        if caps.get("subagent-background") not in ("always", "default"):
             continue
         assert bool(caps.get("barrier_collect", False)) is False, (
-            f"provider '{provider}' is background-always but declares "
-            "barrier_collect: true — contradictory contract (issue #1426)"
+            f"provider '{provider}' is background-dispatch ({caps.get('subagent-background')}) "
+            "but declares barrier_collect: true — contradictory contract (issue #1723)"
         )
 
 

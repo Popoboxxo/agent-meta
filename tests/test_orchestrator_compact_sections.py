@@ -87,6 +87,13 @@ documented reason):
   hashes (``test_ac01_render_identity.py --write``) take the same mechanical
   delta; the dispatch-form 1344 neutralizers and developer-tiers §4b fixture
   were regenerated together. No assertion or gating contract was weakened.
+* Issue #1723 (Claude background-dispatch contract, single-shot handback): Claude
+  ``subagent-background`` moved to ``default`` (background-report, no sync barrier).
+  Template now gates sync-contract on ``SUBAGENT_BACKGROUND_DISPATCH`` and adds a
+  ``SUBAGENT_BACKGROUND_SINGLE_SHOT`` block (no ``run_in_background: false``, no
+  ``HANDOFF_STATE`` waiting, one final ``SubagentHandback``). Full + compact
+  goldens rebaselined to the rendered Claude output (BARRIER/wait/handback
+  wording changed; no other sections).
 """
 from __future__ import annotations
 
