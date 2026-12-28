@@ -18,10 +18,12 @@ Rules pinned here:
 * AC-16 — the normative pre-P0 matrix (spec §"Provider-Matrix (Stand vor P0)")
   has 40 cells: 25 data-derived / 15 ``UNVERIFIED => no`` for the nine
   historical providers. The opt-in Hermes target (issue #800, W0b-T2) adds four
-  ``UNVERIFIED => no`` cells, so the live matrix is 44 cells = 25 / 19. Task 3 upgrades
-  cells by measured evidence, so the numbers below are the N=0 snapshot; the
-  moving ``25 + N`` rule is asserted by ``test_topology_probe_evidence.py``
-  (Task 4). A cell upgrade must consciously update this snapshot.
+  ``UNVERIFIED => no`` cells, so the live matrix is 44 cells = 25 / 19. #1728
+  conservative downgrades (Gemini/KimiCode primary, not live-confirmed) move the
+  accepted baseline to 44 cells = 23 / 21; Task 3 upgrades cells by measured
+  evidence, so the numbers below are the N=0 snapshot; the moving ``23 + N`` rule
+  is asserted by ``test_topology_probe_evidence.py`` (Task 4). A cell change must
+  consciously update this snapshot.
 
 Values are conservative by construction: ``topology_support`` mirrors the
 existing data keys (``main_agent_selectable`` / ``subagent_dispatch``),
@@ -54,10 +56,12 @@ _CUSTOM_PROVIDER_CELLS = 4
 
 # Normative pre-P0 snapshot (N = 0) INCLUDING the opt-in Hermes entry
 # (issue #800, W0b-T2: four UNVERIFIED => no cells). AC-16 asserts the moving
-# rule 25 + N / 19 - N; Task 3 must bump these two numbers when a probe earns
-# an upgrade.
-_PRE_P0_DATA_DERIVED = 25
-_PRE_P0_UNVERIFIED = 19
+# rule 23 + N / 21 - N; Task 3 must bump these two numbers when a probe earns
+# an upgrade. #1728: two conservative downgrades (Gemini/KimiCode primary
+# DOCUMENTED -> UNVERIFIED, not live-confirmed) move the accepted baseline
+# from 25/19 to 23/21.
+_PRE_P0_DATA_DERIVED = 23
+_PRE_P0_UNVERIFIED = 21
 
 
 def _load(rel_path):
@@ -253,9 +257,9 @@ def _matrix_counts():
 
 
 def test_ac16_matrix_count_is_measured_not_asserted():
-    """AC-16: 44 cells = 25 + N data-derived / 19 - N UNVERIFIED => no, with
-    N = 0 before the P0 probes. The balance is recomputed from the data, never
-    guessed."""
+    """AC-16: 44 cells = 23 + N data-derived / 21 - N UNVERIFIED => no, with
+    N = 0 before the P0 probes (#1728 downgraded Gemini/KimiCode primary to
+    UNVERIFIED). The balance is recomputed from the data, never guessed."""
     _assert_structures_present()
     derived, unverified, per_axis_derived, per_axis_unverified = _matrix_counts()
 
@@ -275,13 +279,14 @@ def test_ac16_matrix_count_is_measured_not_asserted():
     )
 
     # Exact per-axis split of the normative pre-P0 matrix.
+    # #1728: Gemini/KimiCode primary downgraded DOCUMENTED -> UNVERIFIED.
     assert per_axis_derived == {
-        "primary": 7,
+        "primary": 5,
         "subagent": 9,
         "hybrid": 0,
     }, f"unexpected per-axis derived split: {per_axis_derived}"
     assert per_axis_unverified == {
-        "primary": 3,
+        "primary": 5,
         "subagent": 1,
         "hybrid": 10,
     }, f"unexpected per-axis UNVERIFIED split: {per_axis_unverified}"

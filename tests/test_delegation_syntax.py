@@ -301,13 +301,17 @@ _FANOUT_CAPABILITY_MATRIX = {
     # Issue #1426: parallel dispatch, but collected as later reports — no
     # synchronous barrier (spike S-O2, OpenCode v2.4.2).
     "Opencode":   ("background-report",    True,  False),
-    "Gemini":     ("native-batch",         True,  True),
+    # #1728: native-batch mechanism can barrier by construction, but not live-verified
+    # in repo — declared conservative false (unverified).
+    "Gemini":     ("native-batch",         True,  False),
     "Continue":   ("sequential-fallback",  False, False),
     "Copilot":    ("sequential-fallback",  False, False),
     "Mammouth":   ("sequential-fallback",  False, False),
-    "Codex":      ("tool-mediated",        True,  True),
+    # #1728: tool-mediated wait_agent barrier not live-verified — conservative false.
+    "Codex":      ("tool-mediated",        True,  False),
     "ZCode":      ("sequential-fallback",  False, False),
-    "KimiCode":   ("swarm",                True,  True),
+    # #1728: AgentSwarm single-return barrier not live-verified — conservative false.
+    "KimiCode":   ("swarm",                True,  False),
 }
 
 
@@ -361,14 +365,23 @@ def test_fanout_getters_fail_closed_for_unknown_provider():
 
 
 def test_barrier_collect_consistent_with_mechanism():
-    """barrier_collect must equal the mechanism's barrier expectation — a
-    config invariant the post-sync fanout contract check enforces as an error.
+    """Declared barrier_collect must not over-claim: a mechanism that cannot
+    provide a barrier (expected False) MUST NOT declare barrier_collect true.
+    A conservative downgrade to false is allowed for mechanisms that could
+    barrier but are not live-verified (#1728) — the dangerous case is the
+    false positive guarded here and in fanout_contracts.py.
     """
     engine = DelegationSyntaxEngine()
     for provider in _FANOUT_CAPABILITY_MATRIX:
         mechanism = engine.get_fanout_mechanism(provider)
         expected = expects_barrier_collect(mechanism)
-        assert engine.get_barrier_collect(provider) is expected, provider
+        declared = engine.get_barrier_collect(provider)
+        if not expected:
+            assert declared is False, (
+                f"provider '{provider}' declares barrier_collect: true but "
+                f"mechanism '{mechanism}' cannot provide a barrier (expected {expected})"
+            )
+        # expected True but declared False is a conservative/unverified downgrade (#1728).
 
 
 def test_barrier_expectation_covers_every_mechanism():
@@ -420,9 +433,11 @@ def test_background_report_mechanism_has_no_barrier():
 
 
 def test_declared_barrier_collect_matches_expectation_for_every_provider():
-    """Issue #1426 regression guard: read config/provider-capabilities.yaml and
-    assert the mechanism→barrier implication holds for every provider. Data
-    driven — no provider-name branch."""
+    """Issue #1426/#1728 regression guard: read config/provider-capabilities.yaml and
+    assert no provider over-claims a barrier. A mechanism that cannot provide a
+    barrier (expected False) MUST NOT declare barrier_collect true. A conservative
+    downgrade to false is allowed for mechanisms that could barrier but are not
+    live-verified (#1728). Data driven — no provider-name branch."""
     engine = DelegationSyntaxEngine()
     for provider, caps in (engine.capabilities_registry.get("capabilities") or {}).items():
         if not isinstance(caps, dict) or "fanout_mechanism" not in caps:
@@ -430,10 +445,12 @@ def test_declared_barrier_collect_matches_expectation_for_every_provider():
         mechanism = engine.get_fanout_mechanism(provider)
         expected = expects_barrier_collect(mechanism)
         declared = bool(caps.get("barrier_collect", False))
-        assert declared is expected, (
-            f"provider '{provider}' declares barrier_collect: {declared} "
-            f"but mechanism '{mechanism}' implies {expected}"
-        )
+        if not expected:
+            assert declared is False, (
+                f"provider '{provider}' declares barrier_collect: {declared} "
+                f"but mechanism '{mechanism}' cannot provide a barrier (expected {expected})"
+            )
+        # expected True but declared False is allowed (conservative/unverified, #1728).
 
 
 def test_background_dispatch_providers_declare_no_barrier():

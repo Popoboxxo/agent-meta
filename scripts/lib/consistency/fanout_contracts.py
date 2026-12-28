@@ -27,11 +27,13 @@ Checks:
    with ``parallel_execution: true`` must have a mechanism at all.
 2. Mechanism/capability consistency — ``sequential-fallback`` must not
    coexist with ``parallel_execution: true``; async mechanisms must not
-   coexist with ``parallel_execution: false``; ``barrier_collect`` must equal
-   the mechanism's barrier expectation
-   (``delegation_syntax.expects_barrier_collect``) — which is deliberately
-   *not* the async set: ``background-report`` dispatches in parallel and
-   collects later reports, so it expects no barrier (issue #1426).
+   coexist with ``parallel_execution: false``; ``barrier_collect`` must not
+   over-claim a barrier (no ``true`` when the mechanism cannot provide one,
+   per ``delegation_syntax.expects_barrier_collect``) — a conservative
+   ``false`` downgrade is allowed for unverified claims (#1728). The
+   expectation is deliberately *not* the async set: ``background-report``
+   dispatches in parallel and collects later reports, so it expects no
+   barrier (issue #1426).
 3. Syntax coverage — async mechanisms require non-empty ``fanout`` and
    ``parallel_group`` syntax; ``sequential-fallback`` fanout text must carry
    sequential wording (a parallel-batch instruction on a provider whose
@@ -202,14 +204,19 @@ def check_fanout_backend_contract(agent_meta_root: Path) -> list[Finding]:
                 "fanout_mechanism: sequential-fallback.",
             ))
         expected_barrier = expects_barrier_collect(mechanism)
-        if barrier_collect != expected_barrier:
+        # #1728: one-way guard — never over-claim a barrier. A mechanism that
+        # cannot provide a barrier (expected False) MUST NOT declare true.
+        # A conservative downgrade to false is allowed when the mechanism could
+        # barrier but the claim is not live-verified.
+        if barrier_collect and not expected_barrier:
             findings.append(Finding(
                 Severity.ERROR, "fanout.barrier-collect-mismatch",
                 _PROVIDER_CAPABILITIES,
                 f"Provider '{provider}': barrier_collect is {barrier_collect} "
-                f"but fanout_mechanism '{mechanism}' implies {expected_barrier}.",
-                f"Set barrier_collect: {str(expected_barrier).lower()} for "
-                f"mechanism '{mechanism}'.",
+                f"but fanout_mechanism '{mechanism}' cannot provide a barrier "
+                f"(expected {expected_barrier}).",
+                f"Set barrier_collect: false for mechanism '{mechanism}' "
+                "(or verify the mechanism actually collects at a barrier).",
             ))
 
         # ── 3. Syntax coverage ───────────────────────────────────────────
