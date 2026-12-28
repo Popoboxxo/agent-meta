@@ -380,6 +380,11 @@
         "description": "Set to true to omit the model field for every agent of this provider so it inherits the main chat model."
       }
     },
+    "agent-prompts": {
+      "type": "object",
+      "description": "Project-owned agent prompt definitions/overrides keyed by role or prompt id.",
+      "additionalProperties": true
+    },
     "model-overrides": {
       "x-local-overlay": true,
       "type": "object",
@@ -572,10 +577,29 @@
       ],
       "default": "Normal"
     },
+    "tier-presets": {
+      "type": "object",
+      "description": "Project-local tier preset definitions keyed by preset name. Merged over config/tier-presets.yaml (project-local wins).",
+      "additionalProperties": {
+        "type": "object"
+      }
+    },
     "se-focus": {
       "type": "boolean",
       "default": false,
       "description": "When true, SE roles (se-architect, se-critic, se-developer, etc.) are upgraded one tier before preset mapping is applied. Replaces the deprecated '(SE)' suffix in tier-preset names."
+    },
+    "systems-engineering": {
+      "type": "object",
+      "description": "Systems-engineering (SE) cascade configuration. Enable to activate SE roles/workflow gates.",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": false,
+          "description": "Enable the systems-engineering cascade."
+        }
+      },
+      "additionalProperties": true
     },
     "tier-overrides": {
       "type": "object",
@@ -1249,6 +1273,10 @@
       "additionalProperties": {
         "$ref": "#/$defs/projectRole"
       }
+    },
+    "rules-preset": {
+      "type": "string",
+      "description": "Active rules preset name from config/rules-presets.yaml (e.g. default, minimal, silent, lazy). Project rule overrides live under 'rules'. Default when omitted: default."
     },
     "rules": {
       "type": "object",
@@ -4371,6 +4399,39 @@
           ],
           "default": "enforce",
           "description": "Declarative plugin mode mirrored into the GATE_* bundle. Since P6 is green (2026-12-16, #1256) the generated native gate artifact always bakes MODE=enforce and STRICT=true; an explicit 'observe' does not downgrade the artifact. Default: enforce."
+        }
+      },
+      "additionalProperties": false
+    },
+    "environments": {
+      "type": "object",
+      "description": "Environment variable definitions keyed by environment/variable name (used by env tooling and test-environments token-env references).",
+      "additionalProperties": {
+        "type": [
+          "object",
+          "string",
+          "boolean",
+          "number",
+          "array",
+          "null"
+        ]
+      }
+    },
+    "test-repo": {
+      "type": "object",
+      "description": "Optional test-repository configuration used by test/sync workflows.",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "Enable test-repo integration."
+        },
+        "path": {
+          "type": "string",
+          "description": "Path to the test repository (relative to project root or absolute)."
+        },
+        "env-var": {
+          "type": "string",
+          "description": "Environment variable name that can override the test-repo path."
         }
       },
       "additionalProperties": false
