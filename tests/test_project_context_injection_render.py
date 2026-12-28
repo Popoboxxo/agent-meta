@@ -947,14 +947,10 @@ def test_all_prose_matches_golden(tmp_path):
 #: the legitimate rebaseline lands in the same commit as the change that
 #: causes it, so a `base..HEAD` diff cannot distinguish an approved rebaseline
 #: from later drift. A content pin keeps the guard meaningful in both layouts.
-# Latest advance: D11 nested-spawn provenance completion (post-fa83f5e3; render
-# 230e77e4, PR #1774, CI 52093968710): the missing slimming-golden README
-# diff-manifest row and rebaseline-log.jsonl reason for the nested-spawn render
-# were added after the fact; the README manifest row itself moves the
-# rglob-hashed corpus, so the pin follows afe80d15 -> a26079ee. The nested-spawn
-# golden bytes, in-corpus reason log and the first 47cc7a69 -> afe80d15 pin
-# advance already landed in 230e77e4/80de7c92.
-_GOLDEN_CORPUS_SHA256 = "a26079ee46f37ad5bb9f0497d86a60432256449cae7c903effb0a2efa5f31b65"
+# Latest advance: Batch 4 orchestrator-runtime rebaseline (PR #1783): template/
+# contract changes moved multiple slimming goldens, so the corpus pin follows
+# a26079ee -> d0e9ed98.
+_GOLDEN_CORPUS_SHA256 = "d0e9ed9890e44ad398b05adcc9519a786d6284d04df316fc8f970e8339d3ab93"
 
 
 def _golden_corpus_paths():

@@ -41,7 +41,7 @@ Name each test after the observable behavior it checks (no REQ-ID required).
 
 ## 4. Run tests + coverage
 
-`python scripts/sync.py --dry-run && python scripts/sync.py --validate && python3 -m pytest tests/ --basetemp="/var/tmp/hermes/pytest-agent-meta"`. Build a coverage matrix on request.
+`python scripts/sync.py --dry-run && python scripts/sync.py --validate && python3 -m pytest tests/ --basetemp="{{PYTEST_BASETEMP}}"`. Build a coverage matrix on request.
 
 ## 5. Test patterns
 
