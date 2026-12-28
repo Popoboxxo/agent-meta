@@ -60,8 +60,11 @@ _TABLE_LAST_ROW = "| XL (>20 files) |"
 #: unrelated edit fails loudly instead of hiding behind a re-pin.
 # Re-pinned 2026-12-23 (model-default refresh): 3e8e1d84.. -> 514f6c2f..; the
 # only delta is the golden's resolved `model:` line (claude-sonnet-5-5 -> 5-6).
+# Re-pinned 2026-12-28 (PR #1783 Batch 4): 514f6c2f.. -> 07f81089..; delta is
+# the Batch 4 orchestrator template changes (BARRIER step-6 conditionalized
+# for background-dispatch) outside the #960/d9-d11/d1/d5 revert scope.
 _FROZEN_GOLDEN_SHA256 = (
-    "514f6c2faaaa04a582a037d7802ada6ca6dcc34dd46d9aa6efd72a4a2aa8887c"
+    "07f81089517ff6641ea5c430de5c52570d96c758ab5aa86b73cef2b612bf8f59"
 )
 
 
@@ -208,18 +211,33 @@ _WRITE_VERIFICATION_BLOCK_RE = re.compile(
     r"\n\n\*\*Write verification \(D9.*?(?=\n\n\*\*Research Brief)",
     re.S,
 )
-_OLD_BARRIER_STEP6 = (
+_OLD_BARRIER_STEP6_PLAIN = (
     "6. A worker run that ends without its STATUS/RESULT report (empty or "
     "missing response) counts as `status: failed` — handle it via step 4 / §10 "
     "(retry budget, then ask `main_chat`)"
 )
-_NEW_BARRIER_STEP6 = (
+_NEW_BARRIER_STEP6_PLAIN = (
     "6. A worker run that ends without its STATUS/RESULT report (empty or "
     "missing response) counts as `status: failed` A report claiming "
     "`done`/`success` without write proof (§6) is captured as `status: failed` "
     "— never as success: it must not enter the status table as success, the "
     "BARRIER success count, or the success summary — handle it via step 4 / §10 "
     "(retry budget, then ask `main_chat`)"
+)
+_OLD_BARRIER_STEP6_COND = (
+    "6. {{#if SUBAGENT_BACKGROUND_DISPATCH}}A worker that ends without its report "
+    "counts as `status: failed`{{else}}A worker run that ends without its "
+    "STATUS/RESULT report (empty or missing response) counts as `status: failed`"
+    "{{/if}} — handle it via step 4 / §10 (retry budget, then ask `main_chat`)"
+)
+_NEW_BARRIER_STEP6_COND = (
+    "6. {{#if SUBAGENT_BACKGROUND_DISPATCH}}A worker that ends without its report "
+    "counts as `status: failed`{{else}}A worker run that ends without its "
+    "STATUS/RESULT report (empty or missing response) counts as `status: failed`"
+    "{{/if}} A report claiming `done`/`success` without write proof (§6) is "
+    "captured as `status: failed` — never as success: it must not enter the "
+    "status table as success, the BARRIER success count, or the success summary "
+    "— handle it via step 4 / §10 (retry budget, then ask `main_chat`)"
 )
 #: The two §10 D9/D11 recovery rows only (not the following Spawn-Limits block).
 _FAILURE_RECOVERY_BLOCK_RE = re.compile(
@@ -255,8 +273,25 @@ def _revert_local_routing_wave(text: str) -> str:
         f"expected both Spawn-Limits blocks, got {spawn_limits_removed}"
     )
     text = _WRITE_VERIFICATION_BLOCK_RE.sub("", text)
-    assert _NEW_BARRIER_STEP6 in text, "D9 write-proof step 6 sentence missing"
-    text = text.replace(_NEW_BARRIER_STEP6, _OLD_BARRIER_STEP6, 1)
+    d9_key = "A report claiming `done`/`success` without write proof (§6) is captured as `status: failed`"
+    if d9_key not in text:
+        assert False, "D9 write-proof step 6 sentence missing"
+    # Remove the D9 proof clause from step 6 (handles both plain and conditionalized forms).
+    d9_clause = (
+        " A report claiming `done`/`success` without write proof (§6) is captured as `status: failed` "
+        "— never as success: it must not enter the status table as success, the "
+        "BARRIER success count, or the success summary"
+    )
+    if d9_clause in text:
+        text = text.replace(d9_clause, "", 1)
+    else:
+        # Fall back to known forms.
+        if _NEW_BARRIER_STEP6_COND in text:
+            text = text.replace(_NEW_BARRIER_STEP6_COND, _OLD_BARRIER_STEP6_COND, 1)
+        elif _NEW_BARRIER_STEP6_PLAIN in text:
+            text = text.replace(_NEW_BARRIER_STEP6_PLAIN, _OLD_BARRIER_STEP6_PLAIN, 1)
+        else:
+            assert False, "D9 write-proof step 6 sentence missing (unrecognized form)"
     text, recovery_rows_removed = _FAILURE_RECOVERY_BLOCK_RE.subn("", text)
     assert recovery_rows_removed == 1, (
         f"expected the two §10 D9/D11 recovery rows once, got {recovery_rows_removed}"
