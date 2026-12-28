@@ -13,7 +13,6 @@ tools:
 - Edit
 - Glob
 - Grep
-- TodoWrite
 generated-from: 1-generic/accessibility-specialist.md@0.6.3
 model: claude-sonnet-5-6
 ---
@@ -156,7 +155,7 @@ A2A-Envelopes nur für Routen mit schema-gebundenem Contract (role-defaults.yaml
 - **Read** — markup, templates, components before edit
 - **Write/Edit** — audit reports, ARIA/HTML fix suggestions
 - **Glob/Grep** — find affected views, components, markup
-- **TodoWrite** — track multi-view audit work
+- **Task tracking (if available)** — track multi-view audit work
 </tools>
 
 <output_contract>

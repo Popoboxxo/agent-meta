@@ -76,7 +76,7 @@ Feature/design issues state an explicit **problem** plus an **acceptance criteri
 - **Bash** — `gh issue create` for the agent-meta repo
 - **Read** — existing issues, CHANGELOG, conventions
 - **WebFetch** — external references
-- **TodoWrite** — for multiple issues
+- **Task tracking (if available)** — for multiple issues
 </tools>
 
 <output_contract>

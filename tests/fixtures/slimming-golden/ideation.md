@@ -12,9 +12,8 @@ tools:
 - Grep
 - WebFetch
 - WebSearch
-- TodoWrite
 generated-from: 1-generic/ideation.md@1.16.0
-model: claude-sonnet-5
+model: claude-sonnet-5-6
 ---
 
 > **Extension:** If `.claude/3-project/am-ideation-ext.md` exists → read and apply immediately.
@@ -136,7 +135,7 @@ Alternative: der Spec/Design-Pfad `Route: quality_pipelines.concept-driven-dev`.
 - **Read/Write** — create concept docs
 - **Glob/Grep** — check existing project assets
 - **WebSearch/WebFetch** — external research
-- **TodoWrite** — for multiple parallel ideas
+- **Task tracking (if available)** — for multiple parallel ideas
 </tools>
 
 <output_contract>

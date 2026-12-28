@@ -14,9 +14,8 @@ tools:
 - Edit
 - Glob
 - Grep
-- TodoWrite
 generated-from: 1-generic/frontend-component-engineer.md@0.6.2
-model: claude-sonnet-5
+model: claude-sonnet-5-6
 memory: project
 ---
 
@@ -79,7 +78,7 @@ A2A-Envelopes nur für Routen mit schema-gebundenem Contract (role-defaults.yaml
 - **Read** — screen spec, token/variant contract, existing components
 - **Write/Edit** — component code, props-contract file, test scaffold
 - **Glob/Grep** — find existing component patterns for consistency
-- **TodoWrite** — track multi-component builds
+- **Task tracking (if available)** — track multi-component builds
 </tools>
 
 <output_contract>

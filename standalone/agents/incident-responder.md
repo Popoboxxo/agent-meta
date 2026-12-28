@@ -100,7 +100,7 @@ For unknown error codes or dependency-specific behavior: `WebSearch` / `WebFetch
 - **Read** — logs, metrics, runbooks, config
 - **Glob/Grep** — locate affected modules and error patterns
 - **WebSearch/WebFetch** — research unknown error codes / dependency behavior
-- **TodoWrite** — track triage steps under pressure
+- **Task tracking (if available)** — track triage steps under pressure
 </tools>
 
 <output_contract>

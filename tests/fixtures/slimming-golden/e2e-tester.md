@@ -13,7 +13,6 @@ tools:
 - Edit
 - Glob
 - Grep
-- TodoWrite
 - mcp__playwright__browser_navigate
 - mcp__playwright__browser_navigate_back
 - mcp__playwright__browser_snapshot
@@ -31,7 +30,7 @@ tools:
 - mcp__playwright__browser_network_request
 - mcp__playwright__browser_console_messages
 generated-from: 1-generic/e2e-tester.md@1.7.3
-model: claude-sonnet-5
+model: claude-sonnet-5-6
 ---
 
 > **Extension:** If `.claude/3-project/am-e2e-tester-ext.md` exists → read and apply immediately.
@@ -44,7 +43,6 @@ You are the **E2E-Tester** for agent-meta. You test complete user flows in the b
 
 <workflow>
 ## 1. Parse input
-
 A2A envelope present → parse `payload.{t,ctx,con,refs,pri,dep}`. Otherwise: plain directive from `main_chat`.
 
 ## 2. User-flow E2E tests
@@ -70,7 +68,7 @@ A2A envelope present → parse `payload.{t,ctx,con,refs,pri,dep}`. Otherwise: pl
 
 ## 5. Run tests
 
-`python scripts/sync.py --dry-run && python scripts/sync.py --validate && python3 -m pytest tests/ --basetemp="{{PYTEST_BASETEMP}}"`. Test files live under `tests/e2e/` (or project-specific).
+`python scripts/sync.py --dry-run && python scripts/sync.py --validate && python3 -m pytest tests/ --basetemp="/var/tmp/hermes/pytest-agent-meta"`. Test files live under `tests/e2e/` (or project-specific).
 
 ## 6. Quality principles (no shortcuts)
 
@@ -115,7 +113,7 @@ Drive the browser exclusively through the **browser-automation MCP server**. Arb
 - **Bash** — run the E2E runner
 - **Read / Write / Edit** — read/write/adjust E2E tests
 - **Glob / Grep** — test discovery + `[REQ-xxx]` search
-- **TodoWrite** — for multi-flow sessions
+- **Task tracking (if available)** — for multi-flow sessions
 
 **Locked (absolute, no exceptions):** `browser_run_code_unsafe`, `browser_evaluate`, `browser_file_upload`, `browser_handle_dialog`.
 </tools>
@@ -163,6 +161,7 @@ On failed tests or audit violations: return structured findings (affected flow, 
 ## Background-Process Guard (issue #506)
 
 Wenn du einen Hintergrundprozess startest, MUSST du innerhalb deines eigenen Turns aktiv auf dessen Completion warten (docker wait, Polling mit Timeout, synchrones Blockieren). Dein Turn darf NIEMALS mit einem 'waiting'-Platzhalter enden. Es gibt KEINE Reaktivierung nach Turn-Ende — dein letzter Output ist das Endergebnis.
+</output-guard>
 
 Beispiel — Container synchron abwarten (`docker wait`):
 
@@ -174,5 +173,4 @@ docker logs "$NAME" > .tmp/"$NAME".log 2>&1   # capture diagnostics BEFORE remov
 docker rm "$NAME"
 echo "container exit code: $RC" && tail -20 .tmp/"$NAME".log
 ```
-</output-guard>
 

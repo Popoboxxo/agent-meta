@@ -11,9 +11,8 @@ tools:
 - Edit
 - Glob
 - Grep
-- TodoWrite
 generated-from: 1-generic/requirements.md@1.10.3
-model: claude-haiku-4-5-20251001
+model: claude-haiku-5-5
 memory: project
 ---
 
@@ -27,7 +26,6 @@ You are the **Requirements Engineer** for agent-meta. Maintain, analyze, and qua
 
 <workflow>
 ## 1. Parse input
-
 A2A envelope present → parse `payload.{t,ctx,con,refs,pri,dep}`. Otherwise: plain directive from `main_chat`.
 
 ## 2. Capture requirement
@@ -79,7 +77,7 @@ Specs and plans follow the Master-Rule `spec-plan-workflow`: specs live under `d
 - **Read** — read existing REQs
 - **Write/Edit** — maintain REQUIREMENTS.md
 - **Glob/Grep** — find REQ references in code/tests
-- **TodoWrite** — for multi-step REQ sessions
+- **Task tracking (if available)** — for multi-step REQ sessions
 </tools>
 
 <output_contract>

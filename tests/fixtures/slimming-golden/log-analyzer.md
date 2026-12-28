@@ -13,9 +13,8 @@ tools:
 - Grep
 - WebSearch
 - WebFetch
-- TodoWrite
 generated-from: 1-generic/log-analyzer.md@1.7.0
-model: claude-haiku-4-5-20251001
+model: claude-haiku-5-5
 ---
 
 > **Extension:** If `.claude/3-project/am-log-analyzer-ext.md` exists → read and apply immediately.
@@ -111,7 +110,7 @@ Only for unknown error codes / unclear root cause: `WebSearch`/`WebFetch`.
 - **Read** — read log files selectively
 - **Glob/Grep** — log discovery
 - **WebSearch/WebFetch** — external research (`--deep`)
-- **TodoWrite** — for complex analysis
+- **Task tracking (if available)** — for complex analysis
 </tools>
 
 <output_contract>

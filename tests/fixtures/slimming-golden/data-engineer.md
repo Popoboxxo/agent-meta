@@ -12,9 +12,8 @@ tools:
 - Edit
 - Glob
 - Grep
-- TodoWrite
 generated-from: 1-generic/data-engineer.md@0.7.4
-model: claude-sonnet-5
+model: claude-sonnet-5-6
 memory: project
 ---
 
@@ -138,7 +137,7 @@ Strictly follow the best practices of `Python 3, Markdown, YAML`.
 - **Read** — source schemas, transformations, snippets before edit
 - **Write/Edit** — pipeline code, quality checks, migration scripts
 - **Glob/Grep** — find sources, transformations, existing pipeline files
-- **TodoWrite** — track multi-stage pipeline work
+- **Task tracking (if available)** — track multi-stage pipeline work
 </tools>
 
 <output_contract>

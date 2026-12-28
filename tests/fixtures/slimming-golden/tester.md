@@ -12,9 +12,8 @@ tools:
 - Edit
 - Glob
 - Grep
-- TodoWrite
 generated-from: 1-generic/tester.md@2.10.6
-model: claude-haiku-4-5-20251001
+model: claude-haiku-5-5
 ---
 
 > **Extension:** If `.claude/3-project/am-tester-ext.md` exists → read and apply immediately.
@@ -42,7 +41,7 @@ Name each test after the observable behavior it checks (no REQ-ID required).
 
 ## 4. Run tests + coverage
 
-`python scripts/sync.py --dry-run && python scripts/sync.py --validate && python3 -m pytest tests/ --basetemp="{{PYTEST_BASETEMP}}"`. Build a coverage matrix on request.
+`python scripts/sync.py --dry-run && python scripts/sync.py --validate && python3 -m pytest tests/ --basetemp="/var/tmp/hermes/pytest-agent-meta"`. Build a coverage matrix on request.
 
 ## 5. Test patterns
 
@@ -92,7 +91,7 @@ When verifying behavior via ad-hoc container runs (e.g. `docker run`), diagnosti
 - **Read** — read existing tests + source
 - **Write/Edit** — write/adjust tests
 - **Glob/Grep** — test discovery
-- **TodoWrite** — for multi-test sessions
+- **Task tracking (if available)** — for multi-test sessions
 </tools>
 
 <output_contract>

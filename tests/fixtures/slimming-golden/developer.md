@@ -14,9 +14,8 @@ tools:
 - Edit
 - Glob
 - Grep
-- TodoWrite
 generated-from: 2-platform/agent-meta-developer.md@2.0.5
-model: claude-sonnet-5
+model: claude-sonnet-5-6
 ---
 
 > **Extension:** If `.claude/3-project/am-developer-ext.md` exists → read and apply immediately.
@@ -168,7 +167,7 @@ A2A-Envelopes nur für Routen mit schema-gebundenem Contract (role-defaults.yaml
 - **Edit** — modify existing files
 - **Bash** — build/test/shell commands
 - **Glob/Grep** — code search
-- **TodoWrite** — track progress
+- **Task tracking (if available)** — track progress
 </tools>
 
 <output_contract>

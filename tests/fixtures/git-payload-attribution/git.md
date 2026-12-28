@@ -185,7 +185,7 @@ Report the candidates (local + remote) to the user.
 - **Bash** — all git/gh commands, `git` and `gh` calls without a sentinel line (role comes from the hook payload; see workflow step 0)
 - **Read** — git config, pre-commit hooks
 - **Glob/Grep** — identify changed files
-- **TodoWrite** — for multi-commit operations
+- **Task tracking (if available)** — for multi-commit operations
 </tools>
 
 <output_contract>

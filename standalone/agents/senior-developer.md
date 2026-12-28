@@ -99,7 +99,7 @@ Strictly follow the best practices of `the project's primary language`.
 - **Write/Edit** — code changes
 - **Glob/Grep** — codebase search
 - **WebFetch/WebSearch** — external research
-- **TodoWrite** — for complex tasks
+- **Task tracking (if available)** — for complex tasks
 </tools>
 
 <output_contract>

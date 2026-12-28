@@ -655,21 +655,42 @@ def _neutralize_batch4_orchestrator_wave(rendered: str) -> str:
     return rendered
 
 
+#: Batch 4 (PR #1783): the BARRIER protocol body is rendered for Claude in the
+#: current template but was empty in the 41dd69ac baseline. The normalized body
+#: below is the only accepted form; the baseline side is already empty.
+_BARRIER_BODY_BATCH4 = (
+    "## 7. BARRIER protocol\n"
+    "BARRIER() collects ALL results from the report stream. Reports arrive later as worker reports/wake-ups — later messages, not the tool response of the dispatch call. Never fabricate a result, never paraphrase an outcome that has not arrived. \"Wait\" does not mean pause — it means process reports as they arrive.\n\n"
+    "1. Capture each worker report as it arrives\n"
+    "2. Wrap it verbatim: `||| agent=<name> result_key=<key> status=<status> |||` (wrapper emitted by `scripts/lib/orchestration.py:render_barrier_result`; `status ∈ success | failed | timeout`)\n"
+    "3. \"[N] agents completed\" only after N distinct terminal worker reports — the count is derived, never assumed\n"
+    "4. Partial results (`status: partial | failed | timeout`): re-dispatch only the failed tasks (§10) — never merge failed entries into a success narrative; contradictions → `main_chat`, do not auto-merge\n"
+    "5. `Full output: <checkpoint_ref>` lines are pointers into the archived raw output (§9) — follow the reference instead of re-requesting raw output\n"
+    "6. A worker that ends without its report counts as `status: failed` — handle it via step 4 / §10 (retry budget, then ask `main_chat`)\n"
+)
+
+
+def _neutralize_barrier_body(rendered: str) -> str:
+    """Drop the post-baseline BARRIER body added in Batch 4 (#1783)."""
+    return rendered.replace(_BARRIER_BODY_BATCH4, "## 7. BARRIER protocol\n\n")
+
+
 def _normalize(rendered: str) -> str:
     """Apply the release-volatile normalizations used by the byte contract."""
-    return _neutralize_batch4_orchestrator_wave(
-        _neutralize_local_model_routing_wave(
-            _neutralize_keyword_table(
-                _neutralize_delegation_first(
-                    _neutralize_resume_section(
-                        _neutralize_ask_user_surface(
-                            _neutralize_todowrite_tool_line(
-                                _neutralize_dispatch_verification(
-                                    _neutralize_model_range_paragraph(
-                                        _neutralize_extension_hook_lines(
-                                            _neutralize_delivery_contract_pointer(
-                                                _neutralize_version_metadata(
-                                                    _neutralize_model_value(rendered)))))))))))))
+    return _neutralize_barrier_body(
+        _neutralize_batch4_orchestrator_wave(
+            _neutralize_local_model_routing_wave(
+                _neutralize_keyword_table(
+                    _neutralize_delegation_first(
+                        _neutralize_resume_section(
+                            _neutralize_ask_user_surface(
+                                _neutralize_todowrite_tool_line(
+                                    _neutralize_dispatch_verification(
+                                        _neutralize_model_range_paragraph(
+                                            _neutralize_extension_hook_lines(
+                                                _neutralize_delivery_contract_pointer(
+                                                    _neutralize_version_metadata(
+                                                        _neutralize_model_value(rendered))))))))))))))
 
 #: #1418 (440a5cbe, ``frontmatter_strip_fields``): for Gemini the bookkeeping
 #: frontmatter keys moved into the ``<!-- agent-meta-provenance ... -->``

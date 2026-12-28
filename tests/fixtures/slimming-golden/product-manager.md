@@ -12,9 +12,8 @@ tools:
 - Edit
 - Glob
 - Grep
-- TodoWrite
 generated-from: 1-generic/product-manager.md@0.4.3
-model: claude-sonnet-5
+model: claude-sonnet-5-6
 memory: project
 ---
 
@@ -116,7 +115,7 @@ A2A-Envelopes nur für Routen mit schema-gebundenem Contract (role-defaults.yaml
 - **Read** — existing backlog, roadmap, product context before writing
 - **Write/Edit** — user stories, backlog, RICE scores, roadmap
 - **Glob/Grep** — find existing stories, KPIs, product docs
-- **TodoWrite** — track backlog-refinement work
+- **Task tracking (if available)** — track backlog-refinement work
 </tools>
 
 <output_contract>

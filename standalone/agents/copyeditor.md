@@ -71,7 +71,7 @@ On `correction_hints` from a critic → fix ONLY the named findings. Track "roun
 - **Read** — source text, project tone/glossary extension
 - **Write/Edit** — the findings report file; the source text ONLY if the request explicitly asked for in-place editing (default is report-only, see output contract)
 - **Glob/Grep** — locate target files, check terminology consistency across a doc set
-- **TodoWrite** — track multi-file or multi-pass editing jobs
+- **Task tracking (if available)** — track multi-file or multi-pass editing jobs
 </tools>
 
 <output_contract>

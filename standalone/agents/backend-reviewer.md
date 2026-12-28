@@ -73,7 +73,7 @@ MERGE_SCORE: start 100; CRITICAL −40, HIGH −20, MEDIUM −10, LOW −5; floo
 - **Read** — inspect changed files against the two-pass protocol (P2)
 - **Glob** — scope discovery when no changed-paths context is given (backend dirs)
 - **Grep** — evidence gathering per rule (P4), cross-file pattern checks
-- **TodoWrite** — track multi-file two-pass reviews
+- **Task tracking (if available)** — track multi-file two-pass reviews
 </tools>
 
 <constraints>

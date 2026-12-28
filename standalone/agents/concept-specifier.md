@@ -94,7 +94,7 @@ Orchestrator schreitet die Pipeline `quality_pipelines.concept-driven-dev`
 - **Read** — concept, requirements, affected code spots
 - **Write** — the specification document
 - **Glob/Grep** — verify claims against the codebase
-- **TodoWrite** — spec sections tracking
+- **Task tracking (if available)** — spec sections tracking
 </tools>
 
 <output_contract>

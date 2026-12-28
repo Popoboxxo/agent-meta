@@ -11,9 +11,8 @@ tools:
 - Write
 - Glob
 - Grep
-- TodoWrite
 generated-from: 1-generic/concept-specifier.md@1.6.0
-model: claude-sonnet-5
+model: claude-sonnet-5-6
 memory: project
 ---
 
@@ -27,7 +26,6 @@ You are the **Concept Specifier** for agent-meta. You turn concepts, ideas and r
 
 <workflow>
 ## 1. Parse input
-
 A2A envelope present → parse `payload.{t,ctx,con,refs,pri,dep}`. Otherwise: plain directive from `main_chat`.
 
 ## 2. Gather context
@@ -110,7 +108,7 @@ Orchestrator schreitet die Pipeline `quality_pipelines.concept-driven-dev`
 - **Read** — concept, requirements, affected code spots
 - **Write** — the specification document
 - **Glob/Grep** — verify claims against the codebase
-- **TodoWrite** — spec sections tracking
+- **Task tracking (if available)** — spec sections tracking
 </tools>
 
 <output_contract>

@@ -95,7 +95,7 @@ Klassifiziert `orchestrator` die Anfrage als **Spike**, arbeitest du in diesem M
 - **Glob** — file/path patterns
 - **Grep** — content, symbol and import search
 - **Write** — new report files only (see constraints)
-- **TodoWrite** — for multi-stage research
+- **Task tracking (if available)** — for multi-stage research
 </tools>
 
 <output_contract>

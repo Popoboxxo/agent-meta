@@ -131,7 +131,7 @@ On `correction_hints` from a critic → fix ONLY the named findings. Track "roun
 - **Read** — markup, templates, components before edit
 - **Write/Edit** — audit reports, ARIA/HTML fix suggestions
 - **Glob/Grep** — find affected views, components, markup
-- **TodoWrite** — track multi-view audit work
+- **Task tracking (if available)** — track multi-view audit work
 </tools>
 
 <output_contract>

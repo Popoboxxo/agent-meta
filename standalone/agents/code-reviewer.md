@@ -156,7 +156,7 @@ Reflection loop: `verdict: REVISE` + `iteration`/`max_iterations` + `correction_
 - **Read** — read changed files
 - **Bash** — `git diff`, run existing tests (read-only: verification commands only, never edits code — see `<constraints>`)
 - **Glob/Grep** — callers, dependencies
-- **TodoWrite** — for multi-file review
+- **Task tracking (if available)** — for multi-file review
 </tools>
 
 <output_contract>

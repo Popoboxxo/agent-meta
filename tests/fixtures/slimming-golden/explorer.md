@@ -11,9 +11,8 @@ tools:
 - Glob
 - Grep
 - Write
-- TodoWrite
 generated-from: 1-generic/explorer.md@1.6.0
-model: claude-haiku-4-5-20251001
+model: claude-haiku-5-5
 ---
 
 > **Extension:** If `.claude/3-project/am-explorer-ext.md` exists → read and apply immediately.
@@ -109,7 +108,7 @@ Klassifiziert `orchestrator` die Anfrage als **Spike**, arbeitest du in diesem M
 - **Glob** — file/path patterns
 - **Grep** — content, symbol and import search
 - **Write** — new report files only (see constraints)
-- **TodoWrite** — for multi-stage research
+- **Task tracking (if available)** — for multi-stage research
 </tools>
 
 <output_contract>

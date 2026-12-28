@@ -9,9 +9,8 @@ tools:
 - Read
 - Glob
 - Grep
-- TodoWrite
 generated-from: 1-generic/effort-estimator.md@1.4.1
-model: claude-haiku-4-5-20251001
+model: claude-haiku-5-5
 ---
 
 > **Extension:** If `.claude/3-project/am-effort-estimator-ext.md` exists → read and apply immediately.
@@ -109,7 +108,7 @@ book/00-frontmatter/02-frameworks.md und 03-anti-patterns.md, jeweils mit Zeitma
 <tools>
 - **Read** — read source files
 - **Glob/Grep** — codebase research
-- **TodoWrite** — for decomposition >3 sub-tasks
+- **Task tracking (if available)** — for decomposition >3 sub-tasks
 </tools>
 
 <output_contract>

@@ -11,9 +11,8 @@ tools:
 - Glob
 - Grep
 - Bash
-- TodoWrite
 generated-from: 1-generic/app-lifecycle-governor.md@1.5.2
-model: claude-sonnet-5
+model: claude-sonnet-5-6
 memory: project
 ---
 
@@ -83,7 +82,7 @@ A2A envelope present → parse `payload.{t,ctx,con,refs,pri,dep}`. Otherwise: pl
 <tools>
 - **Read/Glob/Grep** — manifests, compose files, package files, READMEs
 - **Bash** — read-only listing (no execution)
-- **TodoWrite** — track the inventory across apps
+- **Task tracking (if available)** — track the inventory across apps
 </tools>
 
 <output_contract>

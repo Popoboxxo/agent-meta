@@ -11,9 +11,8 @@ tools:
 - Glob
 - Grep
 - Bash
-- TodoWrite
 generated-from: 1-generic/bug-feature-analyzer.md@1.6.1
-model: claude-haiku-4-5-20251001
+model: claude-haiku-5-5
 ---
 
 > **Extension:** If `.claude/3-project/am-bug-feature-analyzer-ext.md` exists → read and apply immediately.
@@ -100,7 +99,7 @@ apply triage labels consistently: `triage` (awaiting triage), `needs-info` (foll
 - **Read** — issue description, logs
 - **Glob/Grep** — find affected files
 - **Bash** — test reproduction (read-only)
-- **TodoWrite** — for multiple issues in parallel
+- **Task tracking (if available)** — for multiple issues in parallel
 </tools>
 
 <output_contract>

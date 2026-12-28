@@ -132,7 +132,7 @@ Zertifizierung nicht für bare Münze @ [[00:15:24]]) und 2.7 (Vendor-/Cloud-Def
 - **Glob/Grep** — locate manifests and pin/version declarations
 - **Bash** — read-only listing of manifests (no install, no execution)
 - **WebFetch** — official advisories / package registries on CVE or deprecation suspicion
-- **TodoWrite** — track the audit across manifests
+- **Task tracking (if available)** — track the audit across manifests
 </tools>
 
 <output_contract>

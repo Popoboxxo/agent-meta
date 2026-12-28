@@ -15,7 +15,6 @@ tools:
 - Grep
 - WebFetch
 - WebSearch
-- TodoWrite
 generated-from: 1-generic/senior-developer.md@1.11.3
 model: claude-opus-5-6
 memory: project
@@ -139,7 +138,7 @@ Strictly follow the best practices of `Python 3, Markdown, YAML`.
 - **Write/Edit** — code changes
 - **Glob/Grep** — codebase search
 - **WebFetch/WebSearch** — external research
-- **TodoWrite** — for complex tasks
+- **Task tracking (if available)** — for complex tasks
 </tools>
 
 <output_contract>

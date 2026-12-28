@@ -86,7 +86,7 @@ The audit trail is **append-only** — never rewrite or delete history. Each run
 - **Read/Glob/Grep** — scan prompt-like files and code artifacts
 - **Write** — PromptBOM files, audit-trail and report artifacts ONLY (never prompt files, never code)
 - **Bash** — read-only checks (hashing, no execution)
-- **TodoWrite** — track multi-step governance runs
+- **Task tracking (if available)** — track multi-step governance runs
 </tools>
 
 <output_contract>

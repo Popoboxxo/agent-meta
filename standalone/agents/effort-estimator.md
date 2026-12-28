@@ -97,7 +97,7 @@ book/00-frontmatter/02-frameworks.md und 03-anti-patterns.md, jeweils mit Zeitma
 <tools>
 - **Read** — read source files
 - **Glob/Grep** — codebase research
-- **TodoWrite** — for decomposition >3 sub-tasks
+- **Task tracking (if available)** — for decomposition >3 sub-tasks
 </tools>
 
 <output_contract>
