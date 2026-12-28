@@ -1391,7 +1391,7 @@ def test_task_19_contract_completeness(tmp_path):
             "bce0d4f9f9e7102921e3b9a7200c410e47ab32f062c7a2f9bb75f2e67b633a45"
         ),
         "config/ai-providers.yaml": (
-            "0f32d7fd26ab2a21f402212fc4017e1584ddf495ed034a6fe68d680dd5f0da3c"
+            "81406c4ae968834e74fedbe22285f636735cb6e32b6ff318babc2441d7543711"
         ),
         "config/rules-presets.yaml": (
             "947a3252f98ad2e40d4a11f05690629cefd6007d27686f0a15c9c7cb0eb39823"

@@ -8148,6 +8148,21 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         else:
             raise ValueError("expected JSON body with 'section' and 'data', or 'key' and 'value'")
         self._assert_project_sections_writable([section])
+        if section == "provider-isolation":
+            # ''/None = unset (enabled default). Never persist the empty string;
+            # schema allows only "disabled" or an absent key (#1715).
+            if data == "" or data is None:
+                with _PROJECT_CONFIG_WRITE_LOCK:
+                    existing = self.__class__.config_manager.read("project")
+                    if not isinstance(existing, dict):
+                        existing = {}
+                    existing.pop("provider-isolation", None)
+                    result = self.__class__.config_manager.write(
+                        "project", existing, allow_lossy=allow_lossy)
+                return self._send_json(result)
+            if data != "disabled":
+                raise ValueError(
+                    "provider-isolation must be 'disabled' or empty (unset to enable default)")
         if section == "provider-options":
             # REV-R4: the Admin UI writes provider-options through this
             # partial-section route — validate its surface values before any

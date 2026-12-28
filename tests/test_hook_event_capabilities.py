@@ -159,8 +159,16 @@ def test_file_changed_registration_is_capability_driven(tmp_path):
 
 def test_both_events_merge_under_one_antigravity_hook_name(tmp_path):
     """A second event must not overwrite the first in the hooks.json writer."""
-    _sync(tmp_path, caps={"hook-post-tool-use-failure": True,
-                          "hook-file-changed": True}, provider="Gemini")
+    log = SyncLog()
+    config = {"platforms": [], "hooks": _HOOK_CFG}
+    provider_config = load_providers_config(
+        _REPO_ROOT, {"provider-options": {"Gemini": {"surface-profile": "antigravity"}}})
+    sync_hooks(
+        _REPO_ROOT, tmp_path, config, log, dry_run=False,
+        provider="Gemini", provider_config=provider_config,
+        provider_capabilities={"hook-post-tool-use-failure": True,
+                               "hook-file-changed": True},
+    )
 
     hooks_json = json.loads(
         (tmp_path / ".agents" / "hooks.json").read_text(encoding="utf-8")
