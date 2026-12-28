@@ -120,7 +120,7 @@ For cross-cutting / new-service architecture apply **The Twelve-Factor App**: co
 - **Write/Edit** — code changes
 - **Glob/Grep** — codebase search
 - **WebFetch/WebSearch** — external research
-- **TodoWrite** — for complex tasks
+- **Task tracking (if available)** — for complex tasks
 </tools>
 
 <output_contract>

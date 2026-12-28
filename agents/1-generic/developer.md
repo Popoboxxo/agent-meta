@@ -97,7 +97,7 @@ When verifying behavior via ad-hoc container runs (e.g. `docker run`), diagnosti
 - **Edit** — modify existing files
 - **Bash** — build/test/shell commands
 - **Glob/Grep** — code search
-- **TodoWrite** — track progress
+- **Task tracking (if available)** — track progress
 </tools>
 
 <output_contract>

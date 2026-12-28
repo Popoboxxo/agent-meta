@@ -266,15 +266,27 @@ def _apply_tool_name_map(tools: list, tool_name_map: dict | None) -> list:
     """Translate Claude tool names to a provider vocabulary.
 
     The mapping is data (``agent-transform.tool-name-map``): a source name not
-    present in the map passes through unchanged. Order and duplicates are
-    preserved as declared in the template. A non-dict map is ignored.
+    present in the map passes through unchanged. A drop sentinel (``null``/
+    ``false`` or the string ``__DROP__``) removes the tool — used when a
+    canonical tool is not available on a surface (capability drop, #1708).
+    Order and duplicates are preserved as declared in the template. A
+    non-dict map is ignored.
     """
     if not isinstance(tool_name_map, dict):
         return list(tools)
-    return [
-        str(tool_name_map.get(t, t)) if isinstance(t, str) else t
-        for t in tools
-    ]
+    out = []
+    for t in tools:
+        if not isinstance(t, str):
+            out.append(t)
+            continue
+        if t in tool_name_map:
+            mapped = tool_name_map[t]
+            if mapped is None or mapped is False or mapped == "__DROP__":
+                continue
+            out.append(str(mapped))
+        else:
+            out.append(t)
+    return out
 
 def _role_read_only(template_fm: dict) -> bool:
     """Whether a role declares no write capability in its template tools.

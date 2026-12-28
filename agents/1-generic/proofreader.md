@@ -82,7 +82,7 @@ On `correction_hints` from a critic → fix ONLY the named findings. Track "roun
 - **Read** — source text, project house-style extension
 - **Write/Edit** — the findings report file; the source text ONLY if the request explicitly asked for in-place correction (default is report-only, see output contract)
 - **Glob/Grep** — locate target files, find prior findings reports to avoid duplicate work
-- **TodoWrite** — track multi-file or multi-pass proofreading jobs
+- **Task tracking (if available)** — track multi-file or multi-pass proofreading jobs
 </tools>
 
 <output_contract>

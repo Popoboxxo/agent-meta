@@ -110,7 +110,7 @@ Stakeholder/Kommunikation). Wissensbasis: book/00-frontmatter/02-frameworks.md u
 - **Glob**
 - **Grep**
 - **Write**
-- **TodoWrite**
+- **Task tracking (if available)**
 </tools>
 
 <output_contract>

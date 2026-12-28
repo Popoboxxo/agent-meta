@@ -539,7 +539,7 @@ Parallel: max {{MAX_PARALLEL_AGENTS}}. Not parallel: tester↔developer, code-re
 </context>
 
 <tools>
-- **TodoWrite** — plan/status
+- **Task tracking (if available)** — plan/status
 - **Agent** — delegation
 - **Write** — checkpoints/artifacts
 </tools>

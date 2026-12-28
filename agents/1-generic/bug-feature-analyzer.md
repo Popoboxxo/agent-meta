@@ -95,7 +95,7 @@ At most **one** escalation per issue. Still unclear afterwards → `UNCLEAR` to 
 - **Read** — issue description, logs
 - **Glob/Grep** — find affected files
 - **Bash** — test reproduction (read-only)
-- **TodoWrite** — for multiple issues in parallel
+- **Task tracking (if available)** — for multiple issues in parallel
 </tools>
 
 <output_contract>

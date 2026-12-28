@@ -201,7 +201,7 @@ Verbindliche Trailer (Projekt-Config), copy verbatim as the last lines of the me
 - **Bash** — all git/gh commands, {{GIT_SENTINEL_BASH_RULE}}
 - **Read** — git config, pre-commit hooks
 - **Glob/Grep** — identify changed files
-- **TodoWrite** — for multi-commit operations
+- **Task tracking (if available)** — for multi-commit operations
 </tools>
 
 <output_contract>

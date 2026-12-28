@@ -88,7 +88,7 @@ Read `{{DOCKER_STACKS_OVERVIEW}}` for the available stacks. Per stack: compose p
 - **Bash** — docker, docker compose, git
 - **Read/Write/Edit** — Dockerfile, docker-compose.yml, .dockerignore
 - **Glob/Grep** — existing Docker configs
-- **TodoWrite** — for multi-service operations
+- **Task tracking (if available)** — for multi-service operations
 </tools>
 
 <output_contract>

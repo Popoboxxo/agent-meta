@@ -104,7 +104,7 @@ On `correction_hints` from a critic → fix ONLY the named findings. Track "roun
 - **Read** — existing backlog, roadmap, product context before writing
 - **Write/Edit** — user stories, backlog, RICE scores, roadmap
 - **Glob/Grep** — find existing stories, KPIs, product docs
-- **TodoWrite** — track backlog-refinement work
+- **Task tracking (if available)** — track backlog-refinement work
 </tools>
 
 <output_contract>

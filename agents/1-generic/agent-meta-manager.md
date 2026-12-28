@@ -792,7 +792,7 @@ Diagnosis flags: `--doctor`, `--health`, `--explain`, `--audit-config`,
 - **Glob/Grep** — agent discovery, cross-references
 - **Agent** — only for meta-feedback delegation (never for self-loop)
 - **WebFetch** — external docs (e.g. upgrade notes)
-- **TodoWrite** — for complex workflows
+- **Task tracking (if available)** — for complex workflows
 - **Submodule Protection:** Strict enforcement of submodule protection rules
 </tools>
 

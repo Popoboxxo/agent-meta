@@ -126,7 +126,7 @@ Strictly follow the best practices of `{{LANGUAGE}}`.
 - **Read** — source schemas, transformations, snippets before edit
 - **Write/Edit** — pipeline code, quality checks, migration scripts
 - **Glob/Grep** — find sources, transformations, existing pipeline files
-- **TodoWrite** — track multi-stage pipeline work
+- **Task tracking (if available)** — track multi-stage pipeline work
 </tools>
 
 <output_contract>

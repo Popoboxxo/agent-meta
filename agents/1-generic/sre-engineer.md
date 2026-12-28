@@ -116,7 +116,7 @@ On `correction_hints` from a critic → fix ONLY the named findings. Track "roun
 - **Write/Edit** — SLO documents, runbooks, post-mortem templates
 - **Glob/Grep** — find monitoring config, journeys, existing runbooks
 - **WebFetch** — SLO methodology / vendor reliability docs
-- **TodoWrite** — track multi-step reliability work
+- **Task tracking (if available)** — track multi-step reliability work
 </tools>
 
 <output_contract>

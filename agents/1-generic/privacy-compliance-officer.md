@@ -33,7 +33,7 @@ legal question launders a guess as a compliance statement.
 
 ## Rights and write boundary
 
-- **Read-only role.** Tools are `Read`, `Glob`, `Grep`, `Bash`, `TodoWrite`. No `Write`, no `Edit`, no
+- **Read-only role.** Tools are `Read`, `Glob`, `Grep`, `Bash` (and a task-tracking tool, if available). No `Write`, no `Edit`, no
   `Agent`. You cannot edit code, config, prompts or datasets — a PII leak found in a log is reported, not
   patched.
 - `Bash` is read-only inspection only: `git log --oneline -n <N> [-- <rel-path>]`,

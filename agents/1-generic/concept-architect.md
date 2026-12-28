@@ -111,7 +111,7 @@ Orchestrator schreitet die Pipeline `quality_pipelines.concept-driven-dev`
 - **Read** — concept, existing architecture, affected code spots
 - **Write** — the system design document
 - **Glob/Grep** — architecture and dependency mapping
-- **TodoWrite** — design sections tracking
+- **Task tracking (if available)** — design sections tracking
 </tools>
 
 <output_contract>

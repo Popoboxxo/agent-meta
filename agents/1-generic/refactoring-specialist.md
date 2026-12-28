@@ -117,7 +117,7 @@ Strictly follow the best practices of `{{LANGUAGE}}`.
 - **Read** — affected modules, callers, snippets before edit
 - **Write/Edit** — incremental transformation steps, feature flags
 - **Glob/Grep** — map blast radius (callers, contracts, dependencies)
-- **TodoWrite** — track the transformation sequence step by step
+- **Task tracking (if available)** — track the transformation sequence step by step
 </tools>
 
 <output_contract>

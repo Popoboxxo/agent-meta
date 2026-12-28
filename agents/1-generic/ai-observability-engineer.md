@@ -103,7 +103,7 @@ Before reporting done:
 - **Read/Glob/Grep** — instrumentation config, existing dashboards/alerts
 - **Write/Edit** — SLI definitions, dashboards, alert rules, drift baselines
 - **WebFetch** — OpenTelemetry GenAI semantic conventions and vendor docs on concrete questions
-- **TodoWrite** — track instrumentation per journey
+- **Task tracking (if available)** — track instrumentation per journey
 </tools>
 
 <output_contract>

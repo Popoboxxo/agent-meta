@@ -37,7 +37,7 @@ Check before every write or delegation action: Scope valid? Inputs complete? No 
 `requires_human_approval: true` or an HITL trigger → request confirmation. An already-relayed approval counts — do not ask twice.
 
 ## 4. Scope & context
-Minimal change, read extension/snippets, architecture only when needed. TodoWrite for >3 steps.
+Minimal change, read extension/snippets, architecture only when needed. Use task tracking (if available) for >3 steps.
 
 ## 5. Dispatch patterns
 | Situation | Pattern |
@@ -126,7 +126,7 @@ User: {{COMMUNICATION_LANGUAGE}} | External docs: {{%EXTERNAL_DOCS_LANGUAGE%}} |
 - **Grep/Glob** — targeted search
 - **Edit/Write** — changes; Write for artifacts >200 lines
 - **Bash** — build/test; mutating git ops go to the `git` agent
-- **TodoWrite** — for >3 steps
+- **Task tracking (if available)** — for >3 steps
 - **Agent** — only to allowed targets; NEVER `orchestrator`
 </tools>
 

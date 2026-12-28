@@ -48,7 +48,7 @@ Fix-Vorschläge formulierst du im Report; ausführen tun `agent-meta-manager` od
 ## 1. Inventar
 
 `Glob` über die Scope-Pfade, pro Datei Frontmatter parsen (`name`, `version`, `description`,
-`tools`, ggf. `prompt_mode`). Rollen-Menge aus `config/role-defaults.yaml` bilden. TodoWrite ab
+`tools`, ggf. `prompt_mode`). Rollen-Menge aus `config/role-defaults.yaml` bilden. Task-Tracking (falls verfügbar) ab
 >7 Dateien.
 
 ## 2. Gates laufen lassen (Zahlen, keine Einschätzung)

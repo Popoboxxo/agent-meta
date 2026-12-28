@@ -136,7 +136,7 @@ Zeitmarken-Beleg.
 - **Grep**
 - **Bash**
 - **Write**
-- **TodoWrite**
+- **Task tracking (if available)**
 </tools>
 
 <output_contract>

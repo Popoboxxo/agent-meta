@@ -103,7 +103,7 @@ Drive the browser exclusively through the **browser-automation MCP server**. Arb
 - **Bash** — run the E2E runner
 - **Read / Write / Edit** — read/write/adjust E2E tests
 - **Glob / Grep** — test discovery + `[REQ-xxx]` search
-- **TodoWrite** — for multi-flow sessions
+- **Task tracking (if available)** — for multi-flow sessions
 
 **Locked (absolute, no exceptions):** `browser_run_code_unsafe`, `browser_evaluate`, `browser_file_upload`, `browser_handle_dialog`.
 </tools>
