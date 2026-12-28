@@ -56,7 +56,7 @@ Die Umsetzung startet erst, wenn beide Felder mit User-Freigabe gesetzt sind. Da
 ## I-N7-Entscheidung
 I-N7-Status: OFFEN | APPROVED
 I-N7-Ablageort: OFFEN | <Skill subagent-driven-development | gemeinsame Cross-Skill-Referenz | agents/1-generic/orchestrator.md>
-I-N7-Schwellwert: OFFEN | <fest 90 min | konfigurierbar>
+I-N7-Schwellwert: OFFEN | <fest 90 min | konfigurierbar | task-relative (small 10/15, medium 20/30, long 60/90 upper bound; #1772)>
 ```
 
 - Heute: alle drei Werte `OFFEN`.
@@ -187,7 +187,7 @@ Dispatch (worker läuft) ── Zeit/Notifications ──► Trigger (T min, 60 
 ```
 I-N7-Status: APPROVED
 I-N7-Ablageort: gemeinsame Cross-Skill-Referenz
-I-N7-Schwellwert: fest 90 min
+I-N7-Schwellwert: task-relative (small 10/15, medium 20/30, long 60/90 upper bound; #1772)
 ```
 
 > User-Entscheidung (2026-12-09): eigene Lazy-Rule
