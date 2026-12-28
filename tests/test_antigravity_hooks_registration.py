@@ -86,7 +86,8 @@ def project_root(tmp_path):
 def _sync(agent_meta_root, project_root, provider="Gemini", log=None):
     log = log or SyncLog()
     config = {"platforms": [], "hooks": {}}
-    provider_config = load_providers_config(_REPO_ROOT)
+    provider_config = load_providers_config(
+        _REPO_ROOT, {"provider-options": {"Gemini": {"surface-profile": "antigravity"}}})
     sync_hooks(agent_meta_root, project_root, config, log, dry_run=False,
                provider=provider, provider_config=provider_config)
     sync_hook_lib(agent_meta_root, project_root, config, log, dry_run=False,
@@ -245,7 +246,8 @@ def test_antigravity_protocol_without_hooks_config_file_warns(tmp_path, project_
 
     log = SyncLog()
     config = {"platforms": [], "hooks": {}}
-    pc = dict(_gemini_pc())
+    pc = dict(load_providers_config(
+        _REPO_ROOT, {"provider-options": {"Gemini": {"surface-profile": "antigravity"}}})["Gemini"])
     pc.pop("hooks_config_file")
     sync_hooks(agent_meta_root, project_root, config, log, dry_run=False,
                provider="Gemini", provider_config={"Gemini": pc})

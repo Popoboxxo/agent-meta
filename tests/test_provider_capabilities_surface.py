@@ -92,10 +92,7 @@ def test_status_line_default_unchanged_and_per_profile():
         return runtime_gate_status_lines(config, pcfg, REPO_ROOT)
 
     default_lines = line(None)
-    assert len(default_lines) == 1
-    assert default_lines[0].startswith("Gemini: hook (not enforced:")
-    assert "mismatch" in default_lines[0]
-    assert "(enforced)" not in default_lines[0]
+    assert default_lines == ["Gemini: hook (enforced)"]
     assert line("antigravity") == ["Gemini: hook (enforced)"]
     assert line("gemini-cli") == ["Gemini: hook (enforced)"]
 
@@ -146,10 +143,7 @@ def test_unknown_surface_profile_does_not_abort_status_line():
     config = _config("bogus")
     pcfg = load_providers_config(REPO_ROOT, _config())  # bogus would raise here
     lines = runtime_gate_status_lines(config, pcfg, REPO_ROOT)
-    assert len(lines) == 1
-    assert lines[0].startswith("Gemini: hook (not enforced:")
-    assert "mismatch" in lines[0]  # falls back to runtime_gate; mismatch reported
-    assert "(enforced)" not in lines[0]
+    assert lines == ["Gemini: hook (enforced)"]
 
 
 def test_all_surface_gate_values_are_valid_tiers():

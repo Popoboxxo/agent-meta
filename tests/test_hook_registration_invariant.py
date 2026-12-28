@@ -52,10 +52,13 @@ pytestmark = pytest.mark.skipif(
 )
 
 
-def _sync(project_root: Path, provider: str = "Claude", hooks_cfg: dict | None = None) -> SyncLog:
+def _sync(project_root: Path, provider: str = "Claude", hooks_cfg: dict | None = None,
+          surface_profile: str | None = None) -> SyncLog:
     log = SyncLog()
     config = {"platforms": [], "hooks": hooks_cfg or {}}
-    provider_config = load_providers_config(_REPO_ROOT)
+    if surface_profile:
+        config["provider-options"] = {provider: {"surface-profile": surface_profile}}
+    provider_config = load_providers_config(_REPO_ROOT, config if surface_profile else None)
     sync_hooks(
         _REPO_ROOT, project_root, config, log,
         dry_run=False, provider=provider, provider_config=provider_config,
@@ -150,7 +153,7 @@ def test_protocol_scoped_adapter_only_deployed_for_its_protocol(tmp_path):
 
     gemini_project = tmp_path / "gemini"
     gemini_project.mkdir()
-    _sync(gemini_project, provider="Gemini")
+    _sync(gemini_project, provider="Gemini", surface_profile="antigravity")
     assert (gemini_project / ".agents" / "hooks" / "antigravity-json-adapter.sh").exists()
 
 
@@ -159,7 +162,8 @@ def test_generic_hook_registered_for_antigravity_when_enabled(tmp_path):
     project_root = tmp_path / "project"
     project_root.mkdir()
 
-    _sync(project_root, provider="Gemini", hooks_cfg={"dod-push-check": {"enabled": True}})
+    _sync(project_root, provider="Gemini", hooks_cfg={"dod-push-check": {"enabled": True}},
+          surface_profile="antigravity")
 
     config = (project_root / ".agents" / "hooks.json").read_text(encoding="utf-8")
     assert "dod-push-check" in config

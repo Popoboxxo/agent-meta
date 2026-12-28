@@ -119,13 +119,15 @@ def test_hook_header_declares_the_three_capabilities():
 
 
 def _sync(project_root: Path, caps: dict, provider: str = "Claude",
-          hooks_cfg: dict | None = None) -> None:
+          hooks_cfg: dict | None = None, surface_profile: str | None = None) -> None:
     log = SyncLog()
     config = {
         "platforms": [],
         "hooks": hooks_cfg if hooks_cfg is not None else _HOOK_CFG,
     }
-    provider_config = load_providers_config(_REPO_ROOT)
+    if surface_profile:
+        config["provider-options"] = {provider: {"surface-profile": surface_profile}}
+    provider_config = load_providers_config(_REPO_ROOT, config if surface_profile else None)
     sync_hooks(
         _REPO_ROOT, project_root, config, log, dry_run=False,
         provider=provider, provider_config=provider_config,
@@ -191,7 +193,8 @@ def test_each_flag_registers_exactly_its_event(tmp_path, flag, event):
 
 def test_all_flags_merge_under_one_antigravity_hook_name(tmp_path):
     """A second/third event must not overwrite the first in the hooks.json writer."""
-    _sync(tmp_path, caps={flag: True for flag in _FLAGS}, provider="Gemini")
+    _sync(tmp_path, caps={flag: True for flag in _FLAGS}, provider="Gemini",
+          surface_profile="antigravity")
 
     hooks_json = json.loads(
         (tmp_path / ".agents" / "hooks.json").read_text(encoding="utf-8")
