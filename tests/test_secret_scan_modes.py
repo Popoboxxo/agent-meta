@@ -189,6 +189,56 @@ def test_foreign_hook_is_never_overwritten(tmp_path):
     assert any("foreign pre-commit hook" in w for w in warnings)
 
 
+def test_symlink_hook_is_not_written_through(tmp_path):
+    _init_repo(tmp_path)
+    external = tmp_path / "external-pre-commit"
+    external.write_text(
+        f"#!/bin/sh\n{secret_scan.HOOK_MARKER}\n# external\n", encoding="utf-8")
+    before = external.read_bytes()
+    target = secret_scan.hook_target(tmp_path)
+    assert target is not None
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.symlink_to(external)
+
+    assert secret_scan.install_commit_hook(
+        tmp_path, _REPO_ROOT, "commit", sys.executable) == "skipped-symlink"
+
+    assert external.read_bytes() == before
+    assert target.is_symlink()
+    assert target.resolve() == external.resolve()
+
+
+def test_hook_state_treats_symlink_as_foreign_even_with_marker(tmp_path):
+    _init_repo(tmp_path)
+    external = tmp_path / "external-pre-commit"
+    external.write_text(
+        f"#!/bin/sh\n{secret_scan.HOOK_MARKER}\n", encoding="utf-8")
+    target = secret_scan.hook_target(tmp_path)
+    assert target is not None
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.symlink_to(external)
+
+    assert secret_scan.hook_state(tmp_path) == "foreign"
+
+
+@pytest.mark.parametrize("mode", ["manual", "off"])
+def test_manual_and_off_do_not_write_through_symlink(tmp_path, mode):
+    _init_repo(tmp_path)
+    external = tmp_path / "external-pre-commit"
+    external.write_text(
+        f"#!/bin/sh\n{secret_scan.HOOK_MARKER}\n# external\n", encoding="utf-8")
+    before = external.read_bytes()
+    target = secret_scan.hook_target(tmp_path)
+    assert target is not None
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.symlink_to(external)
+
+    assert secret_scan.install_commit_hook(
+        tmp_path, _REPO_ROOT, mode, sys.executable) == "skipped-symlink"
+    assert external.read_bytes() == before
+    assert target.is_symlink()
+
+
 # --------------------------------------------------------------------------- #
 # Only the repository root owns the hook (#1741)                              #
 # --------------------------------------------------------------------------- #

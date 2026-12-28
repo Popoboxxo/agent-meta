@@ -285,6 +285,10 @@ def hook_state(project_root: Optional[Path]) -> str:
     target = hook_target(project_root)
     if target is None:
         return "no-repo"
+    # Never classify or read through a symlinked hook: the target may live
+    # outside this repository (issue #1745). Broken symlinks count too.
+    if target.is_symlink():
+        return "foreign"
     if not target.exists():
         return "missing"
     try:
@@ -376,12 +380,17 @@ def install_commit_hook(
     """Install, refresh or remove the managed ``pre-commit`` hook.
 
     Returns ``installed`` | ``unchanged`` | ``removed`` | ``foreign-kept`` |
-    ``skipped``. A foreign hook is never overwritten or removed.
+    ``skipped`` | ``skipped-symlink``. A foreign or symlinked hook is never
+    overwritten or removed.
     """
     normalized = normalized_mode(mode)
     target = hook_target(project_root)
     if target is None:
         return "skipped"
+    # Never write through a symlink: it may point outside the hooks dir and
+    # target.write_text()/unlink() would follow it (issue #1745).
+    if target.is_symlink():
+        return "skipped-symlink"
     state = hook_state(project_root)
 
     if normalized == "commit":
