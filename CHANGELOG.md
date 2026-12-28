@@ -2,6 +2,25 @@
 
 ## [Unreleased]
 
+## [2.0.0-beta.21] - 2026-12-28
+
+### Added
+
+- Model catalog source configuration and resolver with admin/fleet config endpoints and UI controls; discovery wired to configured model source (PR #1779).
+- Deprecated-model filtering and toggle for models.dev suggestions in admin and fleet model catalogs (PR #1779).
+
+### Changed
+
+- Orchestrator runtime hardening: Claude single-shot background handback, downgraded unverified barrier/topology capability claims, stricter worker-liveness deadlines/shell probes, and hook-based subagent checkpoint writes (#1728, #1743, #1772, PR #1782, PR #1783).
+- Rendered Claude agent tool surface drops `TodoWrite`; task tracking remains prompt-neutral (#1708, PR #1782).
+
+### Fixed
+
+- Sync/secret-scan safety: resolve scan command per checkout, harden DoD push-tag and for/select classification, and honor active MCP permitted injections in drift scan (PR #1780).
+- Secret-scan consistency: allow Bearer refs and scoped TS/JS pragmas (including pragma paths/hints), skip symlinked pre-commit hooks, and keep shared hook in linked worktrees (PR #1781).
+- Config/schema consistency: declare missing top-level config keys, correct provider-tier-overrides mapping docs, gate changelog consistency check to framework repo, and normalize admin provider-isolation empty value (PR #1781).
+- Gemini hook wiring made gemini-cli consistent and covered by regression tests (PR #1782).
+
 ## [2.0.0-beta.20] - 2026-12-27
 
 ### Added
