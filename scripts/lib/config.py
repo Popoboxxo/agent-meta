@@ -1952,19 +1952,25 @@ def _validate_config(config: dict, config_path: Path) -> None:
         errors = sorted(validator.iter_errors(config), key=lambda e: list(e.path))
         if errors:
             additional = [e for e in errors if e.validator == "additionalProperties"]
-            if additional:
-                # Closed-schema typo guard (#1785): unknown keys are a hard error.
-                # Not deduped — a strict config error must never be swallowed.
+            # #1700: unknown provider-options.<Provider>.* keys are warned by
+            # _emit_provider_option_warnings() with actionable guidance; keep
+            # them non-fatal here. All other additionalProperties are strict
+            # typos (#1785).
+            strict_additional = [
+                e for e in additional
+                if not (list(e.path)[:1] == ["provider-options"] and len(e.path) == 2)
+            ]
+            if strict_additional:
                 print(
                     f"ERROR: {config_path}: unknown config key(s) (closed schema, "
                     f"strict typo guard):",
                     file=sys.stderr,
                 )
-                for err in additional[:5]:
+                for err in strict_additional[:5]:
                     path = ".".join(str(p) for p in err.path) or "(root)"
                     print(f"       {path}: {err.message}", file=sys.stderr)
-                if len(additional) > 5:
-                    print(f"       ... and {len(additional) - 5} more", file=sys.stderr)
+                if len(strict_additional) > 5:
+                    print(f"       ... and {len(strict_additional) - 5} more", file=sys.stderr)
                 sys.exit(1)
 
             # Dedupe by the *content* of this run's warnings, not a process-level

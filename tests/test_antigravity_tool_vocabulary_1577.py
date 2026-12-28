@@ -106,7 +106,6 @@ _DEFAULT_TOOLS = [
     "run_command",
     "WebFetch",
     "WebSearch",
-    "TodoWrite",
     "AskUserQuestion",
 ]
 _AGY_SYNTHETIC_TOOLS = [
@@ -117,6 +116,7 @@ _AGY_SYNTHETIC_TOOLS = [
     "search_web",
     "manage_task",
     "ask_question",
+    "invoke_subagent",
 ]
 
 
@@ -304,4 +304,6 @@ def test_default_render_unchanged_without_profile() -> None:
 
     developer, _log = _render(_template("developer"), role="developer", profile=None)
     default_tools = _tool_names(developer)
-    assert {"Edit", "Glob", "TodoWrite"} <= set(default_tools)
+    assert {"Edit", "Glob"} <= set(default_tools)
+    # #1784: TodoWrite is silently dropped for Gemini (no Gemini todo tool).
+    assert "TodoWrite" not in default_tools

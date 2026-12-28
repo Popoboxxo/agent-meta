@@ -46,12 +46,16 @@ from .tmp_paths import resolve_tmp_paths
 
 def _validate_tools_against_whitelist(
     tools: list, provider: str, agent_meta_root: Path, log: SyncLog, role: str,
+    tool_name_map: dict | None = None,
 ) -> list:
     """Validate tool names against provider whitelist.
 
     Returns filtered list of valid tools.
     Logs WARNING for unknown tools (does NOT abort). Tools listed under
     '<provider>-silent' are known-unsupported by design and dropped as INFO.
+    A tool with an explicit surface tool-name-map entry is kept so the map can
+    translate it (profile-specific mappings take precedence over provider-wide
+    silent drops, e.g. Gemini TodoWrite -> write_todos/manage_task).
     """
     config = load_provider_tools_config(agent_meta_root)
     whitelist = config.get(provider.lower(), [])
@@ -59,6 +63,7 @@ def _validate_tools_against_whitelist(
         # No whitelist configured — allow all tools (backward compat)
         return tools
     silent = config.get(f"{provider.lower()}-silent", []) or []
+    mapped = tool_name_map if isinstance(tool_name_map, dict) else {}
 
     def matches(t: str, patterns: list) -> bool:
         return any(
@@ -71,6 +76,9 @@ def _validate_tools_against_whitelist(
         if not isinstance(t, str):
             continue
         if matches(t, whitelist):
+            valid.append(t)
+        elif t in mapped:
+            # Explicit surface mapping exists — keep for mapping/allowlist.
             valid.append(t)
         elif matches(t, silent):
             log.note(
@@ -1013,12 +1021,14 @@ def _apply_agent_transform(
         if isinstance(_tools, list):
             _valid = _validate_tools_against_whitelist(
                 _tools, provider, agent_meta_root, log, role,
+                tool_name_map=spec.get('tool-name-map'),
             )
             if tools_mode == 'keep':
                 # keep: preserve the ORIGINAL list (out-of-whitelist tokens
                 # survive) — validation above only emits warnings — while the
                 # tool-name-map is still applied to every declared token.
                 _mapped = _apply_tool_name_map(_tools, spec.get('tool-name-map'))
+                _mapped = list(dict.fromkeys(_mapped))
                 if _emit_dispatch:
                     _mapped = _with_native_tools(_mapped, _caps.get('native_agent_tools'))
                 _mapped = _surface_allowed_tools(_mapped, spec, log, provider, role)
@@ -1028,6 +1038,7 @@ def _apply_agent_transform(
                 # filter: the ONLY mode that replaces the list with the
                 # whitelisted subset (then translated to provider vocabulary).
                 _mapped = _apply_tool_name_map(_valid, spec.get('tool-name-map'))
+                _mapped = list(dict.fromkeys(_mapped))
                 if _emit_dispatch:
                     _mapped = _with_native_tools(_mapped, _caps.get('native_agent_tools'))
                 _mapped = _surface_allowed_tools(_mapped, spec, log, provider, role)
@@ -1035,6 +1046,7 @@ def _apply_agent_transform(
                     content = _update_frontmatter_dict(content, {'tools': _mapped})
             elif tools_mode == 'map':
                 _mapped = _apply_tool_name_map(_valid, spec.get('tool-name-map'))
+                _mapped = list(dict.fromkeys(_mapped))
                 _mapped = _surface_allowed_tools(_mapped, spec, log, provider, role)
                 content = _update_frontmatter_dict(
                     content, {'tools': {name: True for name in _mapped}},

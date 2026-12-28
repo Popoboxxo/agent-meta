@@ -135,7 +135,10 @@ def _validate(tmp_path, block):
     run = lambda *f: subprocess.run(  # noqa: E731
         [sys.executable, str(_SYNC), "--config", str(cfg), *f], cwd=project,
         capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
-    assert run("--init").returncode == 0
+    init = run("--init")
+    if init.returncode != 0:
+        # #1785: strict schema typos fail closed at config load (init/validate).
+        return init.returncode, init.stdout + init.stderr
     res = run("--validate-config-only")
     return res.returncode, res.stdout + res.stderr
 
@@ -156,7 +159,10 @@ def test_validate_missing_email_is_warning_only(tmp_path):
 ])
 def test_validate_duplicates_and_unknown_key_fail(tmp_path, block):
     rc, out = _validate(tmp_path, block)
-    assert rc == 1 and "config-audit.commit" in out
+    # #1785: unknown keys fail closed at schema validation (strict typo guard);
+    # duplicates are still reported by the commit-trailers config audit.
+    assert rc == 1
+    assert "config-audit.commit" in out or "unknown config key" in out.lower()
 
 
 # --- C1 check_commit_message (#1247) ------------------------------------------

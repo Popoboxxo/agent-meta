@@ -2004,12 +2004,27 @@ def sync_embedded_rule_files(
 
     # channel: skill stale-cleanup + shared managed-index merge in skills_dir,
     # scoped to this caller's possible name-space (mirrors sync_rules()).
+    # #1756: compact reference skills (IC-07) are owned by
+    # context.sync_compact_reference_skills when active; exclude them from this
+    # lazy-rule universe so we don't delete/forget-index them.
+    reserved: set[str] = set()
+    try:
+        from .context_profile import context_profile_variables
+        from .context import _COMPACT_PLATFORM_RULES, _shared_context_users
+        from .rule_channels import lazy_skill_channel, provider_channel_caps
+        shared_users = _shared_context_users(provider, provider_config, config)
+        if context_profile_variables(config, provider, shared_users).get("CONTEXT_PROFILE_COMPACT") == "true":
+            sharer_caps = provider_channel_caps(agent_meta_root, provider_config or {}, shared_users)
+            if all(lazy_skill_channel(caps) for caps in sharer_caps.values()):
+                reserved = {s for s, c in _COMPACT_PLATFORM_RULES.items() if c.get("reference_skill")} - now_managed_skill_rules
+    except Exception:
+        reserved = set()
     cleanup_stale_skill_channel_rules(
-        skills_target_dir, project_root, all_rule_stems, now_managed_skill_rules,
+        skills_target_dir, project_root, all_rule_stems - reserved, now_managed_skill_rules,
         log, dry_run, "rule no longer routed to the separate-file channel",
     )
     write_skill_channel_managed_index(
-        skills_target_dir, now_managed_skill_rules, dry_run, universe=all_rule_stems
+        skills_target_dir, now_managed_skill_rules, dry_run, universe=all_rule_stems - reserved
     )
 
 
