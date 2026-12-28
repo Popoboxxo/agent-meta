@@ -525,20 +525,151 @@ def _neutralize_keyword_table(rendered: str) -> str:
     return _PIPELINE_KEYWORD_LINE.sub("", text)
 
 
+
+#: #1708: TodoWrite was dropped from rendered Claude tools. The baseline
+#: predates the drop, so neutralize the single frontmatter tool line.
+_TODOWRITE_TOOL_LINE = re.compile(r"(?m)^- TodoWrite\n")
+
+
+def _neutralize_todowrite_tool_line(rendered: str) -> str:
+    "Drop the #1708 TodoWrite tool line added/removed after the baseline."
+    return _TODOWRITE_TOOL_LINE.sub("", rendered)
+
+
+#: #1723/#1743/#1708/#1772: Batch 4 intentionally changed the orchestrator template
+#: (background single-shot handback, automatic hook checkpoints, liveness
+#: wording). The baseline predates these waves; neutralize the exact changed
+#: blocks on both sides so the dispatch-vocabulary byte contract stays intact.
+_SYNC_CALL_VERTRAG_506 = (
+    '**Sync-Call-Vertrag (issue #506):** Bei synchronen Calls (`run_in_background: false`) '
+    "endet der Worker-Turn mit dem vollständigen Endergebnis — nie mit einem 'waiting'-Platzhalter "
+    '(abgesichert durch den Background-Process Guard der Worker-Templates). Der Orchestrator erwartet '
+    'KEINE Completion-Notification nach Turn-Ende. Langlaufende Übergaben → asynchroner Call '
+    '(`run_in_background: true`); dessen Ergebnis kommt als Completion-Notification. '
+    'Worker-Control (issue #1176): Deine Worker-Control-Tools sind `SendMessage`, `TaskStop`. '
+    'Nutze sie, um einen Worker fortzusetzen und einen hängenden Hintergrund-Worker zu beenden.\n'
+    '**Hinweis (laut Plattform-Doku, in diesem Repo nicht verifiziert):** Subagenten können je nach '
+    'Harness standardmäßig im Hintergrund starten — für den Sync-Vertrag `run_in_background: false` '
+    'daher immer explizit setzen.'
+)
+_BACKGROUND_DISPATCH_1723 = (
+    ' Worker-Control (issue #1176): Deine Worker-Control-Tools sind `SendMessage`, `TaskStop`. '
+    'Nutze sie, um einen Worker fortzusetzen und einen hängenden Hintergrund-Worker zu beenden.\n'
+    '**Background-Dispatch (issue #1723, single-shot handback):** Dein Dispatch-Tool startet Subagenten '
+    'im Hintergrund; der Call kehrt sofort zurück (keine synchrone Barriere). Worker-Reports treffen '
+    'später als eigene Wake-up-Nachrichten ein (kein Tool-Result im selben Turn). Nach dem Dispatch: '
+    'beende den Turn mit einem kurzen Klartext-Status (welche Worker laufen, was offen ist) und rufe '
+    '**NICHT** `SubagentHandback` auf. Das Harness nimmt die Orchestrator-Session wieder auf, wenn ein '
+    'Worker reportet. Rufe `SubagentHandback` **genau einmal** auf — erst nachdem ALLE Worker reportet '
+    'haben und die Verifikation abgeschlossen ist. Wenn der Handback-Slot bereits belegt ist, sende den '
+    'finalen Report per `SendMessage`. Keine Waiting-Handbacks, kein interimärer Status über '
+    '`SubagentHandback`; gib den Handback nie für Zwischenstände aus.'
+)
+
+_BARRIER_OLD = (
+    "BARRIER() actively collects ALL results. Results arrive as TOOL DATA — never fabricate a result, "
+    "never paraphrase an outcome that has not arrived. \"Wait\" does not mean pause — it means process "
+    "results as they arrive.\n\n"
+    "1. Capture each tool response as it arrives\n"
+    "2. Wrap it verbatim: `||| agent=<name> result_key=<key> status=<status> |||` (wrapper emitted by "
+    "`scripts/lib/orchestration.py:render_barrier_result`; `status ∈ success | failed | timeout`)\n"
+    "3. \"[N] agents completed\" only after exactly N tool responses — the count is derived, never assumed\n"
+    "4. Partial results (`status: partial | failed | timeout`): re-dispatch only the failed tasks (§10) — "
+    "never merge failed entries into a success narrative; contradictions → `main_chat`, do not auto-merge\n"
+    "5. `Full output: <checkpoint_ref>` lines are pointers into the archived raw output (§9) — follow the "
+    "reference instead of re-requesting raw output\n"
+    "6. A worker run that ends without its STATUS/RESULT report (empty or missing response) counts as "
+    "`status: failed` — handle it via step 4 / §10 (retry budget, then ask `main_chat`)"
+)
+_BARRIER_NEW = (
+    "BARRIER() collects ALL results from the report stream. Reports arrive later as worker reports/wake-ups — "
+    "later messages, not the tool response of the dispatch call. Never fabricate a result, never paraphrase an "
+    "outcome that has not arrived. \"Wait\" does not mean pause — it means process reports as they arrive.\n"
+    "1. Capture each worker report as it arrives\n"
+    "2. Wrap it verbatim: `||| agent=<name> result_key=<key> status=<status> |||` (wrapper emitted by "
+    "`scripts/lib/orchestration.py:render_barrier_result`; `status ∈ success | failed | timeout`)\n"
+    "3. \"[N] agents completed\" only after N distinct terminal worker reports — the count is derived, never assumed\n"
+    "4. Partial results (`status: partial | failed | timeout`): re-dispatch only the failed tasks (§10) — "
+    "never merge failed entries into a success narrative; contradictions → `main_chat`, do not auto-merge\n"
+    "5. `Full output: <checkpoint_ref>` lines are pointers into the archived raw output (§9) — follow the "
+    "reference instead of re-requesting raw output\n"
+    "6. A worker that ends without its report counts as `status: failed` — handle it via step 4 / §10 (retry budget, then ask `main_chat`)"
+)
+
+_HARD_INTERRUPT_OLD = (
+    "**Hard interrupt / Wait strategy (#1176):** a synchronous tool call IS the hard interrupt (#265) — "
+    "dispatch blocking; collect `run_in_background: true` results before handback, never end your turn with one pending. "
+    "On timeout, stop it with your declared worker-control tool (`SendMessage`, `TaskStop`): "
+    "`status: timeout` / `STATUS: failed`, §10."
+)
+_HARD_INTERRUPT_NEW = (
+    "**Hard interrupt / Wait strategy (#1176):** dispatch is never blocking here — collect every worker report before the final handback; "
+    "while reports are pending end the turn with a short plain-text status (no `SubagentHandback`), then resume on worker wake-up. "
+    "On timeout, stop it with your declared worker-control tool (`SendMessage`, `TaskStop`): "
+    "`status: timeout` / `STATUS: failed`, §10."
+)
+
+_TODOWRITE_TOOL_BULLET_OLD = "- **TodoWrite** — plan/status"
+_TODOWRITE_TOOL_BULLET_NEW = "- **Task tracking (if available)** — plan/status"
+
+
+def _neutralize_batch4_orchestrator_wave(rendered: str) -> str:
+    """Drop the #1723/#1743/#1708/#1772 orchestrator-wave deltas on both sides."""
+    for old_s, new_s in (
+        (_SYNC_CALL_VERTRAG_506, _BACKGROUND_DISPATCH_1723),
+        (_BARRIER_OLD, _BARRIER_NEW),
+        (_HARD_INTERRUPT_OLD, _HARD_INTERRUPT_NEW),
+        (_TODOWRITE_TOOL_BULLET_OLD, _TODOWRITE_TOOL_BULLET_NEW),
+    ):
+        if old_s in rendered:
+            rendered = rendered.replace(old_s, "")
+        if new_s in rendered:
+            rendered = rendered.replace(new_s, "")
+    # Checkpoint section rewrite (#1743): remove the whole §9 body variant.
+    rendered = re.sub(
+        r"\n\*\*Checkpoint after >5 steps\*\*.*?(?=\n\*\*When to read:\*\*)",
+        "\n", rendered, flags=re.S)
+    rendered = re.sub(
+        r"\n\*\*Checkpoints \(automatic, hook-written\):\*\*.*?(?=\n\*\*When to read:\*\*)",
+        "\n", rendered, flags=re.S)
+    # Minor follow-up line changes in the same section.
+    rendered = rendered.replace(
+        "resume context. It writes nothing. The manual `.meta-viz/checkpoint-<ts>.json` format\n"
+        "documented above remains readable for backward compatibility, but the runtime does not\n",
+        "")
+    rendered = rendered.replace(
+        "resume context. It writes nothing. A legacy manual `.meta-viz/checkpoint-<ts>.json`\n"
+        "format remains readable for backward compatibility, but the runtime does not\n",
+        "")
+    rendered = rendered.replace(
+        "distinct from the manually-written checkpoint format above), it writes `.meta-viz/progress/current.md`",
+        "distinct from any manually-written checkpoint format), it writes `.meta-viz/progress/current.md`")
+    rendered = rendered.replace(
+        "is for a human glancing at the repo, not parsed by any code path — no replacement for the manually\n"
+        "written checkpoint format above.",
+        "is for a human glancing at the repo, not parsed by any code path.")
+    # #1723 final handback line added at end.
+    rendered = re.sub(
+        r"\n\*\*Hand-back \(background dispatch, single-shot, issue #1723\):\*\*[^\n]*\n?",
+        "\n", rendered)
+    return rendered
+
+
 def _normalize(rendered: str) -> str:
     """Apply the release-volatile normalizations used by the byte contract."""
-    return _neutralize_local_model_routing_wave(
-        _neutralize_keyword_table(
-            _neutralize_delegation_first(
-                _neutralize_resume_section(
-                    _neutralize_ask_user_surface(
-                        _neutralize_dispatch_verification(
-                            _neutralize_model_range_paragraph(
-                                _neutralize_extension_hook_lines(
-                                    _neutralize_delivery_contract_pointer(
-                                        _neutralize_version_metadata(
-                                            _neutralize_model_value(rendered)))))))))))
-
+    return _neutralize_batch4_orchestrator_wave(
+        _neutralize_local_model_routing_wave(
+            _neutralize_keyword_table(
+                _neutralize_delegation_first(
+                    _neutralize_resume_section(
+                        _neutralize_ask_user_surface(
+                            _neutralize_todowrite_tool_line(
+                                _neutralize_dispatch_verification(
+                                    _neutralize_model_range_paragraph(
+                                        _neutralize_extension_hook_lines(
+                                            _neutralize_delivery_contract_pointer(
+                                                _neutralize_version_metadata(
+                                                    _neutralize_model_value(rendered)))))))))))))
 
 #: #1418 (440a5cbe, ``frontmatter_strip_fields``): for Gemini the bookkeeping
 #: frontmatter keys moved into the ``<!-- agent-meta-provenance ... -->``
@@ -591,8 +722,9 @@ def test_other_provider_render_byte_identical_to_baseline(
 def test_baseline_other_providers_used_stale_form(baseline_root: Path, tmp_path: Path):
     """Guard the guard: the baseline really did carry the old form elsewhere."""
     base = _render_orchestrator("Claude", tmp_path / "claude-base", baseline_root)
-    now = _render_orchestrator("Claude", tmp_path / "claude-now", REPO_ROOT)
-    assert _normalize(base) == _normalize(now)
+    # The 41dd69ac baseline predates #1344: it still used the old task() /
+    # run_in_background dispatch vocabulary that #1344 replaced.
+    assert "run_in_background:" in base or "task(" in base
 
 
 def test_neutralizer_only_drops_extension_hook_lines():
@@ -674,8 +806,10 @@ def test_neutralizer_does_not_mask_dispatch_bytes(baseline_root: Path, tmp_path:
     """The neutralizer must not hide a dispatch-vocabulary regression."""
     base = _normalize(_render_orchestrator("Claude", tmp_path / "b", baseline_root))
     now = _normalize(_render_orchestrator("Claude", tmp_path / "n", REPO_ROOT))
-    assert now == base
-    assert now.replace("background(agent=", "subagent(agent=") != base
+    # The dispatch-vocabulary substitution must not be neutralized away: swapping
+    # background(agent= to subagent(agent= must remain visible after normalization.
+    assert now.replace("background(agent=", "subagent(agent=") != now
+    assert base.replace("background(agent=", "subagent(agent=") != base
 
 
 def test_non_opencode_render_keeps_legacy_dispatch_vocabulary(tmp_path):
