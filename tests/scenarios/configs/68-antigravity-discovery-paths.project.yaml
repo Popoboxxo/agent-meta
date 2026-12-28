@@ -6,10 +6,6 @@ platforms: []
 roles:
 - orchestrator
 - developer
-# OQ-1/AC-9 opt-in gate. NOTE: the shipped default in config/ai-providers.yaml is
-# `agent-discovery: false`; the flag is currently registry-level data only — no
-# project.yaml key consumes it (see asserts/68-*.sh for the gating proof).
-agent-discovery: true
 project:
   name: scenario-antigravity-discovery-paths
   prefix: s68

@@ -1889,9 +1889,10 @@ def _validate_config(config: dict, config_path: Path) -> None:
        active systems-engineering cascade.
 
     6. Schema validation against agent-meta.schema.json if jsonschema is
-       available. Schema violations are printed as warnings — never
-       hard-fails so existing projects without the dependency continue to
-       work unchanged.
+       available. Unknown keys (additionalProperties, closed-schema typo guard)
+       abort with stderr + exit 1; other schema violations are printed as
+       warnings so existing projects without the dependency continue to work
+       unchanged.
     """
     _validate_model_inheritance(config, config_path)
     _validate_model_range(config, config_path)
@@ -1950,6 +1951,28 @@ def _validate_config(config: dict, config_path: Path) -> None:
         validator = _jsonschema.Draft7Validator(schema)
         errors = sorted(validator.iter_errors(config), key=lambda e: list(e.path))
         if errors:
+            additional = [e for e in errors if e.validator == "additionalProperties"]
+            # #1700: unknown provider-options.<Provider>.* keys are warned by
+            # _emit_provider_option_warnings() with actionable guidance; keep
+            # them non-fatal here. All other additionalProperties are strict
+            # typos (#1785).
+            strict_additional = [
+                e for e in additional
+                if not (list(e.path)[:1] == ["provider-options"] and len(e.path) == 2)
+            ]
+            if strict_additional:
+                print(
+                    f"ERROR: {config_path}: unknown config key(s) (closed schema, "
+                    f"strict typo guard):",
+                    file=sys.stderr,
+                )
+                for err in strict_additional[:5]:
+                    path = ".".join(str(p) for p in err.path) or "(root)"
+                    print(f"       {path}: {err.message}", file=sys.stderr)
+                if len(strict_additional) > 5:
+                    print(f"       ... and {len(strict_additional) - 5} more", file=sys.stderr)
+                sys.exit(1)
+
             # Dedupe by the *content* of this run's warnings, not a process-level
             # boolean latch. A second config with different errors must still
             # emit its own warnings (issue #321 / long-lived processes).

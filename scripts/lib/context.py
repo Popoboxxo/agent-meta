@@ -2819,7 +2819,12 @@ def sync_compact_reference_skills(
     from .context_profile import context_profile_variables
     from .rule_channels import lazy_skill_channel, provider_channel_caps
     from .rules import lazy_skill_stems
-    from .skill_channel import skill_discovery_fields, write_skill_channel_rule
+    from .skill_channel import (
+        cleanup_stale_skill_channel_rules,
+        skill_discovery_fields,
+        write_skill_channel_managed_index,
+        write_skill_channel_rule,
+    )
 
     pc = (provider_config or {}).get(provider, {})
     skills_dir_rel = pc.get("skills_dir")
@@ -2842,6 +2847,7 @@ def sync_compact_reference_skills(
         agent_meta_root, project_root, config, provider, sharer_caps.get(provider, {})
     )
     skills_target_dir = project_root / skills_dir_rel
+    now_managed: set[str] = set()
     for rule_stem, reference, opts, rel_source in compact_reference_skill_rules(
         agent_meta_root, config, variables, log, shared_users,
         project_root=project_root,
@@ -2854,6 +2860,21 @@ def sync_compact_reference_skills(
             metadata=skill_metadata,
             disable_model_invocation=skill_disable_model_invocation,
         )
+        now_managed.add(rule_stem)
+
+    universe = {
+        stem for stem, cfg in _COMPACT_PLATFORM_RULES.items() if cfg.get("reference_skill")
+    } - already_written
+    cleanup_stale_skill_channel_rules(
+        skills_target_dir,
+        project_root,
+        universe,
+        now_managed,
+        log,
+        dry_run,
+        "compact reference skill no longer managed",
+    )
+    write_skill_channel_managed_index(skills_target_dir, now_managed, dry_run, universe=universe)
 
 
 def _shared_topology_flags(

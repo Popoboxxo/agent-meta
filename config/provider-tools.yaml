@@ -48,7 +48,6 @@ gemini:
   - Edit                # implicit in sandbox
   - Glob                # implicit in sandbox
   - Grep                # implicit in sandbox
-  - TodoWrite           # skipped silently (unsupported, keeps log clean)
   - send_message        # worker-control capability (SPEC-WORKER-CONTROL-CAPABILITY-2026-11-19, IC-1)
   - invoke_subagent     # dispatch tool of the primary role, injected only for surface profiles with native-dispatch-tool: inject (#1395; UNVERIFIED until #860)
   - AskUserQuestion     # native ask-user surface (capability ask_user_tool, #1113)
@@ -60,6 +59,7 @@ gemini:
 gemini-silent:
   - Agent               # Claude template token `Agent`: no Gemini equivalent
   - Task                # Gemini has no task orchestration tool
+  - TodoWrite           # no Gemini todo tool / dropped by design
   - mcp__*              # Gemini MCP support varies by version
 
 opencode_deny_critical:
