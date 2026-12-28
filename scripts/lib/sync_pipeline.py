@@ -1086,9 +1086,13 @@ def _cleanup_inactive_agents(
 ) -> set[Path]:
     """Delete the generated agent files of an inactive provider, backup-first.
 
-    Ownership is the provenance marker alone (#1742); symlinks, backups and
-    everything else stay. Returns the files that are gone without leaving a
-    backup sibling, i.e. the managed index.
+    The managed index is authoritative (#1753): only index-listed names that
+    still carry the provenance marker are deleted. A user-renamed copy (same
+    provenance, different name, not in the index) is left alone. When the index
+    is missing or unreadable, fall back to the legacy provenance scan to avoid
+    leaking generated files. Symlinks, backups and everything else stay.
+    Returns the files that are gone without leaving a backup sibling, i.e. the
+    managed index.
     """
     from lib.rule_index import (
         MANAGED_INDEX_FILENAME,
@@ -1096,24 +1100,45 @@ def _cleanup_inactive_agents(
         read_managed_index,
     )
 
-    generated: set[str] = set()
-    for path in agents_dir.iterdir():
-        if path.is_symlink() or not path.is_file() or is_backup_name(path.name):
-            continue
+    index = agents_dir / MANAGED_INDEX_FILENAME
+    index_entries: set[str] | None = None
+    if not index.is_symlink() and index.is_file():
         try:
-            if _agent_has_provenance(path, path.read_text(encoding="utf-8")):
-                generated.add(path.name)
+            index_entries = read_managed_index(index)
         except (OSError, UnicodeDecodeError):
-            continue  # unreadable: ownership is not proven
+            index_entries = None  # unreadable: fall back to legacy scan
+
+    generated: set[str] = set()
+    if index_entries is not None:
+        # Authoritative: only index-listed names that still have provenance.
+        for name in index_entries:
+            path = agents_dir / name
+            if path.is_symlink() or not path.is_file() or is_backup_name(path.name):
+                continue
+            try:
+                if _agent_has_provenance(path, path.read_text(encoding="utf-8")):
+                    generated.add(name)
+            except (OSError, UnicodeDecodeError):
+                continue  # unreadable: ownership is not proven
+    else:
+        # Legacy fallback (no readable index): scan to avoid leaks.
+        for path in agents_dir.iterdir():
+            if path.is_symlink() or not path.is_file() or is_backup_name(path.name):
+                continue
+            try:
+                if _agent_has_provenance(path, path.read_text(encoding="utf-8")):
+                    generated.add(path.name)
+            except (OSError, UnicodeDecodeError):
+                continue  # unreadable: ownership is not proven
+
     cleanup_stale_managed_files(
         agents_dir, project_root, generated, set(), log, dry_run, reason, backup=True)
 
-    index = agents_dir / MANAGED_INDEX_FILENAME
-    if index.is_symlink() or not index.is_file():
+    if index_entries is None or index.is_symlink() or not index.is_file():
         return set()
     try:
         still_owned = not dry_run and any(
-            (agents_dir / name).is_file() for name in read_managed_index(index) & generated)
+            (agents_dir / name).is_file() for name in index_entries & generated)
         if still_owned:
             return set()  # a backup or delete failed; the next sync retries
         if dry_run:

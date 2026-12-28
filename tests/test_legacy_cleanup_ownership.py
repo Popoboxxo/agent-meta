@@ -103,6 +103,24 @@ def test_removed_provider_loses_only_generated_agents(root):
     assert _tree(root) == after
 
 
+def test_removed_provider_keeps_user_renamed_generated_copy(root):
+    """#1753: a renamed provenance-marked copy not in the managed index survives."""
+    agents = root / ".old" / "agents"
+    (agents / "role.md").write_text(_GENERATED, encoding="utf-8")
+    (agents / "role-renamed.md").write_text(_GENERATED, encoding="utf-8")
+    (agents / ".agent-meta-managed").write_text("role.md\n", encoding="utf-8")
+
+    log = _run(root)
+
+    assert not (agents / "role.md").exists()
+    new = [p for p in agents.glob("role.md.sync-backup-*") if "20260101" not in p.name]
+    assert [p.read_text(encoding="utf-8") for p in new] == [_GENERATED]
+    # Renamed copy: same provenance, but not index-listed -> must survive.
+    assert (agents / "role-renamed.md").read_text(encoding="utf-8") == _GENERATED
+    assert ".old/agents/role-renamed.md" not in _deletes(log)
+    assert not (agents / ".agent-meta-managed").exists()
+
+
 def test_failed_agent_backup_keeps_file_and_index(root, monkeypatch):
     agents = root / ".old" / "agents"
     (agents / "role.md").write_text(_GENERATED, encoding="utf-8")

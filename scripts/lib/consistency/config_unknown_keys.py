@@ -1,14 +1,15 @@
-"""WARN-ONLY detection of unknown top-level project-config keys (#1141).
+"""Detection of unknown top-level project-config keys (#1141, #1785).
 
 A typo such as ``dod-presett`` is silently accepted because the project config
 schema keeps top-level ``additionalProperties: true``. This check reads the
 schema's ``properties`` (the authoritative key list), supplements it with the
 Admin UI's writable-section whitelist and a small legacy set, and emits one
-``config.unknown-key`` WARNING per unknown top-level key with a ``did you
+``config.unknown-key`` ERROR per unknown top-level key with a ``did you
 mean`` suggestion via ``difflib.get_close_matches``.
 
-Never fatal: findings are ``Severity.WARNING`` only, so callers keep rc 0.
-Nested objects are deliberately out of scope (spec Q1).
+Strict typo guard (#1785): findings are ``Severity.ERROR`` so validate fails.
+Nested objects are deliberately out of scope (spec Q1) but are caught by the
+closed-schema jsonschema validation in ``config._validate_config``.
 """
 from __future__ import annotations
 
@@ -85,7 +86,7 @@ def check_unknown_config_keys(
             )
         else:
             message = f"{CHECK_ID}: '{key}' is not a known top-level config key."
-        findings.append(Finding(Severity.WARNING, CHECK_ID, CONFIG_REL, message))
+        findings.append(Finding(Severity.ERROR, CHECK_ID, CONFIG_REL, message))
     return findings
 
 
