@@ -52,16 +52,15 @@ def test_codex_has_hooks_true_with_reserved_own_hooks_dir():
 
 
 def test_gemini_antigravity_hooks_supported():
-    """Gemini declares the VERIFIED Antigravity hooks.json contract with a
-    dedicated hook_protocol value (issue #674 Phase 3.1) — provider_hooks_supported()
-    must return True so the orchestrator-strict.no-hook-support validate
-    finding disappears. The protocol value is registered in
-    scripts/lib/providers.py SUPPORTED_HOOK_PROTOCOLS (not a claude-code-json
-    alias: registration artifact, payload keys and decision-JSON output all
-    deviate from the Claude contract — see the config block comment).
+    """Gemini default (gemini-cli) hook wiring is consistent and supported, and the
+    antigravity surface profile carries the verified Antigravity hooks.json
+    contract (issue #1676, #674 Phase 3.1).
 
-    Profile-aware (#1430): the Antigravity registration target is asserted on
-    the `antigravity` surface profile, which is the surface it belongs to."""
+    Base/default: gemini-cli product + gemini-cli-settings-json protocol writing
+    to .gemini/settings.json (hooks_dir .gemini/hooks, no dedicated hooks file).
+    Antigravity profile: antigravity product + antigravity-hooks-json protocol
+    writing .agents/hooks.json / .agents/hooks.
+    """
     import sys
 
     sys.path.insert(0, str(_REPO_ROOT / "scripts"))
@@ -71,7 +70,11 @@ def test_gemini_antigravity_hooks_supported():
     gemini = providers["Gemini"]
     assert gemini.get("has_hooks") is True
     assert "hooks" in gemini.get("capabilities", [])
-    assert gemini.get("hook_protocol") == "antigravity-hooks-json"
+    # Default (gemini-cli) wiring is consistent.
+    assert gemini.get("hook_product") == "gemini-cli"
+    assert gemini.get("hook_protocol") == "gemini-cli-settings-json"
+    assert gemini.get("hooks_dir") == ".gemini/hooks"
+    assert gemini.get("hooks_config_file") is None
     assert gemini.get("hook_protocol") in SUPPORTED_HOOK_PROTOCOLS
     assert provider_hooks_supported(gemini) is True
     # Registration artifacts on the Antigravity surface (verified Antigravity
@@ -79,8 +82,10 @@ def test_gemini_antigravity_hooks_supported():
     # dir, mirrored scripts beside it.
     antigravity = _resolved_entry("Gemini", gemini, "antigravity")
     assert antigravity.get("hook_product") == "antigravity"
+    assert antigravity.get("hook_protocol") == "antigravity-hooks-json"
     assert antigravity.get("hooks_dir") == ".agents/hooks"
     assert antigravity.get("hooks_config_file") == ".agents/hooks.json"
+    assert provider_hooks_supported(antigravity) is True
 
 
 def test_gemini_cli_profile_targets_settings_json_with_supported_protocol():

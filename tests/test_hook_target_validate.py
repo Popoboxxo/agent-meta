@@ -86,19 +86,12 @@ def test_status_line_antigravity_profile_is_enforced():
     assert _status(config) == ["Gemini: hook (enforced)"]
 
 
-def test_status_line_fresh_gemini_reports_not_enforced_mismatch():
-    """Fresh Gemini default: check_hook_targets warns and the status line names
-    the same mismatch -- the two lines no longer contradict each other."""
+def test_status_line_fresh_gemini_default_is_enforced():
+    """Fresh Gemini default (gemini-cli wiring, #1676): hook-target check is
+    clean and the status line reports enforced (no mismatch)."""
     config = {"ai-providers": ["Gemini"]}
-    findings = _findings(config)
-    assert len(findings) == 1
-    assert findings[0].severity == Severity.WARNING
-    assert findings[0].check == CHECK_HOOK_TARGET
-    (line,) = _status(config)
-    assert line.startswith("Gemini: hook (not enforced:")
-    assert "mismatch" in line
-    assert "antigravity" in line and "gemini-cli" in line
-    assert "(enforced)" not in line
+    assert _findings(config) == []
+    assert _status(config) == ["Gemini: hook (enforced)"]
 
 
 def test_status_line_claude_remains_enforced():
@@ -160,13 +153,10 @@ def test_antigravity_profile_is_clean():
     assert _findings(_ANTIGRAVITY) == []
 
 
-def test_no_profile_selection_warns():
-    """Default surface (no explicit profile): same mismatch, WARNING only
-    (spec OQ-3/OQ-8) -- the exit code is unaffected."""
-    findings = _findings({})
-    assert len(findings) == 1
-    assert findings[0].severity == Severity.WARNING
-    assert findings[0].check == CHECK_HOOK_TARGET
+def test_no_profile_selection_is_clean():
+    """Default surface (no explicit profile): gemini-cli wiring is consistent
+    (#1676), so hook-target check has no finding."""
+    assert _findings({}) == []
 
 
 def test_profile_override_wins_over_the_block_product():
