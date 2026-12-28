@@ -270,6 +270,26 @@ def repo_scope(project_root: Optional[Path]) -> str:
     return _inspect_repo(project_root)[0]
 
 
+def is_linked_worktree(project_root: Optional[Path]) -> bool:
+    """True when *project_root* is a linked Git worktree (not the main checkout).
+
+    Linked worktrees share the hooks directory of the main checkout, so
+    destructive hook actions must not run from them (issue #1746).
+    """
+    if project_root is None:
+        return False
+    root = Path(project_root)
+    try:
+        result = _git(root, "rev-parse", "--git-dir", "--git-common-dir")
+        lines = result.stdout.splitlines()
+        if result.returncode != 0 or len(lines) != 2 or not all(lines):
+            return False
+        git_dir, common_dir = ((root / line).resolve() for line in lines)
+        return git_dir != common_dir
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
 def hook_target(project_root: Optional[Path]) -> Optional[Path]:
     """Absolute path of the repository's ``pre-commit`` hook, else ``None``.
 
@@ -285,6 +305,10 @@ def hook_state(project_root: Optional[Path]) -> str:
     target = hook_target(project_root)
     if target is None:
         return "no-repo"
+    # Never classify or read through a symlinked hook: the target may live
+    # outside this repository (issue #1745). Broken symlinks count too.
+    if target.is_symlink():
+        return "foreign"
     if not target.exists():
         return "missing"
     try:
@@ -376,12 +400,18 @@ def install_commit_hook(
     """Install, refresh or remove the managed ``pre-commit`` hook.
 
     Returns ``installed`` | ``unchanged`` | ``removed`` | ``foreign-kept`` |
-    ``skipped``. A foreign hook is never overwritten or removed.
+    ``skipped`` | ``skipped-symlink`` | ``skipped-shared-worktree``. A foreign
+    or symlinked hook is never overwritten or removed. A linked worktree never
+    removes the shared hook (issue #1746).
     """
     normalized = normalized_mode(mode)
     target = hook_target(project_root)
     if target is None:
         return "skipped"
+    # Never write through a symlink: it may point outside the hooks dir and
+    # target.write_text()/unlink() would follow it (issue #1745).
+    if target.is_symlink():
+        return "skipped-symlink"
     state = hook_state(project_root)
 
     if normalized == "commit":
@@ -406,6 +436,8 @@ def install_commit_hook(
         return "installed"
 
     if state == "ours":
+        if is_linked_worktree(project_root):
+            return "skipped-shared-worktree"
         if not dry_run:
             try:
                 target.unlink()

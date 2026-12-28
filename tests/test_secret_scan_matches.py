@@ -83,3 +83,55 @@ def test_task_1_pattern_constants_unchanged():
     assert secrets._SECRET_PATTERNS[0] == (r'sk-[a-zA-Z0-9]{48}', "OpenAI-style API key")
     assert r"example" in secrets._SAFE_PATTERNS
     assert len(secrets._SECRET_PATTERNS) == 11
+
+
+def _jwt_example() -> str:
+    # Classic non-secret JWT example (sub=1234567890), assembled at runtime.
+    return ("eyJ" + "hbGciOiJIUzI1NiJ9."
+            + "eyJ" + "zdWIiOiIxMjM0NTY3ODkwIn0."
+            + "dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U")
+
+
+def _bearer_literal() -> str:
+    # Literal (non-reference) bearer credential, assembled at runtime.
+    return "Bearer " + "tok_" + "live_" + "ABCDEFGHIJKLMNOP"
+
+
+def test_task_1729_bearer_dollar_var_reference_is_safe():
+    # $VAR (no braces) is a reference, not a literal credential.
+    content = 'expect(x).toContain(\'"Authorization: Bearer $SERVICE_API_TOKEN"\');\n'
+    assert secrets.scan_for_secrets(content) == []
+    assert secrets.find_secret_matches(content) == []
+
+
+def test_task_1729_bearer_template_expr_reference_is_safe():
+    # ${expr} (non-UPPER_CASE / expression) is a reference, not a literal credential.
+    content = 'expect(y).toContain("Bearer ${getToken()}");\n'
+    assert secrets.scan_for_secrets(content) == []
+    assert secrets.find_secret_matches(content) == []
+
+
+def test_task_1729_bearer_template_member_expr_reference_is_safe():
+    # ${config.token} style expression is a reference, not a literal credential.
+    content = 'const h = "Bearer ${config.token}";\n'
+    assert secrets.scan_for_secrets(content) == []
+
+
+def test_task_1729_bearer_literal_token_still_reported():
+    content = f"Authorization: {_bearer_literal()}\n"
+    labels = secrets.scan_for_secrets(content)
+    assert "Literal Bearer token" in labels
+
+
+def test_task_1729_bearer_dollar_ref_followed_by_literal_still_reported():
+    # $x followed by a literal token must NOT be treated as a safe ref.
+    content = f"Authorization: Bearer $x{_jwt_example()}\n"
+    labels = secrets.scan_for_secrets(content)
+    assert "Literal Bearer token" in labels or "JWT / Bearer token" in labels
+
+
+def test_task_1729_bearer_braced_ref_followed_by_literal_still_reported():
+    # ${x} followed by a literal token must NOT be treated as a safe ref.
+    content = f"Authorization: Bearer ${{x}}{_jwt_example()}\n"
+    labels = secrets.scan_for_secrets(content)
+    assert "Literal Bearer token" in labels or "JWT / Bearer token" in labels

@@ -2660,11 +2660,13 @@ def _sync_stage_secret_scan_hook(agent_meta_root, project_root, config, args, lo
 
     Mode ``commit`` writes ``<git-path hooks>/pre-commit`` (an untracked file
     inside the Git dir, so no hash baseline is affected); ``manual``/``off``
-    remove a hook that carries the agent-meta marker. A foreign hook is never
-    touched -- it is reported as a warning instead. Dry runs only report.
+    remove a hook that carries the agent-meta marker. A foreign or symlinked
+    hook is never touched -- it is reported as a warning instead. Dry runs only
+    report.
     """
     from .secret_scan import (
         SCAN_COMMAND,
+        hook_target,
         install_commit_hook,
         normalized_mode,
         repo_scope,
@@ -2692,6 +2694,26 @@ def _sync_stage_secret_scan_hook(agent_meta_root, project_root, config, args, lo
         log.warning(
             "secret-scan: a foreign pre-commit hook exists and is not overwritten; "
             f"integrate '{command}' into it or set auto_commit.secret_scan_mode: off"
+        )
+    elif action == "skipped-symlink":
+        target = hook_target(project_root)
+        link = None
+        if target is not None:
+            try:
+                link = os.readlink(target)
+            except OSError:
+                link = "?"
+        log.warning(
+            f"secret-scan: pre-commit hook is a symlink ({target} -> {link}) and was "
+            f"not modified; integrate '{command}' into the target hook manually or "
+            "set auto_commit.secret_scan_mode: off"
+        )
+    elif action == "skipped-shared-worktree":
+        target = hook_target(project_root)
+        log.warning(
+            "secret-scan: linked worktree shares the pre-commit hook "
+            f"({target}) with the main checkout; the hook was not removed. "
+            "Run sync in the main checkout to change the shared hook."
         )
     elif action == "skipped" and mode == "commit":
         scope = repo_scope(project_root)

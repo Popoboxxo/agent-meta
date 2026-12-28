@@ -48,8 +48,28 @@ _SAFE_PATTERNS = [
     r'<your',
 ]
 
+# Bearer credential reference: the whole matched value is "Bearer <ref>" where
+# <ref> is a variable/placeholder reference (no literal secret), optionally
+# followed by trailing punctuation that the Bearer regex may have consumed.
+# Fullmatch (not re.search) so "$x" followed by a literal token is still reported.
+_BEARER_SAFE_REF_RE = re.compile(
+    r"Bearer\s+"
+    r"(?:"
+    r"\$[A-Z_][A-Z0-9_]*"                                                # $NAME (env-var style)
+    r"|\$\{[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*(?:\(\))?\}"  # ${ident(.member)*()} / ${ident()}
+    r"|<[A-Z_][A-Z0-9_]*>"                                               # <PLACEHOLDER>
+    r"|\{\{[A-Z0-9_]+\}\}"                                               # {{PLACEHOLDER}}
+    r")"
+    r"""["'`),;\\]*"""  # optional trailing punctuation
+)
 
-def _is_safe(value: str) -> bool:
+def _is_safe_bearer_reference(value: str) -> bool:
+    return _BEARER_SAFE_REF_RE.fullmatch(value) is not None
+
+
+def _is_safe(value: str, label: str = "") -> bool:
+    if label == "Literal Bearer token" and _is_safe_bearer_reference(value):
+        return True
     for pat in _SAFE_PATTERNS:
         if re.search(pat, value, re.IGNORECASE):
             return True
@@ -115,7 +135,7 @@ def _iter_pattern_matches(content: str, config: Optional[dict] = None):
         matches = [
             SecretMatch(label, match.group(0), match.start(), match.end())
             for match in re.finditer(pattern, content)
-            if not _is_safe(match.group(0))
+            if not _is_safe(match.group(0), label)
         ]
         yield label, matches
 

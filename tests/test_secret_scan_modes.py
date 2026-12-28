@@ -189,6 +189,56 @@ def test_foreign_hook_is_never_overwritten(tmp_path):
     assert any("foreign pre-commit hook" in w for w in warnings)
 
 
+def test_symlink_hook_is_not_written_through(tmp_path):
+    _init_repo(tmp_path)
+    external = tmp_path / "external-pre-commit"
+    external.write_text(
+        f"#!/bin/sh\n{secret_scan.HOOK_MARKER}\n# external\n", encoding="utf-8")
+    before = external.read_bytes()
+    target = secret_scan.hook_target(tmp_path)
+    assert target is not None
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.symlink_to(external)
+
+    assert secret_scan.install_commit_hook(
+        tmp_path, _REPO_ROOT, "commit", sys.executable) == "skipped-symlink"
+
+    assert external.read_bytes() == before
+    assert target.is_symlink()
+    assert target.resolve() == external.resolve()
+
+
+def test_hook_state_treats_symlink_as_foreign_even_with_marker(tmp_path):
+    _init_repo(tmp_path)
+    external = tmp_path / "external-pre-commit"
+    external.write_text(
+        f"#!/bin/sh\n{secret_scan.HOOK_MARKER}\n", encoding="utf-8")
+    target = secret_scan.hook_target(tmp_path)
+    assert target is not None
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.symlink_to(external)
+
+    assert secret_scan.hook_state(tmp_path) == "foreign"
+
+
+@pytest.mark.parametrize("mode", ["manual", "off"])
+def test_manual_and_off_do_not_write_through_symlink(tmp_path, mode):
+    _init_repo(tmp_path)
+    external = tmp_path / "external-pre-commit"
+    external.write_text(
+        f"#!/bin/sh\n{secret_scan.HOOK_MARKER}\n# external\n", encoding="utf-8")
+    before = external.read_bytes()
+    target = secret_scan.hook_target(tmp_path)
+    assert target is not None
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.symlink_to(external)
+
+    assert secret_scan.install_commit_hook(
+        tmp_path, _REPO_ROOT, mode, sys.executable) == "skipped-symlink"
+    assert external.read_bytes() == before
+    assert target.is_symlink()
+
+
 # --------------------------------------------------------------------------- #
 # Only the repository root owns the hook (#1741)                              #
 # --------------------------------------------------------------------------- #
@@ -356,6 +406,55 @@ def test_hook_installed_from_a_linked_worktree_has_no_absolute_path(tmp_path):
     body = target.read_text(encoding="utf-8")
     assert '"$ROOT/scripts/sync.py"' in body
     assert str(worktree) not in body
+
+
+@pytest.mark.parametrize("mode", ["manual", "off"])
+def test_linked_worktree_does_not_remove_shared_ours_hook(tmp_path, mode):
+    _init_repo(tmp_path)
+    (tmp_path / "a.txt").write_text("x\n", encoding="utf-8")
+    _git(tmp_path, "add", "a.txt")
+    assert _git(tmp_path, "commit", "-m", "init").returncode == 0
+
+    worktree = tmp_path / "wt"
+    added = _git(tmp_path, "worktree", "add", str(worktree), "-b", "wt-branch")
+    assert added.returncode == 0, added.stderr
+
+    assert secret_scan.install_commit_hook(
+        tmp_path, _REPO_ROOT, "commit", sys.executable) == "installed"
+    target = secret_scan.hook_target(tmp_path)
+    assert target is not None
+    before = target.read_bytes()
+
+    assert secret_scan.install_commit_hook(
+        worktree, _REPO_ROOT, mode, sys.executable) == "skipped-shared-worktree"
+    assert target.exists()
+    assert target.read_bytes() == before
+
+
+@pytest.mark.parametrize("mode", ["manual", "off"])
+def test_linked_worktree_sync_stage_warns_and_keeps_shared_hook(tmp_path, mode):
+    _init_repo(tmp_path)
+    (tmp_path / "a.txt").write_text("x\n", encoding="utf-8")
+    _git(tmp_path, "add", "a.txt")
+    assert _git(tmp_path, "commit", "-m", "init").returncode == 0
+    worktree = tmp_path / "wt"
+    assert _git(tmp_path, "worktree", "add", str(worktree), "-b", "wt-branch").returncode == 0
+
+    assert secret_scan.install_commit_hook(
+        tmp_path, _REPO_ROOT, "commit", sys.executable) == "installed"
+    target = secret_scan.hook_target(tmp_path)
+    before = target.read_bytes()
+
+    config = {"auto_commit": {"secret_scan_mode": mode}}
+    log = SyncLog()
+    _sync_stage_secret_scan_hook(_REPO_ROOT, worktree, config, SimpleNamespace(), log)
+
+    assert target.read_bytes() == before
+    warnings = [w for w in log.warnings if "secret-scan" in w]
+    assert len(warnings) == 1
+    assert "linked worktree" in warnings[0]
+    assert "main checkout" in warnings[0]
+    assert str(target) in warnings[0]
 
 
 # --------------------------------------------------------------------------- #
