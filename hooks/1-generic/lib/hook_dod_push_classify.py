@@ -88,7 +88,12 @@ def is_tag_ref(ref):
         return ref.split(":", 1)[1].startswith("refs/tags/")
     if ref.startswith("refs/tags/"):
         return True
-    return ref_exists(f"refs/tags/{ref}") and not ref_exists(f"refs/heads/{ref}")
+    tag_exists = ref_exists(f"refs/tags/{ref}")
+    branch_exists = ref_exists(f"refs/heads/{ref}")
+    if tag_exists and not branch_exists:
+        return True
+    # Unknown/ambiguous name: fail closed (not tag-only).
+    return False
 
 
 def is_git(tok):
@@ -1134,7 +1139,15 @@ def is_text_consumer(stmt):
         i = 0
         while i < len(toks) and (toks[i] in RESERVED or ASSIGNMENT.match(toks[i])):
             i += 1
-        if (i >= len(toks) or os.path.basename(toks[i]) not in NON_EXEC
+        if i >= len(toks):
+            return False
+        word = toks[i]
+        if word in ("for", "select"):
+            # Word lists are data, not command executions; the loop body is a
+            # separate statement (after 'do'). Quoted push-shaped text here is
+            # not a push.
+            continue
+        if (os.path.basename(word) not in NON_EXEC
                 or segment_push_args(toks) is not None):
             return False
     return bool(segs)
