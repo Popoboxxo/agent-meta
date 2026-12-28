@@ -45,6 +45,27 @@ HOOK_MARKER = "# agent-meta:secret-scan"
 #: The documented manual command (AC9).
 SCAN_COMMAND = "python3 scripts/sync.py --scan-staged"
 
+
+def scan_command(agent_meta_root: Optional[Path] = None, project_root: Optional[Path] = None) -> str:
+    """Return the documented manual scan command for this checkout.
+
+    Framework/self-host (agent-meta IS the project) uses ``scripts/sync.py``.
+    A consumer project (agent-meta as submodule/checkout under .agent-meta) uses
+    ``.agent-meta/scripts/sync.py``.
+    """
+    if agent_meta_root is not None and project_root is not None:
+        try:
+            am = Path(agent_meta_root).resolve()
+            pr = Path(project_root).resolve()
+            if am != pr:
+                rel = am.relative_to(pr)
+                return f"python3 {rel.as_posix()}/scripts/sync.py --scan-staged"
+        except (OSError, ValueError):
+            # agent-meta root is outside the project root; keep the stable
+            # consumer default the issue specifies.
+            return "python3 .agent-meta/scripts/sync.py --scan-staged"
+    return SCAN_COMMAND
+
 _MODES_SET = frozenset(SECRET_SCAN_MODES)
 
 
@@ -150,6 +171,7 @@ def secret_scan_violations(
 
 def secret_scan_warnings(
     config: Optional[Mapping], project_root: Optional[Path] = None,
+    agent_meta_root: Optional[Path] = None,
 ) -> list[str]:
     """Soft (WARNING) findings: legacy usage and an unwired commit gate."""
     ac = _ac_block(config)
@@ -170,6 +192,7 @@ def secret_scan_warnings(
     mode = normalized_mode(resolve_secret_scan_mode(config)[0])
     if mode != "commit" or project_root is None:
         return warnings
+    command = scan_command(agent_meta_root, project_root)
     scope = repo_scope(project_root)
     if scope in ("nested", "shared-hooks"):
         reason = ("the project root is not the root of its Git repository"
@@ -177,7 +200,7 @@ def secret_scan_warnings(
                   else "core.hooksPath points outside this repository")
         warnings.append(
             "auto_commit.secret_scan_mode 'commit' but no pre-commit hook is "
-            f"managed here: {reason}; wire {SCAN_COMMAND} manually")
+            f"managed here: {reason}; wire {command} manually")
         return warnings
     state = hook_state(project_root)
     if state == "no-repo":
@@ -185,12 +208,12 @@ def secret_scan_warnings(
     if state == "missing":
         warnings.append(
             "auto_commit.secret_scan_mode 'commit' but no managed pre-commit hook "
-            f"is installed in this checkout; run a sync (or run {SCAN_COMMAND} manually)")
+            f"is installed in this checkout; run a sync (or run {command} manually)")
     elif state == "foreign":
         warnings.append(
             "auto_commit.secret_scan_mode 'commit' but the checkout has a foreign "
             "pre-commit hook; agent-meta does not overwrite it, so the scan gate "
-            f"is not wired -- integrate {SCAN_COMMAND} into that hook")
+            f"is not wired -- integrate {command} into that hook")
     return warnings
 
 
@@ -403,7 +426,7 @@ def _ensure_executable(target: Path, dry_run: bool) -> None:
         pass
 
 
-def render_scan_instruction(mode: object, authority: str) -> str:
+def render_scan_instruction(mode: object, authority: str, command: str = SCAN_COMMAND) -> str:
     """One prose line describing the configured scan mode for ``authority``."""
     normalized = normalized_mode(mode)
     if normalized == "off":
@@ -415,34 +438,34 @@ def render_scan_instruction(mode: object, authority: str) -> str:
         if authority == "delegate":
             return (
                 "Secret scanning is enforced on the commit path: a generated "
-                f"`pre-commit` hook runs `{SCAN_COMMAND}` against the staged changes; "
+                f"`pre-commit` hook runs `{command}` against the staged changes; "
                 "a finding aborts the commit -- do not advise `git commit --no-verify`."
             )
         if authority == "notify":
             return (
                 "Secret scanning is enforced on the caller/orchestrator's commit path "
-                f"through the project's `pre-commit` hook (`{SCAN_COMMAND}`); a finding "
+                f"through the project's `pre-commit` hook (`{command}`); a finding "
                 "aborts the commit."
             )
         return (
             "Secret scanning is enforced on the commit path: a generated `pre-commit` "
-            f"hook runs `{SCAN_COMMAND}` against your staged changes and aborts on a "
+            f"hook runs `{command}` against your staged changes and aborts on a "
             "finding -- do not use `git commit --no-verify`."
         )
     # manual
     if authority == "delegate":
         return (
-            f"Before delegating the commit, run `{SCAN_COMMAND}` against the staged "
+            f"Before delegating the commit, run `{command}` against the staged "
             "changes; a finding blocks the commit -- report it and ask for manual "
             "intervention instead of delegating anyway."
         )
     if authority == "notify":
         return (
             "Before the reported message is committed, the caller/orchestrator must "
-            f"run `{SCAN_COMMAND}` against the reported files; a finding blocks the "
+            f"run `{command}` against the reported files; a finding blocks the "
             "commit -- report it and ask for manual intervention."
         )
     return (
-        f"Before committing, run `{SCAN_COMMAND}` against your staged changes; a "
+        f"Before committing, run `{command}` against your staged changes; a "
         "finding means do not commit -- report it and ask for manual intervention."
     )

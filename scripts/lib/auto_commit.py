@@ -756,6 +756,7 @@ def render_auto_commit_block(
     authority: str = AUTHORITY_DIRECT,
     *,
     role: str | None = None,
+    command: str | None = None,
 ) -> str:
     """Render the `{{AUTO_COMMIT_BLOCK}}` prose for a role at `authority`.
 
@@ -796,10 +797,12 @@ def render_auto_commit_block(
     # Issue #1482: the scan line states the CONFIGURED mode instead of
     # asserting that a scan happens. `commit` names the installed pre-commit
     # hook, `manual` names the executable command, `off` says no scan runs.
+    from .secret_scan import SCAN_COMMAND
+    scan_cmd = command or SCAN_COMMAND
     secret_mode = resolve_resolved_mode(resolved)
-    scan_line = render_scan_instruction(secret_mode, AUTHORITY_DIRECT)
-    delegate_scan_line = render_scan_instruction(secret_mode, AUTHORITY_DELEGATE)
-    notify_scan_line = render_scan_instruction(secret_mode, AUTHORITY_NOTIFY)
+    scan_line = render_scan_instruction(secret_mode, AUTHORITY_DIRECT, scan_cmd)
+    delegate_scan_line = render_scan_instruction(secret_mode, AUTHORITY_DELEGATE, scan_cmd)
+    notify_scan_line = render_scan_instruction(secret_mode, AUTHORITY_NOTIFY, scan_cmd)
 
     lines = [
         "**Commit authority (issue #694):** this project has "
