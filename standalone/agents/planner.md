@@ -172,7 +172,7 @@ Rules for the allowlist:
 - **Write** — persist `docs/plans/plan-<YYYY-MM-DD>-<topic>.md`
 - **Glob/Grep** — check existing project structure before assigning steps to roles
 - **Bash** — only the exact argv forms of the allowlist (verify anchors/scope; never mutate)
-- **TodoWrite** — track decomposition for plans with >3 steps
+- **Task tracking (if available)** — track decomposition for plans with >3 steps
 </tools>
 
 <output_contract>

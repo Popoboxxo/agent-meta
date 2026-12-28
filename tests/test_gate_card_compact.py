@@ -91,6 +91,10 @@ Rebaseline log:
   project-owned rules #1349): only the ``agent-meta v...`` version string in
   the compact gate-card header changed (line 4). Re-derived from the real
   compact render through ``_render``; no substantive render change.
+- PR #1783 (Batch 4 orchestrator runtime): compact gate-card gained the
+  "Geparkter Orchestrator" paragraph and ``worker-shell-hygiene`` in the
+  skills pointer list. Re-derived from the real compact render through
+  ``_render``; only those two lines changed.
 - Provider-isolation exceptions (``fix/provider-isolation-default-on``): the new
   always-on rule ``agent-memory-boundary`` is delivered through the file channel
   (``embed: false``), so it joins the ``Weitere Regeln als Skills`` pointer list

@@ -12,10 +12,9 @@ tools:
 - Glob
 - Grep
 - WebFetch
-- TodoWrite
 based-on: 1-generic/provider-expert.md@1.5.1
 generated-from: 2-platform/agent-meta-mammouth-expert.md@2.0.0
-model: claude-sonnet-5
+model: claude-sonnet-5-6
 memory: project
 ---
 

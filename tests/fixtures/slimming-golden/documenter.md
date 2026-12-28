@@ -11,9 +11,8 @@ tools:
 - Edit
 - Glob
 - Grep
-- TodoWrite
 generated-from: 1-generic/documenter.md@1.11.4
-model: claude-haiku-4-5-20251001
+model: claude-haiku-5-5
 memory: project
 ---
 
@@ -57,7 +56,7 @@ required sections get added (same managed-block principle as `.gitignore`).
    - `ci` → only include if a recognizable CI config exists (`.github/workflows/*.yml`, `.gitlab-ci.yml`, `.circleci/config.yml`, ...).
    - `version`/`stack` → always safe to include.
    - `agent-meta` → opt-in only: render the badge ONLY when `agent-meta` is listed in `version, stack, license`; without that opt-in no badge is emitted. This type is data-driven, treated exactly like `version`/`stack` — no provider/project special case.
-     - **Value (D5/Q6, M2):** the value is the agent-meta version embedded at sync time in this file: `1.2.0-beta.2` (refreshed by the preceding re-sync (M2) — never a separate live read). The value is unknown when it is missing, empty, or the sentinel `"unknown"`/`vunknown` (the embedded value is the literal `unknown` when no `VERSION` file exists, returned by `read_version()`). In that case the badge is rendered with label `agent-meta` and message `unknown` — image URL `https://img.shields.io/badge/agent--meta-unknown-blue.svg` (no `v` prefix). Never silently omit the badge; only the missing opt-in in `version, stack, license` suppresses it.
+     - **Value (D5/Q6, M2):** the value is the agent-meta version embedded at sync time in this file: `2.0.0-beta.20` (refreshed by the preceding re-sync (M2) — never a separate live read). The value is unknown when it is missing, empty, or the sentinel `"unknown"`/`vunknown` (the embedded value is the literal `unknown` when no `VERSION` file exists, returned by `read_version()`). In that case the badge is rendered with label `agent-meta` and message `unknown` — image URL `https://img.shields.io/badge/agent--meta-unknown-blue.svg` (no `v` prefix). Never silently omit the badge; only the missing opt-in in `version, stack, license` suppresses it.
      - **Escaping (M1/F4, mandatory — badge image segment ONLY):** apply the `-`→`--` mapping to the **blank version value** (the raw version, which carries no `v` prefix), THEN prepend a single literal `v`. This escaping applies **only to the Shields.io image/message segment**, never to the link target (the real git tag keeps the raw form). Example: raw `0.101.0-beta.6` → escaped `0.101.0--beta.6` → badge message `v0.101.0--beta.6`. Never prepend `v` twice (no `vv`). The label is already literal `agent--meta` and must NOT be escaped a second time (double escaping would yield `agent----meta`). Image segment: `https://img.shields.io/badge/agent--meta-v<escaped-version>-blue.svg`; raw `1.1.0` stays unchanged and renders as `v1.1.0`.
      - **Link target (D1/F2):** when a real version value exists, use the tag-specific link `https://github.com/Popoboxxo/agent-meta/releases/tag/v<version>` — the **raw** version value, WITHOUT Shields escaping. Escaping is an image-only concern: the real git tag for raw `0.101.0-beta.6` is `v0.101.0-beta.6`, so an escaped `.../releases/tag/v0.101.0--beta.6` would 404. For a missing/empty version or the sentinel `"unknown"`/`vunknown`, never fabricate a `vunknown` tag link — fall back to the always-valid releases page `https://github.com/Popoboxxo/agent-meta/releases`. Either link (tag or releases page) requires `Popoboxxo/agent-meta` to be non-empty and contains a `/`; otherwise render the badge without a link.
    You are the ONLY writer of the badges row — never let another agent generate or patch it.
@@ -171,7 +170,7 @@ Sessions @ [[00:04:35]]). Wissensbasis: book/00-frontmatter/02-frameworks.md und
 - **Read** — read source code BEFORE documenting
 - **Write/Edit** — update doc files
 - **Glob/Grep** — find changed files
-- **TodoWrite** — for multi-step doc updates
+- **Task tracking (if available)** — for multi-step doc updates
 </tools>
 
 <output_contract>

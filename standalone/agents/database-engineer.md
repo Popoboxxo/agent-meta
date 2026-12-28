@@ -95,7 +95,7 @@ Strictly follow the best practices of `the project's primary language`.
 - **Read** — schema, migrations, snippets before edit
 - **Write/Edit** — schema and migration scripts
 - **Glob/Grep** — find existing schema/migration files and callers
-- **TodoWrite** — track multi-step migration work
+- **Task tracking (if available)** — track multi-step migration work
 </tools>
 
 <output_contract>

@@ -127,7 +127,7 @@ Strictly follow the best practices of `the project's primary language`.
 - **Write/Edit** — code changes
 - **Glob/Grep** — blast-radius and dependency-chain analysis
 - **WebFetch/WebSearch** — external research on obscure behavior
-- **TodoWrite** — for complex multi-step diagnosis
+- **Task tracking (if available)** — for complex multi-step diagnosis
 </tools>
 
 <output_contract>

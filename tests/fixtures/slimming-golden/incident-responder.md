@@ -13,7 +13,6 @@ tools:
 - Grep
 - WebSearch
 - WebFetch
-- TodoWrite
 generated-from: 1-generic/incident-responder.md@1.6.4
 model: claude-sonnet-5-6
 memory: project
@@ -126,7 +125,7 @@ A2A-Envelopes nur für Routen mit schema-gebundenem Contract (role-defaults.yaml
 - **Read** — logs, metrics, runbooks, config
 - **Glob/Grep** — locate affected modules and error patterns
 - **WebSearch/WebFetch** — research unknown error codes / dependency behavior
-- **TodoWrite** — track triage steps under pressure
+- **Task tracking (if available)** — track triage steps under pressure
 </tools>
 
 <output_contract>

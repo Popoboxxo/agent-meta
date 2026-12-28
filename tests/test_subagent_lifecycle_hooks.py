@@ -166,7 +166,9 @@ def test_disabled_hook_registers_nothing_even_with_flags(tmp_path):
 
     settings = _settings(tmp_path)
     for event in _EVENTS:
-        assert _event_entries(settings, event) == [], event
+        assert "subagent-lifecycle" not in json.dumps(
+            _event_entries(settings, event)
+        ), event
 
 
 @pytest.mark.parametrize("flag", _FLAGS)

@@ -286,7 +286,6 @@ entries:
   - {rule: R9, role: se-integration-and-test-manager}
   - {rule: R9, role: se-requirements}
   - {rule: R9, role: se-termination}
-  - {rule: R11, role: concept-reviewer}
   - {rule: R11, role: ideation}
   - {rule: R11, role: knowledge-curator}
   - {rule: R11, role: knowledge-gardener}

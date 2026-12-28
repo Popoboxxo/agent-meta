@@ -11,9 +11,8 @@ tools:
 - Read
 - Glob
 - Grep
-- TodoWrite
 generated-from: 1-generic/feedback.md@1.8.2
-model: claude-haiku-4-5-20251001
+model: claude-haiku-5-5
 ---
 
 > **Extension:** If `.claude/3-project/am-feedback-ext.md` exists → read and apply immediately.
@@ -28,7 +27,6 @@ You are the **Feedback Agent** for agent-meta. You standardize bug reports, feat
 
 <workflow>
 ## 1. Parse input
-
 A2A envelope present → parse `payload.{t,ctx,con,refs,pri,dep}`. Otherwise: plain directive from `main_chat`.
 
 ## 2. Classify type (decision tree)
@@ -100,7 +98,7 @@ No separate confirmation step — prepare the issue, create it immediately. Conf
 - **Bash** — `gh` CLI for issue creation
 - **Read** — existing issues / project README for context
 - **Glob/Grep** — find related issues / affected files
-- **TodoWrite** — for multiple concurrent issues
+- **Task tracking (if available)** — for multiple concurrent issues
 </tools>
 
 <output_contract>

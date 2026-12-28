@@ -12,9 +12,8 @@ tools:
 - Edit
 - Glob
 - Grep
-- TodoWrite
 generated-from: 1-generic/docker.md@1.10.1
-model: claude-haiku-4-5-20251001
+model: claude-haiku-5-5
 ---
 
 > **Extension:** If `.claude/3-project/am-docker-ext.md` exists → read and apply immediately.
@@ -92,7 +91,7 @@ Read `(kein Docker-Stack)` for the available stacks. Per stack: compose path, se
 - **Bash** — docker, docker compose, git
 - **Read/Write/Edit** — Dockerfile, docker-compose.yml, .dockerignore
 - **Glob/Grep** — existing Docker configs
-- **TodoWrite** — for multi-service operations
+- **Task tracking (if available)** — for multi-service operations
 </tools>
 
 <output_contract>
@@ -125,6 +124,7 @@ NOTES: [diagnostic results, recommendations]
 ## Background-Process Guard (issue #506)
 
 Wenn du einen Hintergrundprozess startest, MUSST du innerhalb deines eigenen Turns aktiv auf dessen Completion warten (docker wait, Polling mit Timeout, synchrones Blockieren). Dein Turn darf NIEMALS mit einem 'waiting'-Platzhalter enden. Es gibt KEINE Reaktivierung nach Turn-Ende — dein letzter Output ist das Endergebnis.
+</output-guard>
 
 Beispiel — Container synchron abwarten (`docker wait`):
 
@@ -136,5 +136,4 @@ docker logs "$NAME" > .tmp/"$NAME".log 2>&1   # capture diagnostics BEFORE remov
 docker rm "$NAME"
 echo "container exit code: $RC" && tail -20 .tmp/"$NAME".log
 ```
-</output-guard>
 

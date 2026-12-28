@@ -11,9 +11,8 @@ tools:
 - Write
 - Glob
 - Grep
-- TodoWrite
 generated-from: 1-generic/concept-architect.md@1.5.0
-model: claude-opus-4-8
+model: claude-opus-5-6
 memory: project
 ---
 
@@ -114,7 +113,7 @@ Orchestrator schreitet die Pipeline `quality_pipelines.concept-driven-dev`
 - **Read** — concept, existing architecture, affected code spots
 - **Write** — the system design document
 - **Glob/Grep** — architecture and dependency mapping
-- **TodoWrite** — design sections tracking
+- **Task tracking (if available)** — design sections tracking
 </tools>
 
 <output_contract>

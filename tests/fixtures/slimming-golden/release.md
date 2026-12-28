@@ -11,7 +11,6 @@ tools:
 - Edit
 - Glob
 - Grep
-- TodoWrite
 generated-from: 1-generic/release.md@1.15.0
 model: claude-haiku-5-5
 ---
@@ -213,7 +212,7 @@ For any release pull request, the body follows Rule `pr-template`: read the effe
 - **Read/Edit/Write** — edit VERSION, CHANGELOG.md, README.md
 - **Bash** — git, build, test commands
 - **Glob/Grep** — search for all references to the current version
-- **TodoWrite** — for multi-stage releases
+- **Task tracking (if available)** — for multi-stage releases
 </tools>
 
 <output_contract>

@@ -16,9 +16,8 @@ tools:
 - Grep
 - WebFetch
 - WebSearch
-- TodoWrite
 generated-from: 1-generic/principal-developer.md@1.6.2
-model: claude-opus-4-8
+model: claude-opus-5-6
 memory: project
 ---
 
@@ -168,7 +167,7 @@ Strictly follow the best practices of `Python 3, Markdown, YAML`.
 - **Write/Edit** — code changes
 - **Glob/Grep** — blast-radius and dependency-chain analysis
 - **WebFetch/WebSearch** — external research on obscure behavior
-- **TodoWrite** — for complex multi-step diagnosis
+- **Task tracking (if available)** — for complex multi-step diagnosis
 </tools>
 
 <output_contract>

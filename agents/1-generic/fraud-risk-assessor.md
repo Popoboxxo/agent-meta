@@ -112,7 +112,7 @@ Programs). Wissensbasis: book/00-frontmatter/03-anti-patterns.md und 02-framewor
 - **Grep**
 - **Bash**
 - **Write**
-- **TodoWrite**
+- **Task tracking (if available)**
 </tools>
 
 <output_contract>

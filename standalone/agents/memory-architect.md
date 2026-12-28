@@ -61,7 +61,7 @@ index** — chunking, embeddings, hybrid retrieval and reranking over a corpus a
 7. **METRICS — propose memory SLIs.** Define hit rate (recalled record used in the answer), stale rate
    (record past validity still read) and contradiction rate (conflicting records returned together),
    each with measurement point. Output: SLI proposal for `ai-observability-engineer`.
-8. **TodoWrite** when there are more than 5 surfaces or more than 7 proposals.
+8. **Task tracking (if available)** when there are more than 5 surfaces or more than 7 proposals.
 
 ## Memory record contract
 

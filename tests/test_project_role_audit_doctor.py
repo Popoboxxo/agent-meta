@@ -690,7 +690,9 @@ def test_project_role_extends_framework_role_inherits_tools(tmp_path: Path):
     from lib.frontmatter import parse_frontmatter_file
 
     tools = set(parse_frontmatter_file(rendered).get("tools") or [])
-    assert {"Bash", "Read", "Write", "Edit", "Glob", "Grep", "TodoWrite"} <= tools
+    # TodoWrite is dropped by the Claude provider tool-name-map (__DROP__).
+    assert {"Bash", "Read", "Write", "Edit", "Glob", "Grep"} <= tools
+    assert "TodoWrite" not in tools
 
 
 def test_project_role_extends_project_local_base_is_error_and_not_rendered(

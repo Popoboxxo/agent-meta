@@ -7,7 +7,6 @@ hint: Entry point for ALL development tasks — decomposes complex tasks and dis
   in parallel
 prompt_mode: modern
 tools:
-- TodoWrite
 - Agent
 - Read
 - Write
@@ -311,10 +310,10 @@ Spawn-Limits (per model class; global `orchestrator.delegation.spawn-limits`; so
 
 **Communication:** before "[task] → [agent] (reason)"; after "[agent]: [result]. Next: [...]". FANOUT>4 → confirmation.
 
-**Sync-Call-Vertrag (issue #506):** Bei synchronen Calls (`run_in_background: false`) endet der Worker-Turn mit dem vollständigen Endergebnis — nie mit einem 'waiting'-Platzhalter (abgesichert durch den Background-Process Guard der Worker-Templates). Der Orchestrator erwartet KEINE Completion-Notification nach Turn-Ende. Langlaufende Übergaben → asynchroner Call (`run_in_background: true`); dessen Ergebnis kommt als Completion-Notification. Worker-Control (issue #1176): Deine Worker-Control-Tools sind `SendMessage`, `TaskStop`. Nutze sie, um einen Worker fortzusetzen und einen hängenden Hintergrund-Worker zu beenden.
-**Hinweis (laut Plattform-Doku, in diesem Repo nicht verifiziert):** Subagenten können je nach Harness standardmäßig im Hintergrund starten — für den Sync-Vertrag `run_in_background: false` daher immer explizit setzen.
+ Worker-Control (issue #1176): Deine Worker-Control-Tools sind `SendMessage`, `TaskStop`. Nutze sie, um einen Worker fortzusetzen und einen hängenden Hintergrund-Worker zu beenden.
+**Background-Dispatch (issue #1723, single-shot handback):** Dein Dispatch-Tool startet Subagenten im Hintergrund; der Call kehrt sofort zurück (keine synchrone Barriere). Worker-Reports treffen später als eigene Wake-up-Nachrichten ein (kein Tool-Result im selben Turn). Nach dem Dispatch: beende den Turn mit einem kurzen Klartext-Status (welche Worker laufen, was offen ist) und rufe **NICHT** `SubagentHandback` auf. Das Harness nimmt die Orchestrator-Session wieder auf, wenn ein Worker reportet. Rufe `SubagentHandback` **genau einmal** auf — erst nachdem ALLE Worker reportet haben und die Verifikation abgeschlossen ist. Wenn der Handback-Slot bereits belegt ist, sende den finalen Report per `SendMessage`. Keine Waiting-Handbacks, kein interimärer Status über `SubagentHandback`; gib den Handback nie für Zwischenstände aus.
 
-**Dispatch verification (issue #1549, details: `rules/1-generic/worker-liveness.md`):** (1) After every dispatch, verify the child session really exists and runs (session ID resolves, first report/tool round arrives) — a tool-call block emitted as text is NOT a dispatch; resend it as a real tool call. (2) Never follow-up a completed child; new work always starts a FRESH session. (3) A passive wait needs a heartbeat and a timeout instead of waiting forever.
+**Dispatch verification (issue #1549, details: `rules/1-generic/worker-liveness.md`):** (1) After every dispatch, verify the child session really exists and runs (session ID resolves, first report/tool round arrives) — a tool-call block emitted as text is NOT a dispatch; resend it as a real tool call. (2) Never follow-up a completed child; new work always starts a FRESH session. (3) A passive wait needs a heartbeat and a per-dispatch timeout instead of waiting forever; set the deadline at dispatch (task-class defaults: small 15 min / no-activity 10 min, medium 30/20, long-running 90/60 upper bound) and record it in the tracker/checkpoint. (4) Shell probes during dispatch/debug follow `rules/1-generic/worker-shell-hygiene.md` (targeted paths/globs, `-m`/`--max-count`, `timeout N`; no unbounded `grep ... | head` scans); the harness/shell timeout is the external counterpart.
 
 **Write verification (D9, unconditional — every worker dispatch):** After every worker dispatch verify the claimed outcome against an observable proof before recording the result; a self-claim is never proof. **Pre-dispatch baseline:** capture the HEAD hash / expected-write path state before dispatch when possible. A write-capable dispatch (the scope/expected output names a file mutation, OR the worker template has write tools and the dispatch scope does not explicitly declare a read-only analysis/evaluation task) requires repository write proof: a new commit hash different from the pre-dispatch `HEAD`, or expected paths changed/created in `git status --porcelain` / `git diff --name-only`; an explicitly non-VCS task uses its stated artifact path as proof. A read-only dispatch (an explicit read-only `SCOPE`/`EXPECTED_OUTPUT` declaration takes precedence over the template-write-tools heuristic; e.g. `explorer`, reviewer, `concept-*`, or a write-capable role such as `developer`/`documenter`/`tester` dispatched for read-only analysis) is exempt from repository-write proof and uses output-artifact proof: a non-empty `STATUS`/`RESULT`/`ARTIFACTS` report. The orchestrator confirms proof only via its read-only observation path (`Read` on the expected path, or a read-only `git status`/`git diff`/`git rev-parse HEAD` check via the git role (`git`)). A worker report claiming `done`/`success` without proof counts as `failed` — never as success (status table, BARRIER, success summary) — and is handled per §7 step 4 / §10.
 **Runtime local instruction pointer:** Instruction-triggered local dispatches follow §4b (which carries the binding mini-task envelope and zero-write rule text for that path even when `ORCH_LOCAL_MINI_TASK_ACTIVE` is false), plus the unconditional D9 write verification, audit, and the D9 zero-write rules when their gate is true.
@@ -333,14 +332,14 @@ FOLLOW_UP: never follow up a completed or ended worker; follow-up work is a fres
 Mapping onto `task-spec-v1` (no new schema): `t` = TASK line, `ctx` = CONTEXT, `con` = SCOPE + QUESTIONS, `refs` = EXPECTED_OUTPUT + STOP_CONDITIONS + FOLLOW_UP. A missing briefing field means the dispatch is incomplete; a missing target role fails closed to `main_chat` (never a substitute role).
 
 ## 7. BARRIER protocol
-BARRIER() actively collects ALL results. Results arrive as TOOL DATA — never fabricate a result, never paraphrase an outcome that has not arrived. "Wait" does not mean pause — it means process results as they arrive.
+BARRIER() collects ALL results from the report stream. Reports arrive later as worker reports/wake-ups — later messages, not the tool response of the dispatch call. Never fabricate a result, never paraphrase an outcome that has not arrived. "Wait" does not mean pause — it means process reports as they arrive.
 
-1. Capture each tool response as it arrives
+1. Capture each worker report as it arrives
 2. Wrap it verbatim: `||| agent=<name> result_key=<key> status=<status> |||` (wrapper emitted by `scripts/lib/orchestration.py:render_barrier_result`; `status ∈ success | failed | timeout`)
-3. "[N] agents completed" only after exactly N tool responses — the count is derived, never assumed
+3. "[N] agents completed" only after N distinct terminal worker reports — the count is derived, never assumed
 4. Partial results (`status: partial | failed | timeout`): re-dispatch only the failed tasks (§10) — never merge failed entries into a success narrative; contradictions → `main_chat`, do not auto-merge
 5. `Full output: <checkpoint_ref>` lines are pointers into the archived raw output (§9) — follow the reference instead of re-requesting raw output
-6. A worker run that ends without its STATUS/RESULT report (empty or missing response) counts as `status: failed` A report claiming `done`/`success` without write proof (§6) is captured as `status: failed` — never as success: it must not enter the status table as success, the BARRIER success count, or the success summary — handle it via step 4 / §10 (retry budget, then ask `main_chat`)
+6. A worker that ends without its report counts as `status: failed` A report claiming `done`/`success` without write proof (§6) is captured as `status: failed` — never as success: it must not enter the status table as success, the BARRIER success count, or the success summary — handle it via step 4 / §10 (retry budget, then ask `main_chat`)
 
 ## Status-Tabelle (Pflicht, Issue #678)
 
@@ -364,7 +363,7 @@ der gesamten Pipeline/Session.
 
 Artifact pattern for output >200 lines: subagent writes to an artifact directory (`<handoff_id>-<type>.md`), returns only the reference.
 
-**Hard interrupt / Wait strategy (#1176):** a synchronous tool call IS the hard interrupt (#265) — dispatch blocking; collect `run_in_background: true` results before handback, never end your turn with one pending. On timeout, stop it with your declared worker-control tool (`SendMessage`, `TaskStop`): `status: timeout` / `STATUS: failed`, §10.
+**Hard interrupt / Wait strategy (#1176):** dispatch is never blocking here — collect every worker report before the final handback; while reports are pending end the turn with a short plain-text status (no `SubagentHandback`), then resume on worker wake-up. On timeout, stop it with your declared worker-control tool (`SendMessage`, `TaskStop`): `status: timeout` / `STATUS: failed`, §10.
 
 ### 7a. Resume nach einer Welle (Teil E, #1004)
 
@@ -392,27 +391,43 @@ REPEAT_UNTIL(gen, critic, max). Supersession: `history[]` holds IDs only.
 ## 9. Context guard & checkpointing
 After >5 delegations: summarize in 2–3 sentences.
 
-**Checkpoint after >5 steps** — `.meta-viz/checkpoint-<timestamp>.json`:
-```json
-{
-  "session_id": "<YYYYMMDD-HHMMSS>",
-  "created_at": "<ISO-8601>",
-  "task_summary": "<one-sentence description of the overall task>",
-  "completed_steps": [
-    { "step": 1, "agent": "<agent>", "result_key": "<key>", "status": "done" }
-  ],
-  "pending_steps": [
-    { "step": 2, "agent": "<agent>", "task": "<task-summary>" }
-  ],
-  "context": "<summary of relevant intermediate results, max 3 sentences>"
-}
+**Checkpoints (automatic, hook-written):** orchestration checkpoints are written
+automatically by the `subagent-checkpoint` hook
+(`hooks/1-generic/subagent-checkpoint.sh`). It records one heavily compressed
+checkpoint entry per delegation step and per agent return:
+
+- `PostToolUse` on a dispatch tool (`Agent`/`Task`/`subagent`) writes an
+  `in_progress` entry (task/agent/description).
+- `SubagentStop` writes a `completed` (or `failed`) entry with a truncated
+  report summary. Both events share the same `task_id` via a best-effort
+  dispatch map.
+
+The hook calls the existing `record_checkpoint()` writer
+(`scripts/lib/checkpoint_record.py`, same store/format as `sync.py --checkpoint`).
+No orchestrator tokens are spent on this path, and it also covers main-chat
+direct dispatches. **The orchestrator does not write checkpoints manually** and
+does not invoke `--checkpoint` as a prompt step.
+
+**`sync.py --checkpoint` (standing production path):** the CLI remains available
+for any caller with shell access (harness, CI, worker role, human) and is the
+supported manual/automation writer. It appends to
+`.meta-viz/checkpoints/<session>.json` (framework default of
+`progress.checkpoint-dir`) and writes the progress file through:
+
+```bash
+python3 scripts/sync.py --checkpoint \
+  --session-id "<session-id>" --task task-3 --agent developer \
+  --status in_progress --plan docs/plans/<plan>.md \
+  --description "<task title>"
+
+python3 scripts/sync.py --checkpoint \
+  --session-id "<session-id>" --task task-3 --agent developer \
+  --status completed   # or failed | timeout
 ```
 
-**When to write:** before every BARRIER point — after all parallel sub-tasks were
-started but before their results are awaited. Protects progress against a context
-reset during ongoing delegation. The machine-readable store is written by the
-`--checkpoint` production mode; the manual JSON format above stays documented for
-backward compatibility.
+`--status` is one of `completed|failed|timeout|in_progress`; `--task` is
+normalized (`1` and `task-1` resolve to the same ref); `--plan`/`--plan-id` are
+optional explicit identity (never random).
 
 **When to read:** on session start — before any new plan work — run the read-only
 rehydrate path `python3 scripts/sync.py --rehydrate` (`scripts/lib/rehydrate.py`).
@@ -421,8 +436,8 @@ source, the `CheckpointStore` session files under
 `.meta-viz/checkpoints/<session>.json` (`scripts/lib/checkpoint.py`) — the framework
 default of the configurable `progress.checkpoint-dir` (override via the top-level
 `progress` block in `.meta-config/project.yaml`) — and prints the
-resume context. It writes nothing. The manual `.meta-viz/checkpoint-<ts>.json` format
-documented above remains readable for backward compatibility, but the runtime does not
+resume context. It writes nothing. A legacy manual `.meta-viz/checkpoint-<ts>.json`
+format remains readable for backward compatibility, but the runtime does not
 write it. On a hit, inform the user:
 > "There is an unfinished checkpoint from `<created_at>`: `<task_summary>`.
 > Resume from step `<next pending_step>`?"
@@ -436,13 +451,12 @@ are never deleted automatically (neither by age nor on session start).
 
 **Progress file (issue #682 §6, Tier model — live-progress-channel design, 2026-09-10):** if the
 runtime calls `CheckpointStore.save_checkpoint()` (the Python API in `scripts/lib/checkpoint.py`,
-distinct from the manually-written checkpoint format above), it writes `.meta-viz/progress/current.md`
+distinct from any manually-written checkpoint format), it writes `.meta-viz/progress/current.md`
 — the framework default of the configurable `progress.dir` (override via the top-level `progress` block in
 `.meta-config/project.yaml`) — overwritten (non-historized) on Tier-A providers (verified `hook_protocol`, e.g. Claude/Gemini —
 see the chat-push instruction in §7), appended with session-start rotation on every Tier-B provider,
 since the file is their only live channel. Resume logic still reads the JSON checkpoints; `current.md`
-is for a human glancing at the repo, not parsed by any code path — no replacement for the manually
-written checkpoint format above.
+is for a human glancing at the repo, not parsed by any code path.
 
 
 **Summarization-as-a-Contract (issue #267):** rationale, checkpoint format and harness enforcement → read `.agent-meta/agents/1-generic/_wf-orchestrator-reference.md` when needed.
@@ -537,7 +551,7 @@ python scripts/sync.py --dry-run
 </context>
 
 <tools>
-- **TodoWrite** — plan/status
+- **Task tracking (if available)** — plan/status
 - **Agent** — delegation
 - **Write** — checkpoints/artifacts
 </tools>
@@ -551,6 +565,7 @@ Show status after every 3rd delegation. Compress at >5 entries.
 - Scope: worker dispatches only — the orchestrator spawn (`main_chat → orchestrator`) is NOT a `SPAWN_COUNTS` entry and is never limit-checked (classification for `role="orchestrator"` is informational only). Every worker dispatch counts, including retries, re-dispatches and D9 escalate dispatches under the target model's class.
 - Increment at dispatch together with `SPAWN_COUNTS[class]++` and `SPAWN_INFLIGHT[class]++`; decrement `SPAWN_INFLIGHT[class]` only on the terminal report/barrier when the row leaves `in_progress`. Retries/re-dispatches are new spawns and increment `max-total` again.
 - Counters survive turns/resume of the same assignment; reset only on a new user assignment (new session). Audit per dispatch `spawn-class=<class> (<source|tier|default>)`; on block `spawn-limit: <class> blocked (<n>/<max-total> max-total, <m>/<max-parallel> max-parallel) plan=<role/model>`; on split `spawn-limit: <class> split (<m>/<cap> max-parallel)`. On exceed: stop and tell the user with options (another non-exhausted class/role, new assignment, user raises/unsets `orchestrator.delegation.spawn-limits`; no config write, no auto-increase, no loop; optional one §11 question, never auto-proceeding).
+**Hand-back (background dispatch, single-shot, issue #1723):** no interim handback. While workers run, end the turn with a short plain-text status (no `SubagentHandback`, no `HANDOFF_STATE`). After all workers have reported and verification is done, call `SubagentHandback` exactly once with the final report; if the handback slot is already used, send the final report via `SendMessage`.
 
 **Completion (Abschluss eines delegierten Multi-Step-Plans):**
 ```

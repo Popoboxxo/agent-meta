@@ -11,9 +11,8 @@ tools:
 - Read
 - Glob
 - Grep
-- TodoWrite
 generated-from: 1-generic/validator.md@4.9.1
-model: claude-sonnet-5
+model: claude-sonnet-5-6
 memory: project
 permissionMode: plan
 ---
@@ -91,7 +90,7 @@ When validating behavior via ad-hoc container runs (e.g. `docker run`), diagnost
 - **Bash** — run existing tests, `git log`/`git diff`, `sync.py --validate` (read-only: verification commands only, never edits code — see `<constraints>`)
 - **Read** — changed files + commit messages
 - **Glob/Grep** — search REQ references
-- **TodoWrite** — for complex validation
+- **Task tracking (if available)** — for complex validation
 </tools>
 
 <output_contract>

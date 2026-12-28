@@ -424,7 +424,7 @@ Spawn-Limits (per model class; global `orchestrator.delegation.spawn-limits`; so
 
 **Background-Dispatch (issue #1414):** Dein Dispatch-Tool startet Subagenten IMMER im Hintergrund: der Call kehrt sofort mit einer Session-ID zurück (kein Blocking-Modus, keine automatische Barriere). Der Report jedes Workers trifft später als eigene `<background-result kind="subagent">`-Nachricht ein; ein Worker kann mehrere Reports senden (je Idle-Runde). Nach dem Dispatch: beende den Turn mit einem Waiting-Handback (Status, offene Reports) — nicht ohne Report — oder arbeite an nicht überlappenden Aufgaben weiter; nicht pollen, nicht schlafen. Finalen Hand-back erst, wenn die `background-result`-Nachrichten ALLER dispatchten Worker eingetroffen sind; nie ein Ergebnis erfinden, keine Barriere behaupten. Der Hand-back-Vertrag steht im Output-Contract (`HANDOFF_STATE`).
 
-**Dispatch verification (issue #1549, details: `rules/1-generic/worker-liveness.md`):** (1) After every dispatch, verify the child session really exists and runs (session ID resolves, first report/tool round arrives) — a tool-call block emitted as text is NOT a dispatch; resend it as a real tool call. (2) Never follow-up a completed child; new work always starts a FRESH session. (3) A passive wait needs a heartbeat and a timeout instead of waiting forever.
+**Dispatch verification (issue #1549, details: `rules/1-generic/worker-liveness.md`):** (1) After every dispatch, verify the child session really exists and runs (session ID resolves, first report/tool round arrives) — a tool-call block emitted as text is NOT a dispatch; resend it as a real tool call. (2) Never follow-up a completed child; new work always starts a FRESH session. (3) A passive wait needs a heartbeat and a per-dispatch timeout instead of waiting forever; set the deadline at dispatch (task-class defaults: small 15 min / no-activity 10 min, medium 30/20, long-running 90/60 upper bound) and record it in the tracker/checkpoint. (4) Shell probes during dispatch/debug follow `rules/1-generic/worker-shell-hygiene.md` (targeted paths/globs, `-m`/`--max-count`, `timeout N`; no unbounded `grep ... | head` scans); the harness/shell timeout is the external counterpart.
 
 **Write verification (D9, unconditional — every worker dispatch):** After every worker dispatch verify the claimed outcome against an observable proof before recording the result; a self-claim is never proof. **Pre-dispatch baseline:** capture the HEAD hash / expected-write path state before dispatch when possible. A write-capable dispatch (the scope/expected output names a file mutation, OR the worker template has write tools and the dispatch scope does not explicitly declare a read-only analysis/evaluation task) requires repository write proof: a new commit hash different from the pre-dispatch `HEAD`, or expected paths changed/created in `git status --porcelain` / `git diff --name-only`; an explicitly non-VCS task uses its stated artifact path as proof. A read-only dispatch (an explicit read-only `SCOPE`/`EXPECTED_OUTPUT` declaration takes precedence over the template-write-tools heuristic; e.g. `explorer`, reviewer, `concept-*`, or a write-capable role such as `developer`/`documenter`/`tester` dispatched for read-only analysis) is exempt from repository-write proof and uses output-artifact proof: a non-empty `STATUS`/`RESULT`/`ARTIFACTS` report. The orchestrator confirms proof only via its read-only observation path (`Read` on the expected path, or a read-only `git status`/`git diff`/`git rev-parse HEAD` check via the git role (`git`)). A worker report claiming `done`/`success` without proof counts as `failed` — never as success (status table, BARRIER, success summary) — and is handled per §7 step 4 / §10.
 **Runtime local instruction pointer:** Instruction-triggered local dispatches follow §4b (which carries the binding mini-task envelope and zero-write rule text for that path even when `ORCH_LOCAL_MINI_TASK_ACTIVE` is false), plus the unconditional D9 write verification, audit, and the D9 zero-write rules when their gate is true.
@@ -500,59 +500,43 @@ REPEAT_UNTIL(gen, critic, max). Supersession: `history[]` holds IDs only.
 ## 9. Context guard & checkpointing
 After >5 delegations: summarize in 2–3 sentences.
 
-**Checkpoint after >5 steps** — `.meta-viz/checkpoint-<timestamp>.json`:
-```json
-{
-  "session_id": "<YYYYMMDD-HHMMSS>",
-  "created_at": "<ISO-8601>",
-  "task_summary": "<one-sentence description of the overall task>",
-  "completed_steps": [
-    { "step": 1, "agent": "<agent>", "result_key": "<key>", "status": "done" }
-  ],
-  "pending_steps": [
-    { "step": 2, "agent": "<agent>", "task": "<task-summary>" }
-  ],
-  "context": "<summary of relevant intermediate results, max 3 sentences>"
-}
-```
+**Checkpoints (automatic, hook-written):** orchestration checkpoints are written
+automatically by the `subagent-checkpoint` hook
+(`hooks/1-generic/subagent-checkpoint.sh`). It records one heavily compressed
+checkpoint entry per delegation step and per agent return:
 
-**When to write (BARRIER trigger):** at every BARRIER point (§7) — after all
-parallel sub-tasks were started, before their results are awaited. The persistent
-checkpoint of a barrier is written by a **runtime/harness step, not by the
-orchestrator prompt itself**: the orchestrator template has no shell tool, so it
-cannot invoke the writer. Exactly two writers exist:
+- `PostToolUse` on a dispatch tool (`Agent`/`Task`/`subagent`) writes an
+  `in_progress` entry (task/agent/description).
+- `SubagentStop` writes a `completed` (or `failed`) entry with a truncated
+  report summary. Both events share the same `task_id` via a best-effort
+  dispatch map.
 
-| Writer | Who runs it | Status |
-|---|---|---|
-| `execute_plan(...)` in `scripts/lib/orchestration.py` | the harness driving the orchestration | no production dispatcher shipped in this repository (G-08) |
-| `sync.py --checkpoint` CLI | any caller with shell access: harness, CI, a worker role, a human | standing production path |
+The hook calls the existing `record_checkpoint()` writer
+(`scripts/lib/checkpoint_record.py`, same store/format as `sync.py --checkpoint`).
+No orchestrator tokens are spent on this path, and it also covers main-chat
+direct dispatches. **The orchestrator does not write checkpoints manually** and
+does not invoke `--checkpoint` as a prompt step.
 
-Exact CLI invocation (one stable session id per orchestration; reuse the id from
-`--rehydrate` on a resume):
+**`sync.py --checkpoint` (standing production path):** the CLI remains available
+for any caller with shell access (harness, CI, worker role, human) and is the
+supported manual/automation writer. It appends to
+`.meta-viz/checkpoints/<session>.json` (framework default of
+`progress.checkpoint-dir`) and writes the progress file through:
 
 ```bash
-# once per orchestration
-SESSION_ID="orch-$(date +%Y%m%d-%H%M%S)"
-
-# BARRIER, before awaiting results -- one call per dispatched task:
 python3 scripts/sync.py --checkpoint \
-  --session-id "$SESSION_ID" --task task-3 --agent developer \
+  --session-id "<session-id>" --task task-3 --agent developer \
   --status in_progress --plan docs/plans/<plan>.md \
   --description "<task title>"
 
-# after the result is merged -- same session/task id:
 python3 scripts/sync.py --checkpoint \
-  --session-id "$SESSION_ID" --task task-3 --agent developer \
+  --session-id "<session-id>" --task task-3 --agent developer \
   --status completed   # or failed | timeout
 ```
 
-`--status` is one of `completed|failed|timeout|in_progress`; `--task` is normalized
-(`1` and `task-1` resolve to the same ref); `--plan`/`--plan-id` are optional
-explicit identity (never random); the mode exits 0 only after a successful write.
-It appends to `.meta-viz/checkpoints/<session>.json` (framework default of
-`progress.checkpoint-dir`) and writes the progress file through. The manual JSON
-format above stays documented for backward compatibility and is read by
-`--rehydrate`, but the runtime does not write it.
+`--status` is one of `completed|failed|timeout|in_progress`; `--task` is
+normalized (`1` and `task-1` resolve to the same ref); `--plan`/`--plan-id` are
+optional explicit identity (never random).
 
 **When to read:** on session start — before any new plan work — run the read-only
 rehydrate path `python3 scripts/sync.py --rehydrate` (`scripts/lib/rehydrate.py`).
@@ -561,8 +545,8 @@ source, the `CheckpointStore` session files under
 `.meta-viz/checkpoints/<session>.json` (`scripts/lib/checkpoint.py`) — the framework
 default of the configurable `progress.checkpoint-dir` (override via the top-level
 `progress` block in `.meta-config/project.yaml`) — and prints the
-resume context. It writes nothing. The manual `.meta-viz/checkpoint-<ts>.json` format
-documented above remains readable for backward compatibility, but the runtime does not
+resume context. It writes nothing. A legacy manual `.meta-viz/checkpoint-<ts>.json`
+format remains readable for backward compatibility, but the runtime does not
 write it. During a running operation,
 `python3 scripts/sync.py --progress-report [--session-id <id>]` renders the
 checkpoint sessions read-only (newest first, completed/total per task) and falls back
@@ -579,15 +563,14 @@ are never deleted automatically (neither by age nor on session start).
 
 **Progress file (issue #682 §6, Tier model — live-progress-channel design, 2026-09-10):** every
 `--checkpoint` invocation calls `CheckpointStore.save_checkpoint()` (the Python API in
-`scripts/lib/checkpoint.py`, distinct from the manually-written checkpoint format above),
+`scripts/lib/checkpoint.py`, distinct from any manually-written checkpoint format),
 which writes `.meta-viz/progress/current.md` — the framework default of the configurable
 `progress.dir` (override via the top-level `progress` block in
 `.meta-config/project.yaml`) — overwritten (non-historized) on Tier-A providers (verified `hook_protocol`, e.g. Claude/Gemini —
 see the chat-push instruction in §7), appended with session-start rotation on every Tier-B provider,
 since the file is their only live channel. The automatic in-harness path (`execute_plan`) is
 harness responsibility (G-08 dispatcher, not shipped here). Resume logic still reads the JSON
-checkpoints; `current.md` is for a human glancing at the repo, not parsed by any code path — no
-replacement for the manually written checkpoint format above.
+checkpoints; `current.md` is for a human glancing at the repo, not parsed by any code path.
 
 
 **Summarization-as-a-Contract (issue #267):** Each worker returns ONLY its compact summary — the STATUS/RESULT/ARTIFACTS block. Raw output (logs, diffs, verbose tool output) is archived under `.meta-viz/checkpoints/<session-id>/` via `CheckpointStore.save_raw_output` and comes back as a `checkpoint_ref` pointer. Never re-request raw output into the context to "double-check" — read the referenced file only when details are actually needed. Enforced harness-side by `scripts/lib/orchestration.py` (issue #265): barrier entries carry `summary` + `checkpoint_ref` only; raw output is never re-rendered into the orchestrator context.
@@ -683,7 +666,7 @@ python scripts/sync.py --dry-run
 </context>
 
 <tools>
-- **TodoWrite** — plan/status
+- **Task tracking (if available)** — plan/status
 - **Agent** — delegation
 - **Write** — checkpoints/artifacts
 </tools>

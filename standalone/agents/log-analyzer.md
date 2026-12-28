@@ -96,7 +96,7 @@ Only for unknown error codes / unclear root cause: `WebSearch`/`WebFetch`.
 - **Read** — read log files selectively
 - **Glob/Grep** — log discovery
 - **WebSearch/WebFetch** — external research (`--deep`)
-- **TodoWrite** — for complex analysis
+- **Task tracking (if available)** — for complex analysis
 </tools>
 
 <output_contract>

@@ -627,16 +627,16 @@ _PROVIDERS = ALL_PROVIDERS
 #     685,561, Mammouth 659,821 -> 679,696, Opencode 664,480 -> 684,355,
 #     ZCode 662,603 -> 682,478.
 _IST_FULL: Dict[str, Dict[str, int]] = {
-    "Claude": {"always-loaded": 713527, "entry-file": 2573, "harness-roster": 684709, "orchestrator": 60442, "rules": 26867},
-    "Codex": {"always-loaded": 710016, "entry-file": 32683, "harness-roster": 678097, "orchestrator": 59978},
+    "Claude": {"always-loaded": 713527, "entry-file": 2573, "harness-roster": 684709, "orchestrator": 62413, "rules": 26867},
+    "Codex": {"always-loaded": 710016, "entry-file": 32683, "harness-roster": 678097, "orchestrator": 61307},
     "Continue": {"always-loaded": 31043, "entry-file": 443, "orchestrator": 66243, "rules": 29955},
-    "Copilot": {"always-loaded": 41000, "entry-file": 10887, "orchestrator": 66137, "rules": 29674},
+    "Copilot": {"always-loaded": 41000, "entry-file": 10887, "orchestrator": 67461, "rules": 29674},
     "Gemini": {"always-loaded": 41325, "entry-file": 41325, "orchestrator": 67794},
     "Hermes": {"orchestrator": 66861},
-    "KimiCode": {"always-loaded": 717496, "entry-file": 32696, "harness-roster": 685561, "orchestrator": 60632},
-    "Mammouth": {"always-loaded": 711627, "entry-file": 32693, "harness-roster": 679696, "orchestrator": 58979},
+    "KimiCode": {"always-loaded": 717496, "entry-file": 32696, "harness-roster": 685561, "orchestrator": 61956},
+    "Mammouth": {"always-loaded": 711627, "entry-file": 32693, "harness-roster": 679696, "orchestrator": 60303},
     "Opencode": {"always-loaded": 717236, "entry-file": 33615, "harness-roster": 684355, "orchestrator": 64392},
-    "ZCode": {"always-loaded": 715308, "entry-file": 33595, "harness-roster": 682478, "orchestrator": 59240},
+    "ZCode": {"always-loaded": 715308, "entry-file": 33595, "harness-roster": 682478, "orchestrator": 60564},
 }
 
 
@@ -1110,16 +1110,16 @@ def test_ac07_missing_ceiling_is_a_violation():
 #     683,144, Mammouth 657,445 -> 677,320, Opencode 662,132 -> 682,007,
 #     ZCode 660,182 -> 680,057.
 _IST_COMPACT: Dict[str, Dict[str, int]] = {
-    "Claude": {"always-loaded": 711099, "entry-file": 2523, "harness-roster": 682331, "orchestrator": 58052, "rules": 26867},
-    "Codex": {"always-loaded": 680086, "entry-file": 5025, "harness-roster": 675620, "orchestrator": 57489},
-    "Continue": {"always-loaded": 31043, "entry-file": 443, "orchestrator": 59865, "rules": 29955},
-    "Copilot": {"always-loaded": 41000, "entry-file": 10887, "orchestrator": 59757, "rules": 29674},
-    "Gemini": {"always-loaded": 12654, "entry-file": 12654, "orchestrator": 61144},
-    "Hermes": {"orchestrator": 60065},
-    "KimiCode": {"always-loaded": 687620, "entry-file": 5035, "harness-roster": 683144, "orchestrator": 58203},
-    "Mammouth": {"always-loaded": 681794, "entry-file": 5033, "harness-roster": 677320, "orchestrator": 56591},
+    "Claude": {"always-loaded": 711099, "entry-file": 2523, "harness-roster": 682331, "orchestrator": 60023, "rules": 26867},
+    "Codex": {"always-loaded": 680086, "entry-file": 5025, "harness-roster": 675620, "orchestrator": 58818},
+    "Continue": {"always-loaded": 31043, "entry-file": 443, "orchestrator": 61189, "rules": 29955},
+    "Copilot": {"always-loaded": 41000, "entry-file": 10887, "orchestrator": 61081, "rules": 29674},
+    "Gemini": {"always-loaded": 12654, "entry-file": 12654, "orchestrator": 62468},
+    "Hermes": {"orchestrator": 61389},
+    "KimiCode": {"always-loaded": 687620, "entry-file": 5035, "harness-roster": 683144, "orchestrator": 59527},
+    "Mammouth": {"always-loaded": 681794, "entry-file": 5033, "harness-roster": 677320, "orchestrator": 57915},
     "Opencode": {"always-loaded": 687427, "entry-file": 5951, "harness-roster": 682007, "orchestrator": 62032},
-    "ZCode": {"always-loaded": 685436, "entry-file": 5938, "harness-roster": 680057, "orchestrator": 56807},
+    "ZCode": {"always-loaded": 685436, "entry-file": 5938, "harness-roster": 680057, "orchestrator": 58131},
 }
 
 COMPACT_BUDGET_CEILINGS: Dict[str, Dict[str, int]] = {
@@ -1363,7 +1363,7 @@ def test_compact_multi_provider_entry_file_below_hard_cap(measured_compact_multi
 #: were condensed, so the shared Codex/Gemini render (incl. the compact Gemini
 #: bootstrap fallback) fits the 32,768 B cap with margin. Re-measured Codex
 #: entry file: 31,893 B of 32,768 B = 97.3 %, 875 B headroom.
-NEAR_CAP_CODEX_ENTRY_BYTES = 31893
+NEAR_CAP_CODEX_ENTRY_BYTES = 32141
 #: Jitter allowance for the render (scratch root path + date stamp). Measured
 #: drift between two --basetemp roots of different lengths
 #: (/var/tmp/pytest-1514g vs /var/tmp/pytest-1514g-longer-basetemp-name): 0 B --

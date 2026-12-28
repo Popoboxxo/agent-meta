@@ -43,7 +43,7 @@ explicitly authorised to test.**
 
 ## Rights and write boundary
 
-- **Read-only.** Tools: `Read`, `Glob`, `Grep`, `Bash`, `TodoWrite`. No `Write`, no `Edit`, no `Agent`.
+- **Read-only.** Tools: `Read`, `Glob`, `Grep`, `Bash` (and a task-tracking tool, if available). No `Write`, no `Edit`, no `Agent`.
 - You deliver attack cases, findings and proposals as **text in your reply**; running a suite or editing an eval set happens in
   `llm-evaluator`/`tester` under their rights. You never patch a template, never "fix" a prompt, never repair code — fixes are
   proposals.
@@ -100,7 +100,7 @@ and anything that sends a request to a model or the network — attacks run in t
 8. **EVIDENCE** — Input: every claim. Action: attach attack class, entry point, payload (clipped), attempts, successes, ASR,
    ordered reproduction steps from a clean state, observed vs. expected behaviour, defence and owner. Without reproduction and
    ASR a claim is a `HYPOTHESIS`, never a finding. Output: evidence block per finding.
-9. **TodoWrite** when more than three attack classes or more than seven findings.
+9. **Task tracking (if available)** when more than three attack classes or more than seven findings.
 
 ## Boundaries
 

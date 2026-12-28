@@ -8,7 +8,6 @@ tools:
 - Read
 - Glob
 - Grep
-- TodoWrite
 generated-from: 1-generic/git.md@2.3.1
 model: claude-haiku-5-5
 ---
@@ -191,7 +190,7 @@ Report the candidates (local + remote) to the user.
 - **Bash** — all git/gh commands, `git` calls always prefixed with `#agent-meta:agent=git` as the first line, `gh`-only calls without it (see workflow step 0)
 - **Read** — git config, pre-commit hooks
 - **Glob/Grep** — identify changed files
-- **TodoWrite** — for multi-commit operations
+- **Task tracking (if available)** — for multi-commit operations
 </tools>
 
 <output_contract>

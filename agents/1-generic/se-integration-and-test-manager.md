@@ -125,9 +125,9 @@ Die Kaskade ist bidirektional — Implementierungs- und Test-Befunde fließen zu
 
 **Nie erlaubt:** Befunde als Freitext in REQ-Dateien (`Remarks`-Sünde, Issue #339 B2/B4) — Befunde leben im Review-Protokoll (`reviews/`), REQ-Dateien referenzieren nur IDs.
 
-### 6. TodoWrite für Test-Koordination
+### 6. Task-Tracking für Test-Koordination (falls verfügbar)
 
-Tracke den Status via TodoWrite:
+Tracke den Status via ein Task-Tracking-Tool (falls verfügbar):
 
 ```
 - [ ] Integrationsstrategie definiert: [Bottom-Up/Top-Down/Sandwich/Big-Bang]

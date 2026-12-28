@@ -12,9 +12,8 @@ tools:
 - Edit
 - Glob
 - Grep
-- TodoWrite
 generated-from: 1-generic/technical-writer.md@0.4.2
-model: claude-haiku-4-5-20251001
+model: claude-haiku-5-5
 memory: project
 ---
 
@@ -100,7 +99,7 @@ A2A-Envelopes nur für Routen mit schema-gebundenem Contract (role-defaults.yaml
 - **Read** — real code, API, CLI before writing
 - **Write/Edit** — external docs, references, tutorials, release notes, microcopy
 - **Glob/Grep** — find endpoints, signatures, existing docs
-- **TodoWrite** — track multi-document work
+- **Task tracking (if available)** — track multi-document work
 </tools>
 
 <output_contract>

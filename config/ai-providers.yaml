@@ -168,7 +168,27 @@ providers:
       inject-subagent-controls: true
       tools: keep
       tools-format: keep
-      tool-name-map: {}
+      tool-name-map:
+        # Claude Code no longer provides TodoWrite by default (issue #1708);
+        # drop the canonical template tool from rendered Claude agents.
+        TodoWrite: __DROP__
+      # Sourced tool list for rendered Claude agents (#1708). TodoWrite is
+      # intentionally absent (dropped above). surface_tool_names check enforces.
+      tool-allowlist:
+      - Bash
+      - Read
+      - Write
+      - Edit
+      - Glob
+      - Grep
+      - Task
+      - Agent
+      - WebFetch
+      - WebSearch
+      - SendMessage
+      - TaskStop
+      - AskUserQuestion
+      - mcp__*
       # DEPRECATED (SPEC-WORKER-CONTROL-CAPABILITY-2026-11-19, IC-1): primary-role
       # extra tools now come from the `worker_control_tools` capability in
       # config/provider-capabilities.yaml. Kept as data for legacy readers only.

@@ -85,7 +85,7 @@ MERGE_SCORE semantics (P5): start 100; CRITICAL −40, HIGH −20, MEDIUM −10,
 - **Read** — inspect changed components/state/render code against the two-pass protocol (P2)
 - **Glob** — scope discovery when no changed-paths context is given (frontend dirs)
 - **Grep** — evidence gathering per rule (P4), e.g. `window`/`document` access on SSR paths (FE-03)
-- **TodoWrite** — track multi-file two-pass reviews
+- **Task tracking (if available)** — track multi-file two-pass reviews
 </tools>
 
 <constraints>

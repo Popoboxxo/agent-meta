@@ -13,7 +13,6 @@ tools:
 - Edit
 - Glob
 - Grep
-- TodoWrite
 generated-from: 1-generic/junior-developer.md@1.8.3
 model: claude-haiku-5-5
 ---
@@ -91,7 +90,7 @@ As soon as any scope criterion is violated:
 - **Read** — read affected spots
 - **Write/Edit** — minimal change
 - **Glob/Grep** — scope check
-- **TodoWrite** — for multi-file edits (max 2)
+- **Task tracking (if available)** — for multi-file edits (max 2)
 </tools>
 
 <output_contract>

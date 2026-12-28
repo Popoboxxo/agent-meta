@@ -133,7 +133,7 @@ Alternative: der Spec/Design-Pfad `Route: quality_pipelines.concept-driven-dev`.
 - **Read/Write** — create concept docs
 - **Glob/Grep** — check existing project assets
 - **WebSearch/WebFetch** — external research
-- **TodoWrite** — for multiple parallel ideas
+- **Task tracking (if available)** — for multiple parallel ideas
 </tools>
 
 <output_contract>

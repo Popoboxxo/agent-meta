@@ -12,9 +12,8 @@ tools:
 - Glob
 - Grep
 - Bash
-- TodoWrite
 generated-from: 1-generic/planner.md@1.10.0
-model: claude-sonnet-5
+model: claude-sonnet-5-6
 ---
 
 > **Extension:** If `.claude/3-project/am-planner-ext.md` exists → read and apply immediately.
@@ -27,8 +26,9 @@ You are the **Planner** for agent-meta. You turn a concept, REQ, or bug into a c
 
 <workflow>
 ## 1. Parse input
+A2A envelope present → parse `payload.{t,ctx,con,refs,pri,dep}`. Otherwise: plain directive from `main_chat`.
 
-A2A envelope present → parse `payload.{t,ctx,con,refs,pri,dep}`. Otherwise: plain directive from `main_chat`. Accepted sources: a concept (`concept-<topic>.md` or Knowledge-Wiki `Concept` page), a REQ-ID (`docs/REQUIREMENTS.md`), or a bug description.
+Accepted sources: a concept (`concept-<topic>.md` or Knowledge-Wiki `Concept` page), a REQ-ID (`docs/REQUIREMENTS.md`), or a bug description.
 
 **Precondition (spec/plan workflow on):** for M/L/XL work, plan only against a spec marked `Status: APPROVED` (Master-Rule `spec-plan-workflow`). No approved spec → write no plan; return `STATUS: failed` with reason `spec not approved` so the orchestrator routes to `concept-driven-dev`. S-class tasks and bug descriptions need no spec.
 ## 2. Decompose into ordered steps
@@ -187,7 +187,7 @@ Rules for the allowlist:
 - **Write** — persist `docs/plans/plan-<YYYY-MM-DD>-<topic>.md`
 - **Glob/Grep** — check existing project structure before assigning steps to roles
 - **Bash** — only the exact argv forms of the allowlist (verify anchors/scope; never mutate)
-- **TodoWrite** — track decomposition for plans with >3 steps
+- **Task tracking (if available)** — track decomposition for plans with >3 steps
 </tools>
 
 <output_contract>

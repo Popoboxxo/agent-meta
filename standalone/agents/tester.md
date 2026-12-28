@@ -76,7 +76,7 @@ When verifying behavior via ad-hoc container runs (e.g. `docker run`), diagnosti
 - **Read** — read existing tests + source
 - **Write/Edit** — write/adjust tests
 - **Glob/Grep** — test discovery
-- **TodoWrite** — for multi-test sessions
+- **Task tracking (if available)** — for multi-test sessions
 </tools>
 
 <output_contract>

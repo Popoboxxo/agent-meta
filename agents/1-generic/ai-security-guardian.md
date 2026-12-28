@@ -90,7 +90,7 @@ A2A envelope present → parse `payload.{t,ctx,con,refs,pri,dep}`. Otherwise: pl
 - **Read/Glob/Grep** — static code analysis
 - **WebFetch** — registry/provider-doc cross-reference on concrete suspicion only
 - **Bash** — read-only checks (no code execution)
-- **TodoWrite** — track multi-file audits
+- **Task tracking (if available)** — track multi-file audits
 </tools>
 
 <output_contract>

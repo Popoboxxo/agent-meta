@@ -39,7 +39,7 @@ def _capabilities() -> dict:
     return data.get("capabilities", data)
 
 
-def _render(provider: str, flag_value: bool | None = None, monkeypatch=None) -> str:
+def _render(provider: str, flag_value: bool | str | None = None, monkeypatch=None) -> str:
     template = (_ROOT / "agents" / "1-generic" / "orchestrator.md").read_text(
         encoding="utf-8"
     )
@@ -48,7 +48,10 @@ def _render(provider: str, flag_value: bool | None = None, monkeypatch=None) -> 
 
         def patched(self, prov):
             caps = dict(orig(self, prov))
-            caps["subagent-background"] = "always" if flag_value else "never"
+            if isinstance(flag_value, bool):
+                caps["subagent-background"] = "always" if flag_value else "never"
+            else:
+                caps["subagent-background"] = flag_value
             return caps
 
         monkeypatch.setattr(DelegationSyntaxEngine, "get_capabilities", patched)
@@ -63,15 +66,24 @@ def test_opencode_declares_always_background():
     assert _capabilities()["Opencode"]["subagent-background"] == "always"
 
 
+def test_claude_declares_default_background():
+    caps = _capabilities()["Claude"]
+    assert caps["subagent-background"] == "default"
+    assert caps["fanout_mechanism"] == "background-report"
+    assert caps["barrier_collect"] is False
+
+
 def test_flag_values_are_restricted():
     for provider, caps in _capabilities().items():
         if isinstance(caps, dict) and "subagent-background" in caps:
-            assert caps["subagent-background"] in ("always", "never"), provider
+            assert caps["subagent-background"] in ("always", "default", "never"), provider
 
 
 def test_provider_vars_resolve_flag_fail_safe(tmp_path):
     merged = _build_provider_vars({}, "NotAProvider", {}, tmp_path, active_set=frozenset())
     assert merged["SUBAGENT_BACKGROUND_ALWAYS"] == "false"
+    assert merged["SUBAGENT_BACKGROUND_DISPATCH"] == "false"
+    assert merged["SUBAGENT_BACKGROUND_SINGLE_SHOT"] == "false"
 
 
 def test_always_renders_wait_for_reports_paragraph(monkeypatch):
@@ -160,7 +172,52 @@ def test_rendered_opencode_orchestrator_has_no_banned_phrases():
 
 def test_no_provider_name_branch_in_gate():
     src = (_ROOT / "scripts" / "lib" / "agent_sync.py").read_text(encoding="utf-8")
-    start = src.index("'SUBAGENT_BACKGROUND_ALWAYS':")
-    expr = src[start:src.index("),", start) + 2]
-    assert "'subagent-background'" in expr
-    assert not re.search(r"Opencode|provider\s*==|provider\s+in\s", expr)
+    for name in (
+        "SUBAGENT_BACKGROUND_ALWAYS",
+        "SUBAGENT_BACKGROUND_DISPATCH",
+        "SUBAGENT_BACKGROUND_SINGLE_SHOT",
+    ):
+        start = src.index(f"'{name}':")
+        expr = src[start:src.index("),", start) + 2]
+        assert "'subagent-background'" in expr
+        assert not re.search(r"Opencode|Claude|provider\s*==|provider\s+in\s", expr)
+
+
+def test_default_background_suppresses_sync_contract_and_run_in_background(monkeypatch):
+    """#1723 Claude/default: background dispatch, but no blocking/sync-barrier contract."""
+    rendered = _render("Claude", "default", monkeypatch)
+    assert "Sync-Call-Vertrag (issue #506)" not in rendered
+    assert "run_in_background: false" not in rendered
+    assert "a synchronous tool call IS the hard interrupt" not in rendered
+    assert _MARKER not in rendered  # ALWAYS-only marker/paragraph
+
+
+def test_default_background_single_shot_handback_rule(monkeypatch):
+    rendered = _render("Claude", "default", monkeypatch)
+    low = rendered.lower()
+    assert "subagenthandback" in low
+    assert "exactly once" in low or "einmal" in low
+    assert "no interim" in low or "kein" in low
+    # single-shot: no waiting handback contract and no background-result format claim
+    assert "HANDOFF_STATE: waiting" not in rendered
+    assert '<background-result kind="subagent">' not in rendered
+    assert "waiting handback" not in low
+
+
+def test_default_background_reports_arrive_later_wording(monkeypatch):
+    rendered = _render("Claude", "default", monkeypatch)
+    section = rendered[rendered.index("## 7. BARRIER protocol"):rendered.index("## 8.")]
+    assert '<background-result kind="subagent">' not in section
+    # no sync tool-response wording in the numbered steps
+    steps = "\n".join(
+        line for line in section.splitlines() if re.match(r"^\d+\. ", line)
+    )
+    assert "tool response" not in steps.lower()
+    assert "capture each worker report" in steps.lower() or "worker report" in steps.lower()
+
+
+def test_always_still_has_waiting_handback_and_background_result(monkeypatch):
+    rendered = _render("Opencode", True, monkeypatch)
+    assert "HANDOFF_STATE: waiting" in rendered
+    assert '<background-result kind="subagent">' in rendered
+    assert "Sync-Call-Vertrag (issue #506)" not in rendered

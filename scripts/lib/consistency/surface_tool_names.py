@@ -63,7 +63,13 @@ def _config_findings(provider: str, entry: Mapping) -> list[Finding]:
         if not isinstance(allowlist, list):
             continue
         tool_map = transform.get("tool-name-map")
-        values = [v for v in tool_map.values()] if isinstance(tool_map, Mapping) else []
+        # Drop sentinels (null/false/__DROP__) intentionally remove a tool
+        # from the rendered surface (#1708) — they are not tool names.
+        drop = {None, False, "__DROP__"}
+        values = [
+            v for v in (tool_map.values() if isinstance(tool_map, Mapping) else [])
+            if v not in drop
+        ]
         _kept, dropped = apply_tool_allowlist(values, allowlist)
         for name in dropped:
             findings.append(Finding(

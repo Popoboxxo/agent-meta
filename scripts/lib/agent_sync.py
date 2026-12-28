@@ -948,8 +948,19 @@ def _build_provider_vars(
         # SUBAGENT_BACKGROUND_ALWAYS (issue #1414): capability flag
         # ``subagent-background: always`` -> dispatch never blocks, reports
         # arrive later as their own turn. Fail-safe false (absent/other = never).
+        # SUBAGENT_BACKGROUND_DISPATCH (issue #1723): background dispatch with
+        # no synchronous barrier (always OR default). SINGLE_SHOT (default) means
+        # reports arrive as later wake-ups and the handoff is one final handback.
         'SUBAGENT_BACKGROUND_ALWAYS': (
             'true' if _ds_engine.get_capabilities(provider).get('subagent-background') == 'always'
+            else 'false'
+        ),
+        'SUBAGENT_BACKGROUND_DISPATCH': (
+            'true' if _ds_engine.get_capabilities(provider).get('subagent-background') in ('always', 'default')
+            else 'false'
+        ),
+        'SUBAGENT_BACKGROUND_SINGLE_SHOT': (
+            'true' if _ds_engine.get_capabilities(provider).get('subagent-background') == 'default'
             else 'false'
         ),
         # INTENT_ROUTING_TOOLS (issue #264): resolve the provider-mapped

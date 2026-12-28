@@ -53,7 +53,7 @@ DEFAULT_MATRIX = ["Gemini", "Claude", "Codex"]
 # mcp-influxdb, mcp-reqogniloom, mcp-honcho) = 26. The 20th is
 # doc-index-freshness (#1314), the 21st report-contract (#1278), the 22nd
 # worker-liveness (#681).
-LAZY_TABLE_SKILLS = 26
+LAZY_TABLE_SKILLS = 27
 
 
 def _make_lazy_project(root: Path, provider: str) -> Path:

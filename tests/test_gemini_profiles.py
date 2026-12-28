@@ -302,6 +302,19 @@ _ANTIGRAVITY_HOOKS_GOLDEN = """\
         ]
       }
     ]
+  },
+  "subagent-checkpoint": {
+    "PostToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash ./hooks/antigravity-json-adapter.sh subagent-checkpoint.sh"
+          }
+        ]
+      }
+    ]
   }
 }
 """

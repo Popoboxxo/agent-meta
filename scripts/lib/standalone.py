@@ -329,8 +329,10 @@ _CONDITIONAL_FALSE_FLAGS: dict[str, str] = {
     # route_intent is a harness-registered callable tool with no standalone
     # counterpart — keep the §3 routing-rules fallback (issue #264).
     "ROUTE_INTENT_CALLABLE": "false",
-    # #1414: no provider capability surface standalone -> foreground wording.
+    # #1414/#1723: no provider capability surface standalone -> foreground wording.
     "SUBAGENT_BACKGROUND_ALWAYS": "false",
+    "SUBAGENT_BACKGROUND_DISPATCH": "false",
+    "SUBAGENT_BACKGROUND_SINGLE_SHOT": "false",
     # Ask-user surface (issue #1113): standalone has no provider capability
     # surface and no relay channel -- all four flags are inactive and the
     # persona stays byte-identical.

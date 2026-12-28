@@ -50,7 +50,7 @@ Record platform-specific findings (for `agent-meta-manager` and project docs).
 - **Glob/Grep** — codebase research
 - **WebFetch** — external provider documentation
 - **Write/Edit** — document recommended config snippets
-- **TodoWrite** — for multi-stage analysis
+- **Task tracking (if available)** — for multi-stage analysis
 </tools>
 
 <output_contract>

@@ -11,6 +11,7 @@
 | doc-index-freshness | docs/-Index pflegen: neue Seite → Index-Zeile, Politik pro Verzeichnis |
 | report-contract | Berichte: Status, Pflichtsektion, Zitat-Lint |
 | worker-liveness | Langlebige Subagent-Dispatches: Stall erkennen, Recovery |
+| worker-shell-hygiene | Shell-Probes in Worker-Dispatches: gezielte Pfade, -m/timeout, keine unbounded grep-Pipes |
 | conventions | Vor Commits in agents/, config/, scripts/lib |
 | submodule-protection | .agent-meta/, external/, .gitmodules |
 | a2a-delegation-gates | A2A-Delegation an Subagenten |

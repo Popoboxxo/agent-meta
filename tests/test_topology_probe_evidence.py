@@ -15,9 +15,9 @@ This module pins four things against the *live* repository:
   ("upgrade", plan K-2) needs a recorded ``evidence`` verdict for its probe
   *and* a ``DOCUMENTED``/``VERIFIED-RUNTIME`` state; unchanged baseline cells
   are derived from existing capability keys (not from probes) and are exempt;
-* AC-16 counting: 40 cells, ``25 + N`` data-derived / ``15 - N``
+* AC-16 counting: 44 cells, ``23 + N`` data-derived / ``21 - N``
   ``UNVERIFIED => no``, with ``N`` recomputed from the capability data, never
-  asserted.
+  asserted. (#1728 conservative downgrades: Gemini/KimiCode primary -> UNVERIFIED.)
 
 A synthetic document with a fake ``evidence`` verdict proves the gate has
 teeth: `evidence` is only accepted when command, date, provider version and
@@ -64,7 +64,8 @@ PRE_P0_BASELINE = {
     ("Opencode", "subagent"): (True, "DOCUMENTED"),
     ("Opencode", "hybrid"): (False, "UNVERIFIED"),
     ("Opencode", "multiple"): (True, "DOCUMENTED"),
-    ("Gemini", "primary"): (False, "DOCUMENTED"),
+    # #1728: primary not live-confirmed in repo — conservative downgrade.
+    ("Gemini", "primary"): (False, "UNVERIFIED"),
     ("Gemini", "subagent"): (True, "DOCUMENTED"),
     ("Gemini", "hybrid"): (False, "UNVERIFIED"),
     ("Gemini", "multiple"): (True, "DOCUMENTED"),
@@ -88,7 +89,8 @@ PRE_P0_BASELINE = {
     ("ZCode", "subagent"): (True, "DOCUMENTED"),
     ("ZCode", "hybrid"): (False, "UNVERIFIED"),
     ("ZCode", "multiple"): (False, "DOCUMENTED"),
-    ("KimiCode", "primary"): (True, "DOCUMENTED"),
+    # #1728: primary not live-confirmed in repo — conservative downgrade.
+    ("KimiCode", "primary"): (False, "UNVERIFIED"),
     ("KimiCode", "subagent"): (True, "DOCUMENTED"),
     ("KimiCode", "hybrid"): (False, "UNVERIFIED"),
     ("KimiCode", "multiple"): (True, "DOCUMENTED"),
@@ -458,14 +460,15 @@ def test_every_support_yes_cell_passes_the_three_condition_gate():
 
     # Teeth: the live matrix really contains support-yes cells, so the gate
     # assertion above is not vacuous.
+    # #1728: KimiCode primary downgraded to conservative no (17 -> 16).
     support_true = [
         (provider, cell)
         for provider, provider_caps in caps.items()
         for cell in _CELLS
         if _cell_support(provider_caps, cell)
     ]
-    assert len(support_true) == 17, (
-        f"expected 17 support-yes cells in the live matrix, got {len(support_true)}"
+    assert len(support_true) == 16, (
+        f"expected 16 support-yes cells in the live matrix, got {len(support_true)}"
     )
     for provider, cell in support_true:
         assert _cell_state(caps[provider], cell) in _EVIDENCE_STATES
@@ -483,12 +486,15 @@ def test_ac16_counts_are_measured_from_the_capability_data():
     # Ten providers: the nine historical ones plus the opt-in Hermes target
     # (issue #800). Hermes contributes four UNVERIFIED => no cells, so the
     # normative balance moves from 25/15 to 25/19 (matrix 40 -> 44).
+    # #1728: two conservative downgrades (Gemini/KimiCode primary) move the
+    # accepted baseline to 23/21 (still 44 cells, N == 0 vs this baseline).
     assert len(caps) == len(registered_providers()) == 10
     assert len(PRE_P0_BASELINE) == 40
 
     base_derived, base_unverified = baseline_counts()
-    assert (base_derived, base_unverified) == (25, 19), (
-        "PRE_P0_BASELINE must transcribe the normative 25/19 matrix"
+    assert (base_derived, base_unverified) == (23, 21), (
+        "PRE_P0_BASELINE must transcribe the accepted 23/21 matrix "
+        "(post-#1728 conservative downgrades)"
     )
 
     derived, unverified = matrix_counts(caps)
@@ -497,7 +503,7 @@ def test_ac16_counts_are_measured_from_the_capability_data():
     )
 
     upgrade_n = upgrade_count(caps)
-    assert 0 <= upgrade_n <= 19
+    assert 0 <= upgrade_n <= 21
     assert derived == base_derived + upgrade_n, (
         f"data-derived cells must be 25 + N ({base_derived} + {upgrade_n}), "
         f"got {derived}"

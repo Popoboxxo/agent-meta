@@ -14,9 +14,8 @@ tools:
 - Bash
 - Glob
 - Grep
-- TodoWrite
 generated-from: 1-generic/design-system-architect.md@0.6.2
-model: claude-sonnet-5
+model: claude-sonnet-5-6
 memory: project
 ---
 
@@ -99,7 +98,7 @@ A2A-Envelopes nur für Routen mit schema-gebundenem Contract (role-defaults.yaml
 - **Write/Edit** — token artifacts, variant-contract file
 - **Bash** — token build/lint only (e.g. `npx tailwindcss` validation) — design-time, no dev-server/runtime need
 - **Glob/Grep** — find existing token/config patterns before adding a parallel system
-- **TodoWrite** — track multi-component-type variant work
+- **Task tracking (if available)** — track multi-component-type variant work
 </tools>
 
 <output_contract>

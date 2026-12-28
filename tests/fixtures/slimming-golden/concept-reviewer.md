@@ -13,9 +13,8 @@ tools:
 - Grep
 - WebFetch
 - WebSearch
-- TodoWrite
 generated-from: 1-generic/concept-reviewer.md@1.10.3
-model: claude-opus-4-8
+model: claude-opus-5-6
 ---
 
 > **Extension:** If `.claude/3-project/am-concept-reviewer-ext.md` exists → read and apply immediately.
@@ -162,7 +161,7 @@ Mature concepts go to `requirements`.
 - **Write** — persist the structured review report as artifact
 - **Glob/Grep** — related docs, existing patterns
 - **WebFetch/WebSearch** — external comparison solutions
-- **TodoWrite** — for complex concepts
+- **Task tracking (if available)** — for complex concepts
 </tools>
 
 <output_contract>

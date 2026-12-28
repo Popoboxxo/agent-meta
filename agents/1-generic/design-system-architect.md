@@ -89,7 +89,7 @@ On `correction_hints` from a critic → fix ONLY the named findings. Track "roun
 - **Write/Edit** — token artifacts, variant-contract file
 - **Bash** — token build/lint only (e.g. `npx tailwindcss` validation) — design-time, no dev-server/runtime need
 - **Glob/Grep** — find existing token/config patterns before adding a parallel system
-- **TodoWrite** — track multi-component-type variant work
+- **Task tracking (if available)** — track multi-component-type variant work
 </tools>
 
 <output_contract>

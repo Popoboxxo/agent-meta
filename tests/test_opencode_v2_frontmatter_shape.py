@@ -180,18 +180,19 @@ _ALLOWED_KEYS = frozenset({
 #:   overrides the global isolation deny). The v1 orchestrator render loses its
 #:   ``read: allow`` line and moves with the transform, not the template body;
 #:   the v2-strip-map independence guard stays green (no map leakage).
-#: - 8.22.0 (`52359fe0…`): local model routing adds the default-ON §4b
+#: - 8.22.0 (`307a297c…`): local model routing adds the default-ON §4b
 #:   runtime local-delegation instructions, the unconditional D9 write
 #:   verification and pointer, the default-on D11 spawn-limit block and tracker
 #:   counters, the D9/D10/D11 recovery rows and the §11 local mention, and
-#:   bumps the version (Minor). The v1 render moves with the blocks and the
-#:   pin; the v2-strip-map independence guard stays green (no map leakage).
+#:   bumps the version (Minor). Batch 4 (PR #1783) refined the orchestrator
+#:   template for idempotency, moving the v1 render; the v2-strip-map
+#:   independence guard stays green (no map leakage).
 #:
 #: The leak question is answered separately and mechanically by
 #: `test_ac1464_6_v1_render_is_independent_of_the_v2_strip_map` — that test is
 #: the AC-6/R3 guard, so a red digest here is not evidence of a leak.
 _V1_ORCHESTRATOR_SHA256 = (
-    "52359fe0e32232f6f4a1bbe1cbcbf185724cf57b9d5186dc513e7d7f5aa0af08"
+    "307a297cf2ace05581e6a0623fba3a8e19935be18a699ea888012763a0281ed7"
 )
 
 

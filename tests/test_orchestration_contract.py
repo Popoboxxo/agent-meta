@@ -926,11 +926,14 @@ def test_fanout_contract_unknown_mechanism(tmp_path):
 
 
 def test_fanout_contract_barrier_collect_mismatch(tmp_path):
+    # #1728: the guard is one-way — it rejects a false-positive barrier claim
+    # (declared true when the mechanism cannot provide a barrier). A conservative
+    # downgrade to false is allowed for unverified barrier mechanisms.
     root = _fixture_root(tmp_path)
     _rewrite_yaml(
         root / "config" / "provider-capabilities.yaml",
         "    fanout_mechanism: background-report\n    barrier_collect: false\n    description: \"Agent-Orchestrierung via subagent(agent=…) Dispatch",
-        "    fanout_mechanism: native-batch\n    barrier_collect: false\n    description: \"Agent-Orchestrierung via subagent(agent=…) Dispatch",
+        "    fanout_mechanism: background-report\n    barrier_collect: true\n    description: \"Agent-Orchestrierung via subagent(agent=…) Dispatch",
     )
     findings = check_fanout_backend_contract(root)
     checks = {f.check for f in _error_findings(findings)}

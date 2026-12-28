@@ -86,7 +86,7 @@ Before reporting done:
 - **Read/Glob/Grep** — corpus inspection, chunk inspection, eval-set lookup
 - **Write/Edit** — pipeline spec, chunking/embedding config
 - **WebFetch** — embedding-model and vector-store documentation on concrete questions only
-- **TodoWrite** — track ingest → chunk → embed → eval → tune steps
+- **Task tracking (if available)** — track ingest → chunk → embed → eval → tune steps
 </tools>
 
 <output_contract>

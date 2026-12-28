@@ -183,7 +183,7 @@ Zeitmarken-Beleg.
 - **Read/Glob/Grep** — static code analysis
 - **WebFetch** — CVE lookups on concrete suspicion
 - **Bash** — read-only checks (no code execution)
-- **TodoWrite** — for extensive audits
+- **Task tracking (if available)** — for extensive audits
 </tools>
 
 <output_contract>

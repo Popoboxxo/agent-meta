@@ -281,6 +281,12 @@ presets:
     worker-liveness:
       channel: skill
       skill-description: "Use when a dispatched subagent has been running long without any report or tool-round activity — detect a silent stall with read-only probes, one check-in, then recover (stop, fresh dispatch, unverified prior work)."
+    # Worker shell hygiene (#1772): bounded/targeted shell probes so workers
+    # do not hang on unbounded scans or piped producers. Gated with
+    # worker-liveness (spec/plan workflow) to keep the default matrix/cap safe.
+    worker-shell-hygiene:
+      channel: skill
+      skill-description: "Use when running shell probes during worker dispatch or debugging — require targeted paths/globs, -m/--max-count, timeout, and forbid unbounded grep|head scans."
     # Delivery sequence and proof at the handoff boundary (issue #1400):
     # gated on the spec/plan workflow (see rule-gates below); lazy keeps the
     # contract text out of the always-on context as name + description (see the
@@ -353,6 +359,10 @@ rule-gates:
   # concern, so the rule follows the spec/plan workflow switch like
   # plan-ledger. Off in the default matrix keeps every AC-01 render unchanged.
   worker-liveness:
+    requires: spec-plan-workflow.enabled
+  # Worker shell hygiene (#1772): same gate as worker-liveness; keeps the
+  # default matrix/cap unchanged while the spec/plan workflow carries both.
+  worker-shell-hygiene:
     requires: spec-plan-workflow.enabled
   # Delivery-contract (#1400): rides with the spec/plan workflow like
   # worker-liveness (#681) and doc-index-freshness (#1314). Measured

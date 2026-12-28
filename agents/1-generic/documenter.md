@@ -174,7 +174,7 @@ Sessions @ [[00:04:35]]). Wissensbasis: book/00-frontmatter/02-frameworks.md und
 - **Read** — read source code BEFORE documenting
 - **Write/Edit** — update doc files
 - **Glob/Grep** — find changed files
-- **TodoWrite** — for multi-step doc updates
+- **Task tracking (if available)** — for multi-step doc updates
 </tools>
 
 <output_contract>

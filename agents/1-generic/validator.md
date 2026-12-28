@@ -109,7 +109,7 @@ Dein Verdict ist kein Dokument-Status (`VERDICT: APPROVED` bewertet die Arbeit, 
 - **Bash** — run existing tests, `git log`/`git diff`, `sync.py --validate` (read-only: verification commands only, never edits code — see `<constraints>`)
 - **Read** — changed files + commit messages
 - **Glob/Grep** — search REQ references
-- **TodoWrite** — for complex validation
+- **Task tracking (if available)** — for complex validation
 </tools>
 
 <output_contract>

@@ -149,7 +149,16 @@ def _render_with_gate(provider: str, *, worker_control: bool) -> str:
     flag = "true" if worker_control else "false"
     body = strip_inactive_conditional_blocks(
         _TEMPLATE,
-        {"WORKER_CONTROL_ENABLED": flag, "PROGRESS_CHAT_PUSH_ENABLED": flag},
+        {
+            "WORKER_CONTROL_ENABLED": flag,
+            "PROGRESS_CHAT_PUSH_ENABLED": flag,
+            # Keep background-dispatch variants out of the worker-control
+            # prose assertions: those blocks carry provider-specific tool
+            # names gated on their own flags, not on WORKER_CONTROL_ENABLED.
+            "SUBAGENT_BACKGROUND_ALWAYS": "false",
+            "SUBAGENT_BACKGROUND_DISPATCH": "false",
+            "SUBAGENT_BACKGROUND_SINGLE_SHOT": "false",
+        },
     )
     body = body.replace(
         "{{WORKER_CONTROL_TOOLS}}", _worker_control_tools_markup(provider)

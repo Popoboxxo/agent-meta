@@ -53,21 +53,26 @@ def _render_orchestrator(
 def test_checkpointing_true_renders_block(provider: str):
     variables, rendered = _render_orchestrator(True, provider)
     assert variables["CHECKPOINTING_ENABLED"] == "true"
-    assert ".meta-viz/checkpoint-" in rendered
+    assert ".meta-viz/checkpoints/" in rendered
     assert ".meta-viz/progress/current.md" in rendered
     # The wrapper itself must be consumed, not left in the output.
     assert "{{#if CHECKPOINTING_ENABLED}}" not in rendered
     assert "{{CHECKPOINTING_BLOCK}}" not in rendered
 
+    # Auto-hook writer (#1743): no manual/prompt write instructions remain.
+    assert "subagent-checkpoint" in rendered
+    assert "record_checkpoint()" in rendered
+    assert "does not write checkpoints manually" in rendered
+    assert "Checkpoint after >5 steps" not in rendered
+    assert "Exactly two writers" not in rendered
+    # Standing production CLI path remains documented.
+    assert "sync.py --checkpoint" in rendered
+
     if provider == "Opencode":
         # The expanded progress-report variant is Opencode-only.
         assert "--progress-report" in rendered
-        assert "Exactly two writers" in rendered
     else:
-        # Every other provider keeps the pre-#1279 baseline wording.
-        assert "The machine-readable store is written by the" in rendered
         assert "--progress-report" not in rendered
-        assert "Exactly two writers" not in rendered
 
 
 @pytest.mark.parametrize("provider", _PROVIDERS)

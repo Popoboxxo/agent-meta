@@ -68,7 +68,7 @@ A2A envelope present → parse `payload.{t,ctx,con,refs,pri,dep}`. Otherwise: pl
 <tools>
 - **Read/Glob/Grep** — manifests, compose files, package files, READMEs
 - **Bash** — read-only listing (no execution)
-- **TodoWrite** — track the inventory across apps
+- **Task tracking (if available)** — track the inventory across apps
 </tools>
 
 <output_contract>

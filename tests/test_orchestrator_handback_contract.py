@@ -36,7 +36,7 @@ _BASE = {
 #: Capability ``subagent-background: always`` (the only background provider).
 _BACKGROUND_PROVIDER = "Opencode"
 #: No ``subagent-background`` capability -> foreground/blocking dispatch.
-_FOREGROUND_PROVIDER = "Claude"
+_FOREGROUND_PROVIDER = "Codex"
 
 #: Foreground text that must survive verbatim (AC-1176-2): the #506 sync-call
 #: contract, the platform note and the wait-strategy else branch.

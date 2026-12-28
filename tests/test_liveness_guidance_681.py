@@ -38,7 +38,12 @@ DECISION_VALUES = {
         "gemeinsame Cross-Skill-Referenz",
         "agents/1-generic/orchestrator.md",
     },
-    "I-N7-Schwellwert": {"OFFEN", "fest 90 min", "konfigurierbar"},
+    "I-N7-Schwellwert": {
+        "OFFEN",
+        "fest 90 min",
+        "konfigurierbar",
+        "task-relative (small 10/15, medium 20/30, long 60/90 upper bound; #1772)",
+    },
 }
 
 _DECISION_LINE = re.compile(r"^(I-N7-(?:Status|Ablageort|Schwellwert)):\s*(.*?)\s*$")
@@ -87,11 +92,12 @@ def test_spec_decision_fields_present_and_valid():
 
 
 def test_spec_decision_matches_implemented_scope():
-    """This branch implements the approved Cross-Skill-Referenz decision."""
+    """This branch implements the approved Cross-Skill-Referenz decision,
+    superseded for thresholds by #1772 (task-relative, small defaults)."""
     values = _decision_section()
     assert values["I-N7-Status"] == "APPROVED"
     assert values["I-N7-Ablageort"] == "gemeinsame Cross-Skill-Referenz"
-    assert values["I-N7-Schwellwert"] == "fest 90 min"
+    assert values["I-N7-Schwellwert"] == "task-relative (small 10/15, medium 20/30, long 60/90 upper bound; #1772)"
 
 
 # ---------------------------------------------------------------------------
@@ -103,12 +109,17 @@ def test_ac681_2_exact_heading():
 
 
 def test_ac681_3_trigger_names_status_silence_and_thresholds():
-    trigger = _steps_region().splitlines()[0:3]
-    trigger = " ".join(trigger)
+    trigger_lines = _steps_region().splitlines()[0:3]
+    trigger = " ".join(trigger_lines)
     assert "status: running" in trigger
     assert "no new" in trigger and "notification" in trigger
-    assert "90" in trigger  # I-N7 'fest 90 min' -> concrete number
-    assert "60" in trigger
+    # Thresholds: task-relative defaults (#1772) keep 60/90 as the long-task
+    # upper bound; small-task defaults (10/15) must also be present.
+    region = _steps_region()
+    assert "90" in region
+    assert "60" in region
+    assert "10 min" in region
+    assert "15 min" in region
 
 
 def test_ac681_4_steps_are_numbered_and_name_the_probe_commands():
@@ -198,7 +209,11 @@ def test_ac681_10_rule_follows_the_spec_plan_workflow_gate():
 
 def test_ac681_10_threshold_is_concrete_never_a_symbol():
     text = _rule_text()
+    # Upper bound for long tasks remains explicit; small-task defaults are
+    # earlier (task-relative, #1772).
     assert "90 minutes" in text
+    assert "10 min" in text
+    assert "15 min" in text
     assert "{{" not in text  # no unresolved template symbol
 
 

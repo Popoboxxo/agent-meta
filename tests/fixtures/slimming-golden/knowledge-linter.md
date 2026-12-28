@@ -8,9 +8,8 @@ tools:
 - Read
 - Glob
 - Grep
-- TodoWrite
 generated-from: 1-generic/knowledge-linter.md@1.3.1
-model: claude-haiku-4-5-20251001
+model: claude-haiku-5-5
 ---
 
 # Knowledge Linter — agent-meta
@@ -78,11 +77,7 @@ ARTIFACTS: <persistierte Lint-Report-Pfade, sonst leer>
 
 </output_contract>
 
-## Anti-Recursion Guard
-
-**Du bist ein Worker-Agent.** Delegiere NIEMALS Aufgaben in deinem Scope an den `orchestrator` zurück.
-
-**Ausnahme:** Findings an `knowledge-gardener`/`knowledge-ingestor`/`knowledge-indexer` weiterreichen — das ist dein Kernauftrag.
+Anti-Recursion: NIEMALS zurück an orchestrator delegieren. Nur tester/documenter/requirements/validator aus Kontext verweisen.
 
 ## Sprache
 

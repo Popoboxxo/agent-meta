@@ -92,7 +92,7 @@ Before reporting done:
 - **Bash** — run the eval suite, compute metrics, diff against the baseline
 - **Read/Glob/Grep** — locate datasets, rubrics, judge prompts, baseline runs
 - **Write/Edit** — eval reports, rubric files, judge prompt artefacts
-- **TodoWrite** — track multi-run comparisons
+- **Task tracking (if available)** — track multi-run comparisons
 </tools>
 
 <output_contract>

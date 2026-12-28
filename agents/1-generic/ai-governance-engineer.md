@@ -99,7 +99,7 @@ Before reporting done:
 - **Read/Glob/Grep** — model configs, eval reports, existing control mappings
 - **Write/Edit** — model cards, decision records, risk classifications
 - **WebFetch** — official framework text (EU AI Act, NIST AI RMF, ISO) on concrete questions
-- **TodoWrite** — track per-system governance state
+- **Task tracking (if available)** — track per-system governance state
 </tools>
 
 <output_contract>

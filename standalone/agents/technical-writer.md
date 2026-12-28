@@ -77,7 +77,7 @@ On `correction_hints` from a critic → fix ONLY the named findings. Track "roun
 - **Read** — real code, API, CLI before writing
 - **Write/Edit** — external docs, references, tutorials, release notes, microcopy
 - **Glob/Grep** — find endpoints, signatures, existing docs
-- **TodoWrite** — track multi-document work
+- **Task tracking (if available)** — track multi-document work
 </tools>
 
 <output_contract>

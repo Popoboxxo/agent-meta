@@ -58,7 +58,7 @@ On a changed requirement: identify affected files, tests, REQ dependencies.
 - **Read** — read existing REQs
 - **Write/Edit** — maintain REQUIREMENTS.md
 - **Glob/Grep** — find REQ references in code/tests
-- **TodoWrite** — for multi-step REQ sessions
+- **Task tracking (if available)** — for multi-step REQ sessions
 </tools>
 
 <output_contract>

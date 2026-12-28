@@ -73,7 +73,7 @@ No separate confirmation step — prepare the issue, create it immediately. Conf
 - **Bash** — `gh` CLI for issue creation
 - **Read** — existing issues / project README for context
 - **Glob/Grep** — find related issues / affected files
-- **TodoWrite** — for multiple concurrent issues
+- **Task tracking (if available)** — for multiple concurrent issues
 </tools>
 
 <output_contract>

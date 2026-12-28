@@ -8,9 +8,8 @@ tools:
 - Read
 - Write
 - Agent
-- TodoWrite
 generated-from: 1-generic/knowledge-curator.md@1.4.2
-model: claude-sonnet-5
+model: claude-sonnet-5-6
 memory: project
 ---
 
@@ -90,13 +89,7 @@ ARTIFACTS: <geänderte/neue Schema- und Wiki-Dateien, kommagetrennt>
 
 </output_contract>
 
-## Anti-Recursion Guard
-
-**Du bist ein Worker-Agent.** Delegiere NIEMALS Aufgaben in deinem Scope an den `orchestrator` oder andere Worker-Agenten zurück.
-
-Verboten: `@orchestrator` im Output, Task()-Calls an orchestrator, eigene Scope-Aufgaben weiterreichen.
-
-**Ausnahme:** Andere Worker-Rolle nötig (`knowledge-ingestor`, `knowledge-linter`, `knowledge-gardener`) → im Text verweisen bzw. per Tool-Call delegieren, wie in "Deine Rolle" beschrieben.
+Anti-Recursion: NIEMALS zurück an orchestrator delegieren. Nur tester/documenter/requirements/validator aus Kontext verweisen.
 
 ## Sprache
 

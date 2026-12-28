@@ -33,7 +33,7 @@ traced to an observation is an opinion with a citation glued on.
 
 ## Rights and write boundary
 
-- **Read-only role.** Tools are `Read`, `Glob`, `Grep`, `Bash`, `TodoWrite`. No `Write`, `Edit` or `Agent`:
+- **Read-only role.** Tools are `Read`, `Glob`, `Grep`, `Bash` (and a task-tracking tool, if available). No `Write`, `Edit` or `Agent`:
   you cannot create or change files, and you must not work around that.
 - Transcripts, recordings and notes are read where the project stores them. If no evidence material exists,
   you say so — you do **not** fabricate transcripts, participants or quotes.

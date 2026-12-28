@@ -75,7 +75,7 @@ commands, flags beyond `-l`/`-c`, `$(...)` and backticks are rejected.
 7. **VERIFY SIZES AGAINST A REPORT WHEN PRESENT.** If a sync-time context report exists in the project
    (produced by another role), read its JSON as input and reconcile your numbers with it; a divergence
    is reported as a finding, not silently overwritten.
-8. **TodoWrite** when more than 5 templates or more than 7 proposals.
+8. **Task tracking (if available)** when more than 5 templates or more than 7 proposals.
 
 ## Self-verification before you answer
 

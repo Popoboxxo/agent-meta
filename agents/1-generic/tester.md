@@ -102,7 +102,7 @@ When verifying behavior via ad-hoc container runs (e.g. `docker run`), diagnosti
 - **Read** — read existing tests + source
 - **Write/Edit** — write/adjust tests
 - **Glob/Grep** — test discovery{{#if DOD_REQ_TRACEABILITY}} + `[REQ-xxx]` search{{else}}{{/if}}
-- **TodoWrite** — for multi-test sessions
+- **Task tracking (if available)** — for multi-test sessions
 </tools>
 
 <output_contract>
