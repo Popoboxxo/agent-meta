@@ -92,7 +92,9 @@ def _sync(agent_meta_root, project_root, caps: dict, log=None):
     sync_hooks(
         agent_meta_root, project_root,
         {"platforms": [], "hooks": {}}, log, dry_run=False,
-        provider="Gemini", provider_config=load_providers_config(_REPO_ROOT),
+        provider="Gemini",
+        provider_config=load_providers_config(
+            _REPO_ROOT, {"provider-options": {"Gemini": {"surface-profile": "antigravity"}}}),
         provider_capabilities=caps,
     )
     return log

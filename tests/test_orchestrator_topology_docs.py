@@ -1271,6 +1271,12 @@ _AC26_ALLOWED_NEW_PROPERTY_PREFIXES = (
     "model_range",
     "project-roles",  # #958: project roles are a standalone config wave, not the topology gate
     "family",  # #877: family content channel config wave is a standalone config wave, not the topology gate
+    "rules-preset",  # #1765: top-level project config keys declared in schema (standalone config schema wave)
+    "systems-engineering",  # #1765: top-level project config keys declared in schema (standalone config schema wave)
+    "test-repo",  # #1765: top-level project config keys declared in schema (standalone config schema wave)
+    "agent-prompts",  # #1765: top-level project config keys declared in schema (standalone config schema wave)
+    "tier-presets",  # #1765: top-level project config keys declared in schema (standalone config schema wave)
+    "environments",  # #1765: top-level project config keys declared in schema (standalone config schema wave)
 )
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))

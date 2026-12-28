@@ -523,8 +523,11 @@
           "description": "Hooks output directory."
         },
         "hooks_config_file": {
-          "type": "string",
-          "description": "Provider hook registration document."
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Provider hook registration document; null = no dedicated document (registration in settings_file)."
         },
         "has_commands": {
           "type": "boolean",

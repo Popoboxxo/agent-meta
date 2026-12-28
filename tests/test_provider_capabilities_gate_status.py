@@ -108,10 +108,9 @@ def test_validate_status_line_per_provider():
     by_provider = {line.split(":", 1)[0]: line for line in lines}
     assert by_provider["Claude"] == "Claude: hook (enforced)"
     assert by_provider["Opencode"] == "Opencode: permission (partial)"
-    # #1680: the unprofiled default writes Antigravity's hooks.json while
-    # hook_product is gemini-cli -> mismatch reported as not enforced.
-    assert by_provider["Gemini"].startswith("Gemini: hook (not enforced:")
-    assert "(enforced)" not in by_provider["Gemini"]
+    # #1676/#1680: base Gemini hook wiring is now internally consistent, so the
+    # default (no profile) is enforced rather than reporting a mismatch.
+    assert by_provider["Gemini"] == "Gemini: hook (enforced)"
     assert by_provider["Mammouth"].startswith("Mammouth: ")
     for line in lines:
         assert re.fullmatch(
