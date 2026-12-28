@@ -352,24 +352,34 @@ def test_optional_text_flags_reach_the_checkpoint(tmp_path):
     assert checkpoint["next_step"] == "continue"
 
 
-# --- Issue #1279 slice 1: the orchestrator snippet names a concrete trigger ----
+# --- Issue #1279 slice 1 / #1743: checkpoint writer is concrete and automatic ----
 
 
 def test_orchestrator_snippet_documents_barrier_trigger():
-    """The snippet must invoke the writer concretely and name the responsibility.
+    """The snippet names the real automatic writer and keeps the CLI as standing path.
 
-    Issue #1279: the old text only said "written by the --checkpoint
-    production mode" (and "if the runtime calls ..."), so no caller existed.
-    The snippet now carries the exact CLI form and an explicit
-    runtime-responsibility statement instead of a conditional.
+    Issue #1279 required a concrete, non-conditional writer. Issue #1743 makes
+    that writer the subagent-checkpoint hook (PostToolUse+SubagentStop) calling
+    record_checkpoint()/the --checkpoint store path, so the orchestrator no
+    longer has manual BARRIER/CLI write instructions.
     """
     snippet = (
         _REPO_ROOT / "snippets" / "orchestrator" / "checkpointing.md"
     ).read_text(encoding="utf-8")
 
-    assert "BARRIER" in snippet
+    # Automatic hook writer is the primary path.
+    assert "subagent-checkpoint" in snippet
+    assert "PostToolUse" in snippet
+    assert "SubagentStop" in snippet
+    assert "record_checkpoint()" in snippet
+    assert "does not write checkpoints manually" in snippet
+
+    # Standing production CLI remains documented.
     assert "python3 scripts/sync.py --checkpoint" in snippet
     for flag in ("--session-id", "--task", "--agent", "--status"):
         assert flag in snippet
-    assert "no shell tool" in snippet  # responsibility is explicit
+
+    # Old contradictory/manual instructions are gone.
+    assert "Checkpoint after >5 steps" not in snippet
+    assert "Exactly two writers" not in snippet
     assert "if the runtime calls" not in snippet
