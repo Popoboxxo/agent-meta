@@ -66,10 +66,10 @@ pipeline_stages:
 - Create: `tests/test_template_slimming_equivalence.py` — B2a/B2b-Äquivalenz gegen die Golden-Baseline.
 - Create: `tests/test_snippet_copy_contract.py` — `*_SNIPPETS_PATH`-Kopiervertrag (B3).
 - Create: `tests/fixtures/slimming-golden/README.md` + `tests/fixtures/slimming-golden/<role>.md` — committed Golden-Baseline (nach Block A, vor Block B).
-- Create: `docs/plans/2026-09-19-dynamic-routing-template-slimming-worktree-preflight.md` — Dirty-Tree-Inventar.
+- Create: `docs/plans/archive/2026-09-19-dynamic-routing-template-slimming-worktree-preflight.md` — Dirty-Tree-Inventar.
 - Create: `docs/plans/2026-09-19-dynamic-routing-template-slimming-snippet-preflight.md` — RVW-20-Pre-Flight-Audit.
 - Create: `docs/plans/2026-09-19-dynamic-routing-template-slimming-diff-manifest.md` — B2b-Diff-Manifest der normalisierten Near-Duplikate.
-- Create: `docs/plans/2026-09-19-dynamic-routing-template-slimming-verification.md` — Abschluss-Verifikationsreport.
+- Create: `docs/plans/archive/2026-09-19-dynamic-routing-template-slimming-verification.md` — Abschluss-Verifikationsreport.
 
 ### Geänderte Dateien
 
@@ -105,7 +105,7 @@ pipeline_stages:
 ### Task 1: Working-Tree-Isolation-Gate
 
 **Files:**
-- Create: docs/plans/2026-09-19-dynamic-routing-template-slimming-worktree-preflight.md
+- Create: docs/plans/archive/2026-09-19-dynamic-routing-template-slimming-worktree-preflight.md
 
 **Interfaces:** Produces: Inventar der dirty Dateien + Zuordnung "gehört zu diesem Vorhaben ja/nein" + Liste der Plan-Ziel-Dateien, die bereits fremd-dirty sind. Consumes: `.meta-config/project.yaml` (Branch-/Rollen-Kontext) und die Git-Arbeitsbaum-Sicht.
 **Agent:** git
@@ -522,7 +522,7 @@ pipeline_stages:
 ### Task 17: Vollständiges Verifikations-Gate
 
 **Files:**
-- Create: docs/plans/2026-09-19-dynamic-routing-template-slimming-verification.md
+- Create: docs/plans/archive/2026-09-19-dynamic-routing-template-slimming-verification.md
 
 **Interfaces:** Produces: Abschlussreport mit Befehlsnachweisen zu `python3 scripts/sync.py --validate --dry-run` und zur vollständigen bestehenden Test-Suite, dem Äquivalenz-Gate und dem Capability-Unchanged-Nachweis (A7). Consumes: alle Tasks.
 **Agent:** validator

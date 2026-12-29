@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- **`/doc-index` check-and-repair workflow (#1797):** new generic slash command and `doc-index-check.py --fix [--write]` repair mode (missing INDEX rows, stale directory/aggregate counts, stale Stand line; `--fix` is a dry-run unless `--write` is given). New WARNING checks `doc-index.archive-candidate` (terminal plans still directly under `docs/plans/`; archive moves are suggestion-only, no auto-archive) and `doc-index.stale-stand`, plus stale indexed heading count detection.
+
 ## [2.0.0-beta.21] - 2026-12-28
 
 ### Added

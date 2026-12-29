@@ -156,7 +156,7 @@ analyze-logs.md
 - Commands die in dieser Liste stehen aber nicht mehr in den Quellen existieren → werden gelöscht
 - Commands, deren `requires_roles` nicht vollständig aktiv sind → werden nicht generiert bzw. gelöscht
 - Commands die **nicht** in dieser Liste stehen (projekt-eigen) → werden nie angefasst, außer bei Namenskollision (Überschreiben mit Sicherung)
-- Der deklarierte Indexname ist zugleich der Ownership-Vertrag der Drift-Erkennung: `generated_file_drift` liest für das Command-Verzeichnis genau diesen Index (`.agent-meta-commands-managed`) und zusätzlich den Basis-Index `.agent-meta-managed`; für jeden Eintrag entsteht ein Key in `.meta-config/generated-file-hashes.json`. Bei Continue sind das 25 Command-Renders zusätzlich zu den Rollen-Prompts im selben Verzeichnis (#1486).
+- Der deklarierte Indexname ist zugleich der Ownership-Vertrag der Drift-Erkennung: `generated_file_drift` liest für das Command-Verzeichnis genau diesen Index (`.agent-meta-commands-managed`) und zusätzlich den Basis-Index `.agent-meta-managed`; für jeden Eintrag entsteht ein Key in `.meta-config/generated-file-hashes.json`. Bei Continue sind das 26 Command-Renders zusätzlich zu den Rollen-Prompts im selben Verzeichnis (#1486).
 
 ---
 
@@ -195,6 +195,7 @@ Aufruf: `/project:doc-now src/api` → delegiert mit dem Argument `src/api` an d
 | `/project:commit` | Änderungen stagen und Conventional Commit mit Nachrichtenvorschlag erstellen |
 | `/project:consistency-check` | Agent-Templates, Commands und Querverweise auf Konsistenz prüfen (Versionen, Anker, Platzhalter, Cross-Refs) |
 | `/project:diagnose` | Health-Check des agent-meta-Setups — Versionen, generierte Dateien, Isolation, gitignore |
+| `/project:doc-index` | `docs/INDEX.md` prüfen und reparieren (`--fix [--write]`), Archiv-Kandidaten auditieren |
 | `/project:doc-now` | Documenter-Agent aktualisiert CODEBASE_OVERVIEW.md sofort |
 | `/project:feedback` | Bug, Feature-Wunsch oder Verbesserung als standardisiertes GitHub-Issue melden |
 | `/project:handoff` | Arbeitszustand read-only in einen kopierbaren, wiederaufnehmbaren Handoff-Prompt serialisieren |

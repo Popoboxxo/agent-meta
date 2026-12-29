@@ -3,7 +3,7 @@
 - **Status:** Accepted (Phase 0 implementiert und abgenommen; **Phase 1 / Plugin-Tier für die Opencode-v2-Surface geliefert (C3); seit P6 grün (2026-12-16) `MODE=enforce`/`STRICT=true`**; v1 bleibt `permission`)
 - **Spec:** [`../specs/2026-09-13-opencode-runtime-gate-design.md`](../specs/2026-09-13-opencode-runtime-gate-design.md)
   (`spec-id: SPEC-OPENCODE-RUNTIME-GATE-2026-09-13`, Status APPROVED)
-- **Plan:** [`../plans/2026-09-13-opencode-runtime-gate.md`](../plans/2026-09-13-opencode-runtime-gate.md)
+- **Plan:** [`../plans/archive/2026-09-13-opencode-runtime-gate.md`](../plans/archive/2026-09-13-opencode-runtime-gate.md)
 - **Gap-Kontext:** [`../process-capability-gaps.md`](../process-capability-gaps.md)
 - **Betroffener Bereich:** Rules-/Context-Rendering, Consistency-Check, Permission-Merge
 - **Nicht in diesem Dokument:** Implementierung, Provider-Logik (`if provider == …`), Rollen-Routen, Modellnamen
