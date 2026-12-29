@@ -315,9 +315,9 @@ def test_generic_writer_target_stays_outside_the_managed_plugin_tree():
 
 
 def test_null_context_file_does_not_render_none(tmp_path: Path):
-    """F3 end-to-end: ``CONTEXT_FILE`` came from ``pc.get(key, default)``, so a
-    present-but-null value (Hermes declares ``context_file: null``) returned
-    ``None`` and rendered ``wc -l None`` into every ``{{CONTEXT_FILE}}`` site."""
+    """F3 (adjusted for #1701): Hermes context_file is AGENTS.md (not null).
+    Guard meaning: rendered agent must not contain the literal 'None' and must
+    reference the declared context file name."""
     project = tmp_path / "project"
     project.mkdir()
     _write_project(project, providers=["Hermes"], roles=["agent-meta-manager"])
@@ -328,8 +328,8 @@ def test_null_context_file_does_not_render_none(tmp_path: Path):
     rendered = (project / _HERMES_AGENTS_DIR / "agent-meta-manager.md").read_text(
         encoding="utf-8",
     )
-    assert "None" not in rendered, "a null context_file must not render as None"
-    assert "HERMES.md" in rendered, "the provider-neutral fallback name is rendered"
+    assert "None" not in rendered, "context_file must not render as literal None"
+    assert "AGENTS.md" in rendered, "declared Hermes context file is rendered"
 
 
 # ---------------------------------------------------------------------------

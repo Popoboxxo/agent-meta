@@ -1418,10 +1418,13 @@ providers:
     surface-version: "v1"
     agent-discovery: false
     model-format: "{model}"
-    # No repo context file: Hermes reads its profile config, never a
-    # project-level instructions file. `null` keeps the sync from inventing one
-    # and is the honest state of the surface (UNVERIFIED below). [R-O19]
-    context_file: null
+    # Hermes reads AGENTS.md as project context (like other AGENTS.md providers).
+    # Runtime read is unmeasured (surface_verified_state.context_file stays
+    # UNVERIFIED, R-O19); the sync still renders the managed block into AGENTS.md.
+    context_file: AGENTS.md
+    context_template: templates/configs/AGENTS.project-template.md
+    # Conservative: no verified Hermes-side personal agents file (R-O19).
+    personal_agents_file: false
     # Shared viz checkpoint dir (all providers): the sync writes the same
     # `.meta-viz/` checkpoints regardless of the harness. Not a Hermes-owned
     # path, but the registry declares it for every provider so the
@@ -1434,7 +1437,10 @@ providers:
     has_hooks: false
     has_commands: false
     has_settings: false
-    capabilities: []
+    capabilities:
+    - skills
+    - context-embedded-rules
+    skills_dir: .hermes/skills
     # Q29 mandatory keys are declared ONCE, in the capability entry below
     # (IC-09 contract: rules_read_channels, roster_in_harness,
     # surface_verified_state). They are deliberately NOT duplicated here: the

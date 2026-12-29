@@ -193,18 +193,19 @@ def test_provider_no_optional_surfaces():
     assert entry["has_hooks"] is False
     assert entry["has_commands"] is False
     assert entry["has_settings"] is False
-    assert entry["capabilities"] == []
+    assert entry["capabilities"] == ["skills", "context-embedded-rules"]
 
 
-def test_provider_has_no_repo_context_file():
-    """Hermes reads its profile config, not a repo context file.
+def test_provider_repo_context_file_contract():
+    """Hermes reads AGENTS.md as project context (#1701).
 
-    ``context_file: null`` is the honest declaration (extended
-    provider-entry schema); the sync writes none and the surface stays
-    UNVERIFIED. The Q29/IC-09 keys live in the capability entry (single
-    source) -- see the comment in config/ai-providers.yaml.
+    Runtime read is unmeasured (surface_verified_state.context_file stays
+    UNVERIFIED, R-O19), but the sync must target AGENTS.md (not null).
     """
-    assert _hermes_provider()["context_file"] is None
+    entry = _hermes_provider()
+    assert entry["context_file"] == "AGENTS.md"
+    assert entry["context_template"] == "templates/configs/AGENTS.project-template.md"
+    assert entry["personal_agents_file"] is False
 
 
 def test_q29_keys_are_declared_in_the_capability_entry():
@@ -234,7 +235,7 @@ def test_q29_keys_are_declared_in_the_capability_entry():
 
 def test_provider_wide_capabilities():
     caps = _hermes_caps()
-    assert caps["skills"] is False
+    assert caps["skills"] is True
     assert caps["artifact-validation"] is True
     assert caps["artifact-validation-reason"] is None
     assert caps["mcp-remote-transport"] == "url"

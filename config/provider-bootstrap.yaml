@@ -127,4 +127,4 @@ bootstrap:
     marker_id: "Hermes"
     context_file: null
     instructions_mode: "static"
-    description: "Registrierung über Plugin-Laden und register(ctx) (quelltext-belegt [Q]; Runtime-Verhalten [R-O19]) — kein Session-Bootstrap-Generator, kein Repo-Kontextfile."
+    description: "Registrierung über Plugin-Laden und register(ctx) (quelltext-belegt [Q]; Runtime-Verhalten [R-O19]) — kein Session-Bootstrap-Generator; Repo-Kontextfile ist AGENTS.md."
