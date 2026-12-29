@@ -2,7 +2,7 @@
 
 Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-plan-workflow` (`.meta-config/project.yaml`, Schlüssel `fallback-index`).
 
-- Stand: 2026-12-24 — 673 Dateien unter `docs/`, davon 580 Markdown-Dateien (Zuwachs seit 2026-12-17: +7 Markdown, +33 Rohlogs).
+- Stand: 2026-12-29 — 716 Dateien unter `docs/`, davon 619 Markdown-Dateien.
 - Pflege: neue Datei unter `docs/` -> hier eintragen. Titel, Status und Datum nur aus dem Dateikopf übernehmen; fehlender Status = „—“.
 - Weitere Übersichten: [plans/README.md](plans/README.md), [concepts/archive/README.md](concepts/archive/README.md).
 - `knowledge/wiki/index.md` ist ein separater (Wiki-)Index und hier nicht enthalten.
@@ -24,7 +24,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [spec-plan-workflow-coverage.md](spec-plan-workflow-coverage.md) | Spec/Plan-Workflow — Coverage-Matrix | — | — |
 | [test-validation-checklist.md](test-validation-checklist.md) | Test Validation Checklist — SE Framework Extensions | — | — |
 
-## analysis (43)
+## analysis (47)
 
 | Datei | Titel | Status | Datum |
 |---|---|---|---|
@@ -86,7 +86,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [analysis/runbooks/antigravity-runtime-probe.md](analysis/runbooks/antigravity-runtime-probe.md) | Antigravity-Runtime-Runbook — Restgates für einen Hermes-Host (#1432, #860) | WIP — Runbook vollständig; Gates R-1…R-7 auf keinem Host ausgeführt | 2026-12-21 |
 | [analysis/runbooks/hermes-o19-runtime-probe.md](analysis/runbooks/hermes-o19-runtime-probe.md) | Hermes-O19-Runtime-Probe — Runbook (P1–P8, Evidenzpfad, Gate-2-Abnahme) | AUSGEFÜHRT (2026-12-21) — Lauf Hermes 1.0.6, Evidenz `TEILWEISE`/W0b-Freigabe ja | 2026-12-21 |
 
-## plans (147)
+## plans (153)
 
 ### 2026-12
 
@@ -140,6 +140,8 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [plans/2026-12-28-fleet-host-connector-decisions.md](plans/2026-12-28-fleet-host-connector-decisions.md) | Fleet Host-Connector / Multi-Host Bridge — Entscheidungsstand v0.3 | Detail-Entscheidungen komplett | 2026-12-28 |
 | [plans/2026-12-28-fleet-host-connector-plan.md](plans/2026-12-28-fleet-host-connector-plan.md) | Umsetzungsplan — Fleet Host-Connector / Multi-Host Hub (v1.0) | DRAFT (Review) | 2026-12-28 |
 | [plans/2026-12-28-hermes-plugin-hardening-demo-plan.md](plans/2026-12-28-hermes-plugin-hardening-demo-plan.md) | Umsetzungsplan — Hermes-Plugin-Härtung & repo-gebundene agent-meta-Abarbeitung (v0.1 draft) | DRAFT (Review) | 2026-12-28 |
+| [plans/2026-12-29-hermes-repo-scoped-activation-plan.md](plans/2026-12-29-hermes-repo-scoped-activation-plan.md) | Hermes repo-scoped agent-meta activation — Umsetzungsplan / implementation plan | Draft for review (docs-only) | 2026-12-29 |
+| [plans/2026-12-29-model-inherit-scope-plan.md](plans/2026-12-29-model-inherit-scope-plan.md) | model-inherit-main-chat Scope (off\|all\|orchestrator) Implementation Plan | geplant | 2026-12-29 |
 
 ### 2026-09
 
@@ -264,7 +266,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [plans/issue-540-baseline.md](plans/issue-540-baseline.md) | Issue #540 — Context-Baseline (Phase A2) | — | — |
 | [plans/issue-540-context-compression.md](plans/issue-540-context-compression.md) | Implementation Plan: #540 Context-File-Overhead Compression | — | — |
 
-## specs (156)
+## specs (163)
 
 ### 2026-12
 
@@ -320,6 +322,8 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [specs/2026-12-26-local-model-routing-design.md](specs/2026-12-26-local-model-routing-design.md) | Local Model Routing — Design | Entwurf | 2026-12-26 |
 | [specs/2026-12-26-local-model-routing-spec.md](specs/2026-12-26-local-model-routing-spec.md) | Local Model Routing — Spec | Entwurf | 2026-12-26 |
 | [specs/2026-12-27-model-catalog-deprecated-commandcode-plan.md](specs/2026-12-27-model-catalog-deprecated-commandcode-plan.md) | Spec + Umsetzungsplan: models.dev `deprecated` filtern + Modellquellen vereinheitlichen (Admin-UI, Fleet-Server-UI, Discovery) | Implemented on branch (local, unpushed) | 2026-12-27 |
+| [specs/2026-12-29-hermes-repo-scoped-activation-spec.md](specs/2026-12-29-hermes-repo-scoped-activation-spec.md) | Hermes repo-scoped agent-meta activation — trust boundaries, three-layer runtime model, and repo-aware operation | Draft for review (docs-only) | 2026-12-29 |
+| [specs/2026-12-29-model-inherit-scope-spec.md](specs/2026-12-29-model-inherit-scope-spec.md) | model-inherit-main-chat Scope (off\|all\|orchestrator) — Spec | APPROVED (2026-12-29) | 2026-12-29 |
 
 ### 2026-09
 
@@ -513,6 +517,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [reviews/concept-review-complexity-tier-routing-2026-12-15.md](reviews/concept-review-complexity-tier-routing-2026-12-15.md) | Spec Review — Complexity Tier Routing (`2026-12-15-complexity-tier-routing-spec.md`) | APPROVE | 2026-12-15 |
 | [reviews/2026-12-17-family-layer-877-review.md](reviews/2026-12-17-family-layer-877-review.md) | Concept Review — Domain-Cluster und Familien-Layer (#877) (`2026-12-14-domain-clusters-and-family-layer-877-concept.md`) | CHANGES_REQUESTED | 2026-12-17 |
 | [reviews/2026-12-17-family-layer-877-review-round2.md](reviews/2026-12-17-family-layer-877-review-round2.md) | Concept Review — Domain-Cluster und Familien-Layer (#877) — Runde 2 (`2026-12-14-domain-clusters-and-family-layer-877-concept.md`, Rev. 2) | APPROVED | 2026-12-17 |
+| [reviews/2026-12-29-model-inherit-scope-spec-review.md](reviews/2026-12-29-model-inherit-scope-spec-review.md) | Concept Review: model-inherit-main-chat Scope (orchestrator-only) | — | 2026-12-29 |
 
 ## guides (36)
 
