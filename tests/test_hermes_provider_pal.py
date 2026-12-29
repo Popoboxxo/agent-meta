@@ -193,7 +193,7 @@ def test_provider_no_optional_surfaces():
     assert entry["has_hooks"] is False
     assert entry["has_commands"] is False
     assert entry["has_settings"] is False
-    assert entry["capabilities"] == ["skills", "context-embedded-rules"]
+    assert entry["capabilities"] == ["skills"]
 
 
 def test_provider_repo_context_file_contract():

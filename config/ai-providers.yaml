@@ -1439,7 +1439,6 @@ providers:
     has_settings: false
     capabilities:
     - skills
-    - context-embedded-rules
     skills_dir: .hermes/skills
     # Q29 mandatory keys are declared ONCE, in the capability entry below
     # (IC-09 contract: rules_read_channels, roster_in_harness,

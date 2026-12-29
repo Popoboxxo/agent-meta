@@ -86,7 +86,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [analysis/runbooks/antigravity-runtime-probe.md](analysis/runbooks/antigravity-runtime-probe.md) | Antigravity-Runtime-Runbook — Restgates für einen Hermes-Host (#1432, #860) | WIP — Runbook vollständig; Gates R-1…R-7 auf keinem Host ausgeführt | 2026-12-21 |
 | [analysis/runbooks/hermes-o19-runtime-probe.md](analysis/runbooks/hermes-o19-runtime-probe.md) | Hermes-O19-Runtime-Probe — Runbook (P1–P8, Evidenzpfad, Gate-2-Abnahme) | AUSGEFÜHRT (2026-12-21) — Lauf Hermes 1.0.6, Evidenz `TEILWEISE`/W0b-Freigabe ja | 2026-12-21 |
 
-## plans (146)
+## plans (147)
 
 ### 2026-12
 
@@ -139,6 +139,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [plans/2026-12-26-local-model-routing-plan.md](plans/2026-12-26-local-model-routing-plan.md) | Local Model Routing Implementation Plan | APPROVED (2026-12-26) | 2026-12-26 |
 | [plans/2026-12-28-fleet-host-connector-decisions.md](plans/2026-12-28-fleet-host-connector-decisions.md) | Fleet Host-Connector / Multi-Host Bridge — Entscheidungsstand v0.3 | Detail-Entscheidungen komplett | 2026-12-28 |
 | [plans/2026-12-28-fleet-host-connector-plan.md](plans/2026-12-28-fleet-host-connector-plan.md) | Umsetzungsplan — Fleet Host-Connector / Multi-Host Hub (v1.0) | DRAFT (Review) | 2026-12-28 |
+| [plans/2026-12-28-hermes-plugin-hardening-demo-plan.md](plans/2026-12-28-hermes-plugin-hardening-demo-plan.md) | Umsetzungsplan — Hermes-Plugin-Härtung & repo-gebundene agent-meta-Abarbeitung (v0.1 draft) | DRAFT (Review) | 2026-12-28 |
 
 ### 2026-09
 
@@ -263,7 +264,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [plans/issue-540-baseline.md](plans/issue-540-baseline.md) | Issue #540 — Context-Baseline (Phase A2) | — | — |
 | [plans/issue-540-context-compression.md](plans/issue-540-context-compression.md) | Implementation Plan: #540 Context-File-Overhead Compression | — | — |
 
-## specs (155)
+## specs (156)
 
 ### 2026-12
 
@@ -443,6 +444,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [specs/2026-12-07-viz-event-source-spec.md](specs/2026-12-07-viz-event-source-spec.md) | Viz Event Source (`viz.event_source`) — Spec | APPROVED (2026-12-07) | 2026-12-07 |
 | [specs/2026-12-07-viz-event-writers-spec.md](specs/2026-12-07-viz-event-writers-spec.md) | Viz Event Writers: ein Writer, Lock-Verfall, Legacy-Rotation (#1267) | APPROVED (2026-12-07) | 2026-12-07 |
 | [specs/2026-12-28-fleet-host-connector-spec.md](specs/2026-12-28-fleet-host-connector-spec.md) | Fleet Host-Connector & Multi-Host Hub — Specification (draft v1.0) | DRAFT (Review) | 2026-12-28 |
+| [specs/2026-12-28-hermes-plugin-hardening-demo-spec.md](specs/2026-12-28-hermes-plugin-hardening-demo-spec.md) | Hermes-Plugin-Härtung & repo-gebundene agent-meta-Abarbeitung — Specification (draft v0.1) | DRAFT (Review) | 2026-12-28 |
 
 ### ohne Datum
 

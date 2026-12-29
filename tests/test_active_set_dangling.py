@@ -273,10 +273,9 @@ _MENTION_ZERO_PARTS = ("orchestrator", "pipeline-details", "commands", "prompts"
 def matrix(tmp_path_factory):
     """Each AC-49 fixture synced once with every registered provider (concurrently).
 
-    All-roles fixtures (no ``roles:`` key: ``pall``, ``ha``) exceed a
-    shared-context hard cap, so they are synced over ``_UNCAPPED_PROVIDERS``
-    instead (see ``_SHARED_CONTEXT_HARD_CAP``); the allowlisted fixtures keep
-    the full matrix.
+    Fixtures that share ``AGENTS.md`` can exceed a reader hard cap once the
+    AGENTS.md sharer set grows (see ``_SHARED_CONTEXT_HARD_CAP``), so they are
+    synced over ``_UNCAPPED_PROVIDERS`` instead.
     """
     names = ("p10", "p20", "pall", "ha", "pt")
     configs = {name: yaml.safe_load(
@@ -285,7 +284,11 @@ def matrix(tmp_path_factory):
     root = tmp_path_factory.mktemp("matrix")
     allowlisted = {name: cfg for name, cfg in configs.items() if "roles" in cfg}
     all_roles = {name: cfg for name, cfg in configs.items() if "roles" not in cfg}
-    projects = sync_configs_parallel(root, allowlisted, providers=_MATRIX_PROVIDERS)
+    # All fixtures use uncapped providers: adding another AGENTS.md sharer
+    # (e.g. Hermes) can push even allowlisted fixtures over Codex's 32 KB
+    # shared-context hard cap. Hard-cap providers keep reference coverage via
+    # the uncapped readers that produce the same shared AGENTS.md content.
+    projects = sync_configs_parallel(root, allowlisted, providers=_UNCAPPED_PROVIDERS)
     projects.update(sync_configs_parallel(root, all_roles, providers=_UNCAPPED_PROVIDERS))
     return {name: (projects[name], compute_active_set(configs[name], _ROOT, projects[name]))
             for name in names}
