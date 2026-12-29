@@ -1362,3 +1362,81 @@ def test_catalog_has_no_unknown_connection_keys():
         if unknown_connection_keys(server.get("connection"))
     }
     assert offenders == {}
+
+
+def test_generate_mcp_artifacts_resolves_agent_meta_root_without_secret_warning(tmp_path):
+    """Issue #1709: repo-owned stdio script path must resolve to the agent-meta
+    root (submodule consumer scenario) and must not be treated as a secret."""
+    agent_meta_root = tmp_path / "project" / ".agent-meta"
+    project_root = tmp_path / "project"
+    _write_plugin_catalog(agent_meta_root, {
+        "viz-logger": {
+            "description": "viz",
+            "origin-type": "repo-owned-process",
+            "availability-probe": "file-exists",
+            "probe-path": "{{AGENT_META_ROOT}}/scripts/viz-logger.py",
+            "connection": {
+                "type": "stdio",
+                "command": "python3",
+                "args": ["{{AGENT_META_ROOT}}/scripts/viz-logger.py", "--mcp"],
+            },
+            "secrets": [],
+        },
+    })
+    config = {"mcp-servers": ["viz-logger"], "platforms": []}
+    provider_config = {"Claude": {"has_rules": True}}
+    log = SyncLog()
+
+    generate_mcp_artifacts(
+        agent_meta_root, project_root, config, provider_config, log,
+        dry_run=False, provider="Claude",
+    )
+
+    rule = project_root / ".claude" / "rules" / "mcp-viz-logger.md"
+    text = rule.read_text(encoding="utf-8")
+    assert ".agent-meta/scripts/viz-logger.py --mcp" in text
+    assert "{{AGENT_META_ROOT}}" not in text
+    assert "${AGENT_META_ROOT}" not in text
+    assert not any("AGENT_META_ROOT" in w for w in log.warnings)
+
+
+def test_generate_provider_configs_resolves_agent_meta_root_for_repo_owned_submodule(tmp_path):
+    """Issue #1709: provider config must resolve repo-owned script path relative
+    to project root in a submodule consumer scenario."""
+    agent_meta_root = tmp_path / "project" / ".agent-meta"
+    project_root = tmp_path / "project"
+    _write_plugin_catalog(agent_meta_root, {
+        "viz-logger": {
+            "description": "viz",
+            "origin-type": "repo-owned-process",
+            "availability-probe": "file-exists",
+            "probe-path": "{{AGENT_META_ROOT}}/scripts/viz-logger.py",
+            "connection": {
+                "type": "stdio",
+                "command": "python3",
+                "args": ["{{AGENT_META_ROOT}}/scripts/viz-logger.py", "--mcp"],
+            },
+            "secrets": [],
+        },
+    })
+    config = {"mcp-servers": ["viz-logger"], "platforms": []}
+    provider_config = {
+        "Claude": {
+            "mcp-config": {
+                "committed-file": ".mcp.json",
+                "format": "claude-settings",
+            }
+        }
+    }
+    log = SyncLog()
+
+    generate_provider_configs(
+        agent_meta_root, project_root, config, provider_config, log,
+        dry_run=False, provider="Claude",
+    )
+
+    written = json.loads((project_root / ".mcp.json").read_text(encoding="utf-8"))
+    entry = written["mcpServers"]["viz-logger"]
+    assert entry["command"] == "python3"
+    assert entry["args"] == [".agent-meta/scripts/viz-logger.py", "--mcp"]
+    assert not any("AGENT_META_ROOT" in w for w in log.warnings)

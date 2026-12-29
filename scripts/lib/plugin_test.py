@@ -15,9 +15,17 @@ import subprocess
 import threading
 import time
 import urllib.request
+from pathlib import Path
 
 _SECRET_RE = re.compile(r"\{\{(\w+)\}\}")
 _TIMEOUT = 8
+_AGENT_META_ROOT = Path(__file__).resolve().parents[2]
+
+
+def _resolve_internal_placeholders(text: str, agent_meta_root: Path | None = None) -> str:
+    """Resolve non-secret built-in placeholders used by repo-owned plugins."""
+    root = _AGENT_META_ROOT if agent_meta_root is None else Path(agent_meta_root)
+    return text.replace("{{AGENT_META_ROOT}}", root.as_posix())
 
 
 def _resolve_secrets(text: str, secrets: dict) -> str:
@@ -171,15 +179,29 @@ def run_plugin_test(plugin_id: str, plugin_def: dict, secrets: dict | None = Non
         return _result("PASS" if ok else "FAIL", msg, started)
 
     if origin in ("local-process", "repo-owned-process"):
-        command = conn.get("command", "")
+        command = _resolve_internal_placeholders(str(conn.get("command", "")))
+        args = [_resolve_internal_placeholders(str(a)) for a in (conn.get("args") or [])]
         # Same reasoning as local-binary above: pass the resolved path on to
         # the handshake, not the raw command string.
         resolved_command = shutil.which(command) if command else None
         if command and resolved_command is None:
             return _result("UNAVAILABLE", f"command '{command}' not installed locally", started)
-        env = {_resolve_secrets(k, secrets): _resolve_secrets(str(v), secrets)
-               for k, v in (conn.get("env") or {}).items()}
-        ok, msg = _mcp_initialize_handshake(resolved_command or command, conn.get("args", []), env)
+        if origin == "repo-owned-process":
+            script_args = [a for a in args if a.endswith(".py")]
+            for script_arg in script_args:
+                if not Path(script_arg).exists():
+                    return _result(
+                        "UNAVAILABLE",
+                        f"repo-owned script '{script_arg}' not found locally",
+                        started,
+                    )
+        env = {
+            _resolve_secrets(_resolve_internal_placeholders(str(k)), secrets): _resolve_secrets(
+                _resolve_internal_placeholders(str(v)), secrets
+            )
+            for k, v in (conn.get("env") or {}).items()
+        }
+        ok, msg = _mcp_initialize_handshake(resolved_command or command, args, env)
         return _result("PASS" if ok else "FAIL", msg, started)
 
     if origin == "remote-saas":

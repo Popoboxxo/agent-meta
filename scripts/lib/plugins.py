@@ -75,7 +75,16 @@ def resolve_plugin_compact(global_compact: bool, pcs: list[dict]) -> bool:
     return global_compact and all(provider_has_lazy_channel(pc) for pc in pcs)
 
 
-def probe_plugin_availability(plugin_def: dict) -> bool:
+def _resolve_probe_path(value: str, *, agent_meta_root: Path | None = None) -> str:
+    """Resolve internal placeholders in probe paths.
+
+    Probe runs inside agent-meta code, so the default root is this checkout.
+    """
+    root = Path(__file__).resolve().parents[2] if agent_meta_root is None else Path(agent_meta_root)
+    return str(value).replace("{{AGENT_META_ROOT}}", root.as_posix())
+
+
+def probe_plugin_availability(plugin_def: dict, *, agent_meta_root: Path | None = None) -> bool:
     """Cheap, side-effect-free reachability check for the sync-time hint
     (Layer 3). Never spawns a long-lived process or sends auth."""
     probe = plugin_def.get("availability-probe", "none")
@@ -105,6 +114,17 @@ def probe_plugin_availability(plugin_def: dict) -> bool:
                 return True
         except Exception:  # noqa: BLE001 - any failure means "not reachable"
             return False
+    if probe in ("file-exists", "path-exists"):
+        probe_path = plugin_def.get("probe-path") or plugin_def.get("probe_path")
+        if not probe_path:
+            # Fallback: first stdio arg that looks like a script path.
+            conn = plugin_def.get("connection", {}) or {}
+            args = conn.get("args") or []
+            probe_path = next((a for a in args if isinstance(a, str) and a.endswith(".py")), "")
+        if not probe_path:
+            return False
+        resolved = _resolve_probe_path(str(probe_path), agent_meta_root=agent_meta_root)
+        return Path(resolved).exists()
     return False
 
 
@@ -118,7 +138,7 @@ def _probe_inactive_plugins(agent_meta_root: Path, project_root: Path, config: d
     for pid, pdef in catalog.items():
         if pid in active:
             continue
-        if probe_plugin_availability(pdef):
+        if probe_plugin_availability(pdef, agent_meta_root=agent_meta_root):
             lines.append(f"  [HINWEIS] Plugin '{pid}' lokal verfügbar, aber nicht aktiviert "
                          f"(--test-plugin {pid} zum Prüfen).")
     return lines

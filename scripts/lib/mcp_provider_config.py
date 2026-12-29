@@ -27,6 +27,7 @@ Public interface:
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 from pathlib import Path
@@ -106,6 +107,67 @@ _SUBST_BY_FORMAT = {
     "opencode-json-v2": _subst_opencode,
     "vscode-settings": _subst_vscode,
 }
+
+# ---------------------------------------------------------------------------
+# Built-in connection placeholders resolved by agent-meta at sync/probe time.
+# These are NOT secrets: do not warn as undefined, do not require in
+# secrets.local.yaml, and do not treat as ${ENV} placeholders.
+INTERNAL_CONNECTION_VARS = frozenset({"AGENT_META_ROOT"})
+
+
+def resolve_internal_connection_placeholders(
+    value,
+    *,
+    agent_meta_root: Path | str | None = None,
+    project_root: Path | str | None = None,
+):
+    """Resolve built-in non-secret connection placeholders.
+
+    Currently supports ``{{AGENT_META_ROOT}}``. The resolved value is the
+    agent-meta root path relative to *project_root* when possible (stable for
+    consumer projects where agent-meta is a submodule), otherwise the absolute
+    path. Other ``{{...}}`` placeholders are left untouched.
+    """
+    if not isinstance(agent_meta_root, Path) and agent_meta_root is not None:
+        agent_meta_root = Path(agent_meta_root)
+    if not isinstance(project_root, Path) and project_root is not None:
+        project_root = Path(project_root)
+
+    def _root_value() -> str:
+        if agent_meta_root is None:
+            return "{{AGENT_META_ROOT}}"
+        root = Path(agent_meta_root)
+        if project_root is not None:
+            try:
+                root = Path(os.path.relpath(str(agent_meta_root), str(project_root)))
+            except ValueError:
+                # Different drives on Windows etc. — fall back to absolute.
+                root = Path(agent_meta_root)
+        return root.as_posix()
+
+    def _replace_one(s: str) -> str:
+        if "{{AGENT_META_ROOT}}" not in s:
+            return s
+        return s.replace("{{AGENT_META_ROOT}}", _root_value())
+
+    if isinstance(value, str):
+        return _replace_one(value)
+    if isinstance(value, dict):
+        return {
+            k: resolve_internal_connection_placeholders(
+                v, agent_meta_root=agent_meta_root, project_root=project_root
+            )
+            for k, v in value.items()
+        }
+    if isinstance(value, list):
+        return [
+            resolve_internal_connection_placeholders(
+                v, agent_meta_root=agent_meta_root, project_root=project_root
+            )
+            for v in value
+        ]
+    return value
+
 
 # ---------------------------------------------------------------------------
 # Deprecated-secret canonicalisation (SPEC-REQOGNILOOM-ACTIVATION-2026-12-07,
@@ -574,6 +636,8 @@ def _build_mcp_entries(
     mcp_entry: dict | None = None,
     skip_decisions: Mapping[str, object] | None = None,
     capabilities: dict | None = None,
+    agent_meta_root: Path | str | None = None,
+    project_root: Path | str | None = None,
 ) -> dict:
     """Build a {server_name: config_dict} map for insertion into provider configs.
 
@@ -604,6 +668,11 @@ def _build_mcp_entries(
             # IC-9: canonicalise legacy placeholders before substitution so the
             # emitted artifact references the canonical variable only.
             conn = _canonicalize_placeholders(conn, aliases)
+        conn = resolve_internal_connection_placeholders(
+            conn,
+            agent_meta_root=agent_meta_root,
+            project_root=project_root,
+        )
         entries[server_name] = _build_connection_entry(
             conn, secrets, fmt, resolve_interpreter=resolve_interpreter,
             mcp_entry=mcp_entry, capabilities=capabilities,
@@ -1161,6 +1230,8 @@ def generate_provider_configs(
         mcp_entry=mcp_entry,
         skip_decisions=skip_decisions,
         capabilities=capabilities,
+        agent_meta_root=agent_meta_root,
+        project_root=project_root,
     )
     # Local/secrets outputs are gitignored by contract, so the host-local
     # interpreter fallback is safe there (#1080/D17). The committed file above
@@ -1177,6 +1248,8 @@ def generate_provider_configs(
             mcp_entry=mcp_entry,
             skip_decisions=skip_decisions,
             capabilities=capabilities,
+            agent_meta_root=agent_meta_root,
+            project_root=project_root,
         )
         if secrets
         else {}

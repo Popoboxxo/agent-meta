@@ -61,7 +61,14 @@ _SECRETS_TEMPLATE_LOCK = threading.Lock()
 # Rule content generation
 # ---------------------------------------------------------------------------
 
-def _generate_rule_content(server_name: str, server_def: dict, compact: bool = False) -> str:
+def _generate_rule_content(
+    server_name: str,
+    server_def: dict,
+    compact: bool = False,
+    *,
+    agent_meta_root: Path | str | None = None,
+    project_root: Path | str | None = None,
+) -> str:
     """Build Markdown rule content for one MCP server from registry definition.
 
     compact=True renders the listen-only variant for embedded context files
@@ -97,6 +104,11 @@ def _generate_rule_content(server_name: str, server_def: dict, compact: bool = F
 
     conn = server_def.get("connection", {})
     if conn:
+        conn = resolve_internal_connection_placeholders(
+            conn,
+            agent_meta_root=agent_meta_root,
+            project_root=project_root,
+        )
         conn_type = conn.get("type", "")
         if compact:
             # Single METADATA line instead of a URL/command block; details stay
@@ -137,8 +149,10 @@ def _generate_rule_content(server_name: str, server_def: dict, compact: bool = F
 # ---------------------------------------------------------------------------
 
 from .mcp_provider_config import (  # noqa: E402, F401 (re-exported for callers/tests)
+    INTERNAL_CONNECTION_VARS,
     _update_json_config,
     generate_provider_configs,
+    resolve_internal_connection_placeholders,
 )
 
 # {{VAR}} placeholders as used by the plugin catalog's `connection` blocks.
@@ -153,9 +167,17 @@ def _render_env_references(value: str) -> str:
     shell/vendor-neutral ``${VAR}`` env reference is the correct rendering.
     Provider-agnostic by construction — it only rewrites syntax and never
     resolves a value or branches on a provider name.
+
+    Built-in internal placeholders (e.g. ``{{AGENT_META_ROOT}}``) are resolved
+    separately and must not be rewritten as env-var references.
     """
     return _CONNECTION_PLACEHOLDER_RE.sub(
-        lambda m: "${" + m.group(1) + "}", value
+        lambda m: (
+            m.group(0)
+            if m.group(1) in INTERNAL_CONNECTION_VARS
+            else "${" + m.group(1) + "}"
+        ),
+        value,
     )
 
 
@@ -190,7 +212,9 @@ def _warn_undefined_connection_vars(server_name: str, server_def: dict, log: Syn
     :func:`_render_env_references`.
     """
     declared = set(server_def.get("secrets", []) or [])
-    undefined = sorted(_connection_placeholder_vars(server_def) - declared)
+    undefined = sorted(
+        (_connection_placeholder_vars(server_def) - declared) - INTERNAL_CONNECTION_VARS
+    )
     for var_name in undefined:
         log.warn(
             f"mcp: server '{server_name}' references {{{{{var_name}}}}} in its "
@@ -443,7 +467,12 @@ def generate_mcp_artifacts(
         for server_name, server_def in active_server_defs:
             rule_stem = f"{MCP_RULE_PREFIX}{server_name}"
             opts = rule_options.get(rule_stem, {})
-            content = _generate_rule_content(server_name, server_def)
+            content = _generate_rule_content(
+                server_name,
+                server_def,
+                agent_meta_root=agent_meta_root,
+                project_root=project_root,
+            )
             src_label = f"mcp-registry/{server_name}"
 
             if opts.get("channel") == "skill" and skills_target_dir is not None:
@@ -490,8 +519,18 @@ def generate_mcp_artifacts(
                 continue
             now_managed_skill_rules.add(rule_stem)
             write_skill_channel_rule(
-                rule_stem, _generate_rule_content(server_name, server_def),
-                opts, embedded_rules_channel_dir, project_root, log, dry_run,
+                rule_stem,
+                _generate_rule_content(
+                    server_name,
+                    server_def,
+                    agent_meta_root=agent_meta_root,
+                    project_root=project_root,
+                ),
+                opts,
+                embedded_rules_channel_dir,
+                project_root,
+                log,
+                dry_run,
                 f"mcp-registry/{server_name}",
                 metadata=skill_metadata,
                 disable_model_invocation=skill_disable_model_invocation,

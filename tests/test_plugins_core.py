@@ -102,3 +102,44 @@ def test_probe_local_binary(monkeypatch):
     assert probe_plugin_availability({"availability-probe": "command-v", "binary": "nope"}) is False
     assert probe_plugin_availability({"availability-probe": "always"}) is True
     assert probe_plugin_availability({"availability-probe": "none"}) is False
+
+
+def test_probe_file_exists_resolves_agent_meta_root(tmp_path):
+    root = tmp_path / "submodule"
+    script = root / "scripts" / "viz-logger.py"
+    script.parent.mkdir(parents=True)
+    script.write_text("# stub\n", encoding="utf-8")
+    pdef = {
+        "availability-probe": "file-exists",
+        "probe-path": "{{AGENT_META_ROOT}}/scripts/viz-logger.py",
+    }
+    assert probe_plugin_availability(pdef, agent_meta_root=root) is True
+    assert probe_plugin_availability(pdef, agent_meta_root=tmp_path / "missing") is False
+
+
+def test_probe_file_exists_falls_back_to_stdio_arg(tmp_path):
+    root = tmp_path
+    script = root / "scripts" / "viz-logger.py"
+    script.parent.mkdir(parents=True)
+    script.write_text("# stub\n", encoding="utf-8")
+    pdef = {
+        "availability-probe": "file-exists",
+        "connection": {
+            "type": "stdio",
+            "command": "python3",
+            "args": ["{{AGENT_META_ROOT}}/scripts/viz-logger.py", "--mcp"],
+        },
+    }
+    assert probe_plugin_availability(pdef, agent_meta_root=root) is True
+
+
+def test_viz_logger_catalog_probe_uses_repo_script_path():
+    from lib.registry_query import load_plugin_catalog
+
+    root = Path(__file__).resolve().parents[1]
+    catalog = load_plugin_catalog(agent_meta_root=root)
+    pdef = catalog["viz-logger"]
+    assert pdef["availability-probe"] == "file-exists"
+    assert pdef["probe-path"] == "{{AGENT_META_ROOT}}/scripts/viz-logger.py"
+    assert pdef["connection"]["args"] == ["{{AGENT_META_ROOT}}/scripts/viz-logger.py", "--mcp"]
+    assert probe_plugin_availability(pdef, agent_meta_root=root) is True

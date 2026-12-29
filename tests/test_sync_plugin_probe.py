@@ -19,7 +19,11 @@ def test_probe_reports_available_but_inactive(monkeypatch):
         "honcho": {"kind": "mcp-server", "availability-probe": "http-head"},
     })
     monkeypatch.setattr(plugins_module, "resolve_active_plugins", lambda *a, **k: ["honcho"])
-    monkeypatch.setattr(plugins_module, "probe_plugin_availability", lambda d: d.get("binary") == "graphify")
+    monkeypatch.setattr(
+        plugins_module,
+        "probe_plugin_availability",
+        lambda d, **kw: d.get("binary") == "graphify",
+    )
     lines = plugins_module._probe_inactive_plugins(REPO_ROOT, REPO_ROOT, {})
     assert any("graphify" in ln and "HINWEIS" in ln for ln in lines)
     assert not any("honcho" in ln for ln in lines)  # active -> not reported

@@ -81,7 +81,8 @@ plugins:
   viz-logger:
     kind: mcp-server
     origin-type: repo-owned-process
-    availability-probe: always
+    availability-probe: file-exists
+    probe-path: "{{AGENT_META_ROOT}}/scripts/viz-logger.py"
     description: agent-meta visualization event logger — tracks agent_start, delegate_out,
       agent_end for graph generation
     category: agent-meta
@@ -100,7 +101,7 @@ plugins:
       type: stdio
       command: python3
       args:
-      - scripts/viz-logger.py
+      - "{{AGENT_META_ROOT}}/scripts/viz-logger.py"
       - --mcp
     secrets: []
   honcho:

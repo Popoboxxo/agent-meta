@@ -1125,7 +1125,9 @@ async function authFetch(url, options = {}, timeout = {}) {
   let res = await timedFetch(url, opts, timeoutMs);
   if (res.status !== 401) return res;
 
-  let lastError = "";
+  let lastError = existingToken
+    ? "Invalid token. Please try again."
+    : "Authentication required. Please enter a token.";
   while (true) {
     const newToken = await promptForToken(lastError);
     if (newToken === null) {
@@ -14456,7 +14458,11 @@ async function viewSetupWizard(content) {
   };
 
   backBtn.addEventListener("click", () => { showFeedback(null); stepIdx = Math.max(0, stepIdx - 1); renderStep(); });
-  nextBtn.addEventListener("click", () => { showFeedback(null); stepIdx = Math.min(steps.length - 1, stepIdx + 1); renderStep(); });
+  nextBtn.addEventListener("click", () => {
+    if (steps[stepIdx] === "Identity" && !answers.name) { showFeedback({message: "Projektname ist erforderlich."}); return; }
+    if (steps[stepIdx] === "Provider" && !answers.providers.length) { showFeedback({message: "Mindestens ein Provider ist erforderlich."}); return; }
+    showFeedback(null); stepIdx = Math.min(steps.length - 1, stepIdx + 1); renderStep();
+  });
 
   createBtn.addEventListener("click", async () => {
     createBtn.disabled = true;
@@ -14465,6 +14471,8 @@ async function viewSetupWizard(content) {
       await api.post("/api/setup/config", payload());
       created = true;
       toast("Konfiguration angelegt", "success");
+      setupBanner.className = "success-box";
+      setupBanner.textContent = "Konfiguration angelegt. Führe jetzt den Erst-Sync aus.";
       body.replaceChildren(el("p", {}, ["Konfiguration angelegt. Nächster Schritt: Erst-Sync starten."]));
       backBtn.disabled = true;
       createBtn.style.display = "none";
@@ -14500,9 +14508,8 @@ async function viewSetupWizard(content) {
   });
 
   nav.append(backBtn, nextBtn, createBtn, syncBtn);
-  wrap.append(el("h1", {}, ["Projekt einrichten"]),
-    el("div", { class: "info-box" }, ["Keine .meta-config/project.yaml gefunden. Setup-Assistent starten."]),
-    body, feedback, nav, syncOut);
+  const setupBanner = el("div", { class: "info-box" }, ["Keine .meta-config/project.yaml gefunden. Setup-Assistent starten."]);
+  wrap.append(el("h1", {}, ["Projekt einrichten"]), setupBanner, body, feedback, nav, syncOut);
   renderStep();
 }
 
