@@ -7,6 +7,7 @@ Run: python3 -m pytest tests/test_doc_index_freshness.py -q
 """
 from __future__ import annotations
 
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -469,3 +470,182 @@ def test_policy_covers_known_agent_meta_dirs():
         assert kind in {"indexed", "aggregate", "exempt"}, name
         if kind in {"aggregate", "exempt"}:
             assert reason, f"{name}: {kind} needs a reason"
+
+
+# ---------------------------------------------------------------------------
+# #1797 -- archive-candidate, stale Stand/count checks and --fix/--write
+# ---------------------------------------------------------------------------
+
+from datetime import date  # noqa: E402
+
+from lib.consistency.doc_index import (  # noqa: E402
+    CHECK_ARCHIVE_CANDIDATE,
+    CHECK_STALE_STAND,
+    fix_doc_index,
+    is_terminal_status,
+)
+
+
+@pytest.mark.parametrize("status,expected", [
+    ("umgesetzt (PR #1469 offen, Merge ausstehend)", True),
+    ("teilweise umgesetzt (PR #1282)", False),
+    ("PHASE 0 COMPLETE — PHASE 1 (Tasks 8-9) DECLINED (won't-do)", True),
+    ("APPROVED (2026-12-20); ... W0b umgesetzt, W1/W2 ... gesperrt", False),
+    ("complete (2026-12-16)", True),
+    ("aufgelöst — ...", True),
+    ("geplant", False),
+    ("not done", False),
+])
+def test_is_terminal_status_examples(status, expected):
+    assert is_terminal_status(status) is expected
+
+
+def test_archive_candidate_warns_only_for_non_archived_terminal_plan(tmp_path):
+    root = tmp_path / "p"
+    _write(root / "docs" / "plans" / "a.md", "# A\n")
+    _write(root / "docs" / "plans" / "b.md", "# B\n")
+    _write(root / "docs" / "plans" / "archive" / "c.md", "# C\n")
+    _index(root, (
+        "# Index\n\n## plans (3)\n\n"
+        "| Datei | Titel | Status | Datum |\n|---|---|---|---|\n"
+        "| [plans/a.md](plans/a.md) | A | umgesetzt (PR #1 offen) | 2026-12-01 |\n"
+        "| [plans/b.md](plans/b.md) | B | teilweise umgesetzt (PR #2) | 2026-12-02 |\n"
+        "| [plans/archive/c.md](plans/archive/c.md) | C | complete (2026-12-16) | 2026-12-03 |\n"
+    ))
+    findings = check_doc_index(
+        root, index_path=root / "docs" / "INDEX.md", policy={"plans": "indexed"},
+    )
+    candidates = [f for f in findings if f.check == CHECK_ARCHIVE_CANDIDATE]
+    assert [f.file for f in candidates] == ["docs/plans/a.md"]
+    assert candidates[0].severity is Severity.WARNING
+    assert "umgesetzt" in candidates[0].message
+    assert "git mv docs/plans/a.md docs/plans/archive/a.md" in candidates[0].suggestion
+
+
+def test_stale_stand_detected_and_fixed_by_cli_write(tmp_path):
+    root = tmp_path / "p"
+    _index(root, (
+        "# Index\n\n"
+        "- Stand: 2026-01-01 — 5 Dateien unter `docs/`, davon 4 Markdown-Dateien.\n"
+    ))
+    findings = check_doc_index(
+        root, index_path=root / "docs" / "INDEX.md", policy={},
+    )
+    assert [f.check for f in findings] == [CHECK_STALE_STAND]
+    assert findings[0].severity is Severity.WARNING
+
+    result = _run_cli(root, "--index", "docs/INDEX.md", "--fix", "--write")
+    assert result.returncode == 0, result.stdout + result.stderr
+    text = (root / "docs" / "INDEX.md").read_text(encoding="utf-8")
+    assert (
+        f"- Stand: {date.today().isoformat()} — 1 Dateien unter `docs/`, "
+        "davon 1 Markdown-Dateien."
+    ) in text
+    assert check_doc_index(
+        root, index_path=root / "docs" / "INDEX.md", policy={},
+    ) == []
+
+
+def test_stale_indexed_heading_count_detected_and_fixed(tmp_path):
+    root = tmp_path / "p"
+    _write(root / "docs" / "concepts" / "a.md", "# A\n")
+    _index(root, (
+        "# Index\n\n## concepts (5)\n\n"
+        "| Datei | Titel | Status | Datum |\n|---|---|---|---|\n"
+        "| [concepts/a.md](concepts/a.md) | A | — | — |\n"
+    ))
+    findings = check_doc_index(
+        root, index_path=root / "docs" / "INDEX.md",
+        policy={"concepts": "indexed"},
+    )
+    assert [f.check for f in findings] == [CHECK_STALE_COUNT]
+    assert findings[0].severity is Severity.WARNING
+
+    result = _run_cli(root, "--index", "docs/INDEX.md", "--fix", "--write")
+    assert result.returncode == 0, result.stdout + result.stderr
+    text = (root / "docs" / "INDEX.md").read_text(encoding="utf-8")
+    assert "## concepts (1)" in text
+    assert check_doc_index(
+        root, index_path=root / "docs" / "INDEX.md",
+        policy={"concepts": "indexed"},
+    ) == []
+
+
+def test_cli_fix_dry_run_proposes_and_write_adds_rows_idempotently(tmp_path):
+    root = tmp_path / "p"
+    _write(
+        root / "docs" / "plans" / "2026-12-20-new-plan.md",
+        "# New Plan\n\n> Status: open\n",
+    )
+    _write(root / "docs" / "plans" / "notes.md", "No heading metadata.\n")
+    index_body = (
+        "# Index\n\n## plans (0)\n\n### 2026-12\n\n"
+        "| Datei | Titel | Status | Datum |\n|---|---|---|---|\n"
+    )
+    index = _index(root, index_body)
+
+    dry = _run_cli(root, "--index", "docs/INDEX.md", "--fix")
+    assert dry.returncode == 1
+    assert "[FIX] added INDEX row for docs/plans/2026-12-20-new-plan.md" in dry.stdout
+    assert (
+        "| [plans/2026-12-20-new-plan.md](plans/2026-12-20-new-plan.md) "
+        "| New Plan | open | 2026-12-20 |"
+    ) in dry.stdout
+    assert index.read_text(encoding="utf-8") == index_body
+
+    written = _run_cli(root, "--index", "docs/INDEX.md", "--fix", "--write")
+    assert written.returncode == 0, written.stdout + written.stderr
+    text = index.read_text(encoding="utf-8")
+    assert "## plans (2)" in text
+    assert (
+        "| [plans/2026-12-20-new-plan.md](plans/2026-12-20-new-plan.md) "
+        "| New Plan | open | 2026-12-20 |"
+    ) in text
+    assert "| [plans/notes.md](plans/notes.md) | — | — | — |" in text
+    assert check_doc_index(
+        root, index_path=index, policy={"plans": "indexed"},
+    ) == []
+
+    again = _run_cli(root, "--index", "docs/INDEX.md", "--fix", "--write")
+    assert again.returncode == 0, again.stdout + again.stderr
+    assert "[FIX]" not in again.stdout
+    assert "0 fix(es)" in again.stdout
+    assert index.read_text(encoding="utf-8") == text
+
+
+def test_cli_fix_json_fields(tmp_path):
+    root = tmp_path / "p"
+    _write(root / "docs" / "analysis" / "evidence" / "x.md", "# Evidence X\n")
+    _index(root, (
+        "# Index\n\n## analysis (0)\n\n"
+        "| Datei | Titel | Status | Datum |\n|---|---|---|---|\n"
+    ))
+    result = _run_cli(root, "--index", "docs/INDEX.md", "--fix", "--json")
+    assert result.returncode == 1
+    data = json.loads(result.stdout)
+    assert data["written"] is False
+    assert any("added INDEX row for docs/analysis/evidence/x.md" in f for f in data["fixes"])
+
+
+def test_cli_write_without_fix_exits_2(tmp_path):
+    root = tmp_path / "p"
+    root.mkdir()
+    result = _run_cli(root, "--write")
+    assert result.returncode == 2
+
+
+def test_fix_doc_index_returns_without_writing(tmp_path):
+    root = tmp_path / "p"
+    _write(root / "docs" / "plans" / "2026-12-20-x.md", "# X\n")
+    index = _index(root, (
+        "# Index\n\n## plans (0)\n\n### 2026-12\n\n"
+        "| Datei | Titel | Status | Datum |\n|---|---|---|---|\n"
+    ))
+    before = index.read_text(encoding="utf-8")
+    text, changes = fix_doc_index(
+        root, index_path=index, policy={"plans": "indexed"},
+        today=date(2026, 12, 29),
+    )
+    assert changes
+    assert index.read_text(encoding="utf-8") == before
+    assert "plans/2026-12-20-x.md" in text

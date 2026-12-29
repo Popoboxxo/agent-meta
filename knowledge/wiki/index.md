@@ -178,7 +178,7 @@
 
 ### Done (23)
 
-- [Admin-UI Setup-Modus Implementation Plan](../../docs/plans/plan-2026-11-28-admin-setup-mode.md) — Status: **erledigt** (2026-11-28). `plan`
+- [Admin-UI Setup-Modus Implementation Plan](../../docs/plans/archive/plan-2026-11-28-admin-setup-mode.md) — Status: **erledigt** (2026-11-28). `plan`
 - [System-Audit-Remediation 2026-11-06](../../docs/plans/2026-11-06-system-audit-remediation-plan.md) — Remediation der Audit-Gruppen G1–G7. Status: **done (Ledger stale; #1155 nur teilweise, Folge-Issue offen)** — Fixes in CHANGELOG 2.0.0-beta.8. #1151, #1154/#1155, #1157–#1161 `plan`
 - [Orchestrator-Topologie P3 (Multi-Instanz)](../../docs/plans/archive/2026-11-04-orchestrator-topology-p3-plan.md) — `max-instances`, `singleton` und Multi-Instanz-Identität. Status: **done** (2026-11-05, PR #1133), archiviert. #1077 `plan`
 - [Orchestrator-Topologie v1 (P0–P2 + P4)](../../docs/plans/archive/2026-11-04-orchestrator-topology-v1-plan.md) — Topologie-Achse, Resolver und Konsistenz-Checks. Status: **done** (2026-11-04, Merge `44f39ebc`), archiviert. #1077 `plan`
@@ -194,8 +194,8 @@
 - [Dynamic Routing + Template Slimming](../../docs/plans/archive/2026-09-19-dynamic-routing-template-slimming-plan.md) — Dynamisches Routing und Template-Slimming. Status: **done** (PR #833, alle 68 Checkboxen gesetzt), archiviert. `plan`
 - [Progress / Ledger System Implementation Plan](../../docs/plans/2026-09-13-progress-ledger-system.md) — Resume-Pfad, maschineller Ledger-Writer mit Drift-Check und zweistufiges Task-Review. Status: **done (Ledger stale)** — umgesetzt laut CHANGELOG 1.2.0-beta.2. `plan`
 - [Konfigurierbare Progress-/Checkpoint-Pfade](../../docs/plans/2026-09-13-progress-paths-config.md) — `progress.dir` und `progress.checkpoint-dir` als Projekt-Keys. Status: **done (Ledger stale)** — umgesetzt laut CHANGELOG 1.2.0-beta.2. `plan`
-- [Stale Role Cleanup (B1 → B3 → B2)](../../docs/plans/2026-09-13-stale-role-cleanup.md) — Fail-closed-Löschpfad, Managed-Block-Beweis und Admin-UI-Cleanup-Pfad. Status: **done**. `plan`
-- [OpenCode Runtime Gate (Problem A)](../../docs/plans/2026-09-13-opencode-runtime-gate.md) — Runtime-Gate für Opencode. Status: **done** (Phase 0 complete; Phase 1 `won't-do`). `plan`
+- [Stale Role Cleanup (B1 → B3 → B2)](../../docs/plans/archive/2026-09-13-stale-role-cleanup.md) — Fail-closed-Löschpfad, Managed-Block-Beweis und Admin-UI-Cleanup-Pfad. Status: **done**. `plan`
+- [OpenCode Runtime Gate (Problem A)](../../docs/plans/archive/2026-09-13-opencode-runtime-gate.md) — Runtime-Gate für Opencode. Status: **done** (Phase 0 complete; Phase 1 `won't-do`). `plan`
 - [Plan — Issue #763: HACS Entity-Namen + Registry-Migration](../../docs/plans/2026-09-12-issue-763-hacs-entity-rules-plan.md) — Englische Entity-Namen via `translation_key` und Entity-Registry-Migration bei Rename. Status: **done** (Commit `019d2985`). #763 `plan`
 - [Audit Batch Triage & Implementation Plan #712, #730–#743](../../docs/plans/archive/2026-09-11-audit-batch-730-743-plan.md) — Triage und Umsetzung in Work-Packages WP0–WP7. Status: **done** (PRs #748–#762), archiviert. #712, #730–#743 `plan`
 - [Phase 4d SE-Cascade Follow-ups & Design-Artefakte](../../docs/plans/2026-09-06-issue-674-phase4d-followups.md) — Teilumsetzung dokumentiert, Restarbeit als issue-fertige Follow-ups. Status: **done** (Doku). #207, #548, #452, #534, #317, #318 `plan`

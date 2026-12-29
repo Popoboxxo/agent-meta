@@ -8,6 +8,11 @@ following the per-directory policy in
 
 Usage:
   python3 scripts/doc-index-check.py [--root PATH] [--index PATH] [--json]
+                                     [--fix] [--write]
+
+  --fix           plan repairs (missing INDEX rows, stale counts/Stand line);
+                  dry-run by default
+  --write         with --fix: atomically write the repaired index (else exit 2)
 
 Config self-skip (existing surface, no new keys): reads
 ``.meta-config/project.yaml`` under ``--root`` --
@@ -24,7 +29,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
+import tempfile
 from pathlib import Path
 
 # -- path setup ---------------------------------------------------------------
@@ -32,7 +39,11 @@ _SCRIPTS_DIR = Path(__file__).resolve().parent
 if str(_SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS_DIR))
 
-from lib.consistency.doc_index import check_doc_index, resolve_index_target  # noqa: E402
+from lib.consistency.doc_index import (  # noqa: E402
+    check_doc_index,
+    fix_doc_index,
+    resolve_index_target,
+)
 from lib.consistency.report import Finding, Severity  # noqa: E402
 
 
@@ -54,17 +65,47 @@ def _summary(findings: list[Finding]) -> dict:
     }
 
 
-def _print_human(findings: list[Finding]) -> None:
+def _print_human(
+    findings: list[Finding],
+    fixes: list[str] | None = None,
+    written: bool | None = None,
+) -> None:
     for finding in findings:
         print(f"[{finding.severity.value}] {finding.check} {finding.file}")
         print(f"        {finding.message}")
         if finding.suggestion:
             print(f"        -> {finding.suggestion}")
+    if fixes is not None:
+        for change in fixes:
+            print(f"[FIX] {change}")
     summary = _summary(findings)
-    print(
-        f"doc-index: {summary['errors']} error(s), "
-        f"{summary['warnings']} warning(s)"
+    if fixes is not None:
+        state = "written" if written else "dry-run"
+        print(
+            f"doc-index: {summary['errors']} error(s), "
+            f"{summary['warnings']} warning(s), {len(fixes)} fix(es) ({state})"
+        )
+    else:
+        print(
+            f"doc-index: {summary['errors']} error(s), "
+            f"{summary['warnings']} warning(s)"
+        )
+
+
+def _write_atomic(path: Path, text: str) -> None:
+    fd, tmp = tempfile.mkstemp(
+        dir=str(path.parent), prefix=path.name + ".", suffix=".tmp",
     )
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="") as handle:
+            handle.write(text)
+        os.replace(tmp, path)
+    except Exception:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -88,7 +129,18 @@ def main(argv: list[str] | None = None) -> int:
         "--json", action="store_true",
         help="Machine-readable output.",
     )
+    parser.add_argument(
+        "--fix", action="store_true",
+        help="Plan repairs (missing INDEX rows, stale counts/Stand line); dry-run unless --write.",
+    )
+    parser.add_argument(
+        "--write", action="store_true",
+        help="Write the repaired index atomically (only valid with --fix).",
+    )
     args = parser.parse_args(argv)
+    if args.write and not args.fix:
+        print("error: --write requires --fix", file=sys.stderr)
+        return 2
 
     root = Path(args.root).resolve() if args.root else Path.cwd().resolve()
     if not root.is_dir():
@@ -105,13 +157,17 @@ def main(argv: list[str] | None = None) -> int:
     index, skip_reason = resolve_index_target(root, explicit_index=explicit)
     if skip_reason is not None:
         if args.json:
-            print(json.dumps({
+            payload = {
                 "root": str(root),
                 "index": None,
                 "skipped": skip_reason,
                 "findings": [],
                 "summary": {"total": 0, "errors": 0, "warnings": 0},
-            }, indent=2, ensure_ascii=False))
+            }
+            if args.fix:
+                payload["fixes"] = []
+                payload["written"] = False
+            print(json.dumps(payload, indent=2, ensure_ascii=False))
         else:
             print(f"doc-index: skipped ({skip_reason})")
         return 0
@@ -122,15 +178,46 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: doc-index check failed: {exc}", file=sys.stderr)
         return 2
 
+    fixes: list[str] | None = None
+    written: bool | None = None
+    if args.fix:
+        try:
+            updated_text, fixes = fix_doc_index(root, index_path=index)
+        except Exception as exc:  # noqa: BLE001
+            print(f"error: doc-index fix failed: {exc}", file=sys.stderr)
+            return 2
+        written = False
+        if args.write and index is not None:
+            try:
+                current_text = index.read_text(encoding="utf-8")
+            except OSError:
+                current_text = None
+            if current_text is not None and updated_text != current_text:
+                try:
+                    _write_atomic(index, updated_text)
+                except Exception as exc:  # noqa: BLE001
+                    print(f"error: cannot write index: {exc}", file=sys.stderr)
+                    return 2
+                written = True
+                try:
+                    findings = check_doc_index(root, index_path=index)
+                except Exception as exc:  # noqa: BLE001
+                    print(f"error: doc-index check failed: {exc}", file=sys.stderr)
+                    return 2
+
     if args.json:
-        print(json.dumps({
+        payload = {
             "root": str(root),
             "index": str(index) if index is not None else None,
             "findings": [_finding_dict(f) for f in findings],
             "summary": _summary(findings),
-        }, indent=2, ensure_ascii=False))
+        }
+        if args.fix:
+            payload["fixes"] = fixes or []
+            payload["written"] = bool(written)
+        print(json.dumps(payload, indent=2, ensure_ascii=False))
     else:
-        _print_human(findings)
+        _print_human(findings, fixes if args.fix else None, written)
 
     errors = sum(1 for f in findings if f.severity is Severity.ERROR)
     return 1 if errors else 0

@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import posixpath
 import re
+from datetime import date
 from pathlib import Path
 from typing import Mapping, Sequence
 
@@ -39,6 +40,8 @@ CHECK_DANGLING_ENTRY = "doc-index.dangling-entry"
 CHECK_STALE_COUNT = "doc-index.stale-count"
 CHECK_UNREADABLE_INDEX = "doc-index.unreadable-index"
 CHECK_SKIPPED = "doc-index.skipped"
+CHECK_ARCHIVE_CANDIDATE = "doc-index.archive-candidate"
+CHECK_STALE_STAND = "doc-index.stale-stand"
 
 # ---------------------------------------------------------------------------
 # Policy (single source; the rule table mirrors it -- tests/test_doc_index_policy_doc.py)
@@ -88,6 +91,21 @@ _KINDS = ("indexed", "aggregate", "exempt")
 _LINK_RE = re.compile(r"\]\(([^)\n]+)\)")
 _SCHEME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
 _HEADING_RE = re.compile(r"^##\s+(.+)$", re.MULTILINE)
+_TERMINAL_STATUS_RE = re.compile(
+    r"\b(?:umgesetzt|complete|completed|done|erledigt|abgeschlossen|"
+    r"aufgel\u00f6st|implemented)\b"
+)
+_NON_TERMINAL_STATUS_RE = re.compile(
+    r"\b(?:teilweise|partial|partially|nicht|not|unvollst\u00e4ndig)\b"
+)
+_STATUS_SEPARATOR_RE = re.compile(r"[\u2014\u2013\-;·(]")
+_STAND_RE = re.compile(
+    r"^- Stand:[ \t]*(\d{4}-\d{2}-\d{2})[ \t]*[\u2014\u2013-][ \t]*(\d+)[ \t]+"
+    r"Dateien unter[ \t]+`docs/`,[ \t]*davon[ \t]+(\d+)[ \t]+"
+    r"Markdown-Dateien\.?[ \t]*$",
+    re.MULTILINE,
+)
+_HEADING_LINE_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*$")
 
 
 # ---------------------------------------------------------------------------
@@ -184,6 +202,23 @@ def _as_report_only(finding: Finding) -> Finding:
     )
 
 
+def is_terminal_status(status: str) -> bool:
+    """True when an INDEX status cell marks the page as terminally done.
+
+    Only the first status segment (before ``\u2014``/``\u2013``/``-``/``;``/``\u00b7``/``(``)
+    decides; negations such as ``teilweise``/``partial``/``nicht``/``not``
+    override a terminal token in the same segment (e.g. ``teilweise umgesetzt``).
+    """
+    if not status:
+        return False
+    segment = _STATUS_SEPARATOR_RE.split(str(status), maxsplit=1)[0].strip().lower()
+    if not segment:
+        return False
+    if _NON_TERMINAL_STATUS_RE.search(segment):
+        return False
+    return bool(_TERMINAL_STATUS_RE.search(segment))
+
+
 # ---------------------------------------------------------------------------
 # Core check
 # ---------------------------------------------------------------------------
@@ -254,6 +289,8 @@ def check_doc_index(
         )
 
     findings.extend(_check_root_files(docs, root, central, patterns, reader))
+    findings.extend(_check_stand_line(docs, root, central, reader))
+    findings.extend(_check_plan_archive_candidates(docs, root, central, reader, patterns))
     return findings
 
 
@@ -335,7 +372,40 @@ def _check_directory(
                 message=f"'{rel_page}' is not linked from '{rel_index}'",
                 suggestion=f"Add a link to '{rel_page}' in {rel_index}.",
             ))
+    findings.extend(_check_indexed_heading_count(name, len(pages), root, central, reader))
     return findings
+
+
+def _check_indexed_heading_count(
+    name: str,
+    count: int,
+    root: Path,
+    central: Path | None,
+    reader: "_IndexReader",
+) -> list[Finding]:
+    """Warn when ``## <dir> (<n>)`` on an indexed directory is stale."""
+    if central is None or not central.exists():
+        return []
+    text = reader.read(central)
+    if text is None:
+        return []
+    match = re.search(rf"^##\s+{re.escape(name)}\s*\((\d+)\)", text, re.MULTILINE)
+    if not match:
+        return []
+    found = int(match.group(1))
+    if found == count:
+        return []
+    rel_index = _rel(central, root)
+    return [Finding(
+        severity=Severity.WARNING,
+        check=CHECK_STALE_COUNT,
+        file=rel_index,
+        message=(
+            f"indexed section heading for '{name}' states {found}, "
+            f"but {count} markdown page(s) exist"
+        ),
+        suggestion=f"Update '## {name} ({count})' in {rel_index}.",
+    )]
 
 
 def _check_aggregate(
@@ -422,6 +492,131 @@ def _check_root_files(
                 message=f"root page '{rel_page}' is not linked from the root section of '{rel_index}'",
                 suggestion=f"Add a link to '{rel_page}' in the root section of {rel_index}.",
             ))
+    return findings
+
+
+# ---------------------------------------------------------------------------
+# New audits: stale Stand line, archive candidates
+# ---------------------------------------------------------------------------
+def _count_doc_files(docs: Path) -> tuple[int, int] | None:
+    """(all files, markdown files) recursively under docs/, hidden files included."""
+    try:
+        files = [p for p in docs.rglob("*") if p.is_file()]
+    except OSError:
+        return None
+    markdown = sum(1 for p in files if p.suffix.lower() == ".md")
+    return len(files), markdown
+
+
+def _check_stand_line(
+    docs: Path,
+    root: Path,
+    central: Path | None,
+    reader: "_IndexReader",
+) -> list[Finding]:
+    if central is None or not central.exists():
+        return []
+    text = reader.read(central)
+    if text is None:
+        return []
+    match = _STAND_RE.search(text)
+    if not match:
+        return []
+    actual = _count_doc_files(docs)
+    if actual is None:
+        return []
+    actual_files, actual_md = actual
+    stated_files, stated_md = int(match.group(2)), int(match.group(3))
+    if (stated_files, stated_md) == (actual_files, actual_md):
+        return []
+    rel_index = _rel(central, root)
+    return [Finding(
+        severity=Severity.WARNING,
+        check=CHECK_STALE_STAND,
+        file=rel_index,
+        message=(
+            f"Stand line in '{rel_index}' states {stated_files} file(s) and "
+            f"{stated_md} markdown file(s), but docs/ has {actual_files} and "
+            f"{actual_md}"
+        ),
+        suggestion=(
+            f"Update the Stand line in {rel_index} to {actual_files} files / "
+            f"{actual_md} markdown files."
+        ),
+    )]
+
+
+def _split_table_cells(line: str) -> list[str]:
+    r"""Split one markdown table row into cells, honoring escaped ``\|``."""
+    stripped = line.strip()
+    if stripped.startswith("|"):
+        stripped = stripped[1:]
+    if stripped.endswith("|") and not stripped.endswith("\\|"):
+        stripped = stripped[:-1]
+    raw = re.split(r"(?<!\\)\|", stripped)
+    return [cell.replace("\\|", "|").strip() for cell in raw]
+
+
+def _index_status_map(text: str, index: Path, root: Path) -> dict[str, str]:
+    """Map normalized link target -> status cell (3rd cell of 4-column rows)."""
+    status_map: dict[str, str] = {}
+    for line in text.splitlines():
+        if not line.lstrip().startswith("|"):
+            continue
+        cells = _split_table_cells(line)
+        if len(cells) < 4:
+            continue
+        if cells[0] and set(cells[0]) <= set("-: "):
+            continue
+        for raw in _parse_links(cells[0]):
+            target = _normalize_target(raw, index, root)
+            if target is not None:
+                status_map[target] = cells[2]
+    return status_map
+
+
+def _check_plan_archive_candidates(
+    docs: Path,
+    root: Path,
+    central: Path | None,
+    reader: "_IndexReader",
+    patterns: Sequence[str],
+) -> list[Finding]:
+    """Warn about terminal plans still directly in docs/plans/ (not archive)."""
+    plans = docs / "plans"
+    if not plans.is_dir() or central is None or not central.exists():
+        return []
+    text = reader.read(central)
+    if text is None:
+        return []
+    status_map = _index_status_map(text, central, root)
+    rel_index = _rel(central, root)
+    findings: list[Finding] = []
+    try:
+        pages = sorted(p for p in plans.glob("*.md") if p.is_file())
+    except OSError:
+        return []
+    for page in pages:
+        rel_page = _rel(page, root)
+        if matches_any(rel_page, patterns):
+            continue
+        status = status_map.get(_norm(page))
+        if not status or not is_terminal_status(status):
+            continue
+        archive_rel = f"docs/plans/archive/{page.name}"
+        findings.append(Finding(
+            severity=Severity.WARNING,
+            check=CHECK_ARCHIVE_CANDIDATE,
+            file=rel_page,
+            message=(
+                f"plan '{rel_page}' has terminal index status "
+                f"{status.strip()!r} but is not archived"
+            ),
+            suggestion=(
+                f"Run 'git mv {rel_page} {archive_rel}' and update the link in "
+                f"{rel_index} to 'plans/archive/{page.name}'."
+            ),
+        ))
     return findings
 
 
@@ -654,12 +849,400 @@ def _rel(path: Path, root: Path) -> str:
         return Path(path).as_posix()
 
 
+# ---------------------------------------------------------------------------
+# Repair planner (check-and-repair workflow, #1797)
+# ---------------------------------------------------------------------------
+_TABLE_HEADER = "| Datei | Titel | Status | Datum |"
+_TABLE_SEP = "|---|---|---|---|"
+_DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
+_STATUS_LINE_RE = re.compile(
+    r"^\s*(?:>\s*)?(?:\*\*)?Status(?:\*\*)?\s*:\s*(?:\*\*)?\s*(.*?)\s*$",
+    re.IGNORECASE,
+)
+_MONTH_HEADING_RE = re.compile(r"^\d{4}-\d{2}$")
+
+
+def _page_text(page: Path) -> str:
+    try:
+        return page.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+
+
+def _extract_title(page: Path) -> str:
+    for line in _page_text(page).splitlines():
+        match = re.match(r"^#\s+(.+?)\s*$", line)
+        if match:
+            title = match.group(1).strip()
+            return title or "—"
+    return "—"
+
+
+def _extract_status(page: Path) -> str:
+    for line in _page_text(page).splitlines()[:80]:
+        match = _STATUS_LINE_RE.match(line)
+        if match:
+            value = match.group(1).strip().strip("*").strip()
+            if value:
+                return value
+    return "—"
+
+
+def _extract_date(name: str) -> str:
+    match = _DATE_RE.search(name)
+    return match.group(0) if match else "—"
+
+
+def _escape_cell(value: object) -> str:
+    return str(value).replace("\n", " ").replace("|", "\\|").strip()
+
+
+def _row_for_page(page: Path, index: Path) -> str:
+    link = posixpath.relpath(page.as_posix(), index.parent.as_posix())
+    return (
+        f"| [{_escape_cell(link)}]({link}) | {_escape_cell(_extract_title(page))} | "
+        f"{_escape_cell(_extract_status(page))} | {_escape_cell(_extract_date(page.name))} |"
+    )
+
+
+def _heading_at(line: str) -> tuple[int, str] | None:
+    match = _HEADING_LINE_RE.match(line)
+    if not match:
+        return None
+    return len(match.group(1)), match.group(2)
+
+
+def _next_heading(lines: list[str], start: int, end: int, max_level: int) -> int:
+    for i in range(start + 1, end):
+        heading = _heading_at(lines[i])
+        if heading and heading[0] <= max_level:
+            return i
+    return end
+
+
+def _find_heading(lines: list[str], start: int, end: int, predicate) -> int | None:
+    for i in range(start, end):
+        heading = _heading_at(lines[i])
+        if heading and predicate(heading[0], heading[1]):
+            return i
+    return None
+
+
+def _table_blocks(lines: list[str], start: int, end: int) -> list[tuple[int, int]]:
+    blocks: list[tuple[int, int]] = []
+    i = start
+    while i < end:
+        if lines[i].lstrip().startswith("|"):
+            j = i
+            while j < end and lines[j].lstrip().startswith("|"):
+                j += 1
+            blocks.append((i, j))
+            i = j
+        else:
+            i += 1
+    return blocks
+
+
+def _insert_block(lines: list[str], pos: int, block: list[str]) -> None:
+    block = list(block)
+    if pos > 0 and lines[pos - 1].strip() != "":
+        block = [""] + block
+    if pos < len(lines) and lines[pos].strip() != "":
+        block = block + [""]
+    lines[pos:pos] = block
+
+
+def _append_table_row(lines: list[str], start: int, end: int, row: str) -> bool:
+    blocks = _table_blocks(lines, start, end)
+    if not blocks:
+        return False
+    _, block_end = blocks[-1]
+    lines.insert(block_end, row)
+    return True
+
+
+def _insert_new_table(lines: list[str], start: int, end: int, row: str) -> None:
+    pos = end
+    while pos > start and lines[pos - 1].strip() == "":
+        pos -= 1
+    _insert_block(lines, pos, [_TABLE_HEADER, _TABLE_SEP, row])
+
+
+def _insert_missing_row(
+    text: str, index: Path, page: Path, docs: Path,
+) -> tuple[str, bool]:
+    lines = text.split("\n")
+    rel_docs = page.relative_to(docs).as_posix()
+    parts = rel_docs.split("/")
+    row = _row_for_page(page, index)
+
+    if len(parts) == 1:
+        root_heading = _find_heading(
+            lines, 0, len(lines),
+            lambda level, title: level == 2 and "root" in title.lower(),
+        )
+        if root_heading is None:
+            pos = len(lines)
+            while pos > 0 and lines[pos - 1].strip() == "":
+                pos -= 1
+            _insert_block(
+                lines, pos,
+                ["## Root-Dateien", "", _TABLE_HEADER, _TABLE_SEP, row],
+            )
+        else:
+            end = _next_heading(lines, root_heading, len(lines), 2)
+            if not _append_table_row(lines, root_heading + 1, end, row):
+                _insert_new_table(lines, root_heading + 1, end, row)
+        return "\n".join(lines), True
+
+    top = parts[0]
+    rel_dir = posixpath.dirname(rel_docs)
+    section = _find_heading(
+        lines, 0, len(lines),
+        lambda level, title: level == 2 and (
+            title.strip() == top
+            or title.strip().startswith(top + " ")
+            or title.strip().startswith(top + "(")
+        ),
+    )
+    if section is None:
+        pos = len(lines)
+        while pos > 0 and lines[pos - 1].strip() == "":
+            pos -= 1
+        _insert_block(
+            lines, pos,
+            [f"## {top}", "", _TABLE_HEADER, _TABLE_SEP, row],
+        )
+        return "\n".join(lines), True
+
+    section_end = _next_heading(lines, section, len(lines), 2)
+
+    if rel_dir != top:
+        sub = _find_heading(
+            lines, section + 1, section_end,
+            lambda level, title: level == 3 and title.strip() == rel_dir,
+        )
+        if sub is not None:
+            sub_end = _next_heading(lines, sub, section_end, 3)
+            if not _append_table_row(lines, sub + 1, sub_end, row):
+                _insert_new_table(lines, sub + 1, sub_end, row)
+            return "\n".join(lines), True
+
+    page_date = _extract_date(page.name)
+    if page_date != "—":
+        month = page_date[:7]
+        sub = _find_heading(
+            lines, section + 1, section_end,
+            lambda level, title: level == 3 and title.strip() == month,
+        )
+        if sub is not None:
+            sub_end = _next_heading(lines, sub, section_end, 3)
+            if not _append_table_row(lines, sub + 1, sub_end, row):
+                _insert_new_table(lines, sub + 1, sub_end, row)
+            return "\n".join(lines), True
+
+    has_month_headings = _find_heading(
+        lines, section + 1, section_end,
+        lambda level, title: level == 3 and bool(_MONTH_HEADING_RE.match(title.strip())),
+    ) is not None
+    if top == "plans" or has_month_headings:
+        month = page_date[:7] if page_date != "—" else "ohne Datum"
+        pos = section_end
+        while pos > section + 1 and lines[pos - 1].strip() == "":
+            pos -= 1
+        _insert_block(
+            lines, pos,
+            [f"### {month}", "", _TABLE_HEADER, _TABLE_SEP, row],
+        )
+        return "\n".join(lines), True
+
+    first_sub = _next_heading(lines, section, section_end, 3)
+    section_table_end = first_sub if first_sub is not None else section_end
+    if not _append_table_row(lines, section + 1, section_table_end, row):
+        if not _append_table_row(lines, section + 1, section_end, row):
+            _insert_new_table(lines, section + 1, section_table_end, row)
+    return "\n".join(lines), True
+
+
+def _repair_aggregate_row(
+    text: str, name: str, count: int, index: Path, root: Path,
+) -> tuple[str, str | None]:
+    dir_target = posixpath.normpath(
+        posixpath.join(Path(index).parent.as_posix(), name)
+    )
+    lines = text.split("\n")
+    for i, line in enumerate(lines):
+        if not line.lstrip().startswith("|"):
+            continue
+        cells = _split_table_cells(line)
+        if len(cells) < 2:
+            continue
+        targets = [
+            _normalize_target(raw, index, root)
+            for raw in _parse_links(cells[0])
+        ]
+        if dir_target not in targets:
+            continue
+        old_cell = cells[1]
+        number = re.search(r"\d+", old_cell)
+        if number:
+            if int(number.group(0)) == count:
+                return text, None
+            new_cell = old_cell[:number.start()] + str(count) + old_cell[number.end():]
+            change = (
+                f"updated aggregate row count for '{name}' from "
+                f"{number.group(0)} to {count}"
+            )
+        else:
+            new_cell = str(count)
+            change = f"set aggregate row count for '{name}' to {count}"
+        new_cells = list(cells)
+        new_cells[1] = new_cell
+        lines[i] = "| " + " | ".join(_escape_cell(c) for c in new_cells) + " |"
+        return "\n".join(lines), change
+    return text, None
+
+
+def _repair_counts(
+    text: str,
+    root: Path,
+    docs: Path,
+    index: Path,
+    policy_map: Mapping[str, str],
+    patterns: Sequence[str],
+) -> tuple[str, list[str]]:
+    changes: list[str] = []
+    for name in sorted(policy_map):
+        raw = policy_map[name]
+        kind, _, _ = raw.partition(":")
+        if kind not in ("indexed", "aggregate"):
+            continue
+        directory = docs / name
+        if not directory.is_dir():
+            continue
+        pages = _policy_pages(directory, root, patterns)
+        if not pages:
+            continue
+        count = len(pages)
+        heading_re = re.compile(
+            rf"^(##\s+{re.escape(name)}\s*\()(\d+)(\))", re.MULTILINE,
+        )
+        match = heading_re.search(text)
+        if match and int(match.group(2)) != count:
+            old = int(match.group(2))
+            text = text[:match.start(2)] + str(count) + text[match.end(2):]
+            changes.append(f"updated heading count for '{name}' from {old} to {count}")
+        if kind == "aggregate":
+            text, row_change = _repair_aggregate_row(text, name, count, index, root)
+            if row_change:
+                changes.append(row_change)
+    return text, changes
+
+
+def _repair_stand_line(
+    text: str, docs: Path, today: object | None,
+) -> tuple[str, str | None]:
+    match = _STAND_RE.search(text)
+    if not match:
+        return text, None
+    actual = _count_doc_files(docs)
+    if actual is None:
+        return text, None
+    actual_files, actual_md = actual
+    stated_files, stated_md = int(match.group(2)), int(match.group(3))
+    if (stated_files, stated_md) == (actual_files, actual_md):
+        return text, None
+    if today is None:
+        when = date.today()
+    elif hasattr(today, "isoformat"):
+        when = today
+    else:
+        when = str(today)
+    date_s = when.isoformat() if hasattr(when, "isoformat") else str(when)
+    new_line = (
+        f"- Stand: {date_s} — {actual_files} Dateien unter `docs/`, "
+        f"davon {actual_md} Markdown-Dateien."
+    )
+    text = text[:match.start()] + new_line + text[match.end():]
+    return text, (
+        f"updated Stand line to {actual_files} files / {actual_md} markdown files "
+        f"({date_s})"
+    )
+
+
+def fix_doc_index(
+    project_root: Path,
+    *,
+    index_path: Path | None = None,
+    policy: Mapping[str, str] | None = None,
+    legacy_patterns: Sequence[str] = (),
+    today: object | None = None,
+) -> tuple[str, list[str]]:
+    """Return ``(updated_index_text, changes)``; never writes to disk.
+
+    Repairs only missing per-file INDEX rows for indexed directories/root
+    pages, stale directory heading/aggregate counts and a stale Stand line.
+    Never deletes lines, never repairs dangling links, never moves or archives
+    files. Idempotent: a second call on its own result yields no changes.
+    """
+    root = Path(project_root)
+    docs = root / "docs"
+    index = _resolve_index_path(index_path, root)
+    if index is None:
+        resolved, _skip = resolve_index_target(root)
+        index = resolved if resolved is not None else root / DEFAULT_INDEX
+    if not index.is_file():
+        return "", []
+    try:
+        text = index.read_text(encoding="utf-8")
+    except OSError:
+        return "", []
+
+    policy_map: Mapping[str, str] = INDEX_POLICY if policy is None else policy
+    patterns = tuple(legacy_patterns or ())
+    changes: list[str] = []
+    findings = check_doc_index(
+        root, index_path=index, policy=policy_map, legacy_patterns=patterns,
+    )
+    for finding in findings:
+        if finding.check != CHECK_MISSING_ENTRY or finding.severity is not Severity.ERROR:
+            continue
+        if not finding.file.lower().endswith(".md"):
+            continue
+        page = root / finding.file
+        if not page.is_file() or not docs.is_dir():
+            continue
+        try:
+            rel_parts = page.relative_to(docs).parts
+        except ValueError:
+            continue
+        if len(rel_parts) > 1 and _local_index(docs / rel_parts[0]) is not None:
+            continue
+        row = _row_for_page(page, index)
+        new_text, inserted = _insert_missing_row(text, index, page, docs)
+        if inserted:
+            text = new_text
+            changes.append(f"added INDEX row for {finding.file}: {row}")
+
+    if docs.is_dir():
+        text, count_changes = _repair_counts(
+            text, root, docs, index, policy_map, patterns,
+        )
+        changes.extend(count_changes)
+    text, stand_change = _repair_stand_line(text, docs, today)
+    if stand_change:
+        changes.append(stand_change)
+    return text, changes
+
+
 __all__ = [
+    "CHECK_ARCHIVE_CANDIDATE",
     "CHECK_DANGLING_ENTRY",
     "CHECK_MISSING_ENTRY",
     "CHECK_MISSING_INDEX",
     "CHECK_SKIPPED",
     "CHECK_STALE_COUNT",
+    "CHECK_STALE_STAND",
     "CHECK_UNLISTED_DIR",
     "CHECK_UNREADABLE_INDEX",
     "DEFAULT_INDEX",
@@ -668,5 +1251,7 @@ __all__ = [
     "ROOT_FILES_POLICY",
     "check_doc_index",
     "check_doc_index_for_project",
+    "fix_doc_index",
+    "is_terminal_status",
     "resolve_index_target",
 ]

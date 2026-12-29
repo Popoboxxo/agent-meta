@@ -14,6 +14,7 @@ Slash Commands are chat shortcuts that allow you to trigger specific workflows w
 | `/commit` | Stage changes and create a conventional commit |
 | `/consistency-check` | Validate agent templates, commands, cross-references |
 | `/diagnose` | Health-check the agent-meta setup |
+| `/doc-index` | Check and repair docs/INDEX.md; audit terminal plans for archiving |
 | `/doc-now` | Update CODEBASE_OVERVIEW.md via documenter agent |
 | `/feedback` | Report bug/feature as standardized GitHub issue |
 | `/handoff` | Serialize the current working state into one resumable handoff prompt |

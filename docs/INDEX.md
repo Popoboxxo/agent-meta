@@ -92,13 +92,13 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 
 | Datei | Titel | Status | Datum |
 |---|---|---|---|
-| [plans/2026-12-03-bugfix-bundle-plan.md](plans/2026-12-03-bugfix-bundle-plan.md) | Bugfix-Bundle 2026-12-03 — Plan | umgesetzt | 2026-12-03 |
-| [plans/2026-12-04-bugfix-wave-2a-1428-plan.md](plans/2026-12-04-bugfix-wave-2a-1428-plan.md) | Bugfix-Welle 2 / PR-A (#1428) — Implementation Plan | umgesetzt (2026-12-04) | 2026-12-04 |
-| [plans/2026-12-04-bugfix-wave-2b-1201-plan.md](plans/2026-12-04-bugfix-wave-2b-1201-plan.md) | Bugfix-Welle 2 / PR-B (#1201) — Implementation Plan | umgesetzt (2026-12-04) | 2026-12-04 |
+| [plans/archive/2026-12-03-bugfix-bundle-plan.md](plans/archive/2026-12-03-bugfix-bundle-plan.md) | Bugfix-Bundle 2026-12-03 — Plan | umgesetzt | 2026-12-03 |
+| [plans/archive/2026-12-04-bugfix-wave-2a-1428-plan.md](plans/archive/2026-12-04-bugfix-wave-2a-1428-plan.md) | Bugfix-Welle 2 / PR-A (#1428) — Implementation Plan | umgesetzt (2026-12-04) | 2026-12-04 |
+| [plans/archive/2026-12-04-bugfix-wave-2b-1201-plan.md](plans/archive/2026-12-04-bugfix-wave-2b-1201-plan.md) | Bugfix-Welle 2 / PR-B (#1201) — Implementation Plan | umgesetzt (2026-12-04) | 2026-12-04 |
 | [plans/2026-12-04-framework-hygiene-wave-plan.md](plans/2026-12-04-framework-hygiene-wave-plan.md) | Framework-Hygiene-Welle (2026-12-04) — Implementation Plan | geplant | 2026-12-04 |
-| [plans/2026-12-05-1427-shared-skills-plan.md](plans/2026-12-05-1427-shared-skills-plan.md) | Shared `.agents/skills` Between Gemini and Codex (#1427) — Implementation Plan | umgesetzt | 2026-12-05 |
-| [plans/2026-12-05-doctor-skip-visibility-manager-handover-plan.md](plans/2026-12-05-doctor-skip-visibility-manager-handover-plan.md) | Doctor-Skip-Sichtbarkeit & Manager-Clean-Handover (#1461) — Implementation Plan | umgesetzt (PR #1469 offen, Merge ausstehend) | 2026-12-05 |
-| [plans/2026-12-05-foreign-frontmatter-allowlists-plan.md](plans/2026-12-05-foreign-frontmatter-allowlists-plan.md) | Fremd-Frontmatter-Allowlists für Claude/OpenCode (#1429) — Implementation Plan | umgesetzt (2026-12-05) | 2026-12-05 |
+| [plans/archive/2026-12-05-1427-shared-skills-plan.md](plans/archive/2026-12-05-1427-shared-skills-plan.md) | Shared `.agents/skills` Between Gemini and Codex (#1427) — Implementation Plan | umgesetzt | 2026-12-05 |
+| [plans/archive/2026-12-05-doctor-skip-visibility-manager-handover-plan.md](plans/archive/2026-12-05-doctor-skip-visibility-manager-handover-plan.md) | Doctor-Skip-Sichtbarkeit & Manager-Clean-Handover (#1461) — Implementation Plan | umgesetzt (PR #1469 offen, Merge ausstehend) | 2026-12-05 |
+| [plans/archive/2026-12-05-foreign-frontmatter-allowlists-plan.md](plans/archive/2026-12-05-foreign-frontmatter-allowlists-plan.md) | Fremd-Frontmatter-Allowlists für Claude/OpenCode (#1429) — Implementation Plan | umgesetzt (2026-12-05) | 2026-12-05 |
 | [plans/2026-12-05-opencode-v2-frontmatter-plan.md](plans/2026-12-05-opencode-v2-frontmatter-plan.md) | OpenCode-V2-Frontmatter-Shape + Metadaten im Provenance-Kommentar (#1464) — Implementation Plan | offen (2026-12-05) | 2026-12-05 |
 | [plans/2026-12-06-fleet-f2-followups-plan.md](plans/2026-12-06-fleet-f2-followups-plan.md) | Fleet F2 Phase-4 Follow-ups (2026-12-06) — Implementation Plan | geplant | 2026-12-06 |
 | [plans/2026-12-06-handoff-command-plan.md](plans/2026-12-06-handoff-command-plan.md) | `/handoff` Command (2026-12-06) — Implementation Plan | geplant | 2026-12-06 |
@@ -113,11 +113,11 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [plans/2026-12-07-viz-event-writers-pr-a-plan.md](plans/2026-12-07-viz-event-writers-pr-a-plan.md) | Viz Event Writers PR-A Implementation Plan | geplant | 2026-12-07 |
 | [plans/2026-12-07-viz-event-writers-pr-b-plan.md](plans/2026-12-07-viz-event-writers-pr-b-plan.md) | Viz Event Writers PR-B Implementation Plan | geplant | 2026-12-07 |
 | [plans/2026-12-07-viz-event-writers-pr-c-plan.md](plans/2026-12-07-viz-event-writers-pr-c-plan.md) | Viz Event Writers PR-C Implementation Plan | geplant | 2026-12-07 |
-| [plans/2026-12-08-orchestrator-model-routing-plan.md](plans/2026-12-08-orchestrator-model-routing-plan.md) | Orchestrator Model Routing (OMR) Implementation Plan | umgesetzt (2026-12-11) · Rev. 2 (Plan-Review RVW-PLAN-1…23 eingearbeitet, 2026-12-08) | 2026-12-08 |
+| [plans/archive/2026-12-08-orchestrator-model-routing-plan.md](plans/archive/2026-12-08-orchestrator-model-routing-plan.md) | Orchestrator Model Routing (OMR) Implementation Plan | umgesetzt (2026-12-11) · Rev. 2 (Plan-Review RVW-PLAN-1…23 eingearbeitet, 2026-12-08) | 2026-12-08 |
 | [plans/2026-12-09-progress-reporting-1357-plan.md](plans/2026-12-09-progress-reporting-1357-plan.md) | Provider-agnostic Progress Reporting (#1357) Implementation Plan | geplant | 2026-12-09 |
-| [plans/2026-12-11-ask-user-tool-1113-plan.md](plans/2026-12-11-ask-user-tool-1113-plan.md) | Ask-User Tool (#1113) Implementation Plan | umgesetzt (2026-12-11) | 2026-12-11 |
-| [plans/2026-12-11-project-rules-1349-plan.md](plans/2026-12-11-project-rules-1349-plan.md) | Project-owned Rules (#1349) Implementation Plan | umgesetzt (2026-12-12) | 2026-12-11 |
-| [plans/2026-12-13-antigravity-plugin-components-1535-plan.md](plans/2026-12-13-antigravity-plugin-components-1535-plan.md) | Antigravity Plugin Components (#1535, Teil 2) Implementation Plan | umgesetzt (2026-12-14) | 2026-12-13 |
+| [plans/archive/2026-12-11-ask-user-tool-1113-plan.md](plans/archive/2026-12-11-ask-user-tool-1113-plan.md) | Ask-User Tool (#1113) Implementation Plan | umgesetzt (2026-12-11) | 2026-12-11 |
+| [plans/archive/2026-12-11-project-rules-1349-plan.md](plans/archive/2026-12-11-project-rules-1349-plan.md) | Project-owned Rules (#1349) Implementation Plan | umgesetzt (2026-12-12) | 2026-12-11 |
+| [plans/archive/2026-12-13-antigravity-plugin-components-1535-plan.md](plans/archive/2026-12-13-antigravity-plugin-components-1535-plan.md) | Antigravity Plugin Components (#1535, Teil 2) Implementation Plan | umgesetzt (2026-12-14) | 2026-12-13 |
 | [plans/plan-2026-12-13-cross-cutting-778-rest.md](plans/plan-2026-12-13-cross-cutting-778-rest.md) | Cross-Cutting-Findings #778 — Rest-Scope (F-2/F-3/F-4/F-5) Implementation Plan | APPROVED (2026-12-15) | 2026-12-13 |
 | [plans/2026-12-13-domain-subfolders-820-plan.md](plans/2026-12-13-domain-subfolders-820-plan.md) | Domain-Unterordner unter `agents/1-generic` (#820) Implementation Plan | APPROVED (2026-12-14) | 2026-12-13 |
 | [plans/2026-12-13-hacs-best-practice-676-plan.md](plans/2026-12-13-hacs-best-practice-676-plan.md) | HACS-Best-Practice-Lücken (#676) Implementation Plan | APPROVED (2026-12-13) | 2026-12-13 |
@@ -125,7 +125,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [plans/2026-12-14-antigravity-tool-vocabulary-1577-plan.md](plans/2026-12-14-antigravity-tool-vocabulary-1577-plan.md) | Antigravity-Tool-Vokabular (#1577) Implementation Plan | APPROVED (2026-12-14) | 2026-12-14 |
 | [plans/2026-12-14-template-conformity-residual-885-plan.md](plans/2026-12-14-template-conformity-residual-885-plan.md) | Framework-Konformitäts-Audit der Templates — Rest-Scope (#885) Implementation Plan | APPROVED (2026-12-16) | 2026-12-14 |
 | [plans/2026-12-14-model-range-960-plan.md](plans/2026-12-14-model-range-960-plan.md) | model_range — Tier-Range-Routing nach Taskgröße (#960) Implementation Plan | APPROVED (2026-12-14) | 2026-12-14 |
-| [plans/2026-12-14-pr-templates-957-plan.md](plans/2026-12-14-pr-templates-957-plan.md) | PR-Templates (#957) Implementation Plan | complete (2026-12-16) | 2026-12-14 |
+| [plans/archive/2026-12-14-pr-templates-957-plan.md](plans/archive/2026-12-14-pr-templates-957-plan.md) | PR-Templates (#957) Implementation Plan | complete (2026-12-16) | 2026-12-14 |
 | [plans/2026-12-14-project-roles-958-plan.md](plans/2026-12-14-project-roles-958-plan.md) | Projektlokale Rollen aus Konsumentenprojekten (#958) Implementation Plan | APPROVED — Gate 1–3 geschlossen (B1-a, B2-a; O8/O9 entschieden) | 2026-12-14 |
 | [plans/2026-12-15-hermes-plugin-and-provider-plan.md](plans/2026-12-15-hermes-plugin-and-provider-plan.md) | Hermes-Plugin + Hermes-Provider-Target inkl. Fleet-Anbindung Implementation Plan | APPROVED (2026-12-20); O19 ausgeführt (`TEILWEISE`, W0b-Freigabe ja), Rev. 5 mit K1–K10; W0b umgesetzt, W1/W2 an O19-Restpunkten gesperrt | 2026-12-21 |
 | [plans/2026-12-16-delegation-first-orchestrator-plan.md](plans/2026-12-16-delegation-first-orchestrator-plan.md) | Delegation-first Orchestrator mit Projekt-Option `orchestrator.delegation-first` Implementation Plan | APPROVED (2026-12-17, OQ-1..OQ-8 entschieden) · Rev. 3 | 2026-12-16 |
@@ -159,21 +159,21 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [plans/2026-09-12-issue-763-hacs-entity-rules-plan.md](plans/2026-09-12-issue-763-hacs-entity-rules-plan.md) | Plan — Issue #763: HACS-Preset — englische Entity-Namen via 'translation_key' + Entity-Registry-Migration bei Rename | — | 2026-09-12 |
 | [plans/2026-09-12-literature-anchored-agent-improvements-plan.md](plans/2026-09-12-literature-anchored-agent-improvements-plan.md) | Literature-Anchored Agent Improvements — Triage & Implementation Plan (#769–#780) | — | 2026-09-12 |
 | [plans/2026-09-13-context-file-modes.md](plans/2026-09-13-context-file-modes.md) | Implementierungsplan — Context-File Modes (Phase 1 / Phase 2) | Phase 1 (Tasks 1–6) implementiert — Stand 2026-09-14 im Arbe… | 2026-09-13 |
-| [plans/2026-09-13-opencode-runtime-gate.md](plans/2026-09-13-opencode-runtime-gate.md) | Implementierungsplan — OpenCode Runtime Gate (Problem A) | PHASE 0 COMPLETE — PHASE 1 (Tasks 8-9) DECLINED (won't-do) | 2026-09-13 |
+| [plans/archive/2026-09-13-opencode-runtime-gate.md](plans/archive/2026-09-13-opencode-runtime-gate.md) | Implementierungsplan — OpenCode Runtime Gate (Problem A) | PHASE 0 COMPLETE — PHASE 1 (Tasks 8-9) DECLINED (won't-do) | 2026-09-13 |
 | [plans/2026-09-13-progress-ledger-system.md](plans/2026-09-13-progress-ledger-system.md) | Progress / Ledger System Implementation Plan | geplant | 2026-09-13 |
 | [plans/2026-09-13-progress-paths-config.md](plans/2026-09-13-progress-paths-config.md) | Implementierungsplan — Konfigurierbare Progress-/Checkpoint-Pfade | geplant | 2026-09-13 |
-| [plans/2026-09-13-stale-role-cleanup.md](plans/2026-09-13-stale-role-cleanup.md) | Implementierungsplan — Stale Role Cleanup (B1 → B3 → B2) | complete | 2026-09-13 |
+| [plans/archive/2026-09-13-stale-role-cleanup.md](plans/archive/2026-09-13-stale-role-cleanup.md) | Implementierungsplan — Stale Role Cleanup (B1 → B3 → B2) | complete | 2026-09-13 |
 | [plans/2026-09-15-bugfix-block-744-749-750.md](plans/2026-09-15-bugfix-block-744-749-750.md) | Bugfix Block #744 / #749 / #750 Implementation Plan | planned (spec 'Status: APPROVED', 2026-09-15; 'git commit'/'… | 2026-09-15 |
 | [plans/2026-09-15-reference-standards.md](plans/2026-09-15-reference-standards.md) | Implementierungsplan — Framework-Support für 'reference_standards' | geplant | 2026-09-15 |
-| [plans/2026-09-16-lit-cluster-core-agents-stacking-note.md](plans/2026-09-16-lit-cluster-core-agents-stacking-note.md) | Stacking-Note — 'feat/lit-cluster-core-agents' (Cluster aus PR #795 + #791) | aufgelöst — Branch auf 'origin/main' rebased, PR-Basis auf '… | 2026-09-16 |
-| [plans/2026-09-16-lit-cluster-product-planning-stacking-note.md](plans/2026-09-16-lit-cluster-product-planning-stacking-note.md) | Stacking-Note — 'feat/lit-cluster-product-planning' (Cluster aus PR #787 + #793) | aufgelöst — Branch auf 'origin/main' rebased, PR-Basis auf '… | 2026-09-16 |
-| [plans/2026-09-16-lit-cluster-review-security-stacking-note.md](plans/2026-09-16-lit-cluster-review-security-stacking-note.md) | Stacking-Note — 'feat/lit-cluster-review-security' (Cluster aus PR #790 + #792) | aufgelöst — Branch auf 'origin/main' rebased, PR-Basis auf '… | 2026-09-16 |
-| [plans/2026-09-16-lit-cluster-se-test-stacking-note.md](plans/2026-09-16-lit-cluster-se-test-stacking-note.md) | Stacking-Note — 'feat/lit-cluster-se-test' (Cluster aus PR #788 + #789) | aufgelöst — Branch auf 'origin/main' rebased, PR-Basis auf '… | 2026-09-16 |
+| [plans/archive/2026-09-16-lit-cluster-core-agents-stacking-note.md](plans/archive/2026-09-16-lit-cluster-core-agents-stacking-note.md) | Stacking-Note — 'feat/lit-cluster-core-agents' (Cluster aus PR #795 + #791) | aufgelöst — Branch auf 'origin/main' rebased, PR-Basis auf '… | 2026-09-16 |
+| [plans/archive/2026-09-16-lit-cluster-product-planning-stacking-note.md](plans/archive/2026-09-16-lit-cluster-product-planning-stacking-note.md) | Stacking-Note — 'feat/lit-cluster-product-planning' (Cluster aus PR #787 + #793) | aufgelöst — Branch auf 'origin/main' rebased, PR-Basis auf '… | 2026-09-16 |
+| [plans/archive/2026-09-16-lit-cluster-review-security-stacking-note.md](plans/archive/2026-09-16-lit-cluster-review-security-stacking-note.md) | Stacking-Note — 'feat/lit-cluster-review-security' (Cluster aus PR #790 + #792) | aufgelöst — Branch auf 'origin/main' rebased, PR-Basis auf '… | 2026-09-16 |
+| [plans/archive/2026-09-16-lit-cluster-se-test-stacking-note.md](plans/archive/2026-09-16-lit-cluster-se-test-stacking-note.md) | Stacking-Note — 'feat/lit-cluster-se-test' (Cluster aus PR #788 + #789) | aufgelöst — Branch auf 'origin/main' rebased, PR-Basis auf '… | 2026-09-16 |
 | [plans/archive/2026-09-19-dynamic-routing-template-slimming-diff-manifest.md](plans/archive/2026-09-19-dynamic-routing-template-slimming-diff-manifest.md) | Dynamic Routing + Template Slimming — B2b-Diff-Manifest | abgeschlossen (Task 16) | 2026-09-19 |
 | [plans/archive/2026-09-19-dynamic-routing-template-slimming-plan.md](plans/archive/2026-09-19-dynamic-routing-template-slimming-plan.md) | Dynamic Routing + Template Slimming — Implementation Plan | complete (umgesetzt, PR #833 gemergt; alle 68 Checkboxen ges… | 2026-09-19 |
 | [plans/archive/2026-09-19-dynamic-routing-template-slimming-snippet-preflight.md](plans/archive/2026-09-19-dynamic-routing-template-slimming-snippet-preflight.md) | Snippet-Pre-Flight-Audit (RVW-20) | abgeschlossen | 2026-09-19 |
-| [plans/2026-09-19-dynamic-routing-template-slimming-verification.md](plans/2026-09-19-dynamic-routing-template-slimming-verification.md) | Dynamic Routing + Template Slimming — Task 17 Verification Report | — | 2026-09-19 |
-| [plans/2026-09-19-dynamic-routing-template-slimming-worktree-preflight.md](plans/2026-09-19-dynamic-routing-template-slimming-worktree-preflight.md) | Worktree-Preflight — Dynamic-Routing Template-Slimming | — | 2026-09-19 |
+| [plans/archive/2026-09-19-dynamic-routing-template-slimming-verification.md](plans/archive/2026-09-19-dynamic-routing-template-slimming-verification.md) | Dynamic Routing + Template Slimming — Task 17 Verification Report | — | 2026-09-19 |
+| [plans/archive/2026-09-19-dynamic-routing-template-slimming-worktree-preflight.md](plans/archive/2026-09-19-dynamic-routing-template-slimming-worktree-preflight.md) | Worktree-Preflight — Dynamic-Routing Template-Slimming | — | 2026-09-19 |
 | [plans/2026-09-30-provider-audit-opencode-v2-plan.md](plans/2026-09-30-provider-audit-opencode-v2-plan.md) | Provider-Audit Gap Closure + Opencode v2 Support — Implementation Plan | ACTIVE (Spec APPROVED 2026-10-01) | 2026-09-30 |
 
 ### 2026-10
@@ -233,7 +233,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [plans/2026-11-18-1300-speech-mode-embed-channel.md](plans/2026-11-18-1300-speech-mode-embed-channel.md) | Speech-Mode Embed-Kanal für has_rules:false-Provider — Spec + Plan | geplant | 2026-11-18 |
 | [plans/2026-11-19-worker-control-capability-plan.md](plans/2026-11-19-worker-control-capability-plan.md) | Worker-Control-Capability (PR B / P12 / E-17) Implementation Plan | APPROVED | 2026-11-19 |
 | [plans/2026-11-19-sentinel-gh-allow-matching.md](plans/2026-11-19-sentinel-gh-allow-matching.md) | Sentinel-Präfix verhindert Allow-Matching für reine gh-Aufrufe — Spec + Plan | APPROVED | 2026-11-19 |
-| [plans/2026-11-19-git-trailer-contract-task10-verification.md](plans/2026-11-19-git-trailer-contract-task10-verification.md) | Verifikation Task 10 — git-trailer-contract (#1247) | — | 2026-11-19 |
+| [plans/archive/2026-11-19-git-trailer-contract-task10-verification.md](plans/archive/2026-11-19-git-trailer-contract-task10-verification.md) | Verifikation Task 10 — git-trailer-contract (#1247) | — | 2026-11-19 |
 | [plans/2026-11-19-1247-trailer-value-check.md](plans/2026-11-19-1247-trailer-value-check.md) | #1247 Commit-Trailer gegen konfigurierten Wert prüfen — Spec und Plan | APPROVED | 2026-11-19 |
 | [plans/plan-2026-11-23-improvement-wave-5.md](plans/plan-2026-11-23-improvement-wave-5.md) | Provider-agnostic Sync/Hooks/MCP — Wave 5 Implementation Plan | APPROVED | 2026-11-23 |
 | [plans/2026-11-23-decision-t21-scope-gap-plan.md](plans/2026-11-23-decision-t21-scope-gap-plan.md) | T21-Scope-Gap (#1167) Implementation Plan | geplant | 2026-11-23 |
@@ -243,7 +243,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [plans/systemaudit-umsetzungsplan-2026-11-25.md](plans/systemaudit-umsetzungsplan-2026-11-25.md) | Systemaudit & Umsetzungsplan — agent-meta | — | 2026-11-25 |
 | [plans/plan-2026-11-27-commands-system-gaps.md](plans/plan-2026-11-27-commands-system-gaps.md) | Commands-System Restlücken Implementation Plan | geplant | 2026-11-27 |
 | [plans/plan-2026-11-28-perf-test-cycles.md](plans/plan-2026-11-28-perf-test-cycles.md) | Testzyklen verkürzen (Perf-PR) Implementation Plan | geplant | 2026-11-28 |
-| [plans/plan-2026-11-28-admin-setup-mode.md](plans/plan-2026-11-28-admin-setup-mode.md) | Admin-UI Setup-Modus Implementation Plan | erledigt | 2026-11-28 |
+| [plans/archive/plan-2026-11-28-admin-setup-mode.md](plans/archive/plan-2026-11-28-admin-setup-mode.md) | Admin-UI Setup-Modus Implementation Plan | erledigt | 2026-11-28 |
 | [plans/2026-11-30-harness-compat-wave-plan.md](plans/2026-11-30-harness-compat-wave-plan.md) | Harness-Kompatibilitäts-Welle Implementation Plan | APPROVED (2026-12-01) — Plan rev 11, Spec rev 3.7 APPROVED. Ablage: `docs/plans/2026-11-30-harness-compat-wave-plan.md`… | 2026-11-30 |
 
 ### ohne Datum
