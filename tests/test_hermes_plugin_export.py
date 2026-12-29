@@ -170,6 +170,7 @@ def test_manifest_contract(project: Path):
         "mcp": False,
         "project-config": False,
         "commands": False,
+        "dashboard": False,
     }
 
     listed = [entry["path"] for entry in manifest["files"]]
@@ -257,11 +258,15 @@ def test_skill_frontmatter_and_persona_dual_render(project: Path):
     assert "  hermes:" in skill
     assert "references/persona.md" in skill
 
-    persona = files["roles/agent-meta-developer/references/persona.md"]
-    assert persona == render_standalone_agent("developer", _ROOT).encode("utf-8"), (
-        "the plugin persona must be byte-identical to the standalone rendering "
-        "(no plugin-specific block without its own flag, AC-16)"
+    persona = files["roles/agent-meta-developer/references/persona.md"].decode("utf-8")
+    standalone = render_standalone_agent("developer", _ROOT)
+    assert persona.startswith(standalone.rstrip()), (
+        "plugin persona is derived from the standalone rendering (#1706 adds project context)"
     )
+    assert "## Project context (agent-meta)" in persona
+    assert "- Project: hermes-plugin" in persona
+    assert "- Prefix: hp" in persona
+    assert "Do not assume or invent secrets" in persona
 
 
 def test_inactive_role_is_neither_skill_nor_route(project: Path):

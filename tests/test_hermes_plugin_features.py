@@ -110,6 +110,7 @@ def test_default_flags_export_no_reference_data(tmp_path: Path):
         "mcp": False,
         "project-config": False,
         "commands": False,
+        "dashboard": False,
     }
 
 

@@ -632,7 +632,11 @@ _IST_FULL: Dict[str, Dict[str, int]] = {
     "Continue": {"always-loaded": 31043, "entry-file": 443, "orchestrator": 66243, "rules": 29955},
     "Copilot": {"always-loaded": 41000, "entry-file": 10887, "orchestrator": 67461, "rules": 29674},
     "Gemini": {"always-loaded": 41325, "entry-file": 41325, "orchestrator": 67794},
-    "Hermes": {"orchestrator": 66861},
+    # RE-PIN (W0b Hermes provider target, 2026-12-21, updated Batch 6): Hermes
+    # gained context_file AGENTS.md + skills capability (#1701/#1702), so it now
+    # renders an entry-file/always-loaded context in addition to the orchestrator.
+    # Measured with the fixture's own seams, never extrapolated.
+    "Hermes": {"always-loaded": 33008, "entry-file": 33008, "orchestrator": 68370},
     "KimiCode": {"always-loaded": 717496, "entry-file": 32696, "harness-roster": 685561, "orchestrator": 61956},
     "Mammouth": {"always-loaded": 711627, "entry-file": 32693, "harness-roster": 679696, "orchestrator": 60303},
     "Opencode": {"always-loaded": 717236, "entry-file": 33615, "harness-roster": 684355, "orchestrator": 64392},
@@ -1115,7 +1119,9 @@ _IST_COMPACT: Dict[str, Dict[str, int]] = {
     "Continue": {"always-loaded": 31043, "entry-file": 443, "orchestrator": 61189, "rules": 29955},
     "Copilot": {"always-loaded": 41000, "entry-file": 10887, "orchestrator": 61081, "rules": 29674},
     "Gemini": {"always-loaded": 12654, "entry-file": 12654, "orchestrator": 62468},
-    "Hermes": {"orchestrator": 61389},
+    # RE-PIN (Batch 6, #1701/#1702): Hermes now renders AGENTS.md + skills.
+    # Measured with the fixture's own compact seam, never extrapolated.
+    "Hermes": {"always-loaded": 11748, "entry-file": 11748, "orchestrator": 61420},
     "KimiCode": {"always-loaded": 687620, "entry-file": 5035, "harness-roster": 683144, "orchestrator": 59527},
     "Mammouth": {"always-loaded": 681794, "entry-file": 5033, "harness-roster": 677320, "orchestrator": 57915},
     "Opencode": {"always-loaded": 687427, "entry-file": 5951, "harness-roster": 682007, "orchestrator": 62032},

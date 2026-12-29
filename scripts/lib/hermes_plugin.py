@@ -115,6 +115,8 @@ COMPONENT_CAPABILITIES: tuple[str, ...] = (
     CAPABILITY_HOOKS,
     CAPABILITY_MCP,
     CAPABILITY_PROJECT_CONFIG,
+    CAPABILITY_COMMANDS,
+    CAPABILITY_DASHBOARD,
 )
 
 
@@ -222,6 +224,7 @@ def _active_flags(capabilities: dict | None) -> dict:
             capabilities, CAPABILITY_PROJECT_CONFIG,
         ),
         "commands": provider_capability_flag_enabled(capabilities, CAPABILITY_COMMANDS),
+        "dashboard": provider_capability_flag_enabled(capabilities, CAPABILITY_DASHBOARD),
     }
 
 
@@ -432,6 +435,51 @@ def render_plugin_yaml(version: str) -> str:
     )
 
 
+def _project_context_section(config: dict) -> str:
+    """Small, deterministic project context for plugin role skills (#1706).
+
+    Includes only non-secret project metadata so a role skill carries enough
+    context to act in the target project without embedding credentials.
+    """
+    variables = config.get("variables") if isinstance(config.get("variables"), dict) else {}
+    project_name = str(variables.get("PROJECT_NAME") or config.get("project-name") or "").strip()
+    project_prefix = str(variables.get("PROJECT_PREFIX") or config.get("project-prefix") or "").strip()
+    description = str(variables.get("PROJECT_DESCRIPTION") or config.get("description") or "").strip()
+    goal = str(variables.get("PROJECT_GOAL") or "").strip()
+    languages = str(variables.get("PROJECT_LANGUAGES") or "").strip()
+    context_file = str(config.get("context_file") or "AGENTS.md").strip()
+    lines = [
+        "## Project context (agent-meta)",
+        "",
+        "This role skill is shipped by agent-meta for the following project.",
+        "",
+    ]
+    if project_name:
+        lines.append(f"- Project: {project_name}")
+    if project_prefix:
+        lines.append(f"- Prefix: {project_prefix}")
+    lines.append(f"- Project context file: {context_file}")
+    if description:
+        lines.append(f"- Description: {description}")
+    if goal:
+        lines.append(f"- Goal: {goal}")
+    if languages:
+        lines.append(f"- Languages: {languages}")
+    lines.extend([
+        "",
+        "Use the project context file and repository instructions when they are available.",
+        "Do not assume or invent secrets; credentials stay outside generated skill files.",
+    ])
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def _append_project_context(persona: str, config: dict) -> str:
+    """Append a small project-context section to a rendered persona (#1706)."""
+    section = _project_context_section(config)
+    persona = persona.rstrip() + "\n\n" + section
+    return persona
+
+
 def render_skill_md(role: str, route: HermesRoute, version: str) -> str:
     """One role's ``SKILL.md`` (Hermes-discoverable frontmatter + usage)."""
     skill_name = f"{HERMES_PLUGIN_NAME}-{role}"
@@ -619,6 +667,7 @@ def desired_hermes_plugin_files(
                         f"{exc}; role skipped"
                     )
                 continue
+            persona = _append_project_context(persona, config)
             files[rel_skill] = render_skill_md(role, route, version).encode("utf-8")
             files[f"{skill_dir}/{PERSONA_NAME}"] = persona.encode("utf-8")
             skills.append(
@@ -676,13 +725,16 @@ def desired_hermes_plugin_files(
         ("hooks", bool(hooks_entries)),
         ("mcp", bool(mcp_entries)),
         ("project-config", project_config_data is not None),
+        ("commands", False),   # no writer (W1): never report as active
+        ("dashboard", False),  # no writer (W1): never report as active
     ):
-        if flags[key] and not present and log is not None:
+        if flags.get(key) and not present and log is not None:
             log.warning(
                 f"hermes-plugin: {'hermes-plugin-' + key} is set but exported "
                 "nothing (source missing or empty) -- flag reported as inactive"
             )
-        flags[key] = bool(flags[key] and present)
+        if key in flags:
+            flags[key] = bool(flags[key] and present)
 
     manifest = build_hermes_manifest(
         config,

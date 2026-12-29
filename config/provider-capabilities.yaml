@@ -1667,7 +1667,7 @@ capabilities:
   # -subagent-permissions; they are declared here as inert false so the W1
   # wave does not need a PAL change to be testable.
   Hermes:
-    skills: false                       # no verified repo skill surface; skills ship as plugin role skills (opt-in)
+    skills: true                        # skills_dir: .hermes/skills (#1702); runtime skill discovery unmeasured (R-O19)
     artifact-validation: true
     artifact-validation-reason: null
     mcp-remote-transport: url

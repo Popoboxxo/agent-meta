@@ -353,27 +353,27 @@ delegation_syntax:
   # text names role/task only: no model IDs ever reach a route.
   Hermes:
     pipeline_notation:
-      task_fmt: 'delegate(role="{agent}", task="{task}")'
+      task_fmt: 'delegate_task(agent_role="{agent}", goal="{task}")'
       mention_fmt: "@{agent} {task}"
       loop_start: "REPEAT_UNTIL Loop:"
-      loop_item: '  - delegate(role="{agent}", task="{task}"), then wait for the result'
-      parallel_start: "Sequential dispatch (one after another — no parallel execution):"
-      parallel_item: '  - delegate(role="{agent}", task="{task}") — run sequentially, collect each result before the next'
+      loop_item: '  - delegate_task(agent_role="{agent}", goal="{task}"), then wait for the result'
+      parallel_start: "Sequential dispatch (one after another, no verified parallel execution):"
+      parallel_item: '  - delegate_task(agent_role="{agent}", goal="{task}") — run sequentially, collect each result before the next'
       fanout_start: "FANOUT({count}, {agent}) — sequential list (no verified parallel fan-out):"
-      fanout_item: '  - delegate(role="{agent}", task="{task}") — item by item, result collected before the next'
+      fanout_item: '  - delegate_task(agent_role="{agent}", goal="{task}") — item by item, result collected before the next'
       conditional_start: "Conditional execution:"
       conditional_item: '  - Condition evaluated by {agent}: {task}'
       sequential_start: ""
-      sequential_item: '{index}. delegate(role="{agent}", task="{task}")'
-    delegate: "Delegiere via `delegate(role=\"<ziel-rolle>\", task=\"<vollständiger-task-text>\")` — die Rolle entspricht einer im Plugin-Manifest registrierten Route; der abstrakte Tier ist dort geklemmt, die Modellwahl bleibt Hermes-Config.{{PAL_MODEL_SLOT}}"
-    fanout: "FANOUT — der Reihe nach (nacheinander) abarbeiten, keine verifizierte parallele Ausführung (`parallel_execution: false`):\n```\n# nacheinander, Ergebnis je Schritt abwarten\ndelegate(role=\"<rolle_1>\", task=\"<task_1>\")\ndelegate(role=\"<rolle_2>\", task=\"<task_2>\")\n```{{PAL_MODEL_SLOT}}"
-    parallel_group: "PARALLEL_GROUP — nacheinander als sequenzielle Liste formulieren: jede Aufgabe einzeln delegieren und das Ergebnis abwarten, bevor die nächste startet (kein Parallelversprechen)."
+      sequential_item: '{index}. delegate_task(agent_role="{agent}", goal="{task}")'
+    delegate: "Delegiere via `delegate_task(agent_role=\"<ziel-rolle>\", goal=\"<vollständiger-task-text>\")` — die Rolle entspricht einer im Plugin-Manifest registrierten Route; der abstrakte Tier ist dort geklemmt, die Modellwahl bleibt Hermes-Config.{{PAL_MODEL_SLOT}}"
+    fanout: "FANOUT — der Reihe nach (nacheinander) abarbeiten; parallele Ausführung ist nicht verifiziert (sequential fallback):\n```\n# nacheinander, Ergebnis je Schritt abwarten\ndelegate_task(agent_role=\"<rolle_1>\", goal=\"<task_1>\")\ndelegate_task(agent_role=\"<rolle_2>\", goal=\"<task_2>\")\n```{{PAL_MODEL_SLOT}}"
+    parallel_group: "PARALLEL_GROUP — nacheinander als sequenzielle Liste formulieren: jede Aufgabe einzeln delegieren und das Ergebnis abwarten, bevor die nächste startet (kein verifiziertes Parallelversprechen)."
     fallback: "Bearbeite: <task>"
-    dispatch_reject_call: '`delegate(role="orchestrator")`'
+    dispatch_reject_call: '`delegate_task(agent_role="orchestrator")`'
     route_source_phrase: '`route_intent` (or the derived routing rule)'
     progress_report_baseline: "true"
     bootstrap: "file-based"
     tool_preamble: "false"
     auto_parallel: false
-    parallel_pattern: "**Sequential-Pattern (konkret):**\n```\n# keine parallele Ausführung: eine Route nach der anderen\ndelegate(role=\"<rolle_1>\", task=\"Review modul_a\")\n# Ergebnis abwarten, dann:\ndelegate(role=\"<rolle_2>\", task=\"Review modul_b\")\n```\n"
+    parallel_pattern: "**Sequential-Pattern (konkret):**\n```\n# nacheinander (sequential): eine Route nach der anderen\ndelegate_task(agent_role=\"<rolle_1>\", goal=\"Review modul_a\")\n# Ergebnis abwarten, dann:\ndelegate_task(agent_role=\"<rolle_2>\", goal=\"Review modul_b\")\n```\n"
     handoff: *handoff-json

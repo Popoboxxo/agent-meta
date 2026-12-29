@@ -198,7 +198,7 @@ _COLLISION_PATH_KEYS = (
 )
 
 _INTENTIONAL_AGENTS_MD_SHARERS = (
-    "Gemini", "Opencode", "Mammouth", "Codex", "ZCode", "KimiCode",
+    "Codex", "Gemini", "Hermes", "KimiCode", "Mammouth", "Opencode", "ZCode",
 )
 
 #: Resolved (surface-profile aware) path -> exact provider set that may claim it.
