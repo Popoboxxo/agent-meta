@@ -32,6 +32,7 @@ from lib.external_tools import generate_external_tool_artifacts  # noqa: E402
 from lib.log import SyncLog  # noqa: E402
 from lib.mcp import generate_mcp_artifacts  # noqa: E402
 from lib.mcp_health import SEVERITY_ERROR, validate_mcp_health  # noqa: E402
+from lib.mcp_provider_config import INTERNAL_CONNECTION_VARS  # noqa: E402
 from lib.providers import load_providers_config  # noqa: E402
 from lib.registry_query import (  # noqa: E402
     build_mcp_guardrails_list,
@@ -96,7 +97,9 @@ def _entry_problems(name: str, entry: dict) -> list[str]:
         else:
             declared = set(entry.get("secrets") or [])
             referenced = set(PLACEHOLDER_RE.findall(yaml.safe_dump(connection)))
-            undeclared = sorted(referenced - declared)
+            # Internal connection vars (e.g. {{AGENT_META_ROOT}}) are resolved
+            # by agent-meta at sync/probe time — they are not secrets.
+            undeclared = sorted(referenced - declared - INTERNAL_CONNECTION_VARS)
             if undeclared:
                 problems.append(
                     f"server '{name}': connection placeholders not declared "

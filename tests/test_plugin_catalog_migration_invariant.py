@@ -48,6 +48,11 @@ _TOOL_KEY_MAP = {"allowed": "allowed_tools", "blocked": "blocked_tools"}
 #: new shape is asserted in test_reqogniloom_manifest_consistency.py.
 _MIGRATED_TOOL_SURFACE = {"reqogniloom"}
 
+# viz-logger: #1709 resolves the script path via {{AGENT_META_ROOT}} (submodule-
+# safe) and adds probe-path. Connection args and probe-path intentionally differ
+# from the frozen legacy fixture; other fields remain byte-identical.
+_MIGRATED_CONNECTION_PATHS = {"viz-logger"}
+
 
 def _normalize_tools(definition: dict) -> dict:
     tools = definition.get("tools")
@@ -82,6 +87,15 @@ def test_mcp_entry_data_is_byte_identical():
                 k: v for k, v in expected.items() if k not in ("tools", "agent-hint")
             }
             assert set(mcp[name]["tools"]) == {"allowed_tools", "blocked_tools"}
+        if name in _MIGRATED_CONNECTION_PATHS:
+            # #1709: AGENT_META_ROOT-based path + probe-path are intentional.
+            migrated = {
+                k: v for k, v in migrated.items() if k not in ("connection", "probe-path")
+            }
+            expected = {k: v for k, v in expected.items() if k not in ("connection", "probe-path")}
+            conn = mcp[name]["connection"]
+            assert conn["args"] == ["{{AGENT_META_ROOT}}/scripts/viz-logger.py", "--mcp"]
+            assert mcp[name].get("probe-path") == "{{AGENT_META_ROOT}}/scripts/viz-logger.py"
         assert migrated == expected, f"{name} data drifted from legacy registry"
 
 
@@ -97,6 +111,8 @@ def test_rendered_rule_content_is_byte_identical():
     for name, legacy_def in _LEGACY_MCP.items():
         if name in _MIGRATED_TOOL_SURFACE:
             continue  # the domain migration changes this body on purpose
+        if name in _MIGRATED_CONNECTION_PATHS:
+            continue  # #1709: AGENT_META_ROOT path changes the rendered command
         assert _generate_rule_content(name, catalog[name]) == _generate_rule_content(
             name, _normalize_tools(legacy_def))
     for name, legacy_def in _LEGACY_TOOLS.items():
