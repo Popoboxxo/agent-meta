@@ -1,6 +1,6 @@
 # CODEBASE_OVERVIEW — agent-meta
 
-> Letzte Aktualisierung: 2026-11-29 (feat/1188-p5-checks: Issue-Label-Taxonomie (#1188) — neue Modulabschnitte `scripts/lib/issue_conventions.py`, `scripts/lib/issue_adapters.py` und `scripts/lib/consistency/issue_labels.py` sowie der CLI-Pfad `sync.py --labels [--apply|--check|--explain]` dokumentiert; zuvor 2026-09-11 (docs/audit-batch-730-743-update: Audit-Batch #712/#730–#743 — Provider-Agnostik mit `commands`-Capability (22 `if provider ==`-Zweige entfernt, AST-verifiziert 0), read-only `--audit-config`, Drift-Backup via `generated_file_drift.py::backup_drifted_files()`, `.gitattributes`-LF-Regel; zuvor feat/issue-674-roadmap: Phase 4b Runtime-Backends — Orchestration-Contract-Modul `scripts/lib/orchestration.py` (#265), statische File-Affinity-Analyse `scripts/lib/file_affinity.py` (#266), Capability-Keys `fanout_mechanism`/`barrier_collect` + Post-sync-Drift-Check `fanout_contracts.py`, Checkpoint-Roh-Output-Archiv (#267), Intent-Routing-Tooldefinition `{{INTENT_ROUTING_TOOLS}}` (#264), neue Rolle `test-executor` (#517), `<output-guard>` in 48 bash-fähigen Templates (#506); zuvor feat/issue-558-pre-release-gates: Mechanized Pre-Release Gates — Plugin-Architektur für Pre-Release-Checks mit 3 eingebauten Gates (artifact-freshness, docker-image-scan, action-pin-validation), konfigurierbar via release-gates: in project.yaml und dod-presets, sync.py wiring via hooks.py::sync_release_gates() + dod.py::resolve_release_gates(), release.md v1.6.0 Integration; zuvor feat/hacs-platform-preset: HACS Platform Preset — 5 hacs-* Agent-Overrides, integration-development Skill via channel:skill, hacs.defaults.yaml mit Pflicht-Overrides; zuvor fix/admin-ui-model-loading: Admin-UI Model-Loading-Resilienz))
+> Letzte Aktualisierung: 2026-12-29 (Stand main @ 0cd0bc17: Delta seit 2026-11-29 — Beta.18–21 mit Fleet-Server (F1/F2), Model-Library/Model-Routing inkl. `local-delegation`/`spawn-limits`, Commands-System, Admin-Setup-Modus, Hermes als zehnter Provider, Plugin-Lifecycle-Schema, Doctor/Health, Repo-Containment-/Hook-Modul-Extraktion und YAML-Cache; vollständiges `scripts/`- und `scripts/lib/`-Inventar in Abschnitt 18; Historie: 2026-11-29 (feat/1188-p5-checks: Issue-Label-Taxonomie (#1188) — neue Modulabschnitte `scripts/lib/issue_conventions.py`, `scripts/lib/issue_adapters.py` und `scripts/lib/consistency/issue_labels.py` sowie der CLI-Pfad `sync.py --labels [--apply|--check|--explain]` dokumentiert; zuvor 2026-09-11 (docs/audit-batch-730-743-update: Audit-Batch #712/#730–#743 — Provider-Agnostik mit `commands`-Capability (22 `if provider ==`-Zweige entfernt, AST-verifiziert 0), read-only `--audit-config`, Drift-Backup via `generated_file_drift.py::backup_drifted_files()`, `.gitattributes`-LF-Regel; zuvor feat/issue-674-roadmap: Phase 4b Runtime-Backends — Orchestration-Contract-Modul `scripts/lib/orchestration.py` (#265), statische File-Affinity-Analyse `scripts/lib/file_affinity.py` (#266), Capability-Keys `fanout_mechanism`/`barrier_collect` + Post-sync-Drift-Check `fanout_contracts.py`, Checkpoint-Roh-Output-Archiv (#267), Intent-Routing-Tooldefinition `{{INTENT_ROUTING_TOOLS}}` (#264), neue Rolle `test-executor` (#517), `<output-guard>` in 48 bash-fähigen Templates (#506); zuvor feat/issue-558-pre-release-gates: Mechanized Pre-Release Gates — Plugin-Architektur für Pre-Release-Checks mit 3 eingebauten Gates (artifact-freshness, docker-image-scan, action-pin-validation), konfigurierbar via release-gates: in project.yaml und dod-presets, sync.py wiring via hooks.py::sync_release_gates() + dod.py::resolve_release_gates(), release.md v1.6.0 Integration; zuvor feat/hacs-platform-preset: HACS Platform Preset — 5 hacs-* Agent-Overrides, integration-development Skill via channel:skill, hacs.defaults.yaml mit Pflicht-Overrides; zuvor fix/admin-ui-model-loading: Admin-UI Model-Loading-Resilienz))
 
 ---
 
@@ -23,6 +23,7 @@
 15. [Review-Agent-Fleet](#15-review-agent-fleet)
 16. [HACS Platform Preset](#16-hacs-platform-preset)
 17. [Phase-4b Orchestration-Backends (Issues #264-#267, #506, #517)](#17-phase-4b-orchestration-backends-issues-264-267-506-517)
+18. [Codebase-Stand 2026-12-29 — Scripts-, Modul- und Bestandsinventar](#18-codebase-stand-2026-12-29--scripts--modul--und-bestandsinventar)
 
 ---
 
@@ -2349,3 +2350,303 @@ ist Provider/Harness-Verhalten.
   Timeout, synchrones Foreground); der Turn endet nie auf einem
   "waiting"-Platzhalter. Orchestrator §6 dokumentiert den Sync-Call-Contract.
   Prompt-Konvention = convention boundary; echte Turn-Semantik ist harness-seitig.
+
+---
+
+## 18. Codebase-Stand 2026-12-29 — Scripts-, Modul- und Bestandsinventar
+
+> **Zweck:** Vollständige, codegenaue Bestandsaufnahme der Dateien unter `scripts/`, `scripts/lib/` sowie der Agent-, Command-, Rule-, Config- und Docs-Bestände zum Stand HEAD `0cd0bc17` (Version `2.0.0-beta.21`, Changelog-Stand 2026-12-28).
+> **Geltungsbereich:** Gelesen wurden die Kopf-Docstrings der Module, `config/project-config.schema.json` (Top-Level-Properties), Verzeichnislisten von `agents/`, `commands/`, `rules/`, `hooks/`, `docs/`, `deploy/fleet/`, `config/` sowie `CHANGELOG.md` (Beta.18–21). Tests (`tests/`) und `knowledge/`-Inhalte wurden nicht im Detail gelesen.
+> **Datenquelle:** Repo-Checkout `/home/hermes/repos/agent-meta`, Branch `main`, HEAD `0cd0bc17`.
+> **Hinweis:** Frühere Abschnitte 1–17 dokumentieren Detail-APIs einzelner Bereiche zu ihrem jeweiligen Stand; bei Widerspruch gilt dieses Inventar. Abschnitt 18.3 beschreibt die Delta-Bereiche seit der letzten Aktualisierung (2026-11-29).
+
+### 18.1 Top-Level-Scripts (`scripts/*.py`)
+
+| Datei | Zweck (aus Modul-Docstring) |
+|---|---|
+| `sync.py` | Haupt-CLI: Agenten/Rules/Hooks/Commands/Config-Sync, Validate, Modelle, Labels u. a. (Dispatcher auf `lib.cli_commands`/`lib.sync_pipeline`) |
+| `admin-server.py` | Admin-UI-Server (Konfiguration, Backups, Routen, Fleet-Client-Einstieg, Setup-Modus) |
+| `fleet-server.py` | Fleet-Server: Registry, Enrollment/Rotation/Widerruf, HTTP(S)-API, Operator-CLI, TLS |
+| `consistency-check.py` | Einstieg für die Consistency-Checks unter `scripts/lib/consistency/` |
+| `doc-index-check.py` | Doc-Index-Frische-Guard (`docs/INDEX.md`, Issue #1314) |
+| `check_plan_refs.py` | Prüft Dateien/Symbole/Issues aus Plänen gegen einen Git-Ref |
+| `check_plan_scope.py` | Prüft, ob eine Änderung in den vom Plan deklarierten Dateien bleibt |
+| `ci_workflow_conventions.py` | CI-Workflow-Namenskonvention und Approval-Gate-Tabelle (#1562) |
+| `ci-local.sh` | Lokales CI-Skript (Shell, nicht gelesen) |
+| `bench_hooks.py` | Reproduzierbarer Hook-Latenz-/Spawn-Benchmark (#1169) |
+| `issue_hygiene_check.py` | Meldet Issue-Task-Listen, die vom Stand abweichen |
+| `lifecycle_check.py` | Wird vom `lifecycle-check.sh`-Hook aufgerufen |
+| `memory-consolidation-check.py` | Read-only-Guard für ein `agent-memory`-Verzeichnis (#1569) |
+| `measure_context.py` / `measure_context_repin.py` | Kontextgrößen-Messung bzw. Re-Pin-Hilfe (#1115) |
+| `migrate-config.py` | Config-Migrations-CLI |
+| `migrate-plugin-registry.py` | Einmal-Migration alter `mcp-servers:`-Listen auf die Plugin-Registry |
+| `rebaseline.py` | Rebaseline-Einstieg (#1237) |
+| `gen_promptfoo_config.py` | Erzeugt promptfoo-Konfig aus den Eval-Katalogen (#535) |
+| `gen_role_routing_eval_catalog.py` / `gen_routing_llm_eval_catalog.py` | Erzeugen Routing-Eval-Korpora/Kataloge (IC-13, IC-36, Quality-Pipelines) |
+| `run_role_routing_eval.py` | Führt Routing-Eval aus und schreibt IC-13/IC-36-Baseline |
+| `run-cascade.py` | SE-Kaskaden-Runner (provider-agnostisch sequenziell) |
+| `se-export.py` | Exportiert SE-Dekompositionsgraphen über konfigurierte Adapter |
+| `hermes_export.py` | Exportiert Rollen als Hermes-Skill-Pack (#527) |
+| `hermes_plugin_install.py` | Installiert das generierte Hermes-Plugin ins Hermes-Profil (ADR 0020) |
+| `topology-probe.py` | Read-only-Probe für Orchestrator-Topologie (#1077) |
+| `translate_docs.py` | Übersetzt deutsche `docs/`-Dateien mit Gemini ins Englische |
+| `viz-logger.py` / `viz-report.py` / `viz-server.py` | Viz-Event-Log, Report, dünner Admin-UI-Kompatibilitäts-Wrapper |
+
+### 18.2 Modul-Inventar `scripts/lib/` (174 Python-Dateien)
+
+| Modul | Zweck (aus Modul-Docstring) |
+|---|---|
+| `active_set.py` | Active-Set-Vertrag (IC-17): pro Sync berechnete Rollenmenge |
+| `agent_description_lint.py` | Description-only-Lint für Agent-Templates (Rubrik R1, E-29) |
+| `agent_report.py` | Messung pro Rolle × Provider (Agent-Improvement-Loop) |
+| `agent_sync.py` | Agent-Sync-Orchestrierung: Compose, Patch, Path-Rules, Provider-Write-out |
+| `agent_toml.py` | Codex-Agent-Dokument-Builder (Frontmatter-Mechanismus `codex-toml`) |
+| `agents.py` | Agent-Hint-/Tabellen-Builder für Config-/Context-Dateien |
+| `analysis.py` | AST-basierte File-Affinity-Analyse für Parallelisierungs-Hinweise |
+| `approval.py` | Einzige Quelle für Approval-Mode-Auflösung und Approval-Marker (#1337) |
+| `artifact_locations.py` | Resolver der `artifact-locations`-Matrix (#1186 T4) |
+| `artifact_migration.py` | Alias-Migration für die Artefakt-Matrix (#1186 T23/D1) |
+| `artifact_scaffold.py` | Generalisiertes Artefakt-Scaffolding (#1186 T8) |
+| `artifact_status.py` | Report-/Datenhelfer der Artefakt-Matrix (#1186 T15) |
+| `artifact_validate.py` | Provider-agnostische Artefakt-Validatoren |
+| `ask_user.py` | Provider-neutraler Ask-User-Frage-Vertrag (#1113, IC-6) |
+| `auto_commit.py` | Opt-in, gestufte Commit-Authority für schreibfähige Agenten (#694) |
+| `auto_github_release.py` | Entscheidungslogik für den `auto-github-release`-PostToolUse-Hook (#518/#622) |
+| `backup.py` | Backup- & Restore-System für agent-meta |
+| `bootstrap.py` | PAL-Bootstrap-Engine |
+| `cache.py` | Outcome-Cache für Orchestrator-Delegationen |
+| `checkpoint.py` | Checkpointing langer Orchestrierungen |
+| `checkpoint_record.py` | Produktions-Checkpoint-Writer hinter `sync.py --checkpoint` |
+| `ci_workflows.py` | CI-Workflow-Namenskonvention und Approval-Gate-Inventar (#1562) |
+| `cli_commands.py` | CLI-Command-Layer für `sync.py` (#481-Extraktion) |
+| `commands.py` | Commands-Layer (collect, sync, create) analog `rules.py` |
+| `commit_trailers.py` | Commit-Trailer-Vertrag (E-19): validieren/rendern von `commit.trailers` |
+| `config_audit.py` | Config-Audit: Inkonsistenzen project.yaml/role-defaults/Templates |
+| `config_audit_apply.py` | Zeilenbasierte Behebung von `config_audit`-Befunden |
+| `config_audit_providers.py` | Provider-Registry-Vollständigkeitsprüfung (#625) |
+| `config_audit_types.py` | gemeinsame Audit-Datentypen (#478) |
+| `config.py` | Config-Laden, Validierung, Variablen-Bau, Substitution |
+| `containment_extra_roots.py` | Sync-Validierung der Repo-Containment-Zusatzwurzeln (#1415) |
+| `context.py` | Context-Dateimanagement: CLAUDE.md-Managed-Block, Provider-Context, Gitignore, Settings |
+| `context_profile.py` | Context-Profil-Auflösung `full`/`compact` (IC-01/IC-02) |
+| `context_profile_gate.py` | Context-Profil-Verifikationsgate (IC-36) |
+| `context_report.py` | Kontextgrößen-Messung und `--context-report` (IC-11) |
+| `conventions.py` | Konventions-Presets (Naming/Versionierung) in Blöcke gerendert |
+| `curation.py` | Curation-Helfer für die Model-Registry |
+| `deactivation.py` | Provider-Deaktivierung: Verzeichnisse als Zip sichern und entfernen |
+| `delegation_syntax.py` | PAL-Delegation-Syntax-Engine |
+| `delegation_table.py` | (kein Modul-Docstring; Delegations-Tabellen-Helfer) |
+| `discovery.py` | Rollen-Discovery für `agents/1-generic` (einzige Rollen-Wahrheitsquelle) |
+| `dispatch_depth.py` | Provider-Dispatch-Depth-Config (IC-15/SPEC-CONTEXT-PROFILES) |
+| `doctor.py` | Doctor-Runner (IC-22) + `--health`-Report (#1389, `doctor.health.*`) |
+| `doctor_detectors.py` | Registry-getriebene Detektoren des Doctor-Runners |
+| `doctor_formats.py` | Format-Helfer der Doctor-Detektoren |
+| `doctor_model_library.py` | Health-Check `doctor.health.model-library` |
+| `doctor_predicates.py` | Prädikat-, Binding- und Verified-State-Auswertung (IC-21) |
+| `doctor_registry.py` | Registry-Validator für `config/known-issues.yaml` (IC-21 Task 0d.1) |
+| `dod.py` | DoD-Preset-Laden und -Auflösung (inkl. `resolve_release_gates`) |
+| `env.py` | Environment-Variablen-Management: project.yaml → Plattform-Skripte |
+| `errors.py` | Domain-Fehlertypen (Blattmodul) |
+| `eval_gate.py` | Eval-Toleranzmodell und Execution-Approval-Wrapper (IC-36) |
+| `extensions.py` | Extension-Dateiverwaltung: Anlegen, Update des Managed-Blocks |
+| `external_tools.py` | External-Dev-Tool-Framework: Registry, Aktivierung |
+| `external_tools_drift.py` | Drift-Scan/Artefakt-Rendering externer Tool-Injektionen |
+| `family.py` | Family-Content-Channel: Deklaration, Containment, Pin, Roster (#877) |
+| `family_contracts.py` | Family-Contract-Datenkanal: normalisierte JSON-Artefakte + Provenienz-Sidecars |
+| `file_affinity.py` | Task-basierte statische File-Affinity-Analyse (#266) |
+| `fleet_auth.py` | OIDC-Bearer-JWT-Authentifizierung des Fleet-Servers (#1518), RS256, stdlib-only |
+| `fleet_client.py` | Fleet-Instanz-Client: Settings, TLS-Transport, Heartbeat, Poll, Read-/Write-Handler |
+| `fleet_protocol.py` | Fleet-Wire-Primitive: Tokens, Fingerprints, Secret-Dateien (F1, IC-2) |
+| `frontmatter.py` | Frontmatter-Parsing, Feldinjektion, Agent-Source-Discovery |
+| `generated_file_drift.py` | Drift-Erkennung sync-eigener Dateien (über `.agent-meta-managed`) |
+| `gitignore.py` | Managed-`.gitignore`-Berechnung (#557) |
+| `handback.py` | Handback-State-Vertrag für Orchestrator-Reports (#1176, IC-2) |
+| `harnesses.py` | Harness-Abstraktion für Cross-Harness-Dev-Isolation (#547) |
+| `hash_report.py` | `--hash-report FILE`: Dry-Run-Messkanal (#1475) |
+| `hermes_plugin.py` | Managed Hermes-Plugin-Export (#800, IC-2) |
+| `hermes_plugin_install.py` | Installation des Hermes-Plugins ins Hermes-Profil (IC-4, ADR 0020) |
+| `hook_plugins.py` | Hook-Plugin-Verzeichnis-Sync (`release-gates/`, `lib/`) |
+| `hook_state.py` | Importfreies Prädikat für effektive Hook-Enablement-Auflösung (#1181) |
+| `hooks.py` | Hooks-Layer: collect, sync, create |
+| `http_origin.py` | Gemeinsame Origin/Host-Entscheidung für Loopback-HTTP-Server (#1272) |
+| `intent_routing.py` | Deterministische Intent-Routing-Artefakte (PR 4.1 / P26) |
+| `io.py` | I/O-Helfer für YAML/JSON-Laden und atomares Schreiben |
+| `isolation.py` | Provider-Isolation: gegenseitige Verzeichnis-Lesbarkeit verhindern |
+| `issue_adapters.py` | YAML-getriebene Tracker-Adapter-Registry |
+| `issue_conventions.py` | Deklarative Issue-Label-Taxonomie: Presets, Auflösung, Projektion, Rendering |
+| `json_persistence.py` | Gemeinsame JSON-Persistenzhelfer für `cache.py` und `checkpoint.py` |
+| `knowledge.py` | Knowledge-Engine Phase A — Bundle-Scaffolding |
+| `log.py` | `SyncLog` — sammelt Aktionen, Warnungen, Skips, Infos |
+| `managed_block.py` | Einzige Implementierung des `<id>:managed-begin/-end`-Block-Replacers |
+| `managed_block_regen.py` | Sanktionierte Managed-Block-Regeneration generierter Context-Dateien |
+| `mcp.py` | MCP-Framework: Server-Registry, Rule-Generierung, Gitignore |
+| `mcp_deny.py` | MCP-Tool-Deny-Enforcement (#1263, #1707), provider-agnostisch |
+| `mcp_deny_opencode.py` | OpenCode-nativer MCP-Deny-Writer (#1707) |
+| `mcp_health.py` | MCP-Health-Checks (#1080, #1262) |
+| `mcp_manifest.py` | Vendored MCP-Tool-Manifeste und deterministische Tool-Domain-Expansion |
+| `mcp_plugin_preference.py` | Plugin-vs-Katalog-Auswahl für MCP-Server (IC-7) |
+| `mcp_provider_config.py` | MCP-Provider-Config-Generierung (JSON/YAML `mcp-server`-Einträge) |
+| `mcp_registry.py` | Neutraler MCP-Registry-Kern — Fassade über `registry_query` |
+| `measure_coverage.py` | Coverage-Invariante der Check-only-Messung (#1475) |
+| `memory_consolidation.py` | Memory-Consolidation-Checks für `agent-memory`-Verzeichnisse (#1569) |
+| `merge_policy.py` | Merge-Policy-Resolver (#783, IC-2) |
+| `meta_optimizer.py` | Config-Optimizer-Runner und Losslessness-Beweis (IC-24/IC-25) |
+| `model_catalog.py` | Generische Modellkatalog-Deprecation-Helfer (pure, non-mutating) |
+| `model_discovery.py` | Modell-Discovery für die agent-meta-Registry |
+| `model_library.py` | Model-Library: welche Registry/Preise/Curation für ein Projekt gelten (SPEC-model-library-update-models) |
+| `model_resolution.py` | Modellauflösung: Tier→Modell, Routing-Scope, Collectors (aus `roles.py` ausgelagert, #1556) |
+| `opencode_model_catalog.py` | OpenCode-Modellkatalog-Writer: Runtime-Probe, Format-Guard, Hot-Load (#1609) |
+| `opencode_v2_config.py` | Managed-Merge-Engine für die OpenCode-v2-Config |
+| `orchestration.py` | Orchestrierungsplan, Barrier-Contract, Dispatch-Seam (#265) |
+| `path_guard.py` | Strikte Repo-Root-Containment für konfigurierte Leseziele |
+| `permissions.py` | (kein Modul-Docstring; Permission-Mapping-Helfer) |
+| `pipelines.py` | Quality-Pipeline-Konfiguration und Provider-Injektion |
+| `plan_blocks.py` | Plan-Task-Block-Geometrie (sektions- und fence-bewusster Splitter) |
+| `plan_closeout.py` | Fail-soft Plan-Ledger-Closeout in `orchestration.execute_plan` |
+| `plan_identity.py` | Stabile Plan-/Task-Identitätsprimitive für Progress/Ledger |
+| `plan_ledger.py` | Plan-Ledger-Writer hinter `sync.py --update-plan-ledger` |
+| `platform.py` | Platform-Config-Laden und Substitution (`{{platform.*}}`) |
+| `plugin_export.py` | Managed Plugin-Export für die dokumentierte Plugin-Oberfläche (#1535) |
+| `plugin_lifecycle.py` | Plugin-Lifecycle-Schema und Projekt-Overlay-Allowlist (#1523 P0a) |
+| `plugin_test.py` | Aktiver Health-Check eines einzelnen Plugins (origin-type-dispatched) |
+| `plugins.py` | Unified-Plugin-Catalog-Fassade: Probe, Compact-Channel, Browse-Layer |
+| `progress.py` | Metadaten-only Progress-Events für Progress/Ledger |
+| `progress_paths.py` | Konfigurierbare Progress-/Checkpoint-Pfade (Blatt-Resolver) |
+| `progress_view.py` | Read-only Live-Progress-View für den Checkpoint-Store (#1279) |
+| `project_roles.py` | Projektlokale Rollendeklarationen (#958, IC-3): Loader + Validierung |
+| `provider_catalog.py` | Provider-agnostischer Modellkatalog mit Adaptern, Cache, Budget (#1609) |
+| `provider_transform.py` | Provider-spezifische Agent-Transformationen (Claude → Gemini/OpenCode/Continue) |
+| `providers.py` | Provider-Config-Laden und -Auflösung |
+| `rebaseline.py` | Rebaseline-Helferinterna: Root-Auflösung, Subprozess-Runner, Snapshots |
+| `rebaseline_ceilings.py` | Rebaseline-Ceiling-Re-Pin-Block (#1115) |
+| `rebaseline_check_only.py` | Check-only-Helfer: schreibfreies Would-be-Delta (#1434) |
+| `rebaseline_pipeline.py` | Rebaseline-Pipeline: Preflight und Write-Schritte (#1237) |
+| `rebaseline_scratch_guard.py` | Link-/Junction-Guard für Rebaseline-Render-Scratch (F7, D9) |
+| `rebaseline_sync_measure.py` | Check-only-Messung der zwei Hash-Sinks (#1475) |
+| `recovery.py` | Read-only Recovery-Resolver für Progress/Ledger (IC-03, G-02) |
+| `redaction.py` | Redaction für Fleet-Views: Allowlist-Config-Views, Secret-Masking |
+| `reflection.py` | Reflection-Loop-Konfigurationsmanagement |
+| `registry_query.py` | Registry-Query-Layer des Unified-Plugin-Catalogs (#478) |
+| `rehydrate.py` | Read-only `--rehydrate`-CLI-Modus (IC-04, G-02) |
+| `release_checklist.py` | Strukturierte Release-Checkliste: Normalizer, Validator, Resolver, Renderer |
+| `release_scaffold.py` | Scaffold für `docs/RELEASE_PROCESS.md` aus Distributions-Template |
+| `repo_containment.py` | Repo-Containment-"Prison-Mode"-Auflösung und Tmp-Sink-Provisionierung |
+| `role_attributes.py` | Rollen-Frontmatter-Attribute aus Projekt-Config + Defaults |
+| `role_config.py` | Rollen-Registry-Laden aus `config/role-defaults.yaml` |
+| `roles.py` | Rollen-Fassade: kanonischer Aktivierungs-Resolver + Re-Exports |
+| `rule_channels.py` | Rule-Delivery-Channels eines Providers (SPEC-CONTEXT-PROFILES) |
+| `rule_index.py` | Gemeinsame Managed-Index-Helfer für Provider-Rule-Write-Loops |
+| `rules.py` | Rules-Layer: collect, sync, speech-mode, create |
+| `runtime.py` | Barrier-Runtime für parallele Subagent-Ausführung |
+| `runtime_gate.py` | Runtime-Gate-Seam: kanonisches Tier-Vokabular |
+| `schema.py` | Schema-Utilities — Auto-Generierung abgeleiteter Schema-Felder |
+| `se_validate.py` | SE-Kaskaden-Validierung (`sync.py --validate-se`) |
+| `secret_scan.py` | Konfigurierbare Secret-Scan-Modi für den Commit-Pfad (#1482) |
+| `secret_scan_allow.py` | Konfigurierbare Secret-Scan-Allowlists |
+| `secrets.py` | Leichtes Secrets-Detection für generierte Dateien |
+| `settings_dirs.py` | Additiver Local-Allow-List-Writer (#1079/D20) |
+| `settings_flags.py` | Additiver Permission-Flag-Writer für Provider-Settings (#1533) |
+| `setup.py` | Interaktiver Setup-Wizard für neue Projekte |
+| `shared_skills.py` | Shared-Skills-Target-Prädikat (#1427) |
+| `skill_admin.py` | External-Skill-Admin-Operationen (`sync.py --add-skill`) |
+| `skill_channel.py` | Gemeinsames `channel: skill`-Routing für Rule-emittierende Registries |
+| `skills.py` | External Skills: Laden, Commit-Checks, Sync, Add |
+| `spec_plan_scaffold.py` | Sync-Scaffolding der nativen Spec/Plan/Spike-Pfade (R1) |
+| `spec_plan_validate.py` | Spec-/Plan-Workflow-Validierung (`sync.py --validate-spec-plan`) |
+| `standalone.py` | Rendert 1-generic-Templates als eigenständige Standalone-Personas |
+| `subagent_controls.py` | Capability-gesteuerte Subagent-Frontmatter-Controls (#1531) |
+| `subagent_permissions.py` | Subagent-Permission-Policy (Feature A) — read-only-Auflösung |
+| `substitution.py` | Gemeinsamer escape-sicherer Platzhalter-Substitutionskern |
+| `surface_view.py` | Surface-Profile und aufgelöste Surface-View (#1411, ADR-B) |
+| `sync_pipeline.py` | Sync-Ausführungspipeline für den Default-Sync/`--init`-Modus (#481) |
+| `test_environments.py` | Validierung des `test-environments`-Projektblocks (#1089) |
+| `tier_mapping.py` | Abstraktes Tier-Vokabular und Tier-Preset-Laden |
+| `tmp_paths.py` | Zentraler Tmp-Sink-Pfad-Resolver (ADR-01, IC-01) |
+| `toml_writer.py` | Minimaler Stdlib-TOML-Serializer (nur Writer) |
+| `topology.py` | Orchestrator-Topologie-Auflösung (IC-2) |
+| `variables.py` | Reine Variablen-Auflösungshelfer — keine zyklischen Abhängigkeiten |
+| `viz.py` | Agent-Visualisierung: statische Mindmap-Generierung, Event-Log-Management |
+| `yaml_cache.py` | YAML-Laden + prozesslokaler Parse-Cache für `scripts/lib` (Blattmodul) |
+| `yaml_patch.py` | Kommentar-erhaltender Top-Level-YAML-Patcher (#1074, #1092) |
+| `yaml_roundtrip.py` | Save-time Roundtrip-Guard gegen stillen Kommentar-/Key-Verlust |
+
+**Unterverzeichnisse in `scripts/lib/`:**
+
+- `consistency/` (57 Module, u. a. `fanout_contracts.py`, `issue_labels.py`, `spec_plan.py`, `orchestrator_strict.py`, `provider_literals.py`, `surface_*.py`, `model_contracts.py`, `model_routing.py`, `repo_containment.py`, `doc_index.py`, `template_*.py`)
+- `context_templates/`
+- `se_export/` (`base.py`, `github_issues_adapter.py`, `markdown_adapter.py`)
+
+### 18.3 Funktionsbereiche — Delta seit 2026-11-29 (Releases 2.0.0-beta.18 bis -beta.21)
+
+**Fleet-Server (F1 + F2)**
+- `scripts/fleet-server.py`: zentrale Instanz-Registry, Enrollment/Rotation/Widerruf, Operator-CLI, HTTP(S)-API, TLS; Tokens nur als `sha256:<hex>`, Klartext nur über `--out` (0600).
+- `scripts/lib/fleet_protocol.py` (Wire-Primitive: Tokens, Fingerprints, Secret-Dateien), `lib/fleet_client.py` (Settings, gepinnter TLS-Transport, Heartbeat, Long-Poll, Read-Handler `get-logs`/`get-config`, Write-Worker `fleet-write` mit `FLEET_WRITE_GATE`), `lib/fleet_auth.py` (OIDC-Bearer-JWT, RS256, stdlib-only), `lib/redaction.py` (Allowlist-Views, Secret-Masking).
+- Schreibpfad F2: Write-Gates, Nonce-Bestätigung, Write-Token, Remote-`trigger-sync` und `put-config`; Admin-Server injiziert Handler (`docs/howto/fleet-server.md`).
+- Deploy: `deploy/fleet/{docker-compose.oidc.yml,Caddyfile,fleet.yaml.example,oauth2-proxy.env.example}`; Fleet-Image auf `v*`-Tags (`ghcr.io/<owner>/agent-meta-fleet:<version>`).
+- OIDC provider-neutral über `auth.oidc` (Zitadel, Keycloak, Authentik, Entra ID, Okta, Dex); Discovery muss den konfigurierten Issuer nennen; RSA-Keys < 2048 Bit abgelehnt; Cross-Origin-Browser-POSTs → `403 cross_origin`. ADR 0023 (Fleet-Host-Connector).
+- Abgrenzung: nicht die Review-Agent-Fleet (#528–#531, Abschnitt 15).
+
+**Model Library, Model Catalog und Model Routing**
+- `scripts/lib/model_library.py` + `docs/howto/model-library.md`: Consumer-Projekte besitzen Modelle/Preise/Curation unter `.meta-config/`; `model-library.source: local|global` (Default/Freeze: `local`), `model-library.entries` gewinnen immer; `sync.py --update-models [--adopt-upstream]`; Health-Check `doctor.health.model-library` (`lib/doctor_model_library.py`).
+- `scripts/lib/model_resolution.py` (aus `roles.py` ausgelagert, #1556), `lib/model_catalog.py`, `lib/provider_catalog.py`, `lib/opencode_model_catalog.py`, `config/model-sources.yaml`, Admin-/Fleet-Endpunkte und UI-Kontrollen (PR #1779).
+- Local Model Routing (SPEC-local-model-routing, D1–D11): `local`-Token, `local-models`-Collector, `ignore-local`, `allow-local-for-security`, statische `local-workers`, dynamische `orchestrator.local-delegation` (`off|allowlist|all-workers`, `allowed-roles`, `max-task-size`, `on-zero-write`), `delegation.task-sizes`/`max-files-per-dispatch`/`local-max-files`, `delegation.spawn-limits` (9 Klassen, `max-parallel`/`max-total`), `max-parallel-agents`-Validator (1..5). Consistency-Check `local-delegation.zero-write-escalate`, `model-routing.*` in `scripts/lib/consistency/model_routing.py`.
+- Kontext-/Routing-Keys: `model-range`, `model-source-preference`, `model-catalog`, `model-catalog-hotload`, `provider-tier-overrides`.
+
+**Commands-System**
+- `commands/{0-external,1-generic,2-platform}/`; `scripts/lib/commands.py` (collect, sync, create analog `rules.py`, `requires_roles`-Direktive), `scripts/lib/consistency/commands.py`.
+- `commands/1-generic/` (25 Dateien): `add-mcp-server`, `add-project-role`, `add-provider`, `admin`, `analysis`, `analyze-logs`, `checkpoint`, `commit`, `consistency-check`, `diagnose`, `doc-now`, `feedback`, `handoff`, `merge`, `open-docs`, `pipelines`, `release-check`, `report-bug`, `set-preset`, `set-release-checklist`, `test-orchestration`, `update-extensions`, `update-meta`, `upgrade-meta`, `what-is`. `0-external/` und `2-platform/` enthalten nur `.gitkeep`.
+
+**Admin-Setup-Modus**
+- `scripts/lib/setup.py` (interaktiver Setup-Wizard: `.meta-config/project.yaml` Schritt für Schritt, optional `--init`-Sync) und Setup-Endpunkte/Wizard in `scripts/admin-server.py` + Admin-UI; Sync-Guard `setup_required` ohne Config; read-only-Sektionen werden abgewiesen.
+
+**Hooks, Repo-Containment, MCP-Deny**
+- `hooks/1-generic/` (17 Shell-Einstiege + `lib/` + `release-gates/`), `hooks/2-platform/release-gates/`; Python-Anteile (u. a. hook_common, repo-containment, guard, dod-push, gate) wurden in Module unter `hooks/1-generic/lib/` extrahiert (u. a. hook_common, repo-containment, guard, dod-push, gate).
+- `scripts/lib/repo_containment.py` (Prison-Mode-Auflösung, `protected_paths`-Projekt-Scope, Tmp-Sink), `lib/containment_extra_roots.py`, `lib/path_guard.py`, `lib/tmp_paths.py`, `rules/1-generic/repo-containment.md`; ADR 0006.
+- `scripts/lib/hook_plugins.py` (Subdir-Sync `release-gates/`, `lib/`, Checksum-Marke), `lib/hook_state.py` (Import-freies Enablement-Prädikat, nur echtes `bool True`), `lib/mcp_deny.py` und `lib/mcp_deny_opencode.py` (ein Deny-Quelle aus `config/plugin-catalog.yaml:blocked` → native Permission bzw. `mcp-deny.json`-Hook-Fallback).
+- Sync-Backup-Retention konfigurierbar; fehlender Framework-Checkout bricht mit Exit 3 ab; `user-backup-<ts>`-Sicherung und Provenienzmarker-Schutz gegen Überschreiben von Nutzerdateien (#1742).
+
+**Plugin-Lifecycle, Doctor, Secret-Scan, Release-Checkliste**
+- `scripts/lib/plugin_lifecycle.py` (Framework-`lifecycle:`-Schema, Projekt-Overlay nur `enabled/params/version/secrets-ref/description`, Fehlercodes `PLUGIN_OVERRIDE_FORBIDDEN`, `PLUGIN_PROFILE_UNKNOWN`), `lib/plugins.py`, `lib/plugin_export.py`, `lib/plugin_test.py`, `lib/registry_query.py`, `config/plugin-catalog.yaml`; Rolle `plugin-lifecycle-manager` (nur Tier-Pin).
+- `scripts/lib/doctor.py`, `doctor_registry.py`, `doctor_detectors.py`, `doctor_formats.py`, `doctor_predicates.py`, `doctor_model_library.py`; Registry `config/known-issues.yaml`; `sync.py --health` (read-only Health-Report, `doctor.health.*`).
+- `scripts/lib/secret_scan.py` (Modi `commit`/`manual`/`off`, `auto_commit.secret_scan_mode`), `secret_scan_allow.py`, `secrets.py`; managed `pre-commit`-Hook ruft `sync.py --scan-staged` nur am Git-Root (#1741).
+- `scripts/lib/release_checklist.py` (Default-Modus `advisory`; Kern-Items `repo-ready`, `github-release`, `release-verified` reserviert), `release_scaffold.py`, `conventions-presets.yaml` (CHANGELOG-Format, ADR 0021).
+
+**Hermes als zehnter Provider (opt-in)**
+- `config/ai-providers.yaml` (`agents_dir: .hermes/agents`, `plugin_dir: .hermes/plugins`), fünf boolesche Capability-Flags `hermes-plugin-export`, `-skills`, `-routes`, `-rules`, `-hooks` (Default `false`); `scripts/lib/hermes_plugin.py` (projektseitiger Managed-Plugin-Export), `lib/hermes_plugin_install.py` (separater Install-Befehl ins Profil), `scripts/hermes_export.py` (Legacy-Skill-Pack); ADRs 0016–0020; `docs/howto/hermes-plugin.md`, `docs/howto/hermes-skill-pack.md`.
+
+**Weitere neue Module/Felder**
+- Fortschritt/Ledger/Recovery: `progress.py`, `progress_paths.py`, `progress_view.py`, `plan_blocks.py`, `plan_closeout.py`, `plan_identity.py`, `plan_ledger.py`, `recovery.py`, `rehydrate.py`, `checkpoint_record.py`, `handback.py`, `rules/1-generic/plan-ledger.md`.
+- Artefakt-Ablageorte (#1186): `artifact_locations.py`, `artifact_migration.py`, `artifact_scaffold.py`, `artifact_status.py`, `artifact_validate.py`, `config/artifact-locations-presets.yaml`.
+- Kontext-/Surface-Profile: `context_profile.py`, `context_profile_gate.py`, `context_report.py`, `surface_view.py`, `dispatch_depth.py`, `rule_channels.py`, `runtime_gate.py`.
+- YAML/IO: `io.py` (`yaml_safe_load`), `yaml_cache.py` (prozesslokaler LRU-Parse-Cache, stat-invalidiert), `yaml_patch.py`, `yaml_roundtrip.py`; `AGENT_META_FSYNC=0`-Opt-out für Testläufe.
+- Standalone-Render: `lib/standalone.py` → `standalone/agents/`; External-Tools: `external_tools.py`, `external_tools_drift.py`, `config/plugin-catalog.yaml`; Evaluation: `eval_gate.py`, `config/review-rules/`, `config/routing/`.
+
+### 18.4 Bestand: Agenten, Rules, Schemas, Configs, Docs
+
+**Agent-Templates**
+- `agents/1-generic/`: 99 Rollen-Templates plus `_README.md`, `_reference-agent.md`, `_wf-orchestrator-reference.md`. Rollen (alphabetisch): accessibility-specialist, agent-meta-manager, agent-meta-scout, ai-governance-engineer, ai-observability-engineer, ai-security-guardian, api-specialist, app-lifecycle-governor, backend-reviewer, bug-feature-analyzer, chaos-engineer, code-reviewer, concept-architect, concept-reviewer, concept-specifier, context-engineer, control-framework-assessor, copyeditor, data-engineer, database-engineer, database-reviewer, dependency-auditor, design-system-architect, developer, devops-engineer, docker, documenter, e2e-tester, effort-estimator, explorer, export-manager, feedback, fraud-risk-assessor, frontend-component-engineer, frontend-reviewer, git, ideation, incident-responder, intern-developer, junior-developer, knowledge-curator, knowledge-gardener, knowledge-indexer, knowledge-ingestor, knowledge-linter, knowledge-migrator, knowledge-querier, llm-evaluator, log-analyzer, mammouth-expert, memory-architect, meta-doctor, meta-feedback, meta-optimizer, openscad-developer, orchestrator, performance-optimizer, planner, plugin-lifecycle-manager, principal-developer, privacy-compliance-officer, product-manager, prompt-engineer, prompt-governor, proofreader, provider-expert, rag-engineer, red-team-agent, refactoring-specialist, release, reproducible-builds-engineer, requirements, risk-based-audit-planner, se-architect, se-component-requirements, se-critic, se-developer, se-integration-and-test-manager, se-interface-mgr, se-junior-developer, se-requirements, se-senior-developer, se-termination, se-test-engineer, se-testreviewer, se-validator, se-verifier, secrets-manager, security-auditor, senior-developer, sre-engineer, technical-writer, template-auditor, test-executor, tester, ui-reviewer, ui-ux-designer, ux-researcher, validator.
+- `agents/2-platform/` (18): `agent-meta-{claude,continue,copilot,gemini,mammouth,opencode}-expert.md`, `agent-meta-developer.md`, `hacs-{code-reviewer,developer,devops-engineer,release,tester}.md`, `homeassistant-{developer,documenter,log-analyzer}.md`, `sharkord-{developer,docker,release}.md`.
+- `agents/0-external/`: `_skill-wrapper.md`.
+
+**Rules und Schemas**
+- `rules/1-generic/` (33 + `.gitkeep`): u. a. a2a-delegation-gates, agent-memory-boundary, artifact-locations, brainstorming-gate, branch-guard, commit-conventions, delivery-contract, doc-index-freshness, dod-criteria, issue-lifecycle, language, lifecycle-tasks, mcp-guardrails, no-worktree-isolation, plan-ledger, pr-template, repo-containment, report-contract, root-cause-gate, se-cascade-{adr-standard,artifact-taxonomy,review-lifecycle}, security-paved-roads, session-conclusion, session-recovery, spec-plan-workflow, submodule-protection, threat-model-4-questions, use-lazy-rules, use-orchestrator, worker-liveness, worker-shell-hygiene, writing-plans.
+- `schemas/`: `a2a-handoff.schema.json`, `provider-entry.schema.json`, `review-rules.schema.json`, `se-{adr,critic,decomposition,requirements,review,state}.schema.json`, Unterordner `handoffs/`.
+
+**Konfiguration (`config/`)**
+- Dateien: active-set-references, ai-providers, artifact-locations-presets, context-anchors, conventions-presets, delegation-syntax, dod-presets, domains, export, issue-adapters, issue-conventions-presets, known-issues, model-curation, model-sources, plugin-catalog, pricing-overlay, project-config.schema.json, provider-bootstrap, provider-capabilities, provider-migrations, provider-tools, recommended-skills, role-defaults, routing-language, rules-presets, runtime-config-readers, skills-registry, spec-plan-groups, template-rubric-baseline, tier-presets (jeweils `.yaml` außer `project-config.schema.json`).
+- Unterordner: `generated/` (`model-registry.json`), `harnesses/` (`claude.yaml`, `opencode.yaml`, `third.yaml`), `mcp-manifests/`, `review-rules/`, `routing/`.
+- Top-Level-Keys der `project.yaml` laut Schema (121 Properties, Auswahl der Bereiche): Provider/Rollen (`ai-providers`, `roles`, `project-roles`), Modelle (`model-library`, `model-catalog`, `model-range`, `model-overrides`, `provider-tier-overrides`, `tier-presets`), Verhalten (`orchestrator`, `delegation`, `dod-preset`, `release-checklist`, `release-gates`, `auto_commit`, `commit`, `subagent_permissions`), Inhalte (`rules`, `hooks`, `plugins`, `plugin-catalog`, `mcp-servers`, `mcp-registry`, `external-skills`, `external-tools`), Struktur (`artifact-locations`, `context-profile`, `repo_containment`, `provider-isolation`, `progress`, `spec-plan-workflow`, `knowledge-engine`, `fleet`, `auth`, `admin-ui`, `family`).
+- Zentrale Einstiegspunkte: `config/role-defaults.yaml`, `config/ai-providers.yaml`, `config/provider-capabilities.yaml`, `config/dod-presets.yaml`, `config/issue-conventions-presets.yaml`, `config/project-config.schema.json`.
+
+**Dokumentation (`docs/`)**
+- Top-Level-Dateien: `INDEX.md`, `CODEBASE_OVERVIEW.md`, `REQUIREMENTS.md`, `RELEASE_GATES.md`, `CI_GATES.md`, `issue-labels.md`, `agent-mindmap.md`, `process-capability-gaps.md`, `spec-plan-workflow-coverage.md`, `hook-latency-baseline.md`, `test-scenario.md`, `test-validation-checklist.md`.
+- Verzeichnisse: `adr/` (0001–0023, 0015 nicht belegt), `analysis/`, `api/`, `architecture/`, `audits/`, `concepts/`, `conclusions/`, `guides/`, `howto/` (admin-ui-remote-access, fleet-server, handoff, hermes-plugin, hermes-skill-pack, model-library, new-mcp-server, rebaseline), `issues/`, `plans/`, `providers/`, `reports/`, `reviews/`, `runbooks/`, `se-cascade/`, `specs/`, `spikes/`, `superpowers/`, `testing/`, `traceability/`, `ui/`.
+- `knowledge/`: `schema.md`, `sources/`, `wiki/` (nur Existenz geprüft; Inhalte gehören den Knowledge-Agenten).
+
+**Weitere Projektwurzeln:** `deploy/fleet/`, `templates/` (bootstrap, configs, context, docs, plugins, reports + Einzeltemplates), `platform-configs/` (`hacs.defaults.yaml`, `homeassistant.defaults.yaml`, `sharkord.defaults.yaml`), `standalone/`, `schemas/`, `hooks/`, `knowledge/`, `tests/`.
+
+### 18.5 Abdeckung und Grenzen dieser Aktualisierung
+
+- **Gelesen:** Kopf-Docstrings aller `scripts/*.py` und `scripts/lib/*.py`, `config/project-config.schema.json` (Property-Namen), Verzeichnislisten der genannten Ordner, `CHANGELOG.md` (Beta.18–21), `docs/howto/{fleet-server,model-library}.md` (Kopf), `scripts/lib/`-Unterverzeichnisse.
+- **Nicht im Detail geprüft:** Funktionskörper der Module, Shell-Skripte unter `hooks/` und `deploy/`, `tests/`, `knowledge/`-Inhalte, `external/`, `.claude/`, `.gemini/`, `.opencode/`, `graphify-out/`.
+- **Offene Punkte:** Abschnitte 1–17 enthalten historische Detailbeschreibungen (u. a. SE-Kaskade, PAL, A2A, Knowledge Engine, HACS); bei Detailfragen ist der Modul-Code bzw. die jeweilige Spezifikation maßgeblich.
