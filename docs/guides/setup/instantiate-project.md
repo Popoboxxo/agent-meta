@@ -96,7 +96,7 @@ git submodule add https://github.com/Popoboxxo/agent-meta .agent-meta
 ```
 
 ```bash
-cd .agent-meta && git checkout v0.21.1-beta
+cd .agent-meta && git checkout v2.0.0-beta.21
 ```
 
 ```bash
@@ -111,28 +111,22 @@ git submodule update --init --recursive
 
 ```bash
 mkdir -p .meta-config
-cp .agent-meta/templates/configs/agent-meta.config.example.json .meta-config/project.yaml
+cp .agent-meta/templates/configs/project.yaml.example .meta-config/project.yaml
 ```
 
-Pflichtfelder:
+Pflichtfelder (YAML; vollständige Vorlage:
+`.agent-meta/templates/configs/project.yaml.example`):
 
-```json
-{
-  "$schema": ".agent-meta/agent-meta.schema.json",
-  "agent-meta-version": "0.21.1-beta",
-  "ai-providers": ["Claude"],
-  "platforms": ["sharkord"],
-  "roles": ["orchestrator", "developer", "tester", "validator",
-            "requirements", "documenter", "git", "release", "docker",
-            "ideation", "meta-feedback", "feature", "agent-meta-manager",
-            "agent-meta-scout", "bug-feature-analyzer"],
-  "project": {
-    "name": "sharkord-mein-plugin",
-    "prefix": "mpl",
-    "short": "mein-plugin"
-  },
-  "variables": { ... }
-}
+```yaml
+agent-meta-version: "2.0.0-beta.21"
+ai-providers: [Claude]
+platforms: [sharkord]
+# roles: optionale Whitelist; ohne den Key werden alle Rollen generiert
+project:
+  name: "sharkord-mein-plugin"
+  prefix: "mpl"
+  short: "mein-plugin"
+variables: {}
 ```
 
 Fehlende Variablen → Warning in `sync.log`, Platzhalter bleibt sichtbar.
@@ -190,76 +184,116 @@ git commit -m "chore: initialize agent-meta agents"
 
 ## Generierte Agent-Dateien
 
-Alle Agenten heißen **generisch** — kein Projekt-Prefix:
+Alle Agenten heißen **generisch** — kein Projekt-Prefix. Die Tabelle wird aus den Templates generiert
+(`python3 scripts/gen_role_catalog.py`):
 
-| Agent-Datei | Quelle (Beispiel Sharkord) |
-|-------------|---------------------------|
-| `.claude/agents/orchestrator.md` | `1-generic/orchestrator.md` |
-| `.claude/agents/developer.md` | `1-generic/developer.md` |
-| `.claude/agents/junior-developer.md` | `1-generic/junior-developer.md` (optional, 3-Tier-System) |
-| `.claude/agents/senior-developer.md` | `1-generic/senior-developer.md` (optional, 3-Tier-System) |
-| `.claude/agents/principal-developer.md` | `1-generic/principal-developer.md` (optional, Last-Resort-Eskalation über senior-developer, ultra-Tier) |
-| `.claude/agents/intern-developer.md` | `1-generic/intern-developer.md` (optional, Easter-Egg/Gag-Agent — read-only, nicht für echte Arbeit) |
-| `.claude/agents/tester.md` | `1-generic/tester.md` |
-| `.claude/agents/e2e-tester.md` | `1-generic/e2e-tester.md` (optional, für Web-Projekte mit E2E/visueller Regression/a11y) |
-| `.claude/agents/test-executor.md` | `1-generic/test-executor.md` (optional, Lightweight-Execution bestehender Suites: Pass/Fail-Counts, Exit-Codes, Stdout-Auszüge — Read+Bash only, nano-Tier; Test-Design bleibt bei `tester`) |
-| `.claude/agents/validator.md` | `1-generic/validator.md` |
-| `.claude/agents/requirements.md` | `1-generic/requirements.md` |
-| `.claude/agents/documenter.md` | `1-generic/documenter.md` |
-| `.claude/agents/release.md` | `2-platform/sharkord-release.md` |
-| `.claude/agents/docker.md` | `2-platform/sharkord-docker.md` |
-| `.claude/agents/feature.md` | `1-generic/feature.md` |
-| `.claude/agents/agent-meta-manager.md` | `1-generic/agent-meta-manager.md` |
-| `.claude/agents/agent-meta-scout.md` | `1-generic/agent-meta-scout.md` |
-| `.claude/agents/meta-doctor.md` | `1-generic/meta-doctor.md` (optional, Installationsdiagnose, nur per Name ansprechbar) |
-| `.claude/agents/memory-architect.md` | `1-generic/memory-architect.md` (optional, Agent memory architecture: consolidation, retrieval quality, forgetting, write/read separation) |
-| `.claude/agents/context-engineer.md` | `1-generic/context-engineer.md` (optional, Context budget: instruction hierarchy, compaction, what enters the window and what does not) |
-| `.claude/agents/red-team-agent.md` | `1-generic/red-team-agent.md` (optional, Adversarial prompt red-teaming against own systems: injection, jailbreak, tool misuse) |
-| `.claude/agents/secrets-manager.md` | `1-generic/secrets-manager.md` (optional, Secret lifecycle: creation, storage, rotation, revocation, leak handling — references only) |
-| `.claude/agents/chaos-engineer.md` | `1-generic/chaos-engineer.md` (optional, Failure injection with hypothesis, steady-state and kill switch — never production by default) |
-| `.claude/agents/reproducible-builds-engineer.md` | `1-generic/reproducible-builds-engineer.md` (optional, Build determinism and provenance: double-build byte compare, SBOM, non-determinism sources) |
-| `.claude/agents/ux-researcher.md` | `1-generic/ux-researcher.md` (optional, User research discipline: past behaviour over opinion, sample and bias stated, findings as hypotheses) |
-| `.claude/agents/privacy-compliance-officer.md` | `1-generic/privacy-compliance-officer.md` (optional, GDPR and AI-Act obligations: legal basis, minimisation, retention, transparency, oversight) |
-| `.claude/agents/meta-optimizer.md` | `1-generic/meta-optimizer.md` (optional, read-only Config-Optimizer: bewertet `--optimize-config`-Proposals und liefert Varianten — nur Proposal, nur per Name ansprechbar; Ablauf: `agent-meta-manager` führt `--optimize-config` aus, erzeugt die Vorschau mit `--apply-config-patch … --dry-run` und wendet erst nach bestätigter `preview.json` mit `--preview <preview.json>` an — die Rolle selbst schreibt nie) |
-| `.claude/agents/plugin-lifecycle-manager.md` | `1-generic/plugin-lifecycle-manager.md` (optional, Plugin-Lifecycle: provisioniert/initialisiert/aktualisiert aktivierte Plugins ausschließlich über `scripts/plugin_manager.py` aus dem Sync-Soll-Zustand `.meta-config/plugins.resolved.yaml`; name-only, Plan vor `apply`, Netz nur mit `--allow-network`) |
-| `.claude/agents/prompt-engineer.md` | `1-generic/prompt-engineer.md` |
-| `.claude/agents/log-analyzer.md` | `1-generic/log-analyzer.md` (oder `2-platform/homeassistant-log-analyzer.md`) |
-| `.claude/agents/feedback.md` | `1-generic/feedback.md` |
-| `.claude/agents/se-requirements.md` | `1-generic/se-requirements.md` |
-| `.claude/agents/se-architect.md` | `1-generic/se-architect.md` |
-| `.claude/agents/se-critic.md` | `1-generic/se-critic.md` |
-| `.claude/agents/concept-reviewer.md` | `1-generic/concept-reviewer.md` (optional, für concept-development Pipeline) |
-| `.claude/agents/concept-specifier.md` | `1-generic/concept-specifier.md` (optional, für concept-development Pipeline: Konzept → technische Spec — Interface-Verträge, Datenfluss, Acceptance-Kriterien) |
-| `.claude/agents/concept-architect.md` | `1-generic/concept-architect.md` (optional, für concept-development Pipeline: System-Design für komplexe Changes (XL) — Komponenten, Interfaces, Trade-off-Analyse) |
-| `.claude/agents/se-interface-mgr.md` | `1-generic/se-interface-mgr.md` |
-| `.claude/agents/se-termination.md` | `1-generic/se-termination.md` |
-| `.claude/agents/se-component-requirements.md` | `1-generic/se-component-requirements.md` (optional, SE-Kaskade: materialisiert L3-Component-Requirements je Leaf-Component aus der L2-COMP-Tabelle, #332) |
-| `.claude/agents/se-orchestrator.md` | `1-generic/se-orchestrator.md` |
-| `.claude/agents/se-junior-developer.md` | `1-generic/se-junior-developer.md` |
-| `.claude/agents/se-developer.md` | `1-generic/se-developer.md` |
-| `.claude/agents/se-senior-developer.md` | `1-generic/se-senior-developer.md` |
-| `.claude/agents/bug-feature-analyzer.md` | `1-generic/bug-feature-analyzer.md` |
-| `.claude/agents/explorer.md` | `1-generic/explorer.md` |
-| `.claude/agents/database-engineer.md` | `1-generic/database-engineer.md` (optional, Schema-Design, Migrationen, Query-Optimierung) |
-| `.claude/agents/incident-responder.md` | `1-generic/incident-responder.md` (optional, Live-Incident-Koordination, RCA, Hotfix-Priorisierung) |
-| `.claude/agents/dependency-auditor.md` | `1-generic/dependency-auditor.md` (optional, Supply-Chain-Hygiene, SBOM, Lizenz-Compliance) |
-| `.claude/agents/sre-engineer.md` | `1-generic/sre-engineer.md` (optional, SLI/SLO, Error-Budgets, Capacity-Planning, Runbooks, Reliability-Reviews) |
-| `.claude/agents/technical-writer.md` | `1-generic/technical-writer.md` (optional, externe Doku: API-Referenz, Getting-Started, SDK-Docs, Tutorials) |
-| `.claude/agents/data-engineer.md` | `1-generic/data-engineer.md` (optional, ETL/ELT-Pipelines, Data-Quality, Lineage-Analyse) |
-| `.claude/agents/accessibility-specialist.md` | `1-generic/accessibility-specialist.md` (optional, WCAG 2.1/2.2, ARIA-Checks, Keyboard-Navigation, Screenreader) |
-| `.claude/agents/design-system-architect.md` | `1-generic/design-system-architect.md` (optional, Design-System-Schema → Token-Artefakte, Farbharmonie, Variant-Contracts) |
-| `.claude/agents/frontend-component-engineer.md` | `1-generic/frontend-component-engineer.md` (optional, Screen-Spec + Token-Contract → produktionsreife UI-Komponenten) |
-| `.claude/agents/refactoring-specialist.md` | `1-generic/refactoring-specialist.md` (optional, systematische Transformation, Strangler-Fig, Legacy-Modernisierung) |
-| `.claude/agents/product-manager.md` | `1-generic/product-manager.md` (optional, Backlog, User-Stories, Priorisierung RICE/MoSCoW, Roadmap) |
-| `.claude/agents/proofreader.md` | `1-generic/proofreader.md` (optional, Korrektorat: Rechtschreibung, Grammatik, Zeichensetzung) |
-| `.claude/agents/copyeditor.md` | `1-generic/copyeditor.md` (optional, Lektorat: Stil, Satzbau, Wortwiederholungen, roter Faden, Konsistenz) |
-| `.claude/agents/frontend-reviewer.md` | `1-generic/frontend-reviewer.md` (optional, Review-Agent-Fleet: Komponenten, State, SSR/Hydration, Browser-APIs) |
-| `.claude/agents/backend-reviewer.md` | `1-generic/backend-reviewer.md` (optional, Review-Agent-Fleet: API-Contracts, Silent Failures, Concurrency) |
-| `.claude/agents/database-reviewer.md` | `1-generic/database-reviewer.md` (optional, Review-Agent-Fleet: Migration-Safety, N+1, Injection, Transaktionen) |
-| `.claude/agents/ui-reviewer.md` | `1-generic/ui-reviewer.md` (optional, Review-Agent-Fleet: Design-Token, Layout-Konsistenz, Interaction-States) |
-| `.claude/agents/ai-security-guardian.md` | `1-generic/ai-security-guardian.md` (optional, KI-spezifische Sicherheitsrisiken: halluzinierte Deps, fabrizierte IAM, unsichere Defaults — komplementär zu security-auditor/dependency-auditor) |
-| `.claude/agents/prompt-governor.md` | `1-generic/prompt-governor.md` (optional, Prompt-Governance: PromptBOM, Audit-Trail, Provenance, Banned-Patterns) |
-| `.claude/agents/app-lifecycle-governor.md` | `1-generic/app-lifecycle-governor.md` (optional, App-Lifecycle: Ownership, SLA, Data-Classification, Deprecation-Plans) |
+<!-- BEGIN GENERATED AGENT TABLE -->
+| Agent-Datei | Quelle | Beschreibung |
+|-------------|--------|--------------|
+| `.claude/agents/accessibility-specialist.md` | `agents/1-generic/accessibility-specialist.md` | WCAG 2.1/2.2 Compliance-Audit, ARIA-Checks, Keyboard-Navigation, Screenreader... |
+| `.claude/agents/agent-meta-manager.md` | `agents/1-generic/agent-meta-manager.md` | agent-meta verwalten: Upgrade, Sync, Feedback, projektspezifische Agenten anl... |
+| `.claude/agents/agent-meta-scout.md` | `agents/1-generic/agent-meta-scout.md` | Claude-Ökosystem scouten: neue Skills, Rollen, Rules und Patterns entdecken |
+| `.claude/agents/ai-governance-engineer.md` | `agents/1-generic/ai-governance-engineer.md` | Modellrisiko-Governance (Risikoklassifikation, Model Card, Bias, EU AI Act/NIST RMF, De... |
+| `.claude/agents/ai-observability-engineer.md` | `agents/1-generic/ai-observability-engineer.md` | Agenten-spezifische SLIs (Task Success, Reasoning Quality, Approval Rate, Kosten/Drift) |
+| `.claude/agents/ai-security-guardian.md` | `agents/1-generic/ai-security-guardian.md` | KI-spezifische Sicherheitsrisiken: halluzinierte Deps, fabrizierte IAM, unsichere Defaults |
+| `.claude/agents/api-specialist.md` | `agents/1-generic/api-specialist.md` | OpenAPI/Contract-First API Design, Schnittstellen-Spezifikationen. |
+| `.claude/agents/app-lifecycle-governor.md` | `agents/1-generic/app-lifecycle-governor.md` | App-Lifecycle-Governance: Ownership, SLA, Data-Classification, Deprecation |
+| `.claude/agents/backend-reviewer.md` | `agents/1-generic/backend-reviewer.md` | Backend-Domain-Review: API-Contracts, Silent Failures, Concurrency, Middleware-Ketten. |
+| `.claude/agents/bug-feature-analyzer.md` | `agents/1-generic/bug-feature-analyzer.md` | Issue-Triage: Eingehende Bug-Meldungen und Feature-Requests analysieren und k... |
+| `.claude/agents/chaos-engineer.md` | `agents/1-generic/chaos-engineer.md` | Failure injection with hypothesis, steady-state and kill switch — never production by d... |
+| `.claude/agents/claude-expert.md` | `agents/2-platform/agent-meta-claude-expert.md` | Absoluter Analyse-Experte für die Plattform Claude Code: Funktionsweise, Konf... |
+| `.claude/agents/code-reviewer.md` | `agents/1-generic/code-reviewer.md` | Clean Code Gatekeeper: Blast-Radius-Analyse, SOLID/DRY Prüfung, Code-Qualität... |
+| `.claude/agents/concept-architect.md` | `agents/1-generic/concept-architect.md` | Systemdesign für komplexe Änderungen: Komponenten, Schnittstellen, Trade-offs |
+| `.claude/agents/concept-reviewer.md` | `agents/1-generic/concept-reviewer.md` | Konzept-Critic: reviewt Design-Docs und Konzepte auf Vollständigkeit, Logik, ... |
+| `.claude/agents/concept-specifier.md` | `agents/1-generic/concept-specifier.md` | Technische Spezifikationen aus Anforderungen und Codebase-Kontext — implementiert nicht |
+| `.claude/agents/context-engineer.md` | `agents/1-generic/context-engineer.md` | Context budget: instruction hierarchy, compaction, what enters the window and what does... |
+| `.claude/agents/continue-expert.md` | `agents/2-platform/agent-meta-continue-expert.md` | Absoluter Analyse-Experte für die Plattform Continue: Funktionsweise, Konfigu... |
+| `.claude/agents/control-framework-assessor.md` | `agents/1-generic/control-framework-assessor.md` | Assesses governance, risk and control processes against a named framework (COSO... |
+| `.claude/agents/copilot-expert.md` | `agents/2-platform/agent-meta-copilot-expert.md` | Absoluter Analyse-Experte für die Plattform GitHub Copilot: Funktionsweise, K... |
+| `.claude/agents/copyeditor.md` | `agents/1-generic/copyeditor.md` | Lektorat: Stil, Satzbau, Wortwiederholungen, roter Faden, inhaltliche Konsistenz. |
+| `.claude/agents/data-engineer.md` | `agents/1-generic/data-engineer.md` | ETL/ELT-Pipelines, Schema-Migration (Datenebene), Data-Quality-Checks, Lineag... |
+| `.claude/agents/database-engineer.md` | `agents/1-generic/database-engineer.md` | Relationales Schema-Design, Datenbank-Migrationen, Query-Optimierung und Inde... |
+| `.claude/agents/database-reviewer.md` | `agents/1-generic/database-reviewer.md` | Datenbank-Domain-Review: Migration-Safety, N+1, Injection-Vektoren, Indexing, Transakti... |
+| `.claude/agents/dependency-auditor.md` | `agents/1-generic/dependency-auditor.md` | Supply-Chain-Hygiene: SBOM-Analyse, Lizenz-Kompatibilität, Version-Drift und ... |
+| `.claude/agents/design-system-architect.md` | `agents/1-generic/design-system-architect.md` | Design-System-Schema → echte Token-Artefakte, Farbharmonie, Variant-Contracts. |
+| `.claude/agents/developer.md` | `agents/1-generic/developer.md` | Feature-Implementierung und Bugfixes |
+| `.claude/agents/devops-engineer.md` | `agents/1-generic/devops-engineer.md` | CI/CD, Infrastructure as Code, Kubernetes, Observability. |
+| `.claude/agents/docker.md` | `agents/1-generic/docker.md` | Dev-Stack verwalten, Test-Stack starten, Binary-Management, Dockerfiles erste... |
+| `.claude/agents/documenter.md` | `agents/1-generic/documenter.md` | CODEBASE_OVERVIEW, ARCHITECTURE, README, Erkenntnisse pflegen |
+| `.claude/agents/e2e-tester.md` | `agents/1-generic/e2e-tester.md` | E2E-Tests, visuelle Regression und Accessibility-Audits via Playwright |
+| `.claude/agents/effort-estimator.md` | `agents/1-generic/effort-estimator.md` | Schätzt Aufwände für Entwicklungsaufgaben basierend auf Task-Typ und LLM-Kali... |
+| `.claude/agents/explorer.md` | `agents/1-generic/explorer.md` | Codebase-Recherche, Dependency- und Impact-Mapping, Datei- und Symbol-Suche (read-o... |
+| `.claude/agents/export-manager.md` | `agents/1-generic/export-manager.md` | Target-agnostischer Output-Router: Markdown, Confluence, Jira-Xray, Notion. |
+| `.claude/agents/feedback.md` | `agents/1-generic/feedback.md` | Projekt-Feedback standardisieren: Bugs, Features, Verbesserungen als GitHub I... |
+| `.claude/agents/fraud-risk-assessor.md` | `agents/1-generic/fraud-risk-assessor.md` | Assesses occupational fraud risk and appraises the anti-fraud program across det... |
+| `.claude/agents/frontend-component-engineer.md` | `agents/1-generic/frontend-component-engineer.md` | Screen-Spec + Token-Contract → produktionsreife UI-Komponenten. |
+| `.claude/agents/frontend-reviewer.md` | `agents/1-generic/frontend-reviewer.md` | Frontend-Domain-Review: Komponenten, State, SSR/Hydration, Browser-APIs, Render-Perform... |
+| `.claude/agents/gemini-expert.md` | `agents/2-platform/agent-meta-gemini-expert.md` | Absoluter Analyse-Experte für die Plattform Gemini (Antigravity): Funktionswe... |
+| `.claude/agents/git.md` | `agents/1-generic/git.md` | Commits, Branches, Tags, Push/Pull und alle Git-Operationen |
+| `.claude/agents/ideation.md` | `agents/1-generic/ideation.md` | Neue Ideen explorieren, Vision schärfen, Übergabe an requirements |
+| `.claude/agents/incident-responder.md` | `agents/1-generic/incident-responder.md` | Live-Incident-Koordination: korreliert Logs und Metriken, führt Runbook-Schri... |
+| `.claude/agents/intern-developer.md` | `agents/1-generic/intern-developer.md` | [EASTER EGG / GAG] Der übereifrige Praktikant |
+| `.claude/agents/junior-developer.md` | `agents/1-generic/junior-developer.md` | Triviale Code-Änderungen (≤2 Dateien, kein Architektur-Impact) |
+| `.claude/agents/knowledge-curator.md` | `agents/1-generic/knowledge-curator.md` | Strategische Knowledge-Engine-Steuerung: Schema-Evolution, Wiki-Strukturierun... |
+| `.claude/agents/knowledge-gardener.md` | `agents/1-generic/knowledge-gardener.md` | Kleinteilige Wiki-Pflege: Links reparieren, Tags harmonisieren, Frontmatter e... |
+| `.claude/agents/knowledge-indexer.md` | `agents/1-generic/knowledge-indexer.md` | Pflegt index.md (Content-Katalog, OKF §6) und log.md (Chronologisches Event-L... |
+| `.claude/agents/knowledge-ingestor.md` | `agents/1-generic/knowledge-ingestor.md` | Sources einlesen, Key Information extrahieren, Wiki-Seiten erstellen/ aktuali... |
+| `.claude/agents/knowledge-linter.md` | `agents/1-generic/knowledge-linter.md` | Wiki-Gesundheitscheck: Widersprüche, Orphans, veraltete Claims, kaputte Links... |
+| `.claude/agents/knowledge-migrator.md` | `agents/1-generic/knowledge-migrator.md` | Vorhandene Projektinhalte aufräumen und OKF-konform ins Knowledge Wiki migrieren |
+| `.claude/agents/knowledge-querier.md` | `agents/1-generic/knowledge-querier.md` | Fragen gegen das Knowledge Wiki beantworten |
+| `.claude/agents/llm-evaluator.md` | `agents/1-generic/llm-evaluator.md` | Misst Modell-/Agenten-Output gegen Golden Dataset (Rubriken, LLM-as-judge, Regressions-... |
+| `.claude/agents/log-analyzer.md` | `agents/1-generic/log-analyzer.md` | System- und Applikations-Logs analysieren: Frequency-Clustering, Severity-Kla... |
+| `.claude/agents/mammouth-expert.md` | `agents/1-generic/mammouth-expert.md` | Absoluter Analyse-Experte für die Plattform Mammouth Code: Funktionsweise, Ko... |
+| `.claude/agents/memory-architect.md` | `agents/1-generic/memory-architect.md` | Agent memory architecture: consolidation, retrieval quality, forgetting, write/read sep... |
+| `.claude/agents/meta-doctor.md` | `agents/1-generic/meta-doctor.md` | Diagnoses the agent-meta installation (reports only to the tmp-sink) |
+| `.claude/agents/meta-feedback.md` | `agents/1-generic/meta-feedback.md` | Verbesserungsvorschläge für agent-meta als GitHub Issues einreichen |
+| `.claude/agents/meta-optimizer.md` | `agents/1-generic/meta-optimizer.md` | Proposes compact project-config variants (proposal only) |
+| `.claude/agents/opencode-expert.md` | `agents/2-platform/agent-meta-opencode-expert.md` | Absoluter Analyse-Experte für die Plattform Opencode: Funktionsweise, Konfigu... |
+| `.claude/agents/openscad-developer.md` | `agents/1-generic/openscad-developer.md` | Parametrische 3D-Modelle in OpenSCAD generieren, Render-Inspect-Refine via MC... |
+| `.claude/agents/orchestrator.md` | `agents/1-generic/orchestrator.md` | Einstiegspunkt für alle Entwicklungsaufgaben |
+| `.claude/agents/performance-optimizer.md` | `agents/1-generic/performance-optimizer.md` | Big-O Bottleneck-Identifikation und datengetriebene Performance-Optimierung. |
+| `.claude/agents/planner.md` | `agents/1-generic/planner.md` | Umsetzungsplanung |
+| `.claude/agents/plugin-lifecycle-manager.md` | `agents/1-generic/plugin-lifecycle-manager.md` | Plugin lifecycle: status, plan, provision, update, doctor |
+| `.claude/agents/principal-developer.md` | `agents/1-generic/principal-developer.md` | Last-Resort-Eskalationsstufe |
+| `.claude/agents/privacy-compliance-officer.md` | `agents/1-generic/privacy-compliance-officer.md` | GDPR and AI-Act obligations: legal basis, minimisation, retention, transparency, oversight |
+| `.claude/agents/product-manager.md` | `agents/1-generic/product-manager.md` | Strategisches Produkt-Management: Backlog, User-Stories, Sprint-Planung, Prio... |
+| `.claude/agents/prompt-engineer.md` | `agents/1-generic/prompt-engineer.md` | Der ultimative Experte für Prompt-Engineering |
+| `.claude/agents/prompt-governor.md` | `agents/1-generic/prompt-governor.md` | Prompt-Governance: PromptBOM, Audit-Trail, Provenance, Banned-Patterns |
+| `.claude/agents/proofreader.md` | `agents/1-generic/proofreader.md` | Korrektorat: reine Fehlerkorrektur — Rechtschreibung, Grammatik, Zeichensetzung. |
+| `.claude/agents/rag-engineer.md` | `agents/1-generic/rag-engineer.md` | RAG/Retrieval-Pipelines (Chunking, Embeddings, hybride Suche, Reranking, Retrieval-Eval) |
+| `.claude/agents/red-team-agent.md` | `agents/1-generic/red-team-agent.md` | Adversarial prompt red-teaming against own systems: injection, jailbreak, tool misuse |
+| `.claude/agents/refactoring-specialist.md` | `agents/1-generic/refactoring-specialist.md` | Systematische großflächige Code-Transformation mit Sicherheitsnetz: Strangler... |
+| `.claude/agents/release.md` | `agents/1-generic/release.md` | Versioning, Changelog, Build-Artifact, GitHub Release erstellen |
+| `.claude/agents/reproducible-builds-engineer.md` | `agents/1-generic/reproducible-builds-engineer.md` | Build determinism and provenance: double-build byte compare, SBOM, non-determinism sources |
+| `.claude/agents/requirements.md` | `agents/1-generic/requirements.md` | Anforderungen aufnehmen, REQ-IDs vergeben, REQUIREMENTS.md pflegen |
+| `.claude/agents/risk-based-audit-planner.md` | `agents/1-generic/risk-based-audit-planner.md` | Risk-based audit scoping: auditable area to objectives, risks, key controls and... |
+| `.claude/agents/se-architect.md` | `agents/1-generic/se-architect.md` | Zerlegt Blackboxes in Whiteboxes nach strengen Architekturgesetzen (CQRS, Ort... |
+| `.claude/agents/se-component-requirements.md` | `agents/1-generic/se-component-requirements.md` | L3-Component-Requirements pro Leaf-Component (Issue |
+| `.claude/agents/se-critic.md` | `agents/1-generic/se-critic.md` | Prüft Architekturentscheidungen iterativ auf Vollständigkeit, Konsistenz und ... |
+| `.claude/agents/se-developer.md` | `agents/1-generic/se-developer.md` | Standard SE-Leaf-Implementierung (2-4 Interfaces) mit strikter Interface-Disz... |
+| `.claude/agents/se-integration-and-test-manager.md` | `agents/1-generic/se-integration-and-test-manager.md` | V&V-Orchestrator: Bestimmt Integrationsstrategie und koordiniert Test-Ebenen. |
+| `.claude/agents/se-interface-mgr.md` | `agents/1-generic/se-interface-mgr.md` | Verwaltet und validiert alle Schnittstellenverträge domänenübergreifend. |
+| `.claude/agents/se-junior-developer.md` | `agents/1-generic/se-junior-developer.md` | Triviale SE-Leaf-Implementierung (0-1 Interfaces, kein cross-cutting) |
+| `.claude/agents/se-requirements.md` | `agents/1-generic/se-requirements.md` | Nimmt Stakeholder-Bedürfnisse auf und erstellt das formale L1-Blackbox-Requir... |
+| `.claude/agents/se-senior-developer.md` | `agents/1-generic/se-senior-developer.md` | Komplexe SE-Leaf-Implementierung (5+ Interfaces, cross-cutting, boundary-leve... |
+| `.claude/agents/se-termination.md` | `agents/1-generic/se-termination.md` | Entscheidet deterministisch, ob der L3-Component-Leaf-Node erreicht wurde. |
+| `.claude/agents/se-test-engineer.md` | `agents/1-generic/se-test-engineer.md` | Entwickelt MBSE-Testmodelle und entwirft Integrationstests für den rechten V-... |
+| `.claude/agents/se-testreviewer.md` | `agents/1-generic/se-testreviewer.md` | Auditiert Teststrategien auf Edge-Cases, Boundary Values, Äquivalenzklassen u... |
+| `.claude/agents/se-validator.md` | `agents/1-generic/se-validator.md` | L1 System-Validierung: End-to-End User Journeys gegen Stakeholder-Bedürfnisse. |
+| `.claude/agents/se-verifier.md` | `agents/1-generic/se-verifier.md` | Multi-Level Verification (L1-Ln): Prüft integrierte Systeme gegen Architektur... |
+| `.claude/agents/secrets-manager.md` | `agents/1-generic/secrets-manager.md` | Secret lifecycle: creation, storage, rotation, revocation, leak handling — references only |
+| `.claude/agents/security-auditor.md` | `agents/1-generic/security-auditor.md` | Sicherheits-Audit: OWASP, Secrets, Dependencies, Supply-Chain |
+| `.claude/agents/senior-developer.md` | `agents/1-generic/senior-developer.md` | Komplexe Features, Architektur-Entscheidungen, schwierige Bugs, Cross-Cutting... |
+| `.claude/agents/sre-engineer.md` | `agents/1-generic/sre-engineer.md` | Proaktive Reliability-Disziplin: SLI/SLO-Definition, Error-Budgets, Capacity-... |
+| `.claude/agents/technical-writer.md` | `agents/1-generic/technical-writer.md` | Externe entwickler- und nutzergerichtete Doku: API-Referenzen, Getting-Starte... |
+| `.claude/agents/template-auditor.md` | `agents/1-generic/template-auditor.md` | Read-only Audit der Agenten-Definitionen — Findings statt Fixes |
+| `.claude/agents/test-executor.md` | `agents/1-generic/test-executor.md` | Bestehende Test-Suiten ausführen — kein Test-Design, kein Code-Schreiben |
+| `.claude/agents/tester.md` | `agents/1-generic/tester.md` | TDD, Test-Suite ausführen, Testabdeckung sichern |
+| `.claude/agents/ui-reviewer.md` | `agents/1-generic/ui-reviewer.md` | UI-Review: Design-Token-Conformance, Layout-Konsistenz, Interaction-States, i18n-Readin... |
+| `.claude/agents/ui-ux-designer.md` | `agents/1-generic/ui-ux-designer.md` | UI-Spezifikationen, Mockups und Design-Systeme erstellen. |
+| `.claude/agents/ux-researcher.md` | `agents/1-generic/ux-researcher.md` | User research discipline: past behaviour over opinion, sample and bias stated, findings... |
+| `.claude/agents/validator.md` | `agents/1-generic/validator.md` | Code gegen REQs prüfen, DoD-Checkliste, Traceability-Audit |
+<!-- END GENERATED AGENT TABLE -->
 
 ---
 
@@ -268,15 +302,24 @@ Alle Agenten heißen **generisch** — kein Projekt-Prefix:
 Seit v0.21.0 kann `sync.py` gleichzeitig Agenten-Dateien für mehrere AI-Provider erzeugen.
 Konfiguration in `.meta-config/project.yaml`:
 
-```json
-"ai-providers": ["Claude", "Continue"]
+```yaml
+ai-providers: [Claude, Continue]
 ```
+
+Quelle der Wahrheit: `config/ai-providers.yaml` (10 Provider).
 
 | Provider | Agents-Verzeichnis | Kontext-Datei |
 |----------|--------------------|---------------|
 | `Claude` | `.claude/agents/` | `CLAUDE.md` |
-| `Gemini` | `.gemini/agents/` | `.gemini/GEMINI.md` |
+| `Gemini` | `.gemini/agents/` | `AGENTS.md` (Surface-Profile `gemini-cli`/`antigravity`) |
+| `Opencode` | `.opencode/agents/` | `AGENTS.md` |
 | `Continue` | `.continue/agents/` | `.continue/rules/project-context.md` |
+| `Copilot` | `.github/agents/` | `.github/copilot-instructions.md` |
+| `Mammouth` | `.mammouth/agents/` | `AGENTS.md` |
+| `Codex` | `.codex/agents/` | `AGENTS.md` |
+| `ZCode` | `.zcode/agents/` | `AGENTS.md` |
+| `KimiCode` | `.kimi-code/agents/` | `AGENTS.md` |
+| `Hermes` | `.hermes/agents/` (Plugin-Surface: `.hermes/plugins/`) | `AGENTS.md` (opt-in, unverified) |
 
 Das Legacy-Feld `"ai-provider": "Claude"` (String) wird weiterhin unterstützt — kein Breaking Change.
 
@@ -522,7 +565,7 @@ Vollständige Anleitung: `agent-meta-manager` → Abschnitt "CLAUDE.md Review & 
 
 ## Checkliste: Projekt vollständig eingerichtet?
 
-- [ ] `.agent-meta/` Submodul auf gewünschter Version (`v0.21.1-beta` oder neuer)
+- [ ] `.agent-meta/` Submodul auf gewünschter Version (`v2.0.0-beta.21` oder neuer)
 - [ ] `.meta-config/project.yaml` vollständig befüllt (inkl. `ai-providers`)
 - [ ] `sync.log` ohne Warnungen
 - [ ] `CLAUDE.md` vorhanden mit managed block
@@ -532,40 +575,11 @@ Vollständige Anleitung: `agent-meta-manager` → Abschnitt "CLAUDE.md Review & 
 - [ ] `.claude/settings.local.json` vorhanden (gitignored)
 - [ ] `.claude/rules/` vorhanden mit `issue-lifecycle.md`
 - [ ] `.gitignore` enthält `CLAUDE.local.md`, `.claude/settings.local.json`, `sync.log`
-- [ ] `.claude/agents/orchestrator.md` vorhanden
-- [ ] `.claude/agents/developer.md` vorhanden
-- [ ] `.claude/agents/tester.md` vorhanden
-- [ ] `.claude/agents/validator.md` vorhanden
-- [ ] `.claude/agents/requirements.md` vorhanden
-- [ ] `.claude/agents/documenter.md` vorhanden
-- [ ] `.claude/agents/release.md` vorhanden
-- [ ] `.claude/agents/docker.md` vorhanden
-- [ ] `.claude/agents/feature.md` vorhanden
-- [ ] `.claude/agents/agent-meta-manager.md` vorhanden
-- [ ] `.claude/agents/agent-meta-scout.md` vorhanden
+- [ ] Alle für die aktive Rollenliste generierten `.claude/agents/<role>.md` vorhanden (Liste siehe [Generierte Agent-Dateien](#generierte-agent-dateien); generiert)
 - [ ] `.claude/agents/meta-doctor.md` vorhanden (optional, nur wenn Rolle `meta-doctor` aktiviert)
-- [ ] `.claude/agents/meta-optimizer.md` vorhanden (optional, nur wenn Rolle `meta-optimizer` aktiviert; read-only Proposal-Rolle, name-only; Ablauf über `agent-meta-manager`: `--optimize-config` → `--dry-run`-Vorschau → `--preview <preview.json>`)
+- [ ] `.claude/agents/meta-optimizer.md` vorhanden (optional, nur wenn Rolle `meta-optimizer` aktiviert; read-only Proposal-Rolle, name-only; Ablauf über `agent-meta-manager`: `--optimize-config` → Vorschau mit `--apply-config-patch … --dry-run` → `--preview <preview.json>`)
 - [ ] `.claude/agents/plugin-lifecycle-manager.md` vorhanden (optional, nur wenn Rolle `plugin-lifecycle-manager` aktiviert; name-only; liest `.meta-config/plugins.resolved.yaml`, führt ausschließlich `scripts/plugin_manager.py` aus)
-- [ ] `.claude/agents/prompt-engineer.md` vorhanden
-- [ ] `.claude/agents/log-analyzer.md` vorhanden
-- [ ] `.claude/agents/feedback.md` vorhanden
-- [ ] `.claude/agents/bug-feature-analyzer.md` vorhanden
-- [ ] `.claude/agents/explorer.md` vorhanden
-- [ ] `.claude/agents/se-requirements.md` vorhanden
-- [ ] `.claude/agents/se-architect.md` vorhanden
-- [ ] `.claude/agents/se-critic.md` vorhanden
-- [ ] `.claude/agents/concept-reviewer.md` vorhanden (wenn concept-development Pipeline genutzt)
-- [ ] `.claude/agents/concept-specifier.md` vorhanden (wenn concept-development Pipeline genutzt)
-- [ ] `.claude/agents/concept-architect.md` vorhanden (wenn concept-development Pipeline genutzt)
-- [ ] `.claude/agents/se-interface-mgr.md` vorhanden
-- [ ] `.claude/agents/se-termination.md` vorhanden
-- [ ] `.claude/agents/se-component-requirements.md` vorhanden (SE-Kaskade)
-- [ ] `.claude/agents/se-orchestrator.md` vorhanden
-- [ ] `.claude/agents/se-junior-developer.md` vorhanden
-- [ ] `.claude/agents/se-developer.md` vorhanden
-- [ ] `.claude/agents/se-senior-developer.md` vorhanden
 - [ ] `.claude/commands/analyze-logs.md` vorhanden (nach Sync)
 - [ ] `.claude/commands/feedback.md` vorhanden (nach Sync)
-- [ ] Bei `"Gemini"` in `ai-providers`: `.gemini/GEMINI.md` vorhanden, `.gemini/agents/` befüllt
-- [ ] Bei `"Continue"` in `ai-providers`: `.continue/rules/project-context.md` vorhanden, `.continue/agents/` befüllt
+- [ ] Bei weiteren Providern in `ai-providers`: jeweiliges Agents-Verzeichnis und Kontext-Datei gemäß Tabelle unter [Multi-Provider](#multi-provider) befüllt
 - [ ] `docs/REQUIREMENTS.md` initialisiert

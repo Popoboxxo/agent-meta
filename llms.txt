@@ -2,7 +2,7 @@
 
 > Meta-repository for standardizing and reusing AI coding-agent role definitions (personas) across projects — role templates, a generation pipeline, and pre-rendered standalone personas usable with no installation at all.
 
-agent-meta is normally embedded as a git submodule and driven by `sync.py`, which generates provider-specific agent files (Claude Code, Gemini/Antigravity, Opencode, Continue, GitHub Copilot, Mammouth Code) from a shared set of role templates under `agents/1-generic/`. It also ships pre-rendered, dependency-free "standalone" personas for use outside that pipeline — no clone, no Python, no config.
+agent-meta is normally embedded as a git submodule and driven by `sync.py`, which generates provider-specific agent files (Claude Code, Gemini/Antigravity, Opencode, Continue, GitHub Copilot, Mammouth Code, Codex, ZCode, KimiCode, Hermes) from a shared set of role templates under `agents/1-generic/`. It also ships pre-rendered, dependency-free "standalone" personas for use outside that pipeline — no clone, no Python, no config.
 
 ## For AI assistants just linked to this repo
 
