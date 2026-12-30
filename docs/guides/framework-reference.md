@@ -267,7 +267,9 @@ Der Secret-Scan ist über `auto_commit.secret_scan_mode` konfiguriert (Issue #14
 einem Fund abbricht (ein fremder Hook wird nie überschrieben); `manual` (Default) startet
 nichts automatisch und nennt den Befehl in der Prosa; `off` rendert ausdrücklich, dass kein
 Scan läuft. Der veraltete Boolean `secret_scan` bleibt als Alias lesbar (`true` → `commit`,
-`false` → `off`), ein explizites `secret_scan_mode` gewinnt. Die Hook-Allowlist
+`false` → `off`), ein explizites `secret_scan_mode` gewinnt. Fehlt der verwaltete Hook im
+`commit`-Modus, nennt `--validate` den konkreten Fix (`python3 scripts/sync.py` bzw.
+`python3 .agent-meta/scripts/sync.py`; #1692). Die Hook-Allowlist
 `eligible_roles` bleibt **direct-only**. Push, Tag und Branch-Management
 bleiben ausschließlich Aufgabe der `git`-Rolle; das Destructive-Gate (Issue #516) bleibt unberührt.
 

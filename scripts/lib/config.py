@@ -5967,6 +5967,16 @@ def _build_pipeline_variables(
             known_roles=set(all_roles), reflection_pairs=_effective_pairs,
             active_dod=dod_resolved,
         )
+        # #1692: a missing active-set role is reported once per dropped
+        # pipeline as ``active-set.pipeline-dropped`` below (with the gate and
+        # the way to enable it). Suppress validate_pipelines' per-stage
+        # duplicates and its role summary so a minimal config does not emit
+        # 20+ identical warnings for the same missing roles.
+        pipeline_errors = [
+            err for err in pipeline_errors
+            if "not found in available roles" not in err
+            and not str(err).startswith("Summary: ")
+        ]
         for err in pipeline_errors:
             unmapped.append(f"quality-pipelines: {err}")
         # Drop structurally malformed pipelines (e.g. 'stages' left as a dict

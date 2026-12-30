@@ -1493,7 +1493,12 @@ _ACTIVE_SET_FIXTURES = REPO_ROOT / "tests" / "fixtures" / "active-set"
 
 
 def _fixture_pipeline_warnings(tmp_path, fixture):
-    """Run build_variables for an active-set fixture, return the quality-pipelines warnings."""
+    """Run build_variables for an active-set fixture, return its pipeline warnings.
+
+    The active-set drops are reported once per pipeline as
+    ``active-set.pipeline-dropped``; per-stage ``quality-pipelines:`` duplicates
+    for missing roles are suppressed (#1692).
+    """
     import shutil
 
     from scripts.lib.config import build_variables, load_config
@@ -1505,14 +1510,20 @@ def _fixture_pipeline_warnings(tmp_path, fixture):
         fh.write("project:\n  name: t\n  prefix: t\n")
     config = load_config(dest)
     _, warnings = build_variables(config, REPO_ROOT, tmp_path)
-    return [w for w in warnings if w.startswith("quality-pipelines:")]
+    return [
+        w for w in warnings
+        if w.startswith("quality-pipelines:") or w.startswith("active-set.pipeline-dropped:")
+    ]
 
 
 def test_p20_pipeline_warning_names_gate_dropped_senior_developer(tmp_path):
     # AC-52: the p20 fixture lists senior-developer in `roles:` but the
     # developer_tiers gate drops it -- the old raw allowlist check stayed silent.
     warnings = _fixture_pipeline_warnings(tmp_path, "p20")
-    assert any("senior-developer" in w for w in warnings), warnings
+    dropped = [w for w in warnings if w.startswith("active-set.pipeline-dropped:")]
+    assert any("senior-developer" in w for w in dropped), warnings
+    # #1692: the missing role is reported once, not per stage + summary.
+    assert not [w for w in warnings if "not found in available roles" in w], warnings
 
 
 def test_pall_default_reports_gate_dropped_roles_referenced_by_pipelines(tmp_path):
@@ -1527,9 +1538,8 @@ def test_p10_inactive_dod_flag_stage_does_not_warn(tmp_path):
     # default DoD preset) and not rendered -> no warning for bug-feature-analyzer
     # there, although p10 lacks that role. Other stages (bugfix) still warn.
     warnings = _fixture_pipeline_warnings(tmp_path, "p10")
-    quick_fix = [w for w in warnings if "Pipeline 'quick-fix'" in w]
-    assert quick_fix == [], quick_fix
-    assert any("Pipeline 'bugfix'" in w and "bug-feature-analyzer" in w for w in warnings)
+    assert not [w for w in warnings if "quick-fix" in w], warnings
+    assert any("pipeline 'bugfix'" in w and "bug-feature-analyzer" in w for w in warnings)
 
 
 def _conditional_pipeline():

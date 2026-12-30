@@ -389,7 +389,8 @@ def test_hook_classifier_budget_timeout_blocks(tmp_path):
 
 def test_hook_has_no_extracted_inline_python_and_has_version_changelog():
     source = _HOOK_PATH.read_text(encoding="utf-8")
-    assert "# version: 2.7.0" in source
+    assert "# version: 2.8.0" in source
+    assert "v2.8.0" in source
     assert "v2.7.0" in source
     assert "#1238c1" in source
     assert not re.search(r"python3\s+-c\b", source)

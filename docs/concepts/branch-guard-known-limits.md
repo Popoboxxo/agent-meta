@@ -23,6 +23,8 @@ statt sie ad hoc zu wiederholen.
 mit einzelnen **security-boundary**-Eigenschaften für spezifische Fälle (z.B. das
 Destructive-Gate aus #516/#809, das auch bei gültigem `git`-Sentinel blockt). `dod-push-check.sh`
 ist als **security boundary** gegen fehlendes/kaputtes `python3` fail-closed (#595).
+Ohne `python3` bleiben seit #1692 nur explizit read-only Allowlist-Befehle (`ls`,
+`git status`, ohne Shell-Metazeichen) erlaubt; alles andere blockiert weiter fail-closed.
 
 ## Bekannte Grenzen
 

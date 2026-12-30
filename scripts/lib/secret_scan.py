@@ -66,6 +66,14 @@ def scan_command(agent_meta_root: Optional[Path] = None, project_root: Optional[
             return "python3 .agent-meta/scripts/sync.py --scan-staged"
     return SCAN_COMMAND
 
+
+def sync_command(agent_meta_root: Optional[Path] = None, project_root: Optional[Path] = None) -> str:
+    """Return the full-sync command for this checkout (installs the hook).
+
+    Same checkout resolution as :func:`scan_command`, without ``--scan-staged``.
+    """
+    return scan_command(agent_meta_root, project_root).removesuffix(" --scan-staged")
+
 _MODES_SET = frozenset(SECRET_SCAN_MODES)
 
 
@@ -194,13 +202,16 @@ def secret_scan_warnings(
         return warnings
     command = scan_command(agent_meta_root, project_root)
     scope = repo_scope(project_root)
+    install_cmd = sync_command(agent_meta_root, project_root)
     if scope in ("nested", "shared-hooks"):
         reason = ("the project root is not the root of its Git repository"
                   if scope == "nested"
                   else "core.hooksPath points outside this repository")
         warnings.append(
             "auto_commit.secret_scan_mode 'commit' but no pre-commit hook is "
-            f"managed here: {reason}; wire {command} manually")
+            f"managed here: {reason}; fix: add `{command}` to the parent/"
+            "shared pre-commit hook manually or set "
+            "auto_commit.secret_scan_mode: off")
         return warnings
     state = hook_state(project_root)
     if state == "no-repo":
@@ -208,12 +219,14 @@ def secret_scan_warnings(
     if state == "missing":
         warnings.append(
             "auto_commit.secret_scan_mode 'commit' but no managed pre-commit hook "
-            f"is installed in this checkout; run a sync (or run {command} manually)")
+            f"is installed in this checkout; fix: run `{install_cmd}` to install "
+            f"it (or add `{command}` to your own hook)")
     elif state == "foreign":
         warnings.append(
             "auto_commit.secret_scan_mode 'commit' but the checkout has a foreign "
             "pre-commit hook; agent-meta does not overwrite it, so the scan gate "
-            f"is not wired -- integrate {command} into that hook")
+            f"is not wired -- fix: add `{command}` to that hook (or set "
+            "auto_commit.secret_scan_mode: off)")
     return warnings
 
 

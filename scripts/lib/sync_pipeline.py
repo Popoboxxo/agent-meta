@@ -1841,7 +1841,8 @@ def _surface_unverified_notice(
             continue
         lines.append(
             "surface-unverified: {} {} (generated artifacts may be ignored; "
-            "see provider-capabilities.yaml surface_rationale)".format(
+            "verify the surface at runtime or accept the documented gap; "
+            "rationale: provider-capabilities.yaml surface_rationale)".format(
                 provider, ", ".join(surfaces)
             )
         )
@@ -2928,13 +2929,18 @@ def _log_context_finding(log: SyncLog, finding) -> None:
     ERROR (e.g. ``active-set.dangling-dispatch`` from phase 1) lands in the
     sync.log error list and summary. Plain sync keeps its exit code (0);
     ``--check`` exits 1 when any ERROR was recorded (#1155, policy D6).
+
+    A Finding's suggestion is appended in every channel (#1692): the sync log
+    is the user-facing surface of these checks, so a warning without its
+    remediation would not be actionable.
     """
-    text = f"{finding.check}: {finding.file}: {finding.message}"
+    suffix = f" — {finding.suggestion}" if getattr(finding, "suggestion", "") else ""
+    text = f"{finding.check}: {finding.file}: {finding.message}{suffix}"
     level = getattr(finding.severity, "value", finding.severity)
     if level == "INFO":
-        log.note(finding.check, f"{finding.file}: {finding.message}")
+        log.note(finding.check, f"{finding.file}: {finding.message}{suffix}")
     elif level == "ERROR":
-        log.error(finding.file, f"{finding.check}: {finding.message}")
+        log.error(finding.file, f"{finding.check}: {finding.message}{suffix}")
     else:
         log.warning(text)
 

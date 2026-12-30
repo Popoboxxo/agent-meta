@@ -2527,7 +2527,9 @@ def _handle_validate(ctx: _SyncContext, *, source_checks: bool = True) -> None:
     for _ss_violation in secret_scan_violations(config, agent_meta_root):
         _audit_error("auto_commit", str(_ss_violation))
         consistency_errors += 1
-    for _ss_warning in secret_scan_warnings(config, project_root):
+    for _ss_warning in secret_scan_warnings(
+        config, project_root, agent_meta_root=agent_meta_root,
+    ):
         log.warning(f"config-audit [WARN] auto_commit: {_ss_warning}")
 
     # Secret-scan allowlist (SPEC-secret-scan-allowlist): the exception channel
@@ -2716,6 +2718,8 @@ def _handle_validate(ctx: _SyncContext, *, source_checks: bool = True) -> None:
             _strict_findings.append(Finding(
                 Severity.WARNING, "mcp-deny.missing-rule", Path(config_path).name,
                 _message,
+                "Run a sync to regenerate the managed provider permissions, or add "
+                "the deny entry for that MCP server/tool.",
             ))
     # #1698: every managed Claude provider-isolation deny entry must match
     # Tool/Tool(specifier); bare globs match tool names and nothing else.

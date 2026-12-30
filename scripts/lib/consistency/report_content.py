@@ -288,7 +288,8 @@ def _completeness_findings(
             "; ".join(problems),
             "Add a '> Status: WIP|ABGESCHLOSSEN' header in the first 20 lines "
             "and a '## Nicht geprüft' section; see rules/1-generic/"
-            "report-contract.md.",
+            "report-contract.md. Existing legacy reports stay WARNING-only "
+            "(ratchet); a changed report fails as ERROR until fixed.",
         ))
 
     if len(set(values)) > 1:

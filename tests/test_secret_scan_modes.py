@@ -123,8 +123,27 @@ def _init_repo(path: Path) -> None:
 def test_commit_mode_without_hook_warns(tmp_path):
     _init_repo(tmp_path)
     warnings = secret_scan.secret_scan_warnings(
-        {"auto_commit": {"secret_scan_mode": "commit"}}, tmp_path)
+        {"auto_commit": {"secret_scan_mode": "commit"}}, tmp_path,
+        agent_meta_root=tmp_path)  # self-host layout: project == framework root
     assert any("no managed pre-commit hook" in w for w in warnings)
+    # #1692: the warning names the concrete fix (install command or manual hook).
+    text = "\n".join(warnings)
+    assert "fix: run `python3 scripts/sync.py`" in text
+    assert "python3 scripts/sync.py --scan-staged" in text
+
+
+def test_commit_mode_without_hook_names_consumer_paths(tmp_path):
+    """A consumer project gets its checkout-relative commands, not the framework roots."""
+    project = tmp_path / "project"
+    project.mkdir()
+    _init_repo(project)
+    warnings = secret_scan.secret_scan_warnings(
+        {"auto_commit": {"secret_scan_mode": "commit"}}, project,
+        agent_meta_root=project / ".agent-meta")
+    text = "\n".join(warnings)
+    assert "fix: run `python3 .agent-meta/scripts/sync.py`" in text
+    assert "python3 .agent-meta/scripts/sync.py --scan-staged" in text
+    assert "`python3 scripts/sync.py`" not in text
 
 
 def test_commit_mode_with_installed_hook_does_not_warn(tmp_path):

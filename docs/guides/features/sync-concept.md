@@ -269,7 +269,7 @@ py .agent-meta/scripts/sync.py --add-skill <repo-url> --skill-name <name> --sour
 ### Schutz eigener Dateien (#1742)
 
 - **Besitz:** Ein Agent gilt nur dann als generiert, wenn er einen agent-meta-Marker trägt (z. B. `generated-from:` im Frontmatter). Der Index `.agent-meta-managed` ist dafür kein Nachweis. Bei Commands zählt weiterhin der Index.
-- **Sicherung:** Heißt ein eigener Agent oder Command wie ein generierter, sichert der Sync ihn vor dem Überschreiben byte-genau als `<datei>.user-backup-<YYYYmmdd-HHMMSS>`. Diese Sicherungen löscht agent-meta nie; sie sind gitignored und können von Hand entfernt werden. `.sync-backup-*` wird dagegen nach Alter und Anzahl aufgeräumt.
+- **Sicherung:** Heißt ein eigener Agent oder Command wie ein generierter, sichert der Sync ihn vor dem Überschreiben byte-genau als `<datei>.user-backup-<YYYYmmdd-HHMMSS>`. Diese Sicherungen löscht agent-meta nie; sie sind gitignored und können von Hand entfernt werden. `.sync-backup-*` wird dagegen nach Alter und Anzahl aufgeräumt. Beide Backup-Namen enden nicht auf `.md`/`.sh` und werden deshalb von Agent-, Command- und Hook-Loadern nicht geladen (#1692).
 - **Marker bleibt, Datei von Hand geändert:** Der Agent wird ohne `.user-backup-*` überschrieben. Hier hilft nur die Drift-Sicherung (`.sync-backup-*`).
 - **Sicherung schlägt fehl:** Im Terminal fragt der Sync je Datei (`[j/N]`, Standard: behalten). Ohne Terminal (CI, Admin-UI, Agent) bleibt die Datei, mit Warnung.
 - **Kontextdateien nicht aktiver Provider:** Der Sync fragt im Terminal bei jedem Lauf und löscht nur nach Zustimmung. Ohne Terminal bleiben sie. Symlinks werden nie gelöscht oder verfolgt.
@@ -370,6 +370,39 @@ SUMMARY
 12 action(s)  |  2 skipped  |  0 warning(s)
 Logfile: sync.log
 ```
+
+### Warnungen bei minimaler Config
+
+Referenz-Config: `tests/scenarios/configs/01-minimal-claude.project.yaml` (ein Provider
+`Claude`, Rollen `orchestrator`, `developer`, `git`, keine optionalen Blöcke; mit passender
+`agent-meta-version`). Ein frischer `sync.py --init` erzeugt genau **9** Warnungen:
+
+| Anzahl | Warnung | Bedeutung / Aktion |
+|---|---|---|
+| 6 | `active-set.pipeline-dropped` | Eine Pipeline braucht eine inaktive Rolle; die Zeile nennt Pipeline, Rollen, Gate und wie man sie aktiviert (`To enable: ...`). |
+| 1 | `orchestrator.strict is not configured` | Übergangshinweis bis 2.1.0; `orchestrator.mode: strict` oder `advisory` setzen. |
+| 1 | `surface-unverified` | Provider-Oberfläche ohne Runtime-Beleg; im Harness prüfen oder den dokumentierten Grund in `config/provider-capabilities.yaml::surface_rationale` akzeptieren. |
+| 1 | `context.agent-description-budget` | Hinweis auf die immer geladenen Agent-Beschreibungen; lange Beschreibungen kürzen (advisory, kein hartes Limit). |
+
+Dasselbe Projekt mit drei Providern (`Claude`, `Opencode`, `Gemini`) erzeugt **14**
+Warnungen: dieselben 6 Pipeline-Drops und 1× `orchestrator.strict`, dazu je Provider
+`surface-unverified` und `context.agent-description-budget` (3×) sowie 1×
+`context.over-soft-cap` für die geteilte `AGENTS.md`.
+
+Jede Zeile enthält ihre Aktion; die `consistency-check`-Ausgabe von `--validate` hängt
+zusätzlich eine `-> ...`-Empfehlung an, und `sync.log` übernimmt diese Empfehlung seit
+#1692. Eine abweichende `agent-meta-version` ergänzt genau eine weitere Warnung mit der
+konkreten Aktion (`update the pin to ...`). Wiederholte Rollen-Fehler aus der
+Pipeline-Validierung werden nicht mehr pro Stage gemeldet; es bleibt die eine
+`active-set.pipeline-dropped`-Zeile pro Pipeline.
+
+#### `report.completeness` auf Bestandsberichten
+
+Der Report-Contract prüft `docs/analysis/` und `docs/audits/` (Status-Header in den ersten
+20 Zeilen und `## Nicht geprüft`/`## Not verified`). Bestandsberichte ohne Kopf oder
+Sektion bleiben bewusst **WARNING** (Ratchet, kein Massen-Backfill); sobald ein Bericht
+geändert wird, ist derselbe Befund **ERROR**. Die Empfehlung nennt beides und die
+Korrektur; bestehende Berichte werden beim nächsten inhaltlichen Edit ergänzt.
 
 > **Multi-Provider Dokumentation:** [docs/providers/multi-provider.md](multi-provider.md) — vollständige Beschreibung
 > aller Provider (Claude, Gemini, Continue), Frontmatter-Unterschiede, Stale-Tracking, Troubleshooting.

@@ -179,6 +179,69 @@ def test_fails_closed_without_python3(repo_on_main, tmp_path):
     assert "python3" in result.stderr.lower()
 
 
+# --- issue #1692: no python3 must not block plainly read-only Bash ---------
+
+def _no_python_env(tmp_path: Path) -> dict:
+    minimal_bin = tmp_path / "minimal-bin"
+    minimal_bin.mkdir(exist_ok=True)
+    for tool in ("bash", "cat", "dirname", "mkdir", "date", "printf", "tr",
+                 "head", "sed", "grep", "basename", "sh", "mv", "wc", "tail",
+                 "chmod", "git"):
+        found = shutil.which(tool)
+        if found:
+            link = minimal_bin / tool
+            if not link.exists():
+                link.symlink_to(found)
+    return {"PATH": str(minimal_bin)}
+
+
+def _run_without_python(hook: Path, cwd: Path, command: str, env: dict):
+    payload = {
+        "tool_name": "Bash",
+        "tool_input": {"command": command},
+        "cwd": cwd.as_posix(),
+    }
+    return subprocess.run(
+        [_BASH, str(hook)],
+        input=json.dumps(payload),
+        capture_output=True,
+        text=True,
+        cwd=str(cwd),
+        env=env,
+        timeout=SCRIPT_TIMEOUT,
+    )
+
+
+@pytest.mark.parametrize("command", [
+    "ls",
+    "ls -la",
+    "git status",
+    "git status --short",
+])
+def test_1692_without_python3_allows_read_only_allowlist(
+    repo_on_main, tmp_path, command,
+):
+    env = _no_python_env(tmp_path)
+    result = _run_without_python(_HOOK_PATH, repo_on_main, command, env)
+    assert result.returncode == 0, (command, result.stdout, result.stderr)
+
+
+@pytest.mark.parametrize("command", [
+    "git push",
+    "git push origin main",
+    "ls; rm -rf /",
+    "git status && git push",
+    "ls | cat",
+])
+def test_1692_without_python3_still_fails_closed_for_everything_else(
+    repo_on_main, tmp_path, command,
+):
+    env = _no_python_env(tmp_path)
+    result = _run_without_python(_HOOK_PATH, repo_on_main, command, env)
+    assert result.returncode == 2, (command, result.stdout, result.stderr)
+    assert "python3" in result.stderr.lower()
+
+
 # --- issue #594: SHA-keyed result cache + timeout --------------------------
 
 @pytest.fixture

@@ -295,8 +295,9 @@ project:
 # Repo-Containment ("Gefängnis-Modus") — standardmäßig AN
 # ---------------------------------------------------------------------------
 # Beschränkt Agenten-Schreibzugriffe auf die Projekt-Wurzel (repo root).
-# Der optionale tmp-sink erlaubt zusätzlich Schreibzugriffe unterhalb <path>
-# (Default .tmp/) und wird vom Sync automatisch angelegt.
+# Der optionale tmp-sink erlaubt zusätzlich Schreibzugriffe unterhalb des
+# Scratch-Pfads (artifact-locations.classes.scratch.path, Default .tmp/) und
+# wird vom Sync automatisch angelegt.
 # Opt-out: enabled: false (oder gezielt pro Provider über provider-overrides).
 repo_containment:
   enabled: true

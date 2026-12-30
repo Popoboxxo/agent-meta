@@ -6038,7 +6038,7 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # slimming-golden re-pinned 9cc093f4.. -> 097f3931.., compact-golden re-pinned
 # 225861dc.. -> 65397e0a.. (fixture content/version drift).
 _FIXTURE_TREES = {
-    "ac01-baseline": "0d50fd8c5699d4b06fd0e7e4eae26da7e06d3aca9dcc08b91120f9a34f3d161b",
+    "ac01-baseline": "548696ea11b24a9746b8825de48a4f6f84c60335bcceb7644ab2d6fad231c37b",
     "slimming-golden": "33fe5f3d740ab6e24773098818f6a0dc6b390ab336c66c07c00ee2948f6f3dab",
     "compact-golden": "65397e0af7da5f6c4bddb1e8cbd829878c27d3c7a6420bbfdd45a8d8928ed67e",
 }

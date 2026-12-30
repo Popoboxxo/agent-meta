@@ -163,7 +163,10 @@ Zusätzlich bei weiteren Providern (ohne `--init` nötig — beim ersten normale
 cat sync.log
 ```
 
-Alle `[WARN]` zeigen fehlende Variablen. In `.meta-config/project.yaml` ergänzen, dann erneut syncen:
+Jede `[WARN]` nennt ihre Aktion (fehlende Variablen, übersprungene Pipelines, Hinweise).
+Die erwartete Basis einer minimalen Config steht in
+[sync-concept.md — Warnungen bei minimaler Config](../features/sync-concept.md#warnungen-bei-minimaler-config).
+Fehlende Variablen in `.meta-config/project.yaml` ergänzen, dann erneut syncen:
 
 ```bash
 py .agent-meta/scripts/sync.py --config .meta-config/project.yaml

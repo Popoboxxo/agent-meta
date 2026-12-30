@@ -214,7 +214,11 @@ Zusätzlich wenn weitere Provider aktiv sind:
 cat sync.log
 ```
 
-Alle `[WARN]` zeigen fehlende Variablen. In `.meta-config/project.yaml` ergänzen, dann erneut syncen:
+Jede `[WARN]` nennt ihre Aktion: fehlende Variablen in `.meta-config/project.yaml` ergänzen,
+übersprungene Pipelines per `roles:` aktivieren oder einen Hinweis bewusst akzeptieren.
+Die erwartete Warnliste einer minimalen Config (9 Zeilen) steht in
+[sync-concept.md — Warnungen bei minimaler Config](../features/sync-concept.md#warnungen-bei-minimaler-config).
+Nach dem Ergänzen erneut syncen:
 
 ```bash
 py .agent-meta/scripts/sync.py --config .meta-config/project.yaml
