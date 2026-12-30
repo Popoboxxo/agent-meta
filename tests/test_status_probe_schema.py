@@ -40,7 +40,7 @@ import yaml
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
-from lib import status_probe, status_view  # noqa: E402
+from lib import status_probe, status_view, status_view_sources  # noqa: E402
 from lib.status_view import AgentStatusRow, SourceGap, StatusSnapshot  # noqa: E402
 
 _QUERY_SCHEMA_PATH = REPO_ROOT / "schemas" / "status-query.schema.json"
@@ -865,6 +865,8 @@ def test_sanitize_probe_text_non_string_returns_empty_without_gaps(value):
         "running task ref PLANS-1#task-2",
         "progress done/total 2/5",
         "ratio status/23 and 50/50 are not path tokens",
+        "see https://example.com/status for details",
+        "docs at http://localhost:8080/health",
     ],
 )
 def test_sanitize_probe_text_keeps_clean_text(value):
@@ -891,6 +893,11 @@ def test_sanitize_probe_text_keeps_clean_text(value):
         "list [/opt/data]",
         "{/srv/file}",
         "/status",
+        "path=/home/alice/x",
+        "a=/etc/passwd",
+        "see=/home/alice/project",
+        "path:/home/alice/x",
+        "dir=/opt/data;",
     ],
 )
 def test_sanitize_probe_text_drops_host_path_patterns(value):
@@ -913,6 +920,9 @@ def test_sanitize_probe_text_drops_host_path_patterns(value):
         "secret: topsecret",
         "token=abcdef123456",
         "Authorization: Bearer " + "abcdef123456",
+        "Authorization: Basic SECRET",
+        "authorization: Basic dXNlcjpwYXNz",
+        "Proxy-Authorization: Basic Zm9vOmJhcg==",
         "key sk-ABCdef1234567890",
         "ghp_ABCDEFGHIJKLMNOP1234",
         "aws " + "AKIA" + "ABCDEFGHIJKLMNOP",
@@ -2182,6 +2192,175 @@ def test_invalid_probe_untrusted_keys_do_not_leak_to_gaps_or_render():
             )
             for token in forbidden:
                 assert token not in rendered, (fmt, detail, token, rendered)
+
+
+def test_sanitizer_blocks_paths_after_equals_and_auth_basic_in_merge_and_render():
+    merged = _merge(
+        _snapshot(),
+        _probe_texts(
+            _probe_response(
+                agent="path=/home/alice/agent",
+                task="a=/etc/passwd",
+                result="Authorization: Basic SECRET",
+                blocked_reason="see=/home/alice/blocked",
+            )
+        ),
+    )
+    forbidden = (
+        "/home/alice",
+        "/etc/passwd",
+        "SECRET",
+        "path=",
+        "Authorization",
+        "see=",
+    )
+    for row in merged.rows:
+        row_text = json.dumps(row.to_dict())
+        for token in forbidden:
+            assert token not in row_text, (token, row_text)
+    for gap in merged.gaps:
+        for token in forbidden:
+            assert token not in gap.message, (token, gap.message)
+    for fmt in ("table", "list", "compact", "json"):
+        for detail in ("summary", "normal", "full"):
+            rendered = status_probe.render_merged_status(
+                merged, format=fmt, detail=detail
+            )
+            for token in forbidden:
+                assert token not in rendered, (fmt, detail, token, rendered)
+
+
+def test_error_branch_agent_path_after_equals_does_not_leak_gap():
+    record = {
+        "protocol": "status-response-v1",
+        "request_id": "SQ-abc12345",
+        "agent": "path=/home/alice/a",
+        "error": "timeout",
+    }
+    merged = _merge(_snapshot(), _probe_texts(record))
+    gaps = _probe_gaps(merged)
+    assert any(gap.message == "probe timeout for unknown" for gap in gaps)
+    for gap in merged.gaps:
+        assert "/home/alice" not in gap.message
+        assert "path=" not in gap.message
+    for fmt in ("table", "list", "compact", "json"):
+        rendered = status_probe.render_merged_status(merged, format=fmt)
+        assert "/home/alice" not in rendered
+
+
+def test_merge_gap_labels_redact_artifact_paths_and_secrets():
+    path_snapshot = _snapshot(
+        rows=[
+            _artifact_row(
+                agent="developer",
+                task_ref="/home/alice/ref",
+                task="old task",
+                status="",
+            )
+        ]
+    )
+    merged = _merge(
+        path_snapshot,
+        _probe_texts(
+            _probe_response(
+                agent="developer",
+                task_ref="",
+                task="new task",
+                status="unknown",
+            )
+        ),
+    )
+    assert any("<path>" in gap.message for gap in _probe_gaps(merged))
+    for gap in merged.gaps:
+        assert "/home/alice" not in gap.message
+
+    secret_snapshot = _snapshot(
+        rows=[
+            _artifact_row(
+                agent="developer",
+                task_ref="Authorization: Basic SECRET",
+                task="old task",
+            )
+        ]
+    )
+    merged_secret = _merge(
+        secret_snapshot,
+        _probe_texts(
+            _probe_response(agent="developer", task_ref="", task="new task")
+        ),
+    )
+    for gap in merged_secret.gaps:
+        assert "SECRET" not in gap.message
+        assert "Authorization" not in gap.message
+
+    blocked_snapshot = _snapshot(
+        rows=[
+            _artifact_row(
+                agent="developer",
+                task_ref="/home/alice/blocked",
+                status="running",
+            )
+        ]
+    )
+    merged_blocked = _merge(
+        blocked_snapshot,
+        _probe_texts(
+            _probe_response(
+                agent="developer",
+                task_ref="",
+                status="blocked",
+                blocked_reason="",
+            )
+        ),
+    )
+    blocked_gaps = [
+        gap
+        for gap in _probe_gaps(merged_blocked)
+        if gap.message.startswith("blocked without reason:")
+    ]
+    assert len(blocked_gaps) == 1
+    assert "/home/alice" not in blocked_gaps[0].message
+    assert "<path>" in blocked_gaps[0].message
+
+
+@pytest.mark.parametrize(
+    "raw, expected",
+    [
+        ("2026-12-30T12:00:00.5Z", "2026-12-30T12:00:00.500000+00:00"),
+        ("2026-12-30t12:00:00.5z", "2026-12-30T12:00:00.500000+00:00"),
+        ("2026-12-30T12:00:00.123+02:00", "2026-12-30T12:00:00.123000+02:00"),
+        ("2026-12-30T12:00:00Z", "2026-12-30T12:00:00+00:00"),
+        ("not a timestamp", "not a timestamp"),
+    ],
+)
+def test_normalize_iso_text_fractional_and_lowercase(raw, expected):
+    assert status_view_sources._normalize_iso_text(raw) == expected
+
+
+def test_parse_time_accepts_fractional_and_lowercase_artifact_timestamps():
+    assert status_view._parse_time("2026-12-30T12:00:00.5Z") == datetime(
+        2026, 12, 30, 12, 0, 0, 500000, tzinfo=timezone.utc
+    )
+    assert status_view._parse_time("2026-12-30t12:00:00.5z") == datetime(
+        2026, 12, 30, 12, 0, 0, 500000, tzinfo=timezone.utc
+    )
+
+
+def test_status_snapshot_terminal_evidence_is_artifact_only_metadata():
+    base = StatusSnapshot(
+        generated_at="2026-12-30T12:00:00+00:00",
+        rows=(_artifact_row(),),
+        gaps=(),
+    )
+    with_evidence = StatusSnapshot(
+        generated_at="2026-12-30T12:00:00+00:00",
+        rows=(_artifact_row(),),
+        gaps=(),
+        _terminal_evidence=(("PLAN-1#task-1", "developer"),),
+    )
+    assert base == with_evidence
+    assert "_terminal_evidence" not in base.to_dict()
+    assert "_terminal_evidence" not in repr(with_evidence)
 
 
 def test_merge_terminal_evidence_survives_old_artifact_activity(tmp_path):

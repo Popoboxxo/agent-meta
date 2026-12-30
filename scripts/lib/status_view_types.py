@@ -90,6 +90,7 @@ class StatusSnapshot:
     rows: Tuple[AgentStatusRow, ...] = ()
     sources: Tuple[Tuple[str, str], ...] = ()
     gaps: Tuple[SourceGap, ...] = ()
+    # Artifact-only, non-serialized metadata; excluded from repr/equality.
     _terminal_evidence: Tuple[Tuple[str, str], ...] = field(
         default=(), repr=False, compare=False
     )

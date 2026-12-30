@@ -72,6 +72,17 @@ def _text(value: object) -> str:
     return value if isinstance(value, str) else ""
 
 
+def _safe_label(sp, value: object) -> str:
+    text = _text(value)
+    if not text.strip():
+        return "unknown"
+    redacted = _view._redact(text, 160)
+    safe, gaps = sp.sanitize_probe_text(redacted, "label")
+    if gaps or not safe:
+        return "<redacted>"
+    return safe
+
+
 def _artifact_row(row: object) -> dict:
     data = _empty_row()
     for field in (
@@ -328,12 +339,13 @@ def _merge_impl(
         merged_any = True
 
         old_source = row.get("source") or "artifact"
-        label = (
+        label = _safe_label(
+            sp,
             row.get("task_ref")
             or clean.get("task_ref")
             or row.get("agent")
             or clean.get("agent")
-            or "unknown"
+            or "unknown",
         )
         had_value = _apply_text_fields(
             row,
@@ -410,12 +422,13 @@ def _merge_impl(
             row["probe_activity"] = True
 
         if unknown_status and not row.get("status"):
-            ulabel = (
+            ulabel = _safe_label(
+                sp,
                 row.get("task_ref")
                 or clean.get("task_ref")
                 or row.get("agent")
                 or clean.get("agent")
-                or "unknown"
+                or "unknown",
             )
             gaps.add(
                 row.get("agent", ""),
@@ -434,7 +447,9 @@ def _merge_impl(
             continue
         if row.get("status") == "blocked" and not row.get("blocked_reason", "").strip():
             row["blocked_reason"] = ""
-            blabel = row.get("task_ref") or row.get("agent") or "unknown"
+            blabel = _safe_label(
+                sp, row.get("task_ref") or row.get("agent") or "unknown"
+            )
             gaps.add(
                 row.get("agent", ""),
                 row.get("task_ref", ""),

@@ -35,10 +35,10 @@ _ISO_TS_RE = re.compile(
 #: UNC share, home-relative, file:// URI and generic absolute Unix paths.
 _PATH_TOKEN_RE = re.compile(
     r"(?:file://[^\s,;()]+"
-    r"|[A-Za-z]:[\\/][^\s,;()]+"
+    r"|(?<![\w])[A-Za-z]:[\\/][^\s,;()]+"
     r"|\\\\[^\s,;()]+"
-    r"|~[\\/][^\s,;()]+"
-    r"|(?<![\w])/[^\s,;()]+)"
+    r"|(?<![\w])~[\\/][^\s,;()]+"
+    r"|(?<![\w./])/(?!/)[^\s,;()]+)"
 )
 
 

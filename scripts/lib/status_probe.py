@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from typing import List, Optional, Sequence, Tuple
 
 from .progress import STATUSES
-from .status_view import SourceGap, _parse_time, _redact
+from .status_view import _PATH_TOKEN_RE, SourceGap, _parse_time, _redact
 
 PROBE_SOURCE = "probe"
 PROBE_QUERY_PROTOCOL = "status-query-v1"
@@ -91,13 +91,14 @@ _HOST_PATH_PATTERNS = (
     re.compile(r"\\\\[^\s]+"),
     re.compile(r"(?<![\w])~[\\/]"),
     re.compile(r"file://", re.IGNORECASE),
-    re.compile(r"(?:^|[\s(\[{<])/[^\s,;)\]}]+"),
+    _PATH_TOKEN_RE,
 )
 _SECRET_PATTERNS = (
     re.compile(
         r"(?i)\b(?:api[_-]?key|apikey|secret|password|passwd|token|credential)"
         r"\s*[:=]\s*\S+"
     ),
+    re.compile(r"(?i)\b(?:proxy[-_])?authorization\s*[:=]\s*\S+"),
     re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{8,}"),
     re.compile(r"\bsk-[A-Za-z0-9_-]{8,}"),
     re.compile(r"\bgh[pousr]_[A-Za-z0-9]{8,}"),
