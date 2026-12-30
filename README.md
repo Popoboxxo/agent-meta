@@ -221,6 +221,7 @@ Common top-level keys (all verified in `scripts/lib/`):
 | `roles` | list of role names | Whitelist; omit for all roles |
 | `platforms` | list | Activates `agents/2-platform` overrides |
 | `dod-preset` | preset name | DoD gate level; see [DoD presets](#dod-presets) |
+| `release-gates` | map of gate name → bool or `{enabled, ...}` | Pre-release gate toggles (4 built-ins + custom); per-key override, independent of `dod:`; see [docs/RELEASE_GATES.md](docs/RELEASE_GATES.md#konfiguration-projectyaml--dod-preset) |
 | `conventions-preset` | `default`, `calver`, `conventional-strict` | Release naming and versioning |
 | `rules-preset` | `default`, `minimal`, `silent` | Which rules are active |
 | `speech-mode` | mode name | Agent response style; see [Speech modes](#speech-modes) |
@@ -512,6 +513,11 @@ Definition-of-Done gate levels, defined in [`config/dod-presets.yaml`](config/do
 ```yaml
 dod-preset: rapid-prototyping
 ```
+
+The preset also carries `release-gates` defaults, but the pre-release gate family is resolved
+separately (`resolve_release_gates()`, `dod` excludes `release-gates`): a top-level
+`release-gates:` block overrides those defaults per gate key, independently of the flat `dod:`
+block and DoD flags. See [`docs/RELEASE_GATES.md`](docs/RELEASE_GATES.md#konfiguration-projectyaml--dod-preset).
 
 Slash command: `/set-preset`.
 

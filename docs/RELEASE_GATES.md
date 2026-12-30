@@ -313,6 +313,18 @@ referenziert.
 
 ## Konfiguration: project.yaml + DoD-Preset
 
+### Zwei unabhängige Gate-Familien
+
+`dod-preset` und das flache `dod:`-Block steuern die **DoD-Kriterien** (`tests-required`,
+`req-traceability`, `security-audit`, …). Die **Release-Gates** (`artifact-freshness`,
+`docker-image-scan`, `action-pin-validation`, `scenario-suite`) sind eine eigene Familie:
+`resolve_dod()` schließt den Schlüssel `release-gates` bewusst aus, und das flache `dod:`-Block
+kennt keine Gate-Namen. Beide Familien werden getrennt aufgelöst — ein `dod:`-Override ändert
+nie, ob ein Release-Gate läuft, und ein `release-gates:`-Override ändert nie ein DoD-Kriterium.
+Die Preset-Defaults der Gates liegen zwar ebenfalls in `config/dod-presets.yaml` (unter
+`presets.<name>.release-gates`), sind aber eine separate Auflösung über
+`resolve_release_gates()`.
+
 Ob ein eingebautes Gate standardmäßig aktiv ist, wird deklarativ über die neue, offene
 `release-gates:`-Sektion in `.meta-config/project.yaml` gesteuert — **keine feste Enum**, beliebige
 Gate-Namen erlaubt (auch projekteigene):
@@ -335,11 +347,20 @@ bei `docker-image-scan`).
 
 **Precedence (höchste zuerst):**
 
-1. `release-gates.<name>.enabled` in `project.yaml` (Projekt-Override, auch für unbekannte Namen).
-2. Preset-Default: `config/dod-presets.yaml` → `presets.<dod-preset>.release-gates.<name>`
-   (nur für die drei eingebauten Gate-Namen definiert).
+1. `release-gates.<name>.enabled` in `project.yaml` — **pro Gate-Key**, unabhängig vom flachen
+   `dod:`-Block und von den DoD-Kriterien des `dod-preset` (auch für unbekannte Namen). Das ist
+   eine Override-Schicht, **kein Block-Ersatz**: nicht gelistete Gate-Namen fallen auf Stufe 2/3
+   durch, statt zu verschwinden oder auf einen globalen Default gesetzt zu werden.
+2. Preset-Default: `config/dod-presets.yaml` → `presets.<resolved dod-preset>.release-gates.<name>`
+   (nur für die vier eingebauten Gate-Namen definiert; das Plattform-Gate
+   `release-migration-test-gate` steht in keinem Preset und fällt auf Stufe 3 zurück).
 3. Der `enabled_by_default`-Header des jeweiligen Gate-Scripts selbst (Fallback — greift z. B. für
-   ein neues eingebautes Gate, das noch in keinem Preset gepflegt ist).
+   ein neues eingebautes Gate, das noch in keinem Preset gepflegt ist, oder für das
+   Plattform-Gate `release-migration-test-gate`).
+
+Die Laufzeit-Variable `PRE_RELEASE_GATE_ENABLED` (siehe unten) ist eine davon separate
+One-off-Ebene: sie übersteuert beim Script-Aufruf den sync-zeit eingebrannten Default und ist
+keine Konfigurationsquelle in dieser Precedence-Kette.
 
 DoD-Preset-Defaults für die eingebauten Gates (spiegelt bewusst das bestehende
 `security-audit`-Muster — CVE-/Pin-Scans sind security-audit-artige Checks):
@@ -380,6 +401,27 @@ selektiven One-off-Override ein einzelnes Gate-Script direkt aufrufen (wie oben)
 Dispatcher.
 
 ## Beispiele
+
+### Beispiel 0: `dod-preset: rapid-prototyping` + explizite Release-Gates
+
+`.meta-config/project.yaml`:
+
+```yaml
+dod-preset: rapid-prototyping
+release-gates:
+  artifact-freshness: { enabled: true }
+  docker-image-scan: { enabled: true }
+  action-pin-validation: { enabled: true }
+```
+
+Ergebnis nach `sync.py`:
+
+- **Release-Gates:** `artifact-freshness`, `docker-image-scan` und `action-pin-validation` sind
+  **an** (Stufe 1 gewinnt pro Key gegen den Preset-Default `rapid-prototyping` → aus);
+  `scenario-suite` ist **aus** (nicht gelistet → fällt auf den Preset-Default durch).
+- **DoD-Flags:** bleiben wie im Preset `rapid-prototyping` — `req-traceability`, `tests-required`,
+  `codebase-overview`, `security-audit` usw. sind **aus**. Die expliziten Release-Gates ändern
+  kein einziges DoD-Flag.
 
 ### Beispiel 1: Django + Docker + GitHub Actions
 

@@ -844,7 +844,7 @@
     "dod-preset": {
       "x-local-overlay": true,
       "type": "string",
-      "description": "DoD quality profile. Sets defaults for all dod criteria. Individual overrides via 'dod' block. Presets defined in dod-presets.config.json.",
+      "description": "DoD quality profile. Sets defaults for all dod criteria. Individual overrides via 'dod' block. Presets defined in config/dod-presets.yaml.",
       "enum": [
         "full",
         "standard",
@@ -925,7 +925,7 @@
     },
     "release-gates": {
       "type": "object",
-      "description": "Configure the pre-release-check.sh gate scripts (hooks/*/release-gates/*.sh, issue #558) — a plugin-style dispatcher, not a fixed enum. Keys are gate script file stems: the three built-ins ('artifact-freshness', 'docker-image-scan', 'action-pin-validation', defaulted per dod-preset — see config/dod-presets.yaml) plus any project-authored custom gate dropped into <hooks_dir>/release-gates/. Precedence: this block (highest) > dod-preset default > the gate script's own 'enabled_by_default' header.",
+      "description": "Configure the pre-release-check.sh gate scripts (hooks/*/release-gates/*.sh, issue #558) — a plugin-style dispatcher, not a fixed enum. Keys are gate script file stems: the four built-ins ('artifact-freshness', 'docker-image-scan', 'action-pin-validation', 'scenario-suite', defaulted per dod-preset — see config/dod-presets.yaml) plus any project-authored custom gate dropped into <hooks_dir>/release-gates/. This is a separate gate family from the flat 'dod' block / dod-preset DoD criteria ('dod' excludes 'release-gates'). Precedence per gate key: this block (highest, independent of 'dod' and dod-preset DoD flags; overrides only the named keys — unlisted keys fall through) > dod-preset release-gates default > the gate script's own 'enabled_by_default' header.",
       "additionalProperties": {
         "description": "Per-gate config. Either a bare boolean shorthand for 'enabled', or an object form. 'enabled' is read by sync.py to bake the gate script's default; any other object keys are opaque to the framework — reserved for that specific gate script to read itself (env var, own project.yaml parsing, etc.).",
         "oneOf": [
@@ -938,7 +938,7 @@
             "properties": {
               "enabled": {
                 "type": "boolean",
-                "description": "Enable/disable this gate, overriding the dod-preset default."
+                "description": "Enable/disable this gate, overriding the dod-preset release-gates default for this key only (per-key merge — other gate keys are unaffected; independent of the flat 'dod' block and dod-preset DoD flags)."
               }
             },
             "additionalProperties": true
