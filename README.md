@@ -734,12 +734,12 @@ Roles: `knowledge-curator` (schema), `knowledge-ingestor` (ingest), `knowledge-q
 
 ## Slash commands
 
-26 commands in `commands/1-generic/`. Descriptions: [docs/api/slash-commands.md](docs/api/slash-commands.md).
+27 commands in `commands/1-generic/`. Descriptions: [docs/api/slash-commands.md](docs/api/slash-commands.md).
 
 `/add-mcp-server`, `/add-project-role`, `/add-provider`, `/admin`, `/analysis`, `/analyze-logs`,
 `/checkpoint`, `/commit`, `/consistency-check`, `/diagnose`, `/doc-index`, `/doc-now`, `/feedback`, `/handoff`,
 `/merge`, `/open-docs`, `/pipelines`, `/release-check`, `/report-bug`, `/set-preset`,
-`/set-release-checklist`, `/test-orchestration`, `/update-extensions`,
+`/set-release-checklist`, `/status`, `/test-orchestration`, `/update-extensions`,
 `/update-meta`, `/upgrade-meta`, `/what-is`
 
 ## Documentation
