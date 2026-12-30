@@ -364,18 +364,20 @@ provider or messaging API, never opens a network connection, never starts a
 subprocess and never executes a live probe. The mode is exclusive with every
 other mode, early/global/modifier flag; only `--config`, `--no-local-config`
 and `--harness` are allowed alongside it (inert companion flags are accepted
-but ignored). The five flags below are valid **only** with `--agent-status`;
-using any of them without it is a usage error (exit 2). `--session` and `--all`
-are mutually exclusive. No probe flags belong to this mode; a live probe is a
-separate, opt-in mode.
+but ignored). The four scope/format flags below are valid only with
+`--agent-status` or `--status-probe-merge`; using any of them without a status
+mode is a usage error (exit 2). `--session` and `--all` are mutually exclusive.
+No probe flags belong to this mode (`--probe-response`/`--probe-state` with
+`--agent-status` are exit 2); a live probe is a separate, opt-in mode
+(`--status-probe-merge`).
 
 | Flag | Description |
 |------|-------------|
 | `--agent-status` | Print the read-only artifact-only agent status snapshot (checkpoint, progress, plan ledger, handoff, viz) in the configured format/detail. Exit 0 even without sources or config (missing/corrupt sources become `SourceGap` entries); config findings are written to stderr, stdout stays pure render output. With `agent_status.enabled: false` prints nothing and exits 0. |
-| `--session ID` | With `--agent-status`: read only this session id. An unsafe session id (path separators, `..`, absolute path, empty) is rejected with exit 1; the value is never passed to the checkpoint store. Combining it with `--all` is a usage error (exit 2). |
-| `--all` | With `--agent-status`: aggregate all sessions instead of the newest one (`scope: "all"`, `session_id: null`). Mutually exclusive with `--session`. |
-| `--format {table,list,compact,json}` | With `--agent-status`: output format, overriding `agent_status.format` (config whitelist is `table`, `list`, `compact`; `json` is CLI-only). `json` emits exactly one parseable JSON object on stdout with no banner. |
-| `--detail {summary,normal,full}` | With `--agent-status`: detail level, overriding `agent_status.detail`. Distinct from the progress flag `--details`: exact spellings win, ambiguous abbreviations are rejected with exit 2. |
+| `--session ID` | With `--agent-status` or `--status-probe-merge`: read only this session id. An unsafe session id (path separators, `..`, absolute path, empty) is rejected with exit 1; the value is never passed to the checkpoint store. Combining it with `--all` is a usage error (exit 2). |
+| `--all` | With `--agent-status` or `--status-probe-merge`: aggregate all sessions instead of the newest one (`scope: "all"`, `session_id: null`). Mutually exclusive with `--session`. |
+| `--format {table,list,compact,json}` | With `--agent-status` or `--status-probe-merge`: output format, overriding `agent_status.format` (config whitelist is `table`, `list`, `compact`; `json` is CLI-only). `json` emits exactly one parseable JSON object on stdout with no banner. |
+| `--detail {summary,normal,full}` | With `--agent-status` or `--status-probe-merge`: detail level, overriding `agent_status.detail`. Distinct from the progress flag `--details`: exact spellings win, ambiguous abbreviations are rejected with exit 2. |
 
 Exit codes for `--agent-status`:
 
@@ -383,13 +385,56 @@ Exit codes for `--agent-status`:
 |------|---------|
 | 0 | Run completed, including empty/missing/corrupt sources and config findings (fail-soft). Also `agent_status.enabled: false`. |
 | 1 | Runtime error: unsafe `--session` value or a config load error. |
-| 2 | Usage error: mode/flag conflict, stray scope flag without `--agent-status`, `--session` together with `--all`, or an invalid `--format`/`--detail` choice. |
+| 2 | Usage error: mode/flag conflict, stray scope flag without a status mode, stray probe flag without `--status-probe-merge`, `--session` together with `--all`, or an invalid `--format`/`--detail` choice. |
 | 3 | Framework checkout missing or not a git checkout (`git submodule update --init .agent-meta`). |
 
 The status view library (`scripts/lib/status_view.py` and its internal
 `status_view_*` modules) is read-only: it imports no write/lock/network/subprocess
 APIs and has no provider-specific branches. Missing, unavailable or deviating
 sources are reported as `SourceGap` entries in the output, never as a crash.
+
+## Status Probe Merge (`--status-probe-merge`)
+
+`--status-probe-merge` is a separate, strictly local read-only status mode
+(issue #1720): it reads pre-delivered probe response texts from files or stdin
+(or a probe state), collects the artifact snapshot fresh via `collect_status`
+and merges both with `status_probe.merge_probe_results` before rendering with
+`render_merged_status`. It never executes a probe, never calls a provider or
+messaging API, never opens a network connection, never starts a subprocess and
+never writes files. The mode is exclusive with `--agent-status` and with every
+other mode, early/global/modifier flag; only `--config`, `--no-local-config`
+and `--harness` plus the probe input flags below are allowed alongside it
+(inert companion flags are accepted but ignored). Handler order (F5): resolve
+config (with `agent_status.enabled: false` stdout stays empty and exit is 0
+**without** any probe file/stdin I/O) → read/validate probe input (unreadable
+file or invalid UTF-8 → exit 1 on stderr, no traceback, before
+`collect_status`) → `collect_status` → config-missing gap → merge → render.
+Probe errors (timeout/invalid/unavailable/empty) are rendered as `SourceGap`
+entries and `sources.probe` (`ok`/`empty`/`unavailable`), never as exit
+errors. Without a resolvable config no setup wizard runs (documented defaults
+plus a config-missing `SourceGap`).
+
+| Flag | Description |
+|------|-------------|
+| `--status-probe-merge` | Print the read-only merged status snapshot (artifact base plus probe responses or probe state) in the configured format/detail. Exit 0 even for probe errors, missing sources or missing config; config findings are written to stderr, stdout stays pure render output. With `agent_status.enabled: false` prints nothing and exits 0. |
+| `--probe-response PATH\|-` | With `--status-probe-merge`: read pre-delivered probe response texts (UTF-8) from `PATH` or `-` (stdin, at most once). Repeatable and mixable (`-` may be combined with file paths). An empty response file/stdin is allowed and yields the `unavailable` probe source with a `SourceGap(probe, unavailable)`. Mutually exclusive with `--probe-state`; unreadable files or invalid UTF-8 exit 1 with a stderr message and no traceback before `collect_status`. |
+| `--probe-state {unavailable,empty}` | With `--status-probe-merge`: record the probe source without response texts. `unavailable` = no probe tool declared (missing/empty capability) plus the standard `SourceGap(source="probe", kind="unavailable", message="live probe unavailable: no probe tool declared; artefact-only view")`; `empty` = no running rows to probe, no gap. Mutually exclusive with `--probe-response`; invalid choices exit 2. |
+
+Exit codes for `--status-probe-merge`:
+
+| Exit | Meaning |
+|------|---------|
+| 0 | Run completed, including missing/empty/corrupt artifact sources, config findings, and probe timeout/invalid/unavailable/empty responses (fail-soft). Also `agent_status.enabled: false` (stdout empty, no probe I/O). |
+| 1 | Runtime error: unsafe `--session` value, a config load error, an invalid harness, or an unreadable/invalid-UTF-8 `--probe-response` input. |
+| 2 | Usage error: mode/flag conflict, `--agent-status` combined with `--status-probe-merge`, stray scope or probe flag without its mode, `--session` together with `--all`, `--probe-response` together with `--probe-state`, `-` more than once, or an invalid `--format`/`--detail`/`--probe-state` choice. |
+| 3 | Framework checkout missing or not a git checkout (`git submodule update --init .agent-meta`). |
+
+The probe layer (`scripts/lib/status_probe.py` and its internal
+`status_probe_merge`/`status_probe_render` modules) is pure local Python: it
+imports `status_view` one way, uses no messaging/network/subprocess/write APIs
+and has no provider-specific branches. Probe responses are untrusted data; they
+are validated, sanitized best-effort for host paths/secrets and rendered as
+`SourceGap` entries, never executed as actions.
 
 ## Progress Reporting
 

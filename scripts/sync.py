@@ -206,28 +206,42 @@ def _validate_update_models_flags(parser, args) -> None:
 
 
 def _validate_agent_status_flags(parser, args) -> None:
-    """``--agent-status`` is an exclusive read-only mode (IC-3/M2).
+    """``--agent-status``/``--status-probe-merge`` are exclusive read-only modes.
 
-    Rejects every other mode, early/global/modifier flag and stray scope flag
-    (Exit 2). ``--config``/``--no-local-config``/``--harness`` and the inert
-    companion flags stay allowed.
+    Rejects every other mode, early/global/modifier flag, stray scope flag and
+    probe flags outside the merge mode (Exit 2). ``--config``/
+    ``--no-local-config``/``--harness`` and the inert companion flags stay
+    allowed.
     """
-    active = getattr(args, "agent_status", False)
-    if not active:
+    agent_active = bool(getattr(args, "agent_status", False))
+    merge_active = bool(getattr(args, "status_probe_merge", False))
+    probe_response = getattr(args, "probe_response", None)
+    probe_state = getattr(args, "probe_state", None)
+    if not (agent_active or merge_active):
         stray = [
             flag for flag, used in (
                 ("--session", getattr(args, "session", None) is not None),
                 ("--all", getattr(args, "status_all", False)),
                 ("--format", getattr(args, "format", None) is not None),
                 ("--detail", getattr(args, "detail", None) is not None),
+                ("--probe-response", probe_response is not None),
+                ("--probe-state", probe_state is not None),
             ) if used
         ]
         if stray:
             parser.error(
-                f"{', '.join(stray)} can only be used together with --agent-status")
+                f"{', '.join(stray)} can only be used together with "
+                "--agent-status or --status-probe-merge")
         return
 
-    own_handlers = {_handle_agent_status}
+    if agent_active and merge_active:
+        parser.error(
+            "--agent-status and --status-probe-merge are separate modes; pick one")
+
+    mode_flag = "--status-probe-merge" if merge_active else "--agent-status"
+    own_handlers = (
+        {_handle_status_probe_merge} if merge_active else {_handle_agent_status}
+    )
     conflicts = [
         _handler_flag_name(handler)
         for predicate, handler in _MODE_HANDLERS
@@ -263,11 +277,24 @@ def _validate_agent_status_flags(parser, args) -> None:
     ):
         if used and flag not in conflicts:
             conflicts.append(flag)
+    if not merge_active:
+        for flag, used in (
+            ("--probe-response", probe_response is not None),
+            ("--probe-state", probe_state is not None),
+        ):
+            if used and flag not in conflicts:
+                conflicts.append(flag)
     if conflicts:
         parser.error(
-            f"{', '.join(conflicts)} cannot be combined with --agent-status")
+            f"{', '.join(conflicts)} cannot be combined with {mode_flag}")
     if getattr(args, "session", None) is not None and getattr(args, "status_all", False):
         parser.error("--session and --all are mutually exclusive")
+    if merge_active:
+        if probe_response is not None and probe_state is not None:
+            parser.error(
+                "--probe-response and --probe-state are mutually exclusive")
+        if probe_response and probe_response.count("-") > 1:
+            parser.error("--probe-response - can only be used once")
 
 
 def _validate_managed_block_flags(parser, args) -> None:
@@ -755,8 +782,25 @@ def _build_arg_parser() -> argparse.ArgumentParser:
                              "agent_status.format).")
     parser.add_argument("--detail", choices=("summary", "normal", "full"),
                         default=None,
-                        help="With --agent-status: detail level (overrides "
-                             "agent_status.detail). Distinct from --details.")
+                        help="With --agent-status/--status-probe-merge: detail "
+                             "level (overrides agent_status.detail). Distinct "
+                             "from --details.")
+    parser.add_argument("--status-probe-merge", action="store_true",
+                        dest="status_probe_merge",
+                        help="Print the read-only merged agent status snapshot "
+                             "(artefact snapshot merged with pre-delivered probe "
+                             "responses or probe state). Exclusive with all other "
+                             "modes; no probe execution, no writes.")
+    parser.add_argument("--probe-response", action="append", metavar="PATH|-",
+                        default=None,
+                        help="With --status-probe-merge: read pre-delivered probe "
+                             "response texts (UTF-8) from PATH or '-' (stdin, at "
+                             "most once). Repeatable.")
+    parser.add_argument("--probe-state", choices=("unavailable", "empty"),
+                        default=None,
+                        help="With --status-probe-merge: record the probe source "
+                             "without response texts (unavailable = no probe tool "
+                             "declared + gap; empty = no running rows, no gap).")
     parser.add_argument("--migrate-artifact-aliases", action="store_true",
                         help="Preview a migration of legacy artifact-location aliases "
                              "(Issue #1186, D1) into the artifact-locations matrix. Prints a "
@@ -1553,6 +1597,89 @@ def _handle_agent_status(ctx) -> None:
     sys.exit(0)
 
 
+def _handle_status_probe_merge(ctx) -> None:
+    """Handle ``--status-probe-merge``: local read-only probe merge (IC-3/F5).
+
+    Order (F5): resolve config (``enabled: false`` -> exit 0 without any probe
+    file/stdin I/O) -> read/validate probe input (I/O or UTF-8 error -> exit 1
+    before ``collect_status``) -> fresh ``collect_status`` -> config-missing
+    gap -> merge -> render. No probe execution, messaging, network, process
+    launch or writes.
+    """
+    ctx.read_only = True
+    ctx.mode = "status-probe-merge"
+    args = ctx.args
+    log = getattr(ctx, "log", None)
+    config = getattr(ctx, "config", {})
+
+    cfg = resolve_agent_status_config(config)
+    for finding in cfg.findings:
+        if log is not None:
+            log.warning(finding)
+    if cfg.enabled is False:
+        sys.exit(0)
+
+    session_id = getattr(args, "session", None)
+    if session_id is not None:
+        try:
+            validate_session_id(session_id)
+        except ValueError as exc:
+            print(f"  !  status-probe-merge: {exc}", file=sys.stderr)
+            sys.exit(1)
+
+    response_texts = []
+    probe_response = getattr(args, "probe_response", None)
+    probe_state = getattr(args, "probe_state", None)
+    if probe_response:
+        for source in probe_response:
+            try:
+                if source == "-":
+                    buffer = getattr(sys.stdin, "buffer", None)
+                    raw = buffer.read() if buffer is not None else sys.stdin.read()
+                    text = raw.decode("utf-8") if isinstance(raw, bytes) else raw
+                else:
+                    text = Path(source).read_bytes().decode("utf-8")
+            except (OSError, UnicodeDecodeError) as exc:
+                print(
+                    f"  !  status-probe-merge: cannot read probe response "
+                    f"{source!r}: {exc}",
+                    file=sys.stderr,
+                )
+                sys.exit(1)
+            if isinstance(text, str) and text.strip():
+                response_texts.append(text)
+
+    scope = "all" if getattr(args, "status_all", False) else "current"
+    snapshot = collect_status(
+        ctx.project_root, config, session_id=session_id, scope=scope)
+    config_path = getattr(ctx, "config_path", None)
+    if config == {} and (
+        config_path is None or not Path(config_path).exists()
+    ):
+        gap = SourceGap(
+            source="config",
+            message="no project config; using documented defaults",
+            kind="missing",
+        )
+        snapshot = replace(snapshot, gaps=snapshot.gaps + (gap,))
+
+    from lib import status_probe
+
+    merged = status_probe.merge_probe_results(
+        snapshot,
+        response_texts,
+        project_root=ctx.project_root,
+        config=config,
+        probe_state=probe_state,
+        now=None,
+    )
+    format_name = getattr(args, "format", None) or cfg.format
+    detail = getattr(args, "detail", None) or cfg.detail
+    print(status_probe.render_merged_status(
+        merged, format=format_name, detail=detail))
+    sys.exit(0)
+
+
 # Ordered (predicate, handler) table. Order mirrors the original if/elif
 # chain exactly -- the first matching predicate wins, so flag precedence is
 # preserved. The default (no predicate matches) is _handle_sync.
@@ -1601,13 +1728,14 @@ _MODE_HANDLERS = [
     (lambda a: a.progress_update, _handle_progress_update),
     (lambda a: a.update_plan_ledger is not None, handle_update_plan_ledger),
     (lambda a: getattr(a, "agent_status", False), _handle_agent_status),
+    (lambda a: getattr(a, "status_probe_merge", False), _handle_status_probe_merge),
 ]
 
 
 # Modes that run _build_context with dry_run forced on and stdout on stderr.
 _STDOUT_CLEAN_MODES = ("cleanup_preview", "prune_sync_backups", "context_report", "deactivation_status",
                        "doctor", "health", "optimize_config", "apply_config_patch", "status_artifacts",
-                       "migrate_artifact_aliases", "agent_status")
+                       "migrate_artifact_aliases", "agent_status", "status_probe_merge")
 
 # Exit-code convention: 1 generic sync failure, 2 usage/doctor runtime,
 # 3 framework checkout missing (issue #1388).
