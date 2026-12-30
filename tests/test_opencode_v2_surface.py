@@ -6037,8 +6037,11 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # 2.0.0-beta.21 release bump: ac01-baseline re-pinned 689541f4.. -> c932fe3f..,
 # slimming-golden re-pinned 9cc093f4.. -> 097f3931.., compact-golden re-pinned
 # 225861dc.. -> 65397e0a.. (fixture content/version drift).
+# Issue #1755 (context soft-cap override, 2026-12-30): ac01-baseline re-pinned
+# 50c9712e.. -> 1b8ad0d2.. (2 hashes: Claude/CLAUDE.md length-recommendation note
+# in templates/configs/CLAUDE.project-template.md + Claude/.meta-config/context-hashes.json).
 _FIXTURE_TREES = {
-    "ac01-baseline": "50c9712e23ff4bf393f9c4e628fb1c3e55b8f507b3bfe556f4d56a46215ce9ad",
+    "ac01-baseline": "1b8ad0d2bf029681982bd4c042051a22b3ca6fc1d703646ef7b87a9ab0be7d35",
     "slimming-golden": "a1d4fbefd21d0f217026084c683c27798cf3de656fb00418b2d075048a3e813b",
     "compact-golden": "415571dc66a05c0f735be3ebe201b49c72fb0f8351c1635874503cfb58fed356",
 }

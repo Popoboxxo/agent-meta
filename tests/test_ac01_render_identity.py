@@ -2070,6 +2070,16 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
   re-derived from the fixture bytes (``0d50fd8c..`` -> ``548696ea..``);
   ``slimming-golden``/``compact-golden`` unchanged. Log: this file.
 
+- Issue #1755 (context soft-cap override): the ``templates/configs/CLAUDE.project-template.md``
+  length-recommendation header now documents the 200-line soft cap and the
+  ``context_file.max_lines``/``soft_cap_override`` opt-in, so the rendered
+  Claude entry file moves. ac01-baseline re-pinned via ``--write`` --
+  **2 of 1397 hashes moved; 0 added/removed** (``Claude/CLAUDE.md`` and its
+  derived ``Claude/.meta-config/context-hashes.json``; only Claude renders
+  ``CLAUDE.md``). AC-T4 ``ac01-baseline`` digest re-derived from the fixture
+  bytes (``50c9712e..`` -> ``1b8ad0d2..``); ``slimming-golden``/``compact-golden``
+  unchanged. Log: this file.
+
 Run: python -m pytest tests/test_ac01_render_identity.py -q
 """
 
