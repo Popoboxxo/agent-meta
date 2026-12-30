@@ -1891,14 +1891,44 @@
         },
         "max_lines": {
           "type": "integer",
-          "description": "Soft size limit for generated provider context files. The consistency check (sync.py --validate / consistency-check.py) emits a WARNING when a generated file exceeds this many lines without context_file.oversize_acknowledged. Default: 250.",
-          "default": 250,
+          "description": "Soft line limit for generated provider context files. The size guard (sync.py --validate / consistency-check.py) emits a WARNING when a generated file exceeds this many lines without context_file.oversize_acknowledged. When explicitly configured it is authoritative for the line dimension of the context.over-soft-cap check too (wins over the provider context_soft_cap_lines capability; same resolution as the size guard). Default: 200, aligned with the CLAUDE.md template recommendation and the documented Claude soft cap (#1755).",
+          "default": 200,
           "minimum": 1
         },
         "oversize_acknowledged": {
           "type": "boolean",
-          "description": "Explicit acknowledgment that oversized generated context files are accepted. When true, the >max_lines size warning is suppressed for all providers. Default: false.",
+          "description": "Explicit acknowledgment that oversized generated context files are accepted. When true, the >max_lines size warning and the line dimension of context.over-soft-cap are suppressed for all providers (hard caps are never suppressed). Default: false.",
           "default": false
+        },
+        "soft_cap_override": {
+          "type": "object",
+          "description": "Declarative project-level waiver/override for the provider soft caps checked by context.over-soft-cap (#1755), without editing framework files. A non-empty reason is mandatory and makes the override explicit. Optional positive integer caps (bytes/chars/lines) replace the provider soft cap for that unit project-wide; a reason-only object acknowledges the provider soft caps as they are (warning suppressed, hard caps still enforced). over-soft-cap remains a WARNING; the active override is surfaced as an INFO finding (context.soft-cap-override) by sync.py --validate / consistency-check.py, an invalid object as a WARNING and is ignored.",
+          "properties": {
+            "reason": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Why this project accepts or overrides the soft cap. Required; also printed by the --validate finding."
+            },
+            "bytes": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Project-wide soft cap in bytes; replaces context_soft_cap_bytes."
+            },
+            "chars": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Project-wide soft cap in characters; replaces context_soft_cap_chars."
+            },
+            "lines": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Project-wide soft cap in lines; replaces context_soft_cap_lines and context_file.max_lines (the size guard uses the same value)."
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "additionalProperties": false
         },
         "auto_generate": {
           "type": "boolean",

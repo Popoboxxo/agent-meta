@@ -110,13 +110,15 @@ def _write_minimal_project(root: Path, providers: tuple[str, ...] = ("Claude",))
     ("providers", "expected_count", "expected_surface_lines"),
     [
         (("Claude",), 9, 1),
-        (("Claude", "Opencode", "Gemini"), 14, 3),
+        # #1755: Gemini's UNVERIFIED per-rule-file char cap (12000) is gone,
+        # so the shared AGENTS.md no longer adds an over-soft-cap warning.
+        (("Claude", "Opencode", "Gemini"), 13, 3),
     ],
 )
 def test_minimal_config_warning_baseline_is_documented_and_actionable(
     tmp_path, providers, expected_count, expected_surface_lines,
 ):
-    """The documented minimal-config baseline is exactly 9 (1 provider) / 14 (3 providers)."""
+    """The documented minimal-config baseline is exactly 9 (1 provider) / 13 (3 providers)."""
     _write_minimal_project(tmp_path, providers)
     tmpdir = tmp_path / "tmp"
     tmpdir.mkdir()

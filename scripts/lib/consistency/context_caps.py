@@ -29,6 +29,13 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Mapping, Optional, Sequence
 
+from .context_soft_cap import (
+    check_soft_cap_override,
+    explicit_max_lines,
+    load_project_config,
+    oversize_acknowledged,
+    parse_soft_cap_override,
+)
 from .report import Finding, Severity
 
 # Level the spec prescribes (IC-10) vs. the level emitted in Phase 0.
@@ -134,14 +141,40 @@ def check_over_soft_cap(
     capabilities: Mapping[str, Mapping],
     active_set,
     report: Optional[Mapping] = None,
+    config: Optional[Mapping] = None,
 ) -> list:
-    """``context.over-soft-cap``: entry file above ``context_soft_cap_{bytes,chars,lines}`` (WARN)."""
+    """``context.over-soft-cap``: entry file above the project/provider soft cap (WARN).
+
+    Cap resolution (#1755), per unit:
+
+    * ``context_file.soft_cap_override.<unit>`` replaces the cap project-wide;
+      a reason-only override acknowledges the provider soft caps as-is.
+    * ``context_file.max_lines`` (when explicitly set) is the authoritative
+      line cap and wins over ``context_soft_cap_lines``; it is the same value
+      the ``context.size_guard`` check uses.
+    * ``context_file.oversize_acknowledged: true`` acknowledges the line cap.
+    * otherwise the provider capability cap applies.
+
+    A valid override is surfaced as an INFO finding; an invalid one is ignored
+    and surfaced as a WARNING. Hard caps are never overridden.
+    """
     from ..context_report import measure_artifacts
 
     root = Path(project_root)
     findings = []
+    if config is None:
+        config = load_project_config(root)
+    override, _problems = parse_soft_cap_override(config)
+    findings.extend(check_soft_cap_override(config))
+    if override is not None and not any(
+        unit in override for unit in ("bytes", "chars", "lines")
+    ):
+        return findings  # reason-only waiver: acknowledge provider soft caps
+    explicit_line_cap = explicit_max_lines(config)
+    acknowledge_line = oversize_acknowledged(config)
     if report is None:  # sync-end passes one shared measurement
         report = measure_artifacts(root, active_providers, capabilities)
+    seen_soft: set[tuple] = set()
     for provider in active_providers:
         stat = (report.get(provider) or {}).get("entry-file")
         if not stat:
@@ -152,7 +185,20 @@ def check_over_soft_cap(
         for key, unit in (("context_soft_cap_bytes", "bytes"),
                           ("context_soft_cap_chars", "chars"),
                           ("context_soft_cap_lines", "lines")):
-            cap = _int_cap(caps, key)
+            source = "provider"
+            if override is not None and unit in override:
+                cap = override[unit]
+                source = "context_file.soft_cap_override"
+            elif unit == "lines":
+                if acknowledge_line:
+                    continue
+                if explicit_line_cap is not None:
+                    cap = explicit_line_cap
+                    source = "context_file.max_lines"
+                else:
+                    cap = _int_cap(caps, key)
+            else:
+                cap = _int_cap(caps, key)
             if cap is None:
                 continue
             if unit == "chars":
@@ -164,11 +210,22 @@ def check_over_soft_cap(
             else:
                 value = stat[unit]
             if value > cap:
+                # Providers sharing one entry file and the same effective cap
+                # report it once (mirrors the size guard's file de-duplication).
+                signature = (context_file, unit, value, cap, source)
+                if signature in seen_soft:
+                    continue
+                seen_soft.add(signature)
+                cap_note = f" ({source})" if source != "provider" else ""
                 findings.append(_warn(
                     "context.over-soft-cap", context_file,
                     f"{provider}: entry file has {value} {unit}, soft cap is {cap} {unit}"
+                    + cap_note
                     + (f" (shared with: {', '.join(others)})" if others else ""),
-                    "shrink the entry file or move reference content into lazy skills"))
+                    "shrink the entry file or move reference content into lazy skills; "
+                    "to accept or override the soft cap set "
+                    "context_file.soft_cap_override (with reason) in "
+                    ".meta-config/project.yaml"))
     return findings
 
 

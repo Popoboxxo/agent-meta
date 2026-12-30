@@ -126,8 +126,18 @@ def test_unverified_cap_is_evaluated_per_provider(tmp_path, monkeypatch):
         **{"verified-state-by-capability": {"context_soft_cap_chars": {4000: "DOCUMENTED",
                                                                        12000: "UNVERIFIED"}}})
     # IC-15 Nr. 8 retired Gemini's `.gemini/rules` dir, so `rules_dir` is no
-    # longer a target both providers share. `context_file` is; the per-provider
-    # cap (Copilot 4000, Gemini 12000) still exercises the UNVERIFIED cap.
+    # longer a target both providers share. `context_file` is; a synthetic
+    # per-provider cap (Copilot 4000, injected Gemini 12000) exercises the
+    # UNVERIFIED cap without depending on the shipped Gemini config (#1755
+    # removed its UNVERIFIED per-rule-file char cap).
+    real_caps = doctor.load_provider_capabilities
+
+    def _caps_with_gemini(root):
+        caps = {name: dict(entry or {}) for name, entry in real_caps(root).items()}
+        caps["Gemini"]["context_soft_cap_chars"] = 12000
+        return caps
+
+    monkeypatch.setattr(doctor, "load_provider_capabilities", _caps_with_gemini)
     put(tmp_path, ".github/copilot-instructions.md", "x" * 13000)
     put(tmp_path, "AGENTS.md", "x" * 13000)
     report = run(tmp_path, monkeypatch, [e], providers=("Copilot", "Gemini"))

@@ -5,8 +5,9 @@
 >
 > Generiert von agent-meta v2.0.0-beta.21 — `2026-12-28`
 >
-> **Längenempfehlung:** 200–500 Zeilen optimal. Über 500 Zeilen → Detailwissen in
-> eigene Doku-Dateien (z.B. ARCHITECTURE.md, API.md) auslagern und manuell verlinken.
+> **Längenempfehlung:** ≤ 200 Zeilen; darüber Detailwissen in eigene Doku-Dateien
+> (z.B. ARCHITECTURE.md, API.md) auslagern. Höheres Limit per `context_file.max_lines`
+> oder `context_file.soft_cap_override` (mit Grund).
 > Agent-spezifisches Wissen → `.claude/3-project/<rolle>-ext.md` (Extension).
 >
 > **CLAUDE.md Hierarchie (Claude Code lädt in dieser Reihenfolge):**

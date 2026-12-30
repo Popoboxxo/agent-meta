@@ -742,6 +742,43 @@ context_file:
 - `context_file.oversize_acknowledged: true` unterdrückt die Warnung wie beim Kern. Geprüft
   werden nur generierte (managed-markierte) Dateien; eine fehlende Adapter-Datei ist kein Finding.
 
+### Soft-Cap: Empfehlung, `max_lines` und Provider-Cap (#1755)
+
+Die drei Größenangaben widersprechen sich nicht mehr:
+
+| Stelle | Wert / Rolle |
+|---|---|
+| Template-Empfehlung (`CLAUDE.project-template.md`) | ≤ 200 Zeilen (Soft-Cap) |
+| `context_file.max_lines` (Default) | 200; Size-Guard **und** Zeilen-Soft-Cap |
+| Provider-Cap (`context_soft_cap_lines`) | Claude 200 (dokumentiert); fehlt er, gilt nur der Size-Guard |
+
+- **Zeilen-Soft-Cap:** Ein explizit gesetztes `context_file.max_lines` ist für die
+  Zeilen-Dimension von `context.over-soft-cap` maßgeblich und gewinnt über den
+  Provider-Cap `context_soft_cap_lines`; der Size-Guard nutzt denselben Wert.
+- **Anerkennung:** `context_file.oversize_acknowledged: true` unterdrückt neben dem
+  Size-Guard auch die Zeilen-Dimension von `context.over-soft-cap` (Hard-Caps bleiben).
+- **Override/Waiver:** `context_file.soft_cap_override` im Projekt-Config dokumentiert
+  eine bewusste Abweichung ohne Framework-Änderung:
+
+  ```yaml
+  context_file:
+    soft_cap_override:
+      reason: "geteiltes AGENTS.md bewusst kompakt gehalten"   # Pflicht
+      lines: 250        # optional, ersetzt context_soft_cap_lines/max_lines
+      chars: 30000      # optional, ersetzt context_soft_cap_chars
+      bytes: 40000      # optional, ersetzt context_soft_cap_bytes
+  ```
+
+  Gesetzte Einheiten ersetzen den Provider-Cap projektweit; ein Objekt **nur** mit
+  `reason` erkennt die Provider-Soft-Caps an (Warnung unterdrückt, Hard-Caps bleiben).
+  Ein gültiger Override erscheint als INFO-Finding `context.soft-cap-override` in
+  `sync.py --validate` / `consistency-check.py` (mit Grund und Werten); ein ungültiger
+  (z. B. fehlender `reason`, nicht-positive Zahl) wird ignoriert und als WARNING gemeldet.
+  `context.over-soft-cap` bleibt immer eine WARNING, nie ein Hard-Fail.
+- **UNVERIFIZIERTE Per-Rule-File-Caps:** Gemini/Antigravity tragen keinen
+  `context_soft_cap_chars` mehr (der frühere Wert 12000 war ein UNVERIFIED
+  Per-Rule-File-Cap und darf das geteilte `AGENTS.md` nicht bewerten).
+
 ### Consistency-Check
 
 `scripts/lib/consistency/context_topology.py::check_context_topology_consistency` prüft die

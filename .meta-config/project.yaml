@@ -316,11 +316,12 @@ test-repo:
 max-parallel-agents: 4
 context_file:
   mode: compact
-  max_lines: 250
-  # AGENTS.md measured at 310 lines after the #844 compaction (was 575) —
-  # still above the strict 250 limit, mostly the Agent Directory table
-  # (one row per active role). Acknowledged rather than raising max_lines,
-  # which would blunt the warning for every future project (2026-10-06).
+  max_lines: 200
+  # AGENTS.md measured at 342 lines on 2026-12-30 (310 at 2026-10-06; was 575
+  # before #844) — above the 200-line soft cap (aligned with Claude's provider
+  # cap and the CLAUDE.md recommendation, #1755), mostly the Agent Directory
+  # table (one row per active role). Acknowledged rather than raising
+  # max_lines, which would blunt the warning for every future project.
   oversize_acknowledged: true
   auto_generate: true
 orchestrator:
