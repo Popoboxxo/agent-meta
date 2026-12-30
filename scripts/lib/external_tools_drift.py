@@ -115,7 +115,8 @@ def render_injection_drift_artifacts(
         for f in findings:
             log.warning(
                 f"external-tools: undeclared artifact '{f['path']}' ({f['kind']}) for provider "
-                f"'{provider}' — not covered by any active tool's permitted-injections"
+                f"'{provider}' — not covered by any active tool's permitted-injections; "
+                "fix: declare the path in that tool's permitted-injections or remove the artifact"
             )
 
         # Skip file rendering for providers without has_rules capability.

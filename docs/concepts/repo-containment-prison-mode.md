@@ -145,11 +145,12 @@ repo_containment:
   enabled: true                 # Ebene 2: Projekt-Wert (überschreibt Framework-Default)
   tmp-sink:
     enabled: true
-    path: ".tmp"
     gitignore: true
     cleanup: "manual"
   provider-overrides:
     Continue: { enabled: false } # Ebene 1: nur für Continue aus (kein Hook-Support, §6)
+# Der Scratch-Pfad (Default .tmp) kommt aus artifact-locations.classes.scratch.path.
+# `repo_containment.tmp-sink.path` wird nur noch als Migrations-Alias akzeptiert und warnt.
 ```
 
 ### 2.3 Precedence

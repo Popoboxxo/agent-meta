@@ -64,7 +64,8 @@ def test_notice_has_one_deterministic_line_per_active_provider():
     assert lines == _surface_unverified_notice(providers, _caps())  # idempotent
     assert lines[0] == (
         "surface-unverified: Claude commands, mcp, settings "
-        "(generated artifacts may be ignored; see provider-capabilities.yaml "
+        "(generated artifacts may be ignored; verify the surface at runtime "
+        "or accept the documented gap; rationale: provider-capabilities.yaml "
         "surface_rationale)")
     assert all(line.startswith("surface-unverified: ") for line in lines)
     assert [line.split()[1] for line in lines] == providers

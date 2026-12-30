@@ -8,6 +8,7 @@
 
 ### Fixed
 
+- **Sync hygiene cluster (#1692):** `sync.log` warnings now carry their finding suggestion (actionable), duplicate per-stage `quality-pipelines` missing-role warnings collapse into the single `active-set.pipeline-dropped` line per pipeline, the minimal-config baseline (9 warnings) is documented and tested, the `secret_scan_mode: commit` warning names the exact sync/scan command for framework and consumer checkouts, `dod-push-check` allows read-only `ls`/`git status` without `python3` while still failing closed for everything else, and `report.completeness` explains the legacy WARNING ratchet.
 - **`test-repo.branch` accepted by the project-config schema (#1791):** the closed `test-repo` object now declares the optional `branch` string (backward-compatible contract, empty = default branch), so existing project configs no longer trigger the `Additional properties are not allowed ('branch' was unexpected)` validation warning.
 
 ## [2.0.0-beta.21] - 2026-12-28

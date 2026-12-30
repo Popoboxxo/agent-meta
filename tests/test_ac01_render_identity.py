@@ -2055,6 +2055,13 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
   re-pinned for the same reason (AC 64/77/88); the AC-T4 digest of the
   fixture trees follows in ``tests/test_opencode_v2_surface.py``.
 
+- Issue #1692 (``dod-push-check.sh`` 2.8.0: read-only allowlist without
+  ``python3`` + concrete fix message): ac01-baseline re-pinned via ``--write`` --
+  **2 of 1397 hashes moved; 0 added/removed** (``Claude/.claude/hooks/dod-push-check.sh``
+  and ``Gemini/.gemini/hooks/dod-push-check.sh``). AC-T4 ``ac01-baseline`` digest
+  re-derived from the fixture bytes (``0d50fd8c..`` -> ``548696ea..``);
+  ``slimming-golden``/``compact-golden`` unchanged. Log: this file.
+
 Run: python -m pytest tests/test_ac01_render_identity.py -q
 """
 

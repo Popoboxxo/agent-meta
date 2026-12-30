@@ -35,6 +35,12 @@ mention_allow:
   # add-project-role: the argument-hint names an example role to ADD, i.e. one that is
   # usually not active yet ("e.g. security-auditor"); intended mention (AC-49).
   - '*add-project-role.*'
+  # #1692: generic commands use the ordinary English words "requirements" and
+  # "release" in argument-hint/description; they do not reference inactive roles.
+  - '*commands/open-docs.*'
+  - '*prompts/open-docs.*'
+  - '*commands/set-release-checklist.*'
+  - '*prompts/set-release-checklist.*'
 provider_literal_allow:
   # F-06 (open, Q6): provider-specific expert in the generic layer; kept as a
   # documented exception until the structural move.
