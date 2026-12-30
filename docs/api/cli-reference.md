@@ -434,7 +434,62 @@ The probe layer (`scripts/lib/status_probe.py` and its internal
 imports `status_view` one way, uses no messaging/network/subprocess/write APIs
 and has no provider-specific branches. Probe responses are untrusted data; they
 are validated, sanitized best-effort for host paths/secrets and rendered as
-`SourceGap` entries, never executed as actions.
+`SourceGap` entries, never executed as actions. Validation rejects overlong text
+fields (`invalid`, no truncation, F2); merged `blocked` rows without a non-empty
+reason produce `SourceGap(probe, missing)` (F3); `progress` appears only in
+`json` and `detail=full` (F4). Neither status mode stops, interrupts, closes,
+injects input, wakes, restarts, rescues or reconciles workers/sessions — only the
+query-only/read-only path (#1672). The prompt-side live-probe protocol is
+`status-query-v1` / `status-response-v1` with `response_contract`, one query per
+running target, a 60 s total budget and no retry; merge precedence is
+`probe > checkpoint > ledger > progress > handoff > viz` and `role` may be
+supplied by a probe response.
+
+## Status Provider Matrix (`/status`)
+
+The `/status` command is rendered per provider purely from the capability flags
+`commands` and `worker_status_probe_tools` in
+`config/provider-capabilities.yaml` — capability-driven, no provider-name
+branching (`provider == ...`) in the library, CLI or command. All ten providers:
+
+| Provider | `commands` | `worker_control_tools` | `worker_status_probe_tools` | `/status` behavior |
+|---|---|---|---|---|
+| Claude | `true` | `["SendMessage", "TaskStop"]` | `["SendMessage"]` | Artifact + optional live probe (Dual-Use: `SendMessage` is also in `worker_control_tools`; contract: exactly one query, no control; `allowed-tools` gains `SendMessage`; `TaskStop` stays forbidden) |
+| Opencode | `true` | `[]` | `[]` | Artifact view + hint via `--status-probe-merge --probe-state unavailable`; no probe tool |
+| Gemini | `true` | `["send_message"]` | `["send_message"]` | Artifact + optional live probe (Dual-Use: `send_message`; TOML command without `allowed-tools` field; `surface_verified_state.commands: UNVERIFIED`) |
+| Continue | `true` | `[]` | `[]` | Artifact view + hint via `--status-probe-merge --probe-state unavailable`; no probe tool |
+| Copilot | `true` | `[]` | `[]` | Artifact view + hint via `--status-probe-merge --probe-state unavailable`; no probe tool |
+| Mammouth | `true` | `[]` | `[]` | Artifact view + hint via `--status-probe-merge --probe-state unavailable`; no probe tool |
+| ZCode | `true` | `[]` | `[]` | Artifact view + hint via `--status-probe-merge --probe-state unavailable`; no probe tool |
+| Codex | `false` | `["send_input", "close_agent", "wait_agent"]` | `[]` | No `/status` command (`commands: false`); CLI fallback `--agent-status`; `send_input`/`close_agent`/`wait_agent` are control/non-query tools (intentionally `[]`) |
+| KimiCode | `false` | `[]` | `[]` | No `/status` command; CLI fallback `--agent-status` |
+| Hermes | `false` | `[]` | `[]` | No `/status` command; CLI fallback `--agent-status` |
+
+Counts: 7 providers with `commands: true` (command rendered), 3 with
+`commands: false` (no command, CLI fallback only); 2 with a non-empty
+`worker_status_probe_tools` list (Claude, Gemini), 8 empty.
+
+- **Dual-Use:** `SendMessage` (Claude) and `send_message` (Gemini) also live in
+  `worker_control_tools` because no separate read-only query tool exists. The
+  command contract restricts use to exactly one query per running worker and
+  forbids any control; there is no exclusivity guarantee over the lists — the
+  command contract and the invariant test enforce the semantic split.
+- **Control/non-query tools (F9):** Forbidden in `worker_status_probe_tools`;
+  verified names: `TaskStop`, `send_input`, `close_agent`, `wait_agent`;
+  generic guard-name patterns: `interrupt`, `stop`, `kill` (not in the YAML).
+- **Not opt-in, not overridable:** `worker_status_probe_tools` is not in
+  `opt_in_capabilities` and cannot be overridden via
+  `provider-options.<Provider>.capabilities`; it is loaded unchanged by
+  `load_provider_capabilities`/`merge_capability_sources`. Missing/non-list/empty
+  resolves fail-safe to `[]` (live probe off, artifact-only view).
+- **UNVERIFIED caveat:** Declared tool names are not a runtime-verified query
+  guarantee; the command surface carries
+  `surface_verified_state.commands: UNVERIFIED` (notably Gemini TOML). The live
+  probe is best-effort and optional.
+- **CLI fallback (no command surface):** Providers with `commands: false` and
+  environments without a command surface use
+  `python3 {{AGENT_META_REL_PATH}}scripts/sync.py --agent-status` — without live
+  probe. The same fallback is documented in `docs/howto/agent-status.md`.
 
 ## Progress Reporting
 

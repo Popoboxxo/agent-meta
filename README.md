@@ -754,6 +754,7 @@ Roles: `knowledge-curator` (schema), `knowledge-ingestor` (ingest), `knowledge-q
 | Placeholders (PAL) | [docs/api/pal-variables.md](docs/api/pal-variables.md) |
 | Handoff protocol (A2A) | [docs/concepts/a2a-handoff-protocol.md](docs/concepts/a2a-handoff-protocol.md) |
 | Resumable session handoff | [docs/howto/handoff.md](docs/howto/handoff.md) |
+| Agent status view and live probe | [docs/howto/agent-status.md](docs/howto/agent-status.md) |
 | Layer model | [docs/architecture/01-layer-model.md](docs/architecture/01-layer-model.md) |
 | Release gates | [docs/RELEASE_GATES.md](docs/RELEASE_GATES.md) |
 | MCP setup | [docs/guides/mcp-setup.md](docs/guides/mcp-setup.md) |
