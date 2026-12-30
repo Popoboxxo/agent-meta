@@ -52,6 +52,17 @@ def _free_port() -> int:
     return int(out.stdout.strip())
 
 
+def _port_open(port: int) -> bool:
+    code = (
+        "import socket, sys; s = socket.socket(); s.settimeout(0.5); "
+        f"sys.exit(0 if s.connect_ex(('127.0.0.1', {port})) == 0 else 1)"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", code], capture_output=True, timeout=10,
+    )
+    return result.returncode == 0
+
+
 @pytest.fixture
 def project():
     base = REPO_ROOT / ".tmp"
@@ -112,6 +123,40 @@ def test_start_status_stop_lifecycle(project):
     assert stopped.returncode == 0, stopped.stdout + stopped.stderr
     assert not (project / _PID_FILE).exists()
     assert "STOPPED" in _cli(project, "status", port).stdout
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX signals/process model")
+def test_foreground_server_is_reported_running_by_status(project):
+    port = _free_port()
+    log = project / "foreground.log"
+    env = dict(os.environ)
+    for key in ("TMPDIR", "TEMP", "TMP"):
+        env[key] = os.path.realpath(project / ".tmp")
+    with log.open("w", encoding="utf-8") as log_fh:
+        proc = subprocess.Popen(
+            [sys.executable, str(_SCRIPT), "--root", str(project),
+             "--host", "127.0.0.1", "--port", str(port), "--no-viz"],
+            cwd=str(REPO_ROOT), env=env,
+            stdout=log_fh, stderr=subprocess.STDOUT,
+        )
+    try:
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline and proc.poll() is None:
+            if _port_open(port):
+                break
+            time.sleep(0.1)
+        assert proc.poll() is None, log.read_text(encoding="utf-8", errors="replace")
+        assert _port_open(port), log.read_text(encoding="utf-8", errors="replace")
+        status = _cli(project, "status", port)
+        assert f"Admin UI      (port {port}): RUNNING" in status.stdout, (
+            status.stdout + log.read_text(encoding="utf-8", errors="replace"))
+    finally:
+        proc.terminate()
+        try:
+            proc.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
 
 
 def test_start_with_broken_config_exits_one_without_traceback(project):

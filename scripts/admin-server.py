@@ -1142,6 +1142,44 @@ def _resolve_bind_mode(
     return cli_host or cfg_bind_host
 
 
+def _probe_port_listening(host: str, port: int, timeout: float = 0.5) -> bool:
+    """TCP connect probe: True if something listens on ``(host, port)`` (#1790).
+
+    Wildcard bind hosts map to loopback. Never raises; a refused or timed-out
+    connection counts as "not listening".
+    """
+    if not port or port <= 0:
+        return False
+    probe_host = {"0.0.0.0": "127.0.0.1", "::": "::1", "": "127.0.0.1"}.get(host, host)
+    try:
+        with socket.create_connection((probe_host, port), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
+def _status_reason(
+    pid_file: Path, pid: int | None, listening: bool, names: tuple,
+) -> str:
+    """Human-readable reason for a status line (socket probe is authoritative)."""
+    pid_alive = _is_pid_running(pid)
+    if listening:
+        if pid is None:
+            return "port listening (no pidfile)"
+        if not pid_alive:
+            return f"port listening (stale pidfile, PID {pid} not running)"
+        if not _pid_identity_ok(pid, pid_file, names):
+            return f"port listening (stale pidfile, PID {pid} is a foreign process)"
+        return "port listening"
+    if pid is None:
+        return "port not listening, no pidfile"
+    if not pid_alive:
+        return f"port not listening, stale pidfile (PID {pid} not running)"
+    if not _pid_identity_ok(pid, pid_file, names):
+        return f"port not listening, stale pidfile (PID {pid} is a foreign process)"
+    return f"port not listening, process alive (PID {pid}) but not listening"
+
+
 def _pid_cmdline(pid: int) -> str | None:
     """Command line of *pid* via Linux /proc, else None (unknown)."""
     try:
@@ -1627,20 +1665,28 @@ class VizManager:
         without a second round-trip.
         """
         cfg = _load_viz_config(self.root)
-        viz_pid_val = _read_pid(self.root / VIZ_PID_FILE)
-        mcp_pid_val = _read_pid(self.root / MCP_PID_FILE)
-        viz_running = _is_pid_running(viz_pid_val)
-        mcp_running = _is_pid_running(mcp_pid_val)
+        viz_pid_file = self.root / VIZ_PID_FILE
+        mcp_pid_file = self.root / MCP_PID_FILE
+        viz_pid_val = _read_pid(viz_pid_file)
+        mcp_pid_val = _read_pid(mcp_pid_file)
+        # Issue #1790: the listening socket is the source of truth; a PID
+        # file can be missing (foreground start) or stale (PID reuse).
+        viz_listening = _probe_port_listening("127.0.0.1", cfg["viz_port"])
+        mcp_listening = _probe_port_listening("127.0.0.1", cfg["mcp_port"])
         return {
             "viz": {
-                "running": viz_running,
+                "running": viz_listening,
+                "reason":  _status_reason(
+                    viz_pid_file, viz_pid_val, viz_listening, _VIZ_PROC_NAMES),
                 "pid":     viz_pid_val,
                 "port":    cfg["viz_port"],
                 "url":     f"http://localhost:{cfg['viz_port']}/",
                 "log":     VIZ_LOG_FILE,
             },
             "mcp": {
-                "running": mcp_running,
+                "running": mcp_listening,
+                "reason":  _status_reason(
+                    mcp_pid_file, mcp_pid_val, mcp_listening, _VIZ_PROC_NAMES),
                 "pid":     mcp_pid_val,
                 "port":    cfg["mcp_port"],
                 "url":     f"http://127.0.0.1:{cfg['mcp_port']}/sse",
@@ -9611,6 +9657,11 @@ class AdminServer:
 
     def start(self) -> None:
         """Run the server (blocking). Honours ``Ctrl+C``."""
+        # Foreground and detached starts record the same PID state (#1790);
+        # ``status`` treats this file as advisory and probes the socket.
+        pid_file = self.root / ADMIN_PID_FILE
+        pid_file.parent.mkdir(parents=True, exist_ok=True)
+        _write_pid(pid_file, os.getpid())
         if self.enable_watcher:
             self.watcher.start()
 
@@ -9651,6 +9702,8 @@ class AdminServer:
                 self.fleet_client.stop()
             if self.watcher is not None:
                 self.watcher.stop()
+            if _read_pid(pid_file) == os.getpid():
+                pid_file.unlink(missing_ok=True)
             # Sub-servers are intentionally left running — they are detached
             # processes with their own PID-files. Stop them via
             # ``python scripts/admin-server.py stop`` (or ``viz-server.py stop``).
@@ -9853,25 +9906,47 @@ def _admin_stop(args: argparse.Namespace) -> None:
 
 def _admin_status(args: argparse.Namespace) -> None:
     root = Path(args.root).resolve()
-    admin_pid = _read_pid(root / ADMIN_PID_FILE)
-    admin_running = _is_pid_running(admin_pid)
+    pid_file = root / ADMIN_PID_FILE
+    admin_pid = _read_pid(pid_file)
+    admin_listening = _probe_port_listening(args.host, args.port)
+    admin_reason = _status_reason(
+        pid_file, admin_pid, admin_listening, _VIZ_PROC_NAMES)
+    admin_running = admin_listening
     print(f"  Admin UI      (port {args.port}): {'RUNNING' if admin_running else 'STOPPED'}")
     if admin_running:
+        if admin_pid and _is_pid_running(admin_pid):
+            pid_label = f"PID: {admin_pid}"
+        else:
+            pid_label = "PID: unknown (no/stale pidfile)"
         if args.host in WILDCARD_HOSTS:
             urls = _reachable_urls(args.host, args.port, _local_ips())
-            print(f"    PID: {admin_pid}  |  {' | '.join(urls)}")
+            print(f"    {pid_label}  |  {' | '.join(urls)}")
         else:
-            print(f"    PID: {admin_pid}  |  http://{args.host}:{args.port}")
+            print(f"    {pid_label}  |  http://{args.host}:{args.port}")
+    else:
+        print(f"    Reason: {admin_reason}")
 
     status = VizManager(root).status()
     viz = status["viz"]
     mcp = status["mcp"]
     print(f"  Viz dashboard (port {viz['port']}): {'RUNNING' if viz['running'] else 'STOPPED'}")
     if viz["running"]:
-        print(f"    PID: {viz['pid']}  |  {viz['url']}")
+        if viz["pid"] and _is_pid_running(viz["pid"]):
+            pid_label = f"PID: {viz['pid']}"
+        else:
+            pid_label = "PID: unknown (no/stale pidfile)"
+        print(f"    {pid_label}  |  {viz['url']}")
+    else:
+        print(f"    Reason: {viz['reason']}")
     print(f"  MCP server    (port {mcp['port']}): {'RUNNING' if mcp['running'] else 'STOPPED'}")
     if mcp["running"]:
-        print(f"    PID: {mcp['pid']}  |  {mcp['url']}")
+        if mcp["pid"] and _is_pid_running(mcp["pid"]):
+            pid_label = f"PID: {mcp['pid']}"
+        else:
+            pid_label = "PID: unknown (no/stale pidfile)"
+        print(f"    {pid_label}  |  {mcp['url']}")
+    else:
+        print(f"    Reason: {mcp['reason']}")
 
 
 # --------------------------------------------------------------------------- #

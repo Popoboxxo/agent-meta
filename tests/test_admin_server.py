@@ -4419,6 +4419,90 @@ def test_viz_stop_no_proc_fallback_kills(monkeypatch, tmp_path):
 
 
 # --------------------------------------------------------------------------- #
+# Issue #1790: admin-server status must probe listening sockets               #
+# --------------------------------------------------------------------------- #
+
+
+def _status_args(root, port, host="127.0.0.1"):
+    import argparse
+
+    return argparse.Namespace(root=str(root), host=host, port=port)
+
+
+def _viz_cfg(viz_port, mcp_port):
+    return {
+        "enabled": True,
+        "mode": "on",
+        "event_log": ".meta-viz/events.jsonl",
+        "viz_port": viz_port,
+        "viz_timeout": 300,
+        "mcp_port": mcp_port,
+        "retention_days": 7,
+        "session_timeout_min": 5,
+    }
+
+
+def test_probe_port_listening_true_while_listener_holds_port(sockets_ok):
+    srv, port = _listener()
+    try:
+        assert admin_server._probe_port_listening("127.0.0.1", port) is True
+    finally:
+        srv.close()
+    assert admin_server._probe_port_listening("127.0.0.1", port) is False
+
+
+def test_admin_status_reports_listening_services_despite_stale_pidfiles(
+        monkeypatch, tmp_path, capsys, sockets_ok):
+    listeners = [_listener() for _ in range(3)]
+    try:
+        admin_port, viz_port, mcp_port = (port for _, port in listeners)
+        (tmp_path / ".meta-viz").mkdir()
+        for name in (".admin-server-pid", ".server-pid", ".mcp-server-pid"):
+            (tmp_path / ".meta-viz" / name).write_text("99999999", encoding="utf-8")
+        monkeypatch.setattr(
+            admin_server, "_load_viz_config",
+            lambda root: _viz_cfg(viz_port, mcp_port),
+        )
+        admin_server._admin_status(_status_args(tmp_path, admin_port))
+    finally:
+        for srv, _ in listeners:
+            srv.close()
+    out = capsys.readouterr().out
+    assert f"Admin UI      (port {admin_port}): RUNNING" in out, out
+    assert f"Viz dashboard (port {viz_port}): RUNNING" in out, out
+    assert f"MCP server    (port {mcp_port}): RUNNING" in out, out
+
+
+def test_admin_status_stopped_reports_stale_pidfile_reason(
+        monkeypatch, tmp_path, capsys, sockets_ok):
+    admin_port, viz_port, mcp_port = _free_port(), _free_port(), _free_port()
+    (tmp_path / ".meta-viz").mkdir()
+    (tmp_path / ".meta-viz" / ".admin-server-pid").write_text(
+        "99999998", encoding="utf-8")
+    monkeypatch.setattr(
+        admin_server, "_load_viz_config",
+        lambda root: _viz_cfg(viz_port, mcp_port),
+    )
+    admin_server._admin_status(_status_args(tmp_path, admin_port))
+    out = capsys.readouterr().out
+    assert f"Admin UI      (port {admin_port}): STOPPED" in out, out
+    assert "stale pidfile" in out and "99999998" in out, out
+
+
+def test_admin_status_stopped_reports_missing_pidfile_reason(
+        monkeypatch, tmp_path, capsys, sockets_ok):
+    admin_port, viz_port, mcp_port = _free_port(), _free_port(), _free_port()
+    monkeypatch.setattr(
+        admin_server, "_load_viz_config",
+        lambda root: _viz_cfg(viz_port, mcp_port),
+    )
+    admin_server._admin_status(_status_args(tmp_path, admin_port))
+    out = capsys.readouterr().out
+    assert f"Admin UI      (port {admin_port}): STOPPED" in out, out
+    assert "no pidfile" in out, out
+
+
+# --------------------------------------------------------------------------- #
 # Issue #1199: drift guard for PROJECT_WRITABLE_SECTIONS                      #
 # --------------------------------------------------------------------------- #
 
