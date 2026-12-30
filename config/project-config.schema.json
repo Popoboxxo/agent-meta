@@ -4429,6 +4429,11 @@
           "type": "string",
           "description": "Path to the test repository (relative to project root or absolute)."
         },
+        "branch": {
+          "type": "string",
+          "default": "",
+          "description": "Optional test-repository branch recorded in project configs. Accepted for backward compatibility; an empty string means the repository's default branch."
+        },
         "env-var": {
           "type": "string",
           "description": "Environment variable name that can override the test-repo path."
