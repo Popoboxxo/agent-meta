@@ -19,8 +19,9 @@ Regression contract (data-driven, provider-agnostic):
   (see ``_neutralize_dispatch_verification``), the #960 §4 model-range
   paragraph (see ``_neutralize_model_range_paragraph``), the
   delegation-first §1a/Research Brief wave (see
-  ``_neutralize_delegation_first``) and the #1004 §7a resume subsection
-  (see ``_neutralize_resume_section``);
+  ``_neutralize_delegation_first``), the #1004 §7a resume subsection
+  (see ``_neutralize_resume_section``) and the #1674 refused-commit fallback
+  wave (see ``_neutralize_refusal_fallback_wave``);
 * no generated provider output is written — rendering happens in ``tmp_path``.
 
 Run: python3 -m pytest tests/test_opencode_dispatch_form_1344.py -q
@@ -439,6 +440,31 @@ def _neutralize_resume_section(rendered: str) -> str:
     return _RESUME_SECTION_1004.sub("", rendered)
 
 
+#: #1674 refused-commit fallback wave: the #1674 templates append the worker
+#: commit-refusal delegation to the §7 step-4 partial line and add the
+#: refused-commit note to the Direct-Dispatch partial. The baseline
+#: (41dd69ac) predates both; reverse them on the current render so the
+#: BARRIER-body neutralizer still matches the baseline-era step 4.
+_REFUSAL_FALLBACK_CLAUSE = (
+    " A worker commit refusal (`STATUS: partial` with the reason and the staged "
+    "file list) is delegated immediately to `git` with those files and the "
+    "proposed commit message — never ask the user to commit manually."
+)
+_REFUSED_COMMIT_NOTE = (
+    "> **Abgelehnter Commit:** Meldet ein Worker einen abgelehnten Sentinel-Commit "
+    "(`STATUS: partial` + Grund + gestagte Dateien), nie den Nutzer um einen "
+    "manuellen Commit bitten — sofort `git` mit gestagter Dateiliste und "
+    "Commit-Message delegieren.\n"
+)
+
+
+def _neutralize_refusal_fallback_wave(rendered: str) -> str:
+    """Reverse the #1674 refused-commit fallback lines to the baseline."""
+    rendered = rendered.replace(
+        "do not auto-merge." + _REFUSAL_FALLBACK_CLAUSE, "do not auto-merge", 1)
+    return rendered.replace(_REFUSED_COMMIT_NOTE, "", 1)
+
+
 # ---------------------------------------------------------------------------
 # D9/D10/D11 local-model-routing wave (feat/local-model-routing). After the
 # 41dd69ac baseline the branch added a coordinated, provider-agnostic
@@ -690,7 +716,8 @@ def _normalize(rendered: str) -> str:
                                             _neutralize_extension_hook_lines(
                                                 _neutralize_delivery_contract_pointer(
                                                     _neutralize_version_metadata(
-                                                        _neutralize_model_value(rendered))))))))))))))
+                                                        _neutralize_model_value(
+                                                            _neutralize_refusal_fallback_wave(rendered)))))))))))))))
 
 #: #1418 (440a5cbe, ``frontmatter_strip_fields``): for Gemini the bookkeeping
 #: frontmatter keys moved into the ``<!-- agent-meta-provenance ... -->``

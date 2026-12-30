@@ -13,11 +13,12 @@ Covers IC-4/IC-5 of ``SPEC-model-range-960``:
   ``1998619e`` golden (``tests/fixtures/slimming-golden/orchestrator.md``) only
   by explicitly named deltas — the documenting §4 paragraph and the template
   version/wave pins (``8.18.0`` -> ``8.19.0`` for #960, later re-pinned to
-  ``8.23.0`` by the delegation-first, #1004 §7a, D9/D10/D11 local-routing and
-  #1773 no-micro-spawn waves, whose §1a/``Research Brief`` block, resume subsection and local
-  routing/write-verification/spawn-limit additions are reversed before the
-  digest); every other line and the routing detail file stay free of
-  ``model_range``;
+  ``8.24.0`` by the delegation-first, #1004 §7a, D9/D10/D11 local-routing,
+  #1773 no-micro-spawn and #1674 refused-commit-fallback waves, whose
+  §1a/``Research Brief`` block, resume subsection, local
+  routing/write-verification/spawn-limit additions and the two refused-commit
+  lines are reversed before the digest); every other line and the routing detail
+  file stay free of ``model_range``;
 * IC-5: with ``model_range`` present the paragraph is unchanged (clamp values
   never enter the template) and the routing detail file carries no
   ``model_range`` line.
@@ -256,6 +257,25 @@ _SPAWN_COUNTERS_RE = re.compile(
 )
 
 
+_REFUSAL_FALLBACK_CLAUSE = (
+    " A worker commit refusal (`STATUS: partial` with the reason and the staged "
+    "file list) is delegated immediately to `git` with those files and the "
+    "proposed commit message — never ask the user to commit manually."
+)
+_REFUSED_COMMIT_NOTE = (
+    "> **Abgelehnter Commit:** Meldet ein Worker einen abgelehnten Sentinel-Commit "
+    "(`STATUS: partial` + Grund + gestagte Dateien), nie den Nutzer um einen "
+    "manuellen Commit bitten — sofort `git` mit gestagter Dateiliste und "
+    "Commit-Message delegieren.\n"
+)
+
+
+def _revert_refusal_fallback_wave(text: str) -> str:
+    """Reverse the #1674 refused-commit fallback lines for the AC-1 pin."""
+    text = text.replace("do not auto-merge." + _REFUSAL_FALLBACK_CLAUSE, "do not auto-merge", 1)
+    return text.replace(_REFUSED_COMMIT_NOTE, "", 1)
+
+
 def _revert_local_routing_wave(text: str) -> str:
     """Reverse the post-#960 D9/D10/D11 orchestrator text for the AC-1 pin.
 
@@ -388,9 +408,10 @@ def test_without_model_range_only_the_two_named_ac1_deltas(tmp_path):
     1. the documenting §4 paragraph ``Model range (Taskgröße → Tier-Klammer)``,
        rendered unconditionally — present exactly once;
     2. the template version line (``8.18.0`` -> ``8.19.0`` at the #960 wave;
-       the current golden is re-pinned to ``8.23.0`` by the later
-       delegation-first, #1004 §7a, D9/D10/D11 local-routing and #1773
-       no-micro-spawn waves, which are reversed below).
+       the current golden is re-pinned to ``8.24.0`` by the later
+       delegation-first, #1004 §7a, D9/D10/D11 local-routing, #1773
+       no-micro-spawn and #1674 refused-commit-fallback waves, which are
+       reversed below).
 
     Every other line stays byte-identical to the frozen ``1998619e`` golden,
     and no line outside the paragraph — nor the routing detail file — mentions
@@ -418,8 +439,8 @@ def test_without_model_range_only_the_two_named_ac1_deltas(tmp_path):
     _paragraph_line(golden)
 
     # Exception 2: the template version line and the pin derived from it.
-    assert _pin_value(golden, "version") == "8.23.0"
-    assert _pin_value(golden, "generated-from").endswith("/orchestrator.md@8.23.0")
+    assert _pin_value(golden, "version") == "8.24.0"
+    assert _pin_value(golden, "generated-from").endswith("/orchestrator.md@8.24.0")
 
     # Everything else: byte-identical to the frozen pre-#960 golden once the
     # #960 deltas and the later waves are reversed (paragraph dropped,
@@ -429,6 +450,7 @@ def test_without_model_range_only_the_two_named_ac1_deltas(tmp_path):
     without_deltas = _revert_local_routing_wave(without_deltas)
     without_deltas = _revert_delegation_first_wave(without_deltas)
     without_deltas = _revert_resume_wave(without_deltas)
+    without_deltas = _revert_refusal_fallback_wave(without_deltas)
     digest = hashlib.sha256(without_deltas.encode("utf-8")).hexdigest()
     assert digest == _FROZEN_GOLDEN_SHA256, (
         "the render moved outside the two named AC-1 deltas: "
@@ -465,8 +487,8 @@ def test_model_range_present_leaves_paragraph_unchanged_and_detail_clean(tmp_pat
     assert all("model_range" not in line for line in detail_lines)
 
 
-def test_orchestrator_version_bumped_to_8_23_0():
+def test_orchestrator_version_bumped_to_8_24_0():
     frontmatter = _TEMPLATE.read_text(encoding="utf-8").split("\n---", 1)[0]
     match = re.search(r'^version:\s*"?([^"\n]+)"?', frontmatter, re.MULTILINE)
     assert match, "orchestrator template has no frontmatter version"
-    assert match.group(1) == "8.23.0"
+    assert match.group(1) == "8.24.0"

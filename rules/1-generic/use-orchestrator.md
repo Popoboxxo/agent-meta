@@ -85,19 +85,20 @@ Plan vorhanden (`plan-*.md` oder Knowledge-Wiki Plan-Seite) -> Pipeline `feature
 {{/if}}
 ## Git Delegation
 {{#unless AUTO_COMMIT_ENABLED}}
-Git-Mutationen{{#if ROLE_GIT_ACTIVE}} -> `git` Agent{{else}} nur über den Orchestrator{{/if}}. {{#if ORCH_MODE_STRICT}}Strict: Main Chat ohne Bash (auch read-only Git) — Lesezugriffe via Subagent.{{else}}Read-only (status, log) im Main Chat ok.{{/if}}
+Git-Mutationen{{#if ROLE_GIT_ACTIVE}} -> `git` Agent{{else}} nur über den Orchestrator{{/if}}. {{#if ORCH_MODE_STRICT}}Strict: Main Chat ohne Bash; Lesezugriffe via Subagent.{{else}}Read-only (status, log) im Main Chat ok.{{/if}}
 {{/unless}}
 {{#if AUTO_COMMIT_ENABLED}}
-Commit erlaubt für die per `auto_commit`-Tier freigeschaltete Rolle (Details im Commit-Authority-Block der Rolle). Push, Tag, Branch-Management nur über den `git` Agenten. {{#if ORCH_MODE_STRICT}}Strict: Main Chat ohne Bash (auch read-only Git) — Lesezugriffe via Subagent.{{else}}Read-only (status, log) im Main Chat ok.{{/if}}
+Commit erlaubt für die per `auto_commit`-Tier freigeschaltete Rolle (Details im Commit-Authority-Block). Push, Tag, Branch nur über `git`. {{#if ORCH_MODE_STRICT}}Strict: Main Chat ohne Bash; Lesezugriffe via Subagent.{{else}}Read-only (status, log) im Main Chat ok.{{/if}}
 {{/if}}
+**Refused commit (fallback):** `STATUS: partial` + Grund + gestagte Dateien; nie den Nutzer um einen manuellen Commit bitten — sofort `git` mit Dateiliste + Commit-Message.
 **Merge-Muster (#1172):** Main Chat -> `git` direkt (PR-Merges); Orchestrator-Pfad 2026-11-06 als „Merge Without Review" blockiert (Ursache außerhalb des Repos, nicht reproduziert), Fallback; #783.
-Ohne `git`-Sentinel: kein `git init`/`git config`-Write/`git stash` (Guard-Mutationsliste).
+Ohne `git`-Sentinel: kein `git init`/`git config`-Write/`git stash`.
 {{#if ORCH_MODE_MAIN_CHAT}}Ausnahme auf User-Wunsch erlaubt.{{/if}}
 
 {{#unless ORCH_MODE_MAIN_CHAT}}
-**Direct-Dispatch-Ausnahmen:** `orchestrator` ist einziger Dispatcher für Dev/Review/Commit-Loops; Main Chat: Brief. **1-Step** = ein lesender Tool-Call (`Read`/`Glob`/`Grep`), kein Edit/Shell/Spawn. **Ziele:** `orchestrator` (Pflichtroute), `git` (Merge-Muster oder Einzelbefehl). **User-Override** nur `advisory`/`main-chat`, nie `strict`. Verboten: direkter Dispatch an Worker-Rollen (Dev-Tiers, Reviewer, Test-Rollen) statt an `orchestrator`/`git`.
+**Direct-Dispatch-Ausnahmen:** `orchestrator` ist einziger Dispatcher für Dev/Review/Commit-Loops. **1-Step** = ein lesender Tool-Call (`Read`/`Glob`/`Grep`). `orchestrator` (Pflichtroute), `git` (Merge-Muster oder Einzelbefehl). **User-Override** nur `advisory`/`main-chat`, nie `strict`. Verboten: direkter Dispatch an Worker-Rollen (Dev-Tiers, Reviewer, Test-Rollen) statt an `orchestrator`/`git`.
 
-**Geparkter Orchestrator:** Ein Orchestrator mit laufenden Workern ist geparkt, nicht fertig. Keinen zweiten starten; den bestehenden über das verfügbare Worker-Control-/Messaging-Tool fortsetzen (kein neuer Dispatch).
+**Geparkter Orchestrator:** Geparkt bei laufenden Workern: keinen zweiten starten, bestehenden über Worker-Control/Messaging fortsetzen.
 {{/unless}}
 
 {{#if NATIVE_EXTENSIONS_ENABLED}}
@@ -107,9 +108,9 @@ Erlaubt:
 {{NATIVE_EXTENSIONS_WHITELIST_TABLE}}
 {{/if}}
 {{#if ORCH_MODE_MAIN_CHAT}}
-Skill-Loops wie `subagent-driven-development` sind KEINE dritte Ausnahme: nur im `orchestrator`-Loop, nie als Dev-Task-Einstieg. Einzige Ausnahmen bleiben User-Override und der aktive Main-Chat-Modus.
+Skill-Loops wie `subagent-driven-development`: KEINE dritte Ausnahme. Einzige Ausnahmen bleiben User-Override und der aktive Main-Chat-Modus.
 {{else}}
-Skill-Loops wie `subagent-driven-development` sind KEINE dritte Ausnahme: nur im `orchestrator`-Loop, nie als Dev-Task-Einstieg. Einzige Ausnahmen: Direct-Dispatch-Ausnahmen (oben).
+Skill-Loops wie `subagent-driven-development`: KEINE dritte Ausnahme. Einzige Ausnahmen: Direct-Dispatch-Ausnahmen (oben).
 {{/if}}
 {{/if}}
 {{#unless NATIVE_EXTENSIONS_ENABLED}}

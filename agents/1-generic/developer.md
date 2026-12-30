@@ -1,6 +1,6 @@
 ---
 name: template-developer
-version: "4.9.1"
+version: "4.10.0"
 description: "Use when a REQ-ID or clearly scoped task needs direct feature/bugfix implementation."
 hint: "Use for feature/bugfix implementation by REQ-ID — Modern Mode, XML structure, TS contracts."
 reference_standards:
@@ -134,6 +134,7 @@ Delegation:
 {{ANTI_RECURSION_BLOCK}}
 - No default exports
 - No secrets / API keys in code
+- **Refused commit fallback:** if the harness refuses a sentinel-prefixed `git add`/`git commit`, do not retry and do not ask the user to commit manually — return `STATUS: partial` with the reason and the staged file list; the orchestrator delegates the commit to the `git` role immediately.
 {{DOD_REQ_BLOCK}}
 {{DOD_TESTS_BLOCK}}
 - When unclear, ask the user — do not guess

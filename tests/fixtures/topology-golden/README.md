@@ -316,3 +316,14 @@ new template render; the diff is exactly those §1a lines plus the release pins
 (and the Opencode provenance comment). The masked-baseline comparisons strip
 the delegation-first section, so their body comparison is unchanged.
 `schema-property-paths.json` is unchanged.
+
+
+Rebaseline (#1674 refused-commit fallback, 2026-12-30):
+`agents/1-generic/orchestrator.md` 8.23.0 -> 8.24.0 adds the worker
+commit-refusal delegation to the §7 step-4 partial line and the
+refused-commit note to the Direct-Dispatch partial. The three
+equality-compared orchestrator goldens and the
+`orchestrator.unset-derived-subagent.*` fixtures were re-pinned to the new
+template render; the diff is exactly those lines plus the release pins (and
+the Opencode provenance comment). The a2a-delegation-gates fixtures and
+`schema-property-paths.json` are unchanged.

@@ -116,7 +116,13 @@ _DD_HEADER = (
     "| Operation | Direkt an | Bedingung |\n"
     "|-----------|-----------|-----------|"
 )
-_DD_FOOTER = "> **Faustregel:** >1 Tool-Call → Orchestrator. Unsicher → Orchestrator."
+_DD_FOOTER = (
+    "> **Abgelehnter Commit:** Meldet ein Worker einen abgelehnten Sentinel-Commit "
+    "(`STATUS: partial` + Grund + gestagte Dateien), nie den Nutzer um einen "
+    "manuellen Commit bitten — sofort `git` mit gestagter Dateiliste und "
+    "Commit-Message delegieren.\n"
+    "> **Faustregel:** >1 Tool-Call → Orchestrator. Unsicher → Orchestrator."
+)
 
 
 def build_direct_dispatch_section(root: Path, active_roles: set[str]) -> str:

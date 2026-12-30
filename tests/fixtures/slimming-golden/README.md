@@ -748,3 +748,18 @@ the `model:` pin, the other 57 goldens, `_GOLDEN_ROLE_COUNT` (58) and the
 normalization table are unchanged. `compact-golden/orchestrator.md` and the
 topology orchestrator goldens carry the same template delta.
 `_GOLDEN_CORPUS_SHA256` and the AC-T4 digest follow.
+
+
+## Diff manifest — #1674 refused-commit fallback (2026-12-30)
+
+**Reason:** issue #1674 / ADR 0025 — `developer.md` `4.9.1 -> 4.10.0` gains the
+refused-commit fallback bullet in `<constraints>` and `agent-meta-developer`
+`based-on` moves with it; `orchestrator.md` `8.23.0 -> 8.24.0` extends the §7
+step-4 partial handling with the worker commit-refusal delegation to `git` and
+the Direct-Dispatch partial gains the refused-commit note. Only
+`developer.md` (based-on pin + one bullet) and `orchestrator.md` (frontmatter
+pins + those two lines) goldens moved; the frozen meta tokens, the `model:`
+pin, the other 56 goldens, `_GOLDEN_ROLE_COUNT` (58) and the normalization
+table are unchanged. `compact-golden/orchestrator.md`,
+`compact-golden/agents-managed.md` and the topology orchestrator goldens carry
+the same template delta. `_GOLDEN_CORPUS_SHA256` and the AC-T4 digest follow.

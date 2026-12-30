@@ -616,6 +616,19 @@ Golden rebaseline log (the frozen set is edited only with a documented reason):
   digest follow (diff manifest entry in
   ``tests/fixtures/slimming-golden/README.md``).
 
+* #1674 (refused-commit fallback, 2026-12-30, ``developer.md 4.9.1 -> 4.10.0``
+  and ``orchestrator.md 8.23.0 -> 8.24.0``): ``developer.md`` gains the
+  refused-commit fallback bullet in ``<constraints>`` (the ``agent-meta-developer``
+  platform override replaces ``<constraints>``, so its golden moves only in the
+  ``based-on`` pin); ``orchestrator.md`` extends the §7 step-4 partial line with
+  the worker commit-refusal delegation to ``git`` and adds the refused-commit
+  note to the Direct-Dispatch partial. Only the ``developer``/``orchestrator``
+  goldens changed; the frozen meta tokens, the ``model:`` pin, the other 56
+  goldens, ``_GOLDEN_ROLE_COUNT`` (58) and the normalization table are
+  unchanged. ``compact-golden``, the topology orchestrator goldens and
+  ``_GOLDEN_CORPUS_SHA256``/AC-T4 digests follow (diff manifest entry in
+  ``tests/fixtures/slimming-golden/README.md``).
+
 * #1773 (no micro-subagent spawns, 2026-12-30, ``orchestrator.md 8.22.0 ->
   8.23.0``): the §1a Direct-Read Policy gains the no-micro-spawn, reuse-known-
   facts, batching/in-session-dedup and delegation-boundary bullets and narrows

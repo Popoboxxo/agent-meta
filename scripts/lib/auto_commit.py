@@ -62,6 +62,14 @@ _SENTINEL_PREFIX_LINE = (
     "to authorize the commit on hook-capable providers, harmless elsewhere."
 )
 
+_REFUSAL_FALLBACK_LINE = (
+    "If a guard, harness, or classifier refuses the sentinel-prefixed `git "
+    "add`/`git commit`, do not retry and do not ask the user to commit "
+    "manually: return `STATUS: partial` with the reason and the staged file "
+    "list; the caller/orchestrator delegates the commit to the `git` role "
+    "immediately with those files and a ready-to-use commit message."
+)
+
 _TRAILER_LINES = {
     "direct": (
         "End your own commit message with these trailer lines, copied "
@@ -833,6 +841,7 @@ def render_auto_commit_block(
             )
             lines.append(scan_line)
             lines.append(_SENTINEL_PREFIX_LINE)
+            lines.append(_REFUSAL_FALLBACK_LINE)
             if _grant_applies(resolved, role, authority):
                 lines.append(_GRANT_LINE_TEMPLATE.format(role=role))
         elif authority == AUTHORITY_DELEGATE:
@@ -864,6 +873,7 @@ def render_auto_commit_block(
             )
             lines.append(scan_line)
             lines.append(_SENTINEL_PREFIX_LINE)
+            lines.append(_REFUSAL_FALLBACK_LINE)
             if _grant_applies(resolved, role, authority):
                 lines.append(_GRANT_LINE_TEMPLATE.format(role=role))
         elif authority == AUTHORITY_DELEGATE:

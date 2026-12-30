@@ -1,6 +1,6 @@
 ---
 name: template-orchestrator
-version: "8.23.0"
+version: "8.24.0"
 description: "Provider-agnostic task orchestrator in Modern Mode: decomposes, parallelizes, delegates."
 hint: "Entry point for ALL development tasks — decomposes complex tasks and dispatches in parallel"
 prompt_mode: modern
@@ -373,7 +373,7 @@ End your run with this report as your final message (via the harness hand-back t
 1. {{#if SUBAGENT_BACKGROUND_DISPATCH}}Capture each worker report as it arrives{{else}}Capture each tool response as it arrives{{/if}}
 2. Wrap it verbatim: `||| agent=<name> result_key=<key> status=<status> |||` (wrapper emitted by `scripts/lib/orchestration.py:render_barrier_result`; `status ∈ success | failed | timeout`)
 3. "[N] agents completed" only after {{#if SUBAGENT_BACKGROUND_ALWAYS}}N distinct reports (a worker may send several; only **terminal** reports count) — a `HANDOFF_STATE: waiting` report is NOT terminal: set that worker's status-table row to `in_progress`, keep the completed counter unchanged, and create no barrier entry{{else}}{{#if SUBAGENT_BACKGROUND_SINGLE_SHOT}}N distinct terminal worker reports{{else}}exactly N tool responses{{/if}}{{/if}} — the count is derived, never assumed
-4. Partial results (`status: partial | failed | timeout`): re-dispatch only the failed tasks (§10){{#if SUBAGENT_BACKGROUND_ALWAYS}}; a `final` report with a handback violation (`final-with-pending`, `final-with-open-ledger`, `orphan-pending`, `ambiguous-state`) is never merged into a success narrative: report it as an ERROR to `main_chat` and re-dispatch at most once{{/if}} — never merge failed entries into a success narrative; contradictions → `main_chat`, do not auto-merge
+4. Partial results (`status: partial | failed | timeout`): re-dispatch only the failed tasks (§10){{#if SUBAGENT_BACKGROUND_ALWAYS}}; a `final` report with a handback violation (`final-with-pending`, `final-with-open-ledger`, `orphan-pending`, `ambiguous-state`) is never merged into a success narrative: report it as an ERROR to `main_chat` and re-dispatch at most once{{/if}} — never merge failed entries into a success narrative; contradictions → `main_chat`, do not auto-merge. A worker commit refusal (`STATUS: partial` with the reason and the staged file list) is delegated immediately to `git` with those files and the proposed commit message — never ask the user to commit manually.
 5. `Full output: <checkpoint_ref>` lines are pointers into the archived raw output (§9) — follow the reference instead of re-requesting raw output
 6. {{#if SUBAGENT_BACKGROUND_DISPATCH}}A worker that ends without its report counts as `status: failed`{{else}}A worker run that ends without its STATUS/RESULT report (empty or missing response) counts as `status: failed`{{/if}} A report claiming `done`/`success` without write proof (§6) is captured as `status: failed` — never as success: it must not enter the status table as success, the BARRIER success count, or the success summary — handle it via step 4 / §10 (retry budget, then ask `main_chat`)
 

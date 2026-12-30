@@ -951,9 +951,10 @@ def test_all_prose_matches_golden(tmp_path):
 # contract changes moved multiple slimming goldens, so the corpus pin follows
 # a26079ee -> d0e9ed98.
 # 2.0.0-beta.21 release bump: re-pinned d0e9ed98.. -> 70b371b6.. (corpus drift).
-# Issue #1773 no-micro-spawn rule: orchestrator 8.23.0 moves the orchestrator
-# golden and the in-corpus equivalence-harness reason log; reviewed pin advance.
-_GOLDEN_CORPUS_SHA256 = "3d47464d6894de3d08192a376a684653f93f1c177f8c328a7cad4a22ed042c77"
+# Issue #1674 refused-commit fallback: developer 4.10.0 / orchestrator 8.24.0 move the
+# developer/orchestrator goldens and the in-corpus equivalence-harness reason log;
+# reviewed pin advance.
+_GOLDEN_CORPUS_SHA256 = "70ef083e50b444c4e7c461a25e52399e8d397d683e9cb3a72c823573477388b5"
 
 
 def _golden_corpus_paths():
