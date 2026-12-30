@@ -326,6 +326,7 @@ def _collect_status_impl(
     default_session_set = set(selected) if len(selected) == 1 else set()
 
     final_rows: List[Tuple[tuple, AgentStatusRow]] = []
+    terminal_evidence: List[Tuple[str, str]] = []
     for acc in acc_map.values():
         fields = acc.fields
         status = fields.get("status", "")
@@ -458,6 +459,8 @@ def _collect_status_impl(
             result=fields.get("result", ""),
             source=acc.source,
         )
+        if terminal:
+            terminal_evidence.append((row.task_ref, row.agent))
         sort_key = (
             acc.plan_prefix or "",
             acc.task_number,
@@ -483,6 +486,7 @@ def _collect_status_impl(
         rows=tuple(row for _, row in final_rows),
         sources=sources,
         gaps=tuple(gaps),
+        _terminal_evidence=tuple(terminal_evidence),
     )
 
 

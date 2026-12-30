@@ -1,0 +1,62 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Agent Status Query v1",
+  "description": "Read-only status query sent by the /status command to one running worker (protocol status-query-v1, Issue #1720 IC-9). Exactly one compact JSON object; no codefence. The query asks for a compact JSON status-response-v1 reply (response_contract). Never contains secrets or absolute host paths; every string is length-bounded.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "protocol",
+    "request_id",
+    "fields",
+    "response_contract"
+  ],
+  "properties": {
+    "protocol": {
+      "type": "string",
+      "const": "status-query-v1",
+      "description": "Protocol constant of the status query."
+    },
+    "request_id": {
+      "type": "string",
+      "pattern": "^SQ-[A-Za-z0-9-]{6,48}$",
+      "description": "Unique query identifier correlating query and response (SQ- prefix, 6..48 alphanumeric/dash characters)."
+    },
+    "reply_within_seconds": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 300,
+      "default": 60,
+      "description": "Advisory reply window in seconds (default 60); the command keeps a total 60 s budget and never retries."
+    },
+    "fields": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": [
+          "agent",
+          "role",
+          "task_ref",
+          "task",
+          "status",
+          "progress",
+          "last_activity",
+          "blocked_reason",
+          "result"
+        ]
+      },
+      "description": "Requested response fields (PROBE_FIELDS), at least one, no duplicates."
+    },
+    "requester": {
+      "type": "string",
+      "maxLength": 64,
+      "description": "Optional requester label (e.g. status-command), at most 64 characters."
+    },
+    "response_contract": {
+      "type": "string",
+      "const": "status-response-v1",
+      "description": "Required reply contract: instructs the worker to answer with exactly one compact JSON object status-response-v1."
+    }
+  }
+}

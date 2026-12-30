@@ -349,6 +349,11 @@ _CONDITIONAL_FALSE_FLAGS: dict[str, str] = {
     # and the prose tool list falls back to an empty string (IC-3 fail-safe).
     "WORKER_CONTROL_ENABLED": "false",
     "WORKER_CONTROL_TOOLS": "",
+    # Status-command probe gate + tool list (SPEC-status-command Rev. 7,
+    # IC-8): standalone has no provider capability surface, so the gate stays
+    # closed and the prose tool list falls back to an empty string.
+    "STATUS_PROBE_ENABLED": "false",
+    "STATUS_PROBE_TOOLS": "",
     # DIRECT_DISPATCH_SECTION is a large partial loaded from
     # templates/direct-dispatch-section.md — unavailable standalone, so
     # disable the flag rather than leak a "[...not available...]" note

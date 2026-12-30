@@ -27,15 +27,31 @@ from .status_view_types import (
 )
 
 _TASK_NUM_RE = re.compile(r"(\d+)")
+_ISO_TS_RE = re.compile(
+    r"^(\d{4}-\d{2}-\d{2})[Tt ](\d{2}:\d{2}:\d{2})(?:\.(\d+))?"
+    r"(Z|z|[+-]\d{2}:\d{2})?$"
+)
 #: Host-path tokens redacted from every emitted gap message: Windows drive,
 #: UNC share, home-relative, file:// URI and generic absolute Unix paths.
 _PATH_TOKEN_RE = re.compile(
     r"(?:file://[^\s,;()]+"
-    r"|[A-Za-z]:[\\/][^\s,;()]+"
+    r"|(?<![\w])[A-Za-z]:[\\/][^\s,;()]+"
     r"|\\\\[^\s,;()]+"
-    r"|~[\\/][^\s,;()]+"
-    r"|(?<![\w])/[^\s,;()]+)"
+    r"|(?<![\w])~[\\/][^\s,;()]+"
+    r"|(?<![\w./])/(?!/)[^\s,;()]+)"
 )
+
+
+def _normalize_iso_text(text: str) -> str:
+    match = _ISO_TS_RE.match(text)
+    if match is None:
+        return text
+    date, clock, fraction, offset = match.groups()
+    if fraction is not None:
+        clock = "{}.{}".format(clock, (fraction + "000000")[:6])
+    if offset in ("Z", "z"):
+        offset = "+00:00"
+    return "{}T{}{}".format(date, clock, offset or "")
 
 
 def _parse_time(value: object) -> Optional[datetime]:
@@ -52,9 +68,7 @@ def _parse_time(value: object) -> Optional[datetime]:
             text = value.strip()
             if not text:
                 return None
-            if text.endswith(("Z", "z")):
-                text = text[:-1] + "+00:00"
-            parsed = datetime.fromisoformat(text)
+            parsed = datetime.fromisoformat(_normalize_iso_text(text))
             return _aware_dt(parsed)
     except Exception:
         return None

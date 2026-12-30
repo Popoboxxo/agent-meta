@@ -6,7 +6,7 @@ normalisation, liveness classification and threshold resolution (IC-1/IC-2).
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import List, Optional, Tuple
@@ -90,6 +90,10 @@ class StatusSnapshot:
     rows: Tuple[AgentStatusRow, ...] = ()
     sources: Tuple[Tuple[str, str], ...] = ()
     gaps: Tuple[SourceGap, ...] = ()
+    # Artifact-only, non-serialized metadata; excluded from repr/equality.
+    _terminal_evidence: Tuple[Tuple[str, str], ...] = field(
+        default=(), repr=False, compare=False
+    )
 
     def to_dict(self) -> dict:
         return {

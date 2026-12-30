@@ -402,6 +402,32 @@
 #   Approved mapping: Claude [SendMessage, TaskStop], Codex [send_input,
 #   close_agent, wait_agent], Gemini [send_message], all others [].
 #
+# worker_status_probe_tools (SPEC-status-command Rev. 7, IC-8; #1720):
+#   list of tool names the generated `/status` command may use for exactly
+#   one read-only status query (status-query-v1) per running worker. Every
+#   registered provider MUST carry the key explicitly as a list of strings;
+#   missing/empty resolves fail-safe to `[]` (probe off, artefact-only view).
+#   Names are validated against the existing config/provider-tools.yaml
+#   whitelist (no new whitelist entries are needed for the initial matrix).
+#   Dual-use (M1): the list MAY reference provider messaging tools that are
+#   ALSO in `worker_control_tools` (Claude `SendMessage`, Gemini
+#   `send_message`) because no separate read-only query tool exists; the
+#   command contract restricts use to exactly one query and forbids every
+#   resume/stop/control action. Control/non-query tools (verified `TaskStop`,
+#   `send_input`, `close_agent`, `wait_agent`) are forbidden in this list
+#   (invariant test); `interrupt`/`stop`/`kill` are generic guard-name
+#   patterns only and never appear in the YAML.
+#   Opt-in boundary (M4): worker_status_probe_tools is NOT in
+#   `opt_in_capabilities`, cannot be overridden via
+#   `provider-options.<Provider>.capabilities` (ignored with a warning), and
+#   is loaded unchanged by `load_provider_capabilities` /
+#   `merge_capability_sources`. Declared tool names are not a runtime-verified
+#   query guarantee — the `surface_verified_state.commands: UNVERIFIED`
+#   caveat applies to the command surface each probe runs through.
+#   Initial mapping: Claude ["SendMessage"], Gemini ["send_message"], all
+#   others [] (including Codex despite its worker_control_tools and
+#   commands: false — no verified read-only query tool).
+#
 # runtime_model_override (IC-3, SPEC-ORCHESTRATOR-MODEL-ROUTING-2026-12-07):
 #   runtime model parameter of the dispatch tool, resolved per surface profile
 #   by surface_view.resolve_runtime_model_capability. Base keys:
@@ -553,6 +579,7 @@ capabilities:
       probe_ref: null
     native_agent_tools: ["Agent", "Task"]
     worker_control_tools: ["SendMessage", "TaskStop"]  # IC-1: worker control (#1176)
+    worker_status_probe_tools: ["SendMessage"]         # IC-8: read-only status query (#1720, dual-use SendMessage)
     structured_handoff: true
     handoff_format: "json"
     handoff_envelope_support: true
@@ -700,6 +727,7 @@ capabilities:
     # always | never (default; absent key = never = foreground/blocking dispatch).
     subagent-background: always
     worker_control_tools: []             # IC-1: no verified worker-control tool
+    worker_status_probe_tools: []        # IC-8: no verified read-only status-query tool (#1720)
     structured_handoff: true
     handoff_format: "json"
     handoff_envelope_support: true
@@ -851,6 +879,7 @@ capabilities:
     # No provider-wide dispatch_tool here: default and Gemini-CLI output stay unchanged.
     native_agent_tools: ["define_subagent", "send_message", "invoke_subagent"]
     worker_control_tools: ["send_message"]  # IC-1: worker control (#1176)
+    worker_status_probe_tools: ["send_message"]  # IC-8: read-only status query (#1720, dual-use send_message; TOML command surface UNVERIFIED)
     structured_handoff: true
     handoff_format: "json"
     handoff_envelope_support: true
@@ -982,6 +1011,7 @@ capabilities:
       probe_ref: null
     native_agent_tools: []
     worker_control_tools: []             # IC-1: no verified worker-control tool
+    worker_status_probe_tools: []        # IC-8: no verified read-only status-query tool (#1720)
     structured_handoff: false
     handoff_format: "yaml_text_block"
     handoff_envelope_support: false
@@ -1094,6 +1124,7 @@ capabilities:
       probe_ref: null
     native_agent_tools: ["agent"]    # must also be listed in `tools:` when `agents:` is non-empty — issue #855, UNDERCLAIM P-6 fixed
     worker_control_tools: []         # IC-1: no verified worker-control tool
+    worker_status_probe_tools: []    # IC-8: no verified read-only status-query tool (#1720)
     structured_handoff: false
     handoff_format: "yaml_text_block"
     handoff_envelope_support: false
@@ -1214,6 +1245,7 @@ capabilities:
       probe_ref: null
     native_agent_tools: []
     worker_control_tools: []             # IC-1: no verified worker-control tool
+    worker_status_probe_tools: []        # IC-8: no verified read-only status-query tool (#1720)
     structured_handoff: false
     handoff_format: "yaml_text_block"
     handoff_envelope_support: false
@@ -1348,6 +1380,7 @@ capabilities:
       probe_ref: null
     native_agent_tools: ["spawn_agent", "send_input", "resume_agent", "wait_agent", "close_agent"]   # documented dispatch surface (V7)
     worker_control_tools: ["send_input", "close_agent", "wait_agent"]  # IC-1: worker control (#1176)
+    worker_status_probe_tools: []      # IC-8: no read-only query tool; send_input/close_agent/wait_agent are control/non-query (#1720, commands: false)
     structured_handoff: true
     handoff_format: "json"
     handoff_envelope_support: true
@@ -1473,6 +1506,7 @@ capabilities:
       probe_ref: null
     native_agent_tools: ["Agent", "Task"]   # V17: Agent + legacy alias Task
     worker_control_tools: []                # IC-1: no verified worker-control tool
+    worker_status_probe_tools: []           # IC-8: no verified read-only status-query tool (#1720)
     structured_handoff: true
     handoff_format: "yaml_text_block" # conservative until json support verified
     handoff_envelope_support: false
@@ -1593,6 +1627,7 @@ capabilities:
       probe_ref: null
     native_agent_tools: ["Agent", "AgentSwarm"]   # V16: Agent (prompt/description/subagent_type/resume/run_in_background) + AgentSwarm (prompt_template + items)
     worker_control_tools: []                      # IC-1: no verified worker-control tool
+    worker_status_probe_tools: []                 # IC-8: no verified read-only status-query tool (#1720)
     structured_handoff: true
     handoff_format: "yaml_text_block"
     handoff_envelope_support: false
@@ -1746,6 +1781,7 @@ capabilities:
       probe_ref: null
     native_agent_tools: []
     worker_control_tools: []            # IC-1: no verified worker-control tool
+    worker_status_probe_tools: []       # IC-8: no verified read-only status-query tool (#1720)
     structured_handoff: false
     handoff_format: "json"
     handoff_envelope_support: false

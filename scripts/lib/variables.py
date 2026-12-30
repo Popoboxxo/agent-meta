@@ -60,6 +60,52 @@ def render_worker_control_tools(tools) -> str:
         if isinstance(tool, str) and tool
     ) or WORKER_CONTROL_TOOLS_FALLBACK
 
+#: Empty-string fallback for the per-provider status-probe tool list
+#: (SPEC-status-command Rev. 7, IC-8). The enclosing
+#: ``{{#if STATUS_PROBE_ENABLED}}`` gate is closed whenever the provider
+#: declares no tools, so this value only reaches output for a tool-bearing
+#: provider; standalone and other non-render paths use the empty fallback.
+STATUS_PROBE_TOOLS_FALLBACK: str = ""
+
+
+def render_status_probe_tools(tools) -> str:
+    """Render declared status-probe tool names as a backtick prose list.
+
+    Pure and provider-name-free: the caller passes the tool names read from
+    ``capabilities.<provider>.worker_status_probe_tools`` (config / command
+    layer), so every provider is rendered through the same capability seam.
+    Empty or malformed input resolves to the empty-string fallback (IC-8
+    fail-safe): anything that is not a list/tuple (a bare string must not be
+    iterated character-wise) yields the fallback.
+    """
+    if not isinstance(tools, (list, tuple)):
+        return STATUS_PROBE_TOOLS_FALLBACK
+    return ", ".join(
+        f"`{tool}`" for tool in tools
+        if isinstance(tool, str) and tool.strip()
+    ) or STATUS_PROBE_TOOLS_FALLBACK
+
+
+def resolve_command_probe_vars(capabilities: dict) -> dict[str, str]:
+    """Resolve the per-provider command probe render variables (IC-8).
+
+    Returns exactly ``STATUS_PROBE_ENABLED`` (``"true"`` only for a list with
+    at least one non-empty string) and ``STATUS_PROBE_TOOLS`` (backtick list).
+    Never raises: malformed capabilities fail safe to the closed gate.
+    """
+    tools = (
+        capabilities.get("worker_status_probe_tools")
+        if isinstance(capabilities, dict) else None
+    )
+    valid = (
+        [tool for tool in tools if isinstance(tool, str) and tool.strip()]
+        if isinstance(tools, list) else []
+    )
+    return {
+        "STATUS_PROBE_ENABLED": "true" if valid else "false",
+        "STATUS_PROBE_TOOLS": render_status_probe_tools(valid),
+    }
+
 #: The ONE source of the legacy default (D1b). ``config/project-config.schema.json``
 #: declares ``orchestrator.mode`` default ``strict``; the legacy ``enabled``/
 #: ``strict`` fallback must resolve to exactly the same mode, otherwise the
@@ -173,6 +219,10 @@ _FALSE_DEFAULT_CONDITIONALS: frozenset[str] = frozenset({
     # {{#if MERGE_GATE_ENABLED}} block falls back to "" and a default project
     # renders byte-identically.
     "MERGE_GATE_ENABLED",
+    # Status-command probe render gate (SPEC-status-command Rev. 7, IC-8):
+    # opt-in capability gate, false-default so an absent flag renders the
+    # artefact-only branch instead of leaking both branches.
+    "STATUS_PROBE_ENABLED",
 }) | _MODEL_ROUTING_CONDITIONAL_FLAGS | _DELEGATION_CONDITIONAL_FLAGS
 
 #: The four boolean topology flags as a static set. The strip helper builds
@@ -1224,6 +1274,9 @@ def strip_inactive_conditional_blocks(
     # #783: the merge-policy render gate must be strippable, default inactive
     # via _FALSE_DEFAULT_CONDITIONALS, so a default render leaves no blank line.
     conditional_vars.update({"MERGE_GATE_ENABLED"})
+    # IC-8: status-command probe gate, statically whitelisted so an absent
+    # flag resolves fail-closed to the artefact-only (else) branch.
+    conditional_vars.update({"STATUS_PROBE_ENABLED"})
     conditional_vars.update({k for k in variables if k.startswith("SUBAGENT_PERMISSIONS_")})
     conditional_vars.update({k for k in variables if k.startswith("RELEASE_CHECKLIST_")})
     conditional_vars.update({k for k in variables if k.endswith("_SET")})
