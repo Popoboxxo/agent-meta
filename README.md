@@ -404,17 +404,30 @@ orchestrator:
 
 ## Hooks
 
-Shipped in `hooks/1-generic/`. Whether they are wired depends on the provider's hook support.
+Shipped in `hooks/1-generic/` (plus `hooks/0-external/`). Whether they are wired depends on the
+provider's hook support. Every hook script is copied to the project, but only hooks marked **on**
+are registered in the provider hook configuration by default; **off** hooks stay unregistered until
+you opt in with `hooks.<name>.enabled: true` in `.meta-config/project.yaml` and re-run `sync.py`.
+See [Hook activation](docs/guides/features/hooks.md#hook-aktivieren-projekt-opt-in) and the
+[upgrade guide](docs/guides/setup/upgrade-guide.md#3-dod-push-check-aktivieren-optional).
 
-| Hook | Purpose |
-|------|---------|
-| `orchestrator-guard.sh` | Enforces orchestrator-first routing rules (for example: no self-handoff) |
-| `dod-push-check.sh` | Blocks a push when DoD conditions are unmet (commit conventions, protected branches) |
-| `lifecycle-check.sh` | Detects git events (release tags, merges) and writes `pending-tasks.md` for triggered agents |
-| `sync-on-config-change.sh` | Re-runs `sync.py` when `.meta-config/project.yaml` changes |
-| `viz-log.sh` | Logs agent events for the dashboard |
-| `pre-release-check.sh` | Runs pre-release gates from `release-gates/` (see [docs/RELEASE_GATES.md](docs/RELEASE_GATES.md)) |
-| `auto-github-release.sh` | Opt-in: creates a GitHub release after a matching tag push. Never blocks the push. |
+| Hook | Default | Activation key | Purpose |
+|------|---------|----------------|---------|
+| `orchestrator-guard.sh` | **on** | enabled by default | Enforces orchestrator-first routing rules (for example: no self-handoff) |
+| `repo-containment.sh` | **on** | enabled by default | Confines Write/Edit/Bash file writes to the repo root (+ optional `.tmp` sink) |
+| `subagent-checkpoint.sh` | **on** | enabled by default | Writes orchestration checkpoints on subagent dispatch and hand-back |
+| `dod-push-check.sh` | off | `hooks.dod-push-check.enabled: true` | Blocks a push when DoD conditions are unmet (commit conventions, protected branches) |
+| `lifecycle-check.sh` | off | `hooks.lifecycle-check.enabled: true` | Detects git events (release tags, merges) and writes `pending-tasks.md` for triggered agents |
+| `sync-on-config-change.sh` | off | `hooks.sync-on-config-change.enabled: true` | Re-runs `sync.py` when `.meta-config/project.yaml` changes |
+| `viz-log.sh` | off | `hooks.viz-log.enabled: true` (plus `viz.enabled: true`, `viz.event_source: hook`) | Logs agent events for the dashboard |
+| `artifact-path-guard.sh` | off | `hooks.artifact-path-guard.enabled: true` | Routes artifact writes into the configured artifact-locations class path |
+| `auto-github-release.sh` | off | `hooks.auto-github-release.enabled: true` | Creates a GitHub release after a matching tag push; never blocks the push |
+| `subagent-lifecycle.sh` | off | `hooks.subagent-lifecycle.enabled: true` | Injects pending lifecycle tasks and role extensions into spawned subagents |
+| `pre-compact-checkpoint.sh` | off | `hooks.pre-compact-checkpoint.enabled: true` | Writes a resume checkpoint before context compaction |
+| `config-change-guard.sh` | off | `hooks.config-change-guard.enabled: true` | Blocks settings reloads that drop all managed guard-hook registrations |
+| `pre-release-check.sh` | off | Manual — invoked by the `release` agent | Runs pre-release gates from `release-gates/` (see [docs/RELEASE_GATES.md](docs/RELEASE_GATES.md)) |
+| `graphify-read-guard.sh` | off | `hooks.graphify-read-guard.enabled: true` | Routes Read/Glob calls through the local `graphify` CLI (`hooks/0-external/`) |
+| `graphify-search-guard.sh` | off | `hooks.graphify-search-guard.enabled: true` | Routes Bash/Grep calls through the local `graphify` CLI (`hooks/0-external/`) |
 
 The guard hooks are a **convention boundary**, not a security boundary: they guard against accidental
 misuse, not deliberate bypass. Known gaps are listed in [`.claude/rules/branch-guard.md`](.claude/rules/branch-guard.md).
