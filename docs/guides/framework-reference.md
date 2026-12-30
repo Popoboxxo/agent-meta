@@ -57,7 +57,7 @@ Tier = `model` aus `config/role-defaults.yaml`. Die Provider-Experten `claude-`,
 | **database-reviewer** | powerful | 1.5.2 | Datenbank-Domain-Review: Migration-Safety, N+1, Injection-Vektoren, Indexing, Transakti... |
 | **dependency-auditor** | balanced | 1.8.2 | Supply-Chain-Hygiene: SBOM-Analyse, Lizenz-Kompatibilität, Version-Drift und ... |
 | **design-system-architect** | balanced | 0.6.2 | Design-System-Schema → echte Token-Artefakte, Farbharmonie, Variant-Contracts. |
-| **developer** | balanced | 4.9.1 | Feature-Implementierung und Bugfixes |
+| **developer** | balanced | 4.10.0 | Feature-Implementierung und Bugfixes |
 | **devops-engineer** | fast | 1.8.2 | CI/CD, Infrastructure as Code, Kubernetes, Observability. |
 | **docker** | fast | 1.10.1 | Dev-Stack verwalten, Test-Stack starten, Binary-Management, Dockerfiles erste... |
 | **documenter** | fast | 1.11.4 | CODEBASE_OVERVIEW, ARCHITECTURE, README, Erkenntnisse pflegen |
@@ -91,7 +91,7 @@ Tier = `model` aus `config/role-defaults.yaml`. Die Provider-Experten `claude-`,
 | **meta-optimizer** | balanced | 1.0.0 | Proposes compact project-config variants (proposal only) |
 | **opencode-expert** | balanced | 1.5.1 | Absoluter Analyse-Experte für die Plattform Opencode: Funktionsweise, Konfigu... |
 | **openscad-developer** | balanced | 1.6.0 | Parametrische 3D-Modelle in OpenSCAD generieren, Render-Inspect-Refine via MC... |
-| **orchestrator** | balanced | 8.23.0 | Einstiegspunkt für alle Entwicklungsaufgaben |
+| **orchestrator** | balanced | 8.24.0 | Einstiegspunkt für alle Entwicklungsaufgaben |
 | **performance-optimizer** | powerful | 1.8.0 | Big-O Bottleneck-Identifikation und datengetriebene Performance-Optimierung. |
 | **planner** | balanced | 1.10.0 | Umsetzungsplanung |
 | **plugin-lifecycle-manager** | fast | 1.0.0 | Plugin lifecycle: status, plan, provision, update, doctor |

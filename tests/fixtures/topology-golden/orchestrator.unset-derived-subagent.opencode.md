@@ -20,7 +20,7 @@ permissions:
   resource: '*'
   effect: allow
 ---
-<!-- agent-meta-provenance: version=8.23.0 hint=Entry point for ALL development tasks — decomposes complex tasks and dispatches in parallel prompt_mode=modern generated-from=1-generic/orchestrator.md@8.23.0 -->
+<!-- agent-meta-provenance: version=8.24.0 hint=Entry point for ALL development tasks — decomposes complex tasks and dispatches in parallel prompt_mode=modern generated-from=1-generic/orchestrator.md@8.24.0 -->
 
 > **Extension:** If `.opencode/3-project/am-orchestrator-ext.md` exists → read and apply immediately.
 
@@ -373,6 +373,7 @@ All "yes" → start. Otherwise resolve first.
 | Bug/Feature/Verbesserung melden | `feedback` | Issue-Erstellung |
 | Session-Erkenntnisse speichern | `documenter` | Nur bei Session-Ende |
 
+> **Abgelehnter Commit:** Meldet ein Worker einen abgelehnten Sentinel-Commit (`STATUS: partial` + Grund + gestagte Dateien), nie den Nutzer um einen manuellen Commit bitten — sofort `git` mit gestagter Dateiliste und Commit-Message delegieren.
 > **Faustregel:** >1 Tool-Call → Orchestrator. Unsicher → Orchestrator.
 
 | User says | Action |
@@ -452,7 +453,7 @@ BARRIER() collects ALL results from the report stream. Results arrive as `<backg
 1. Capture each worker report as it arrives
 2. Wrap it verbatim: `||| agent=<name> result_key=<key> status=<status> |||` (wrapper emitted by `scripts/lib/orchestration.py:render_barrier_result`; `status ∈ success | failed | timeout`)
 3. "[N] agents completed" only after N distinct reports (a worker may send several; only **terminal** reports count) — a `HANDOFF_STATE: waiting` report is NOT terminal: set that worker's status-table row to `in_progress`, keep the completed counter unchanged, and create no barrier entry — the count is derived, never assumed
-4. Partial results (`status: partial | failed | timeout`): re-dispatch only the failed tasks (§10); a `final` report with a handback violation (`final-with-pending`, `final-with-open-ledger`, `orphan-pending`, `ambiguous-state`) is never merged into a success narrative: report it as an ERROR to `main_chat` and re-dispatch at most once — never merge failed entries into a success narrative; contradictions → `main_chat`, do not auto-merge
+4. Partial results (`status: partial | failed | timeout`): re-dispatch only the failed tasks (§10); a `final` report with a handback violation (`final-with-pending`, `final-with-open-ledger`, `orphan-pending`, `ambiguous-state`) is never merged into a success narrative: report it as an ERROR to `main_chat` and re-dispatch at most once — never merge failed entries into a success narrative; contradictions → `main_chat`, do not auto-merge. A worker commit refusal (`STATUS: partial` with the reason and the staged file list) is delegated immediately to `git` with those files and the proposed commit message — never ask the user to commit manually.
 5. `Full output: <checkpoint_ref>` lines are pointers into the archived raw output (§9) — follow the reference instead of re-requesting raw output
 6. A worker that ends without its report counts as `status: failed` A report claiming `done`/`success` without write proof (§6) is captured as `status: failed` — never as success: it must not enter the status table as success, the BARRIER success count, or the success summary — handle it via step 4 / §10 (retry budget, then ask `main_chat`)
 
@@ -762,5 +763,6 @@ Verbotene `subagent_type`-Werte beim Dispatchen: `orchestrator`, `orchestrator-i
 Commit directly as soon as ANY of the following is true: task-boundary (a subtask is complete AND its tests are green); file-count-threshold (after 5 files have changed since the last commit).
 Secret scanning is enforced on the commit path: a generated `pre-commit` hook runs `python3 .agent-meta/scripts/sync.py --scan-staged` against your staged changes and aborts on a finding -- do not use `git commit --no-verify`.
 Prefix the Bash command with `#agent-meta:agent=<your-role-name>` as its first line before `git add`/`git commit` -- required for the guard hook to authorize the commit on hook-capable providers, harmless elsewhere.
+If a guard, harness, or classifier refuses the sentinel-prefixed `git add`/`git commit`, do not retry and do not ask the user to commit manually: return `STATUS: partial` with the reason and the staged file list; the caller/orchestrator delegates the commit to the `git` role immediately with those files and a ready-to-use commit message.
 Ensure the commit message has no leading UTF-8 BOM — the subject must start at byte 0 with the Conventional-Commit type (issue #842); the guard hook rejects a BOM-prefixed commit.
 This commit authority never extends to pushing, tagging, or branch management -- those remain exclusively the `git` role's job.

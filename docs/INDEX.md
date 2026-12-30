@@ -2,7 +2,7 @@
 
 Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-plan-workflow` (`.meta-config/project.yaml`, Schlüssel `fallback-index`).
 
-- Stand: 2026-12-30 — 721 Dateien unter `docs/`, davon 624 Markdown-Dateien.
+- Stand: 2026-12-30 — 722 Dateien unter `docs/`, davon 625 Markdown-Dateien.
 - Pflege: neue Datei unter `docs/` -> hier eintragen. Titel, Status und Datum nur aus dem Dateikopf übernehmen; fehlender Status = „—“.
 - Weitere Übersichten: [plans/README.md](plans/README.md), [concepts/archive/README.md](concepts/archive/README.md).
 - `knowledge/wiki/index.md` ist ein separater (Wiki-)Index und hier nicht enthalten.
@@ -459,7 +459,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 |---|---|---|---|
 | [specs/767-auto-commit-permission-authority.md](specs/767-auto-commit-permission-authority.md) | auto_commit Commit-Authority vs. tatsächliche Permissions — Spec | Entwurf \| Issue: #767 \| verwandt: #694, #706 | — |
 
-## adr (23)
+## adr (24)
 
 | Datei | Titel | Status | Datum |
 |---|---|---|---|
@@ -486,6 +486,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [adr/0022-self-host-root-sync-allow.md](adr/0022-self-host-root-sync-allow.md) | ADR 0022: Self-Host Root Full-Sync Allow für Claude Code (Option B) — governte Umkehr des #1735-Root-Ausschlusses mit akzeptiertem Selbstmodifikations-/TOCTOU-/`provider-isolation`-Auto-Run-Risiko (Q1=B/Q2=Claude Code, #1735, PR #1736) | Accepted (APPROVED 2026-12-25) | 2026-12-25 |
 | [adr/0023-fleet-host-connector.md](adr/0023-fleet-host-connector.md) | ADR-0023: Fleet Host-Connector — multi-host hub-and-spoke instead of per-repo sidecars | Proposed (draft) | 2026-12-28 |
 | [adr/0024-opencode-default-surface-version-v2.md](adr/0024-opencode-default-surface-version-v2.md) | ADR 0024: OpenCode-Default `surface-version` v2 — v1 bleibt expliziter Opt-in | Accepted | 2026-12-30 |
+| [adr/0025-commit-sentinel-refusal-fallback.md](adr/0025-commit-sentinel-refusal-fallback.md) | ADR 0025: Abgelehnter Sentinel-Commit — dokumentierter Fallback über die `git`-Rolle | Accepted | 2026-12-30 |
 
 ## reviews (31)
 

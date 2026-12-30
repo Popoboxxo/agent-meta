@@ -194,7 +194,7 @@ BARRIER() actively collects ALL results. Results arrive as TOOL DATA — never f
 1. Capture each tool response as it arrives
 2. Wrap it verbatim: `||| agent=<name> result_key=<key> status=<status> |||` (wrapper emitted by `scripts/lib/orchestration.py:render_barrier_result`; `status ∈ success | failed | timeout`)
 3. "[N] agents completed" only after exactly N tool responses — the count is derived, never assumed
-4. Partial results (`status: partial | failed | timeout`): re-dispatch only the failed tasks (§10) — never merge failed entries into a success narrative; contradictions → `main_chat`, do not auto-merge
+4. Partial results (`status: partial | failed | timeout`): re-dispatch only the failed tasks (§10) — never merge failed entries into a success narrative; contradictions → `main_chat`, do not auto-merge. A worker commit refusal (`STATUS: partial` with the reason and the staged file list) is delegated immediately to `git` with those files and the proposed commit message — never ask the user to commit manually.
 5. `Full output: <checkpoint_ref>` lines are pointers into the archived raw output (§9) — follow the reference instead of re-requesting raw output
 6. A worker run that ends without its STATUS/RESULT report (empty or missing response) counts as `status: failed` A report claiming `done`/`success` without write proof (§6) is captured as `status: failed` — never as success: it must not enter the status table as success, the BARRIER success count, or the success summary — handle it via step 4 / §10 (retry budget, then ask `main_chat`)
 

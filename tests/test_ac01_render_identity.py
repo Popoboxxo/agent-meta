@@ -2055,6 +2055,17 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
   re-pinned for the same reason (AC 64/77/88); the AC-T4 digest of the
   fixture trees follows in ``tests/test_opencode_v2_surface.py``.
 
+- Issue #1674 (refused-commit fallback, developer 4.10.0 + orchestrator 8.24.0):
+  ac01-baseline re-pinned via ``--write`` -- **30 of 1397 hashes moved; 0
+  added/removed**: the developer render of all ten providers (version pin
+  plus constraints bullet where not overridden), the orchestrator render of
+  all ten providers (version pin, §7 partial refusal sentence, Direct-Dispatch
+  refusal note, auto_commit refusal-fallback line), the three ``use-orchestrator``
+  rule renders and the six ``AGENTS.md`` that embed it. AC-T4 digest of the
+  ``ac01-baseline`` tree follows in ``tests/test_opencode_v2_surface.py``;
+  ``slimming-golden``/``compact-golden``/``topology-golden`` follow the same
+  template delta. Log: this file.
+
 - Issue #1773 (no micro-subagent spawns, orchestrator 8.23.0): ac01-baseline
   re-pinned via ``--write`` -- **20 of 1397 hashes moved; 0 added/removed**
   (the orchestrator render of all ten providers: frontmatter pins plus the §1a

@@ -124,6 +124,7 @@ Delegation:
 
 - No default exports
 - No secrets / API keys in code
+- **Refused commit fallback:** if the harness refuses a sentinel-prefixed `git add`/`git commit`, do not retry and do not ask the user to commit manually — return `STATUS: partial` with the reason and the staged file list; the orchestrator delegates the commit to the `git` role immediately.
 
 - When unclear, ask the user — do not guess
 - Small, self-contained changes only — keep the related tests in the same change, never bundle unrelated concerns

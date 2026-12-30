@@ -16,4 +16,5 @@
 | Session-Erkenntnisse speichern | `documenter` | Nur bei Session-Ende |
 {{/if}}
 
+> **Abgelehnter Commit:** Meldet ein Worker einen abgelehnten Sentinel-Commit (`STATUS: partial` + Grund + gestagte Dateien), nie den Nutzer um einen manuellen Commit bitten — sofort `git` mit gestagter Dateiliste und Commit-Message delegieren.
 > **Faustregel:** >1 Tool-Call → Orchestrator. Unsicher → Orchestrator.

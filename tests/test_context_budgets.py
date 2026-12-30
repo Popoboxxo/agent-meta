@@ -626,6 +626,13 @@ _PROVIDERS = ALL_PROVIDERS
 #     664,834 -> 684,709, Codex 658,222 -> 678,097, KimiCode 665,686 ->
 #     685,561, Mammouth 659,821 -> 679,696, Opencode 664,480 -> 684,355,
 #     ZCode 662,603 -> 682,478.
+# RE-PIN (#1674, orchestrator 8.23.0 -> 8.24.0 + developer 4.9.1 -> 4.10.0, 2026-12-30):
+# measured fresh with `scripts/measure_context_repin.py --profile full` and
+# `--profile compact`. The orchestrator gains the worker commit-refusal
+# sentence, the refused-commit Direct-Dispatch note and the auto_commit
+# refusal-fallback line (~1.6 KB); only the over-tolerance orchestrator pins
+# are re-pinned (full: Claude, Codex, Copilot, Hermes, KimiCode, Mammouth,
+# Opencode, ZCode; compact: all ten providers).
 # RE-PIN (#1773, orchestrator 8.22.0 -> 8.23.0, 2026-12-30):
 # measured fresh with `scripts/measure_context_repin.py --profile full`.
 # The orchestrator gains the §1a no-micro-spawn/reuse/batching/boundary
@@ -633,20 +640,20 @@ _PROVIDERS = ALL_PROVIDERS
 # re-pinned: Continue/orchestrator 66,243 -> 68,692 and Gemini/orchestrator
 # 67,794 -> 70,243. All other providers stay inside tolerance.
 _IST_FULL: Dict[str, Dict[str, int]] = {
-    "Claude": {"always-loaded": 713527, "entry-file": 2573, "harness-roster": 684709, "orchestrator": 62413, "rules": 26867},
-    "Codex": {"always-loaded": 710016, "entry-file": 32683, "harness-roster": 678097, "orchestrator": 61307},
+    "Claude": {"always-loaded": 713527, "entry-file": 2573, "harness-roster": 684709, "orchestrator": 63997, "rules": 26867},
+    "Codex": {"always-loaded": 710016, "entry-file": 32683, "harness-roster": 678097, "orchestrator": 62891},
     "Continue": {"always-loaded": 31043, "entry-file": 443, "orchestrator": 68692, "rules": 29955},
-    "Copilot": {"always-loaded": 41000, "entry-file": 10887, "orchestrator": 67461, "rules": 29674},
+    "Copilot": {"always-loaded": 41000, "entry-file": 10887, "orchestrator": 69045, "rules": 29674},
     "Gemini": {"always-loaded": 41325, "entry-file": 41325, "orchestrator": 70243},
     # RE-PIN (W0b Hermes provider target, 2026-12-21, updated Batch 6): Hermes
     # gained context_file AGENTS.md + skills capability (#1701/#1702), so it now
     # renders an entry-file/always-loaded context in addition to the orchestrator.
     # Measured with the fixture's own seams, never extrapolated.
-    "Hermes": {"always-loaded": 33008, "entry-file": 33008, "orchestrator": 68370},
-    "KimiCode": {"always-loaded": 717496, "entry-file": 32696, "harness-roster": 685561, "orchestrator": 61956},
-    "Mammouth": {"always-loaded": 711627, "entry-file": 32693, "harness-roster": 679696, "orchestrator": 60303},
-    "Opencode": {"always-loaded": 717236, "entry-file": 33615, "harness-roster": 684355, "orchestrator": 64392},
-    "ZCode": {"always-loaded": 715308, "entry-file": 33595, "harness-roster": 682478, "orchestrator": 60564},
+    "Hermes": {"always-loaded": 33008, "entry-file": 33008, "orchestrator": 69954},
+    "KimiCode": {"always-loaded": 717496, "entry-file": 32696, "harness-roster": 685561, "orchestrator": 63540},
+    "Mammouth": {"always-loaded": 711627, "entry-file": 32693, "harness-roster": 679696, "orchestrator": 61887},
+    "Opencode": {"always-loaded": 717236, "entry-file": 33615, "harness-roster": 684355, "orchestrator": 65973},
+    "ZCode": {"always-loaded": 715308, "entry-file": 33595, "harness-roster": 682478, "orchestrator": 62148},
 }
 
 
@@ -1120,18 +1127,18 @@ def test_ac07_missing_ceiling_is_a_violation():
 #     683,144, Mammouth 657,445 -> 677,320, Opencode 662,132 -> 682,007,
 #     ZCode 660,182 -> 680,057.
 _IST_COMPACT: Dict[str, Dict[str, int]] = {
-    "Claude": {"always-loaded": 711099, "entry-file": 2523, "harness-roster": 682331, "orchestrator": 60023, "rules": 26867},
-    "Codex": {"always-loaded": 680086, "entry-file": 5025, "harness-roster": 675620, "orchestrator": 58818},
-    "Continue": {"always-loaded": 31043, "entry-file": 443, "orchestrator": 61189, "rules": 29955},
-    "Copilot": {"always-loaded": 41000, "entry-file": 10887, "orchestrator": 61081, "rules": 29674},
-    "Gemini": {"always-loaded": 12654, "entry-file": 12654, "orchestrator": 62468},
+    "Claude": {"always-loaded": 711099, "entry-file": 2523, "harness-roster": 682331, "orchestrator": 61607, "rules": 26867},
+    "Codex": {"always-loaded": 680086, "entry-file": 5025, "harness-roster": 675620, "orchestrator": 60402},
+    "Continue": {"always-loaded": 31043, "entry-file": 443, "orchestrator": 62773, "rules": 29955},
+    "Copilot": {"always-loaded": 41000, "entry-file": 10887, "orchestrator": 62665, "rules": 29674},
+    "Gemini": {"always-loaded": 12654, "entry-file": 12654, "orchestrator": 64052},
     # RE-PIN (Batch 6, #1701/#1702): Hermes now renders AGENTS.md + skills.
     # Measured with the fixture's own compact seam, never extrapolated.
-    "Hermes": {"always-loaded": 11748, "entry-file": 11748, "orchestrator": 61420},
-    "KimiCode": {"always-loaded": 687620, "entry-file": 5035, "harness-roster": 683144, "orchestrator": 59527},
-    "Mammouth": {"always-loaded": 681794, "entry-file": 5033, "harness-roster": 677320, "orchestrator": 57915},
-    "Opencode": {"always-loaded": 687427, "entry-file": 5951, "harness-roster": 682007, "orchestrator": 62032},
-    "ZCode": {"always-loaded": 685436, "entry-file": 5938, "harness-roster": 680057, "orchestrator": 58131},
+    "Hermes": {"always-loaded": 11748, "entry-file": 11748, "orchestrator": 63004},
+    "KimiCode": {"always-loaded": 687620, "entry-file": 5035, "harness-roster": 683144, "orchestrator": 61111},
+    "Mammouth": {"always-loaded": 681794, "entry-file": 5033, "harness-roster": 677320, "orchestrator": 59499},
+    "Opencode": {"always-loaded": 687427, "entry-file": 5951, "harness-roster": 682007, "orchestrator": 63613},
+    "ZCode": {"always-loaded": 685436, "entry-file": 5938, "harness-roster": 680057, "orchestrator": 59715},
 }
 
 COMPACT_BUDGET_CEILINGS: Dict[str, Dict[str, int]] = {
@@ -1375,7 +1382,11 @@ def test_compact_multi_provider_entry_file_below_hard_cap(measured_compact_multi
 #: were condensed, so the shared Codex/Gemini render (incl. the compact Gemini
 #: bootstrap fallback) fits the 32,768 B cap with margin. Re-measured Codex
 #: entry file: 31,893 B of 32,768 B = 97.3 %, 875 B headroom.
-NEAR_CAP_CODEX_ENTRY_BYTES = 32141
+#: 2026-12-30 (#1674 refused-commit fallback): the use-orchestrator Git
+#: Delegation rule gains one line (~220 B), re-measured Codex entry file
+#: 32,393 B of 32,768 B = 98.9 %, 375 B headroom; the ack follows the measured
+#: Ist so the near-cap guard stays load-bearing.
+NEAR_CAP_CODEX_ENTRY_BYTES = 32393
 #: Jitter allowance for the render (scratch root path + date stamp). Measured
 #: drift between two --basetemp roots of different lengths
 #: (/var/tmp/pytest-1514g vs /var/tmp/pytest-1514g-longer-basetemp-name): 0 B --
