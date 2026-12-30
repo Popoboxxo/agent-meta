@@ -16,6 +16,7 @@ from lib.io import SyncError
 from lib.log import SyncLog
 
 _FLAGS = {
+    "strict": ("false", "true", "false"),
     "advisory": ("true", "false", "false"),
     "main-chat": ("false", "false", "true"),
 }
@@ -30,12 +31,41 @@ def _vars(mode):
     }
 
 
-@pytest.mark.parametrize("mode", ["advisory", "main-chat"])
-def test_missing_heading_warns_and_skips(mode):
+def test_advisory_mode_skips_gate_silently_and_keeps_orchestrator_section():
+    """#1758: advisory mode has no CRITICAL GATE heading; no warning noise."""
     log = SyncLog()
-    config = {"platforms": [], "orchestrator": {"mode": mode}}
-    card = build_gate_card(ROOT, config, _vars(mode), log)
-    hits = [w for w in log.warnings if "CRITICAL GATE" in w and mode in w]
+    config = {"platforms": [], "orchestrator": {"mode": "advisory"}}
+    card = build_gate_card(ROOT, config, _vars("advisory"), log)
+    gate_warnings = [w for w in log.warnings if "context.gate-card" in w]
+    assert gate_warnings == []
+    assert "# Orchestrator" in card
+    assert "Jeder Dev-Task -> `orchestrator`" in card
+    assert "Git Delegation" in card
+
+
+def test_missing_heading_warns_and_skips():
+    log = SyncLog()
+    config = {"platforms": [], "orchestrator": {"mode": "main-chat"}}
+    card = build_gate_card(ROOT, config, _vars("main-chat"), log)
+    hits = [w for w in log.warnings if "CRITICAL GATE" in w and "main-chat" in w]
+    assert len(hits) == 1
+    assert "Git Delegation" in card
+
+
+def test_strict_mode_missing_gate_heading_still_warns(monkeypatch):
+    """Acceptance #1758: strict mode still requires CRITICAL GATE."""
+    from lib import context
+
+    real_extract = context._extract_rule_section
+    monkeypatch.setattr(
+        context,
+        "_extract_rule_section",
+        lambda text, heading: None if heading == "CRITICAL GATE"
+        else real_extract(text, heading),
+    )
+    log = SyncLog()
+    card = build_gate_card(ROOT, {"platforms": []}, _vars("strict"), log)
+    hits = [w for w in log.warnings if "CRITICAL GATE" in w and "strict" in w]
     assert len(hits) == 1
     assert "Git Delegation" in card
 
@@ -81,7 +111,11 @@ def _run_sync(tmp_path, extra_yaml):
 
 
 def test_e2e_compact_advisory(tmp_path):
-    _run_sync(tmp_path, "orchestrator:\n  mode: advisory\n")
+    out = _run_sync(tmp_path, "orchestrator:\n  mode: advisory\n")
+    assert "context.gate-card: section" not in out, out[-1500:]
+    agents = (tmp_path / "AGENTS.md").read_text(encoding="utf-8")
+    assert "# Orchestrator" in agents
+    assert "Jeder Dev-Task -> `orchestrator`" in agents
 
 
 def test_e2e_compact_main_chat_warns_once(tmp_path):

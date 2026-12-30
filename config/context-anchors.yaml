@@ -95,6 +95,13 @@ gate_card_sections:
   - "a2a-delegation-gates#Enforced Gates"
   - "mcp-guardrails#MCP Hard Prohibitions"
 
+# Mode-specific heading substitutes for gate_card_sections (#1758): when a
+# base section heading is absent in the active orchestrator mode, extract this
+# heading from the same rule instead of warning. Keyed by mode -> {spec: heading}.
+gate_card_mode_sections:
+  advisory:
+    "use-orchestrator#CRITICAL GATE": "Orchestrator"
+
 # Paths (globs) that are deliberately never read by a provider (IC-10 unread check).
 # Entry form: a glob string, or {glob: <pattern>, reason: <text>} (preferred).
 intentional_unread: []

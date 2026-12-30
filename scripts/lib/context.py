@@ -2518,6 +2518,29 @@ def _load_gate_card_sections(agent_meta_root: Path) -> list[str]:
     return [str(section) for section in sections]
 
 
+def _load_gate_card_mode_sections(agent_meta_root: Path, mode: str) -> dict[str, str]:
+    """Mode-specific heading substitutes (``{spec: heading}``) for the gate card.
+
+    Optional registry key ``gate_card_mode_sections`` (#1758): a mode whose
+    orchestrator rule has no base heading (e.g. advisory has ``# Orchestrator``
+    instead of ``# CRITICAL GATE``) substitutes the declared heading instead of
+    warning. Absent or malformed entries yield an empty mapping.
+    """
+    from .io import load_yaml_file
+
+    registry = load_yaml_file(
+        agent_meta_root / "config" / "context-anchors.yaml",
+        on_error="raise", default={},
+    ) or {}
+    mode_sections = registry.get("gate_card_mode_sections")
+    if not isinstance(mode_sections, dict):
+        return {}
+    entries = mode_sections.get(mode)
+    if not isinstance(entries, dict):
+        return {}
+    return {str(key): str(value) for key, value in entries.items()}
+
+
 def _extract_rule_section(rule_text: str, heading: str) -> str | None:
     """Return the ``#<heading>`` section of *rule_text* (heading line included).
 
@@ -2589,6 +2612,8 @@ def build_gate_card(
             project_root=project_root or agent_meta_root,
         )
     }
+    mode = _gate_card_mode(variables)
+    mode_headings = _load_gate_card_mode_sections(agent_meta_root, mode)
     sections: list[str] = []
     for spec in _load_gate_card_sections(agent_meta_root):
         stem, _sep, heading = spec.partition("#")
@@ -2604,12 +2629,21 @@ def build_gate_card(
         )
         content = strip_inactive_conditional_blocks(content, variables, log=log)
         section = _extract_rule_section(content, heading)
+        expected_heading = heading
+        if section is None:
+            # #1758: a mode may replace the base heading (e.g. advisory has
+            # ``# Orchestrator`` instead of ``# CRITICAL GATE``); use the
+            # declared substitute silently when present.
+            substitute_heading = mode_headings.get(spec)
+            if substitute_heading:
+                expected_heading = substitute_heading
+                section = _extract_rule_section(content, substitute_heading)
         if section is None:
             # Entscheidung 41: the heading only exists in some orchestrator
             # modes; warn and omit the section instead of aborting.
             log.warn(
-                f"context.gate-card: section '{heading}' not rendered for "
-                f"orchestrator.mode={_gate_card_mode(variables)} ({rel_source})"
+                f"context.gate-card: section '{expected_heading}' not rendered for "
+                f"orchestrator.mode={mode} ({rel_source})"
             )
             continue
         sections.append(section)
