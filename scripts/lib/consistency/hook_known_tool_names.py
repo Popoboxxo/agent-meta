@@ -35,7 +35,11 @@ _CASE_ARM = re.compile(
 )
 _LITERAL = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
 
-_CAPABILITY_TOOL_KEYS = ("native_agent_tools", "worker_control_tools")
+_CAPABILITY_TOOL_KEYS = (
+    "native_agent_tools",
+    "worker_control_tools",
+    "worker_status_probe_tools",
+)
 # provider-tools.yaml keys that are not provider tool-name lists.
 _EXCLUDED_TOOLS_KEYS = frozenset({
     "opencode_deny_critical",

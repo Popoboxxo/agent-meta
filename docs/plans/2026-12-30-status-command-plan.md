@@ -80,7 +80,9 @@ refs:
 - Modify: `scripts/lib/cli_commands.py` — `_build_context(..., *, allow_setup: bool = True)` (M-2).
 - Modify: `scripts/sync.py` — zwei Status-Modi, Flags, `_STDOUT_CLEAN_MODES`, Validator, Handler (IC-3).
 - Create: `tests/test_agent_status_cli.py` — CLI-Pins beide Modi, Stdout-Purity, M1/M-2, Exit-Codes, AST-Guard.
-- Create: `scripts/lib/status_probe.py` — Read-only Probe-Modul (IC-10; einseitiger Import `status_view`).
+- Create: `scripts/lib/status_probe.py` — Read-only Probe-Modul (IC-10; einseitiger Import `status_view`; Fassade re-exportiert Merge/Render).
+- Create: `scripts/lib/status_probe_merge.py` — Interne Merge-Logik (`merge_probe_results`, IC-9/IC-10, F2/F3/F7; <600 Zeilen).
+- Create: `scripts/lib/status_probe_render.py` — Interner Renderer (`render_merged_status`, IC-9/IC-10, F4; <600 Zeilen).
 - Create: `schemas/status-query.schema.json` — draft-07 Query-Schema (IC-9).
 - Create: `schemas/status-response.schema.json` — draft-07 Response-/Fehler-Schema (IC-9).
 - Create: `tests/test_status_probe_schema.py` — Schema-/FormatChecker-, Modul-/Merge-/Trennungs-Pins (IC-7).
@@ -319,11 +321,12 @@ INDEX-Reihenfolge).
 **PR:** PR-2
 **Review-Findings:** —
 **Verification:** `python3 -m pytest tests/test_status_probe_schema.py --basetemp=/var/tmp/pytest-agent-meta -q` → vor Step 2 rot (Schema-Dateien fehlen), nach Step 2 grün (0 failed); `python3 -m pytest tests/test_status_probe_schema.py -k "schema or format or query or response" --basetemp=/var/tmp/pytest-agent-meta -q` → grün
-- [ ] Step 1: **Test zuerst:** Schema-Dateien existieren/laden; draft-07/`additionalProperties:false`; Query-/Response-Fixtures gültig; Ungültig-Fälle oben; `format: "date-time"` mit FormatChecker oder eigenem aware-UTC-Validator; keine Secrets/Host-Pfade in Fixtures. Lauf → rot.
-- [ ] Step 2: beide Schemas exakt nach IC-9 schreiben (Konstanten, Grenzen, Fehlerzweig, `response_contract`; keine optionalen Dependencies).
-- [ ] Step 3: Tests grün; keine Schema-Datei in AC-01-Render-Erwartung (Hinweis für Task 14).
-- [ ] Step 4: **Live-Verifikation:** `verified: … → …` notieren.
-- [ ] Step 5: Commit `feat(schema): add status probe query/response schemas (#1720)`.
+- [x] Step 1: **Test zuerst:** Schema-Dateien existieren/laden; draft-07/`additionalProperties:false`; Query-/Response-Fixtures gültig; Ungültig-Fälle oben; `format: "date-time"` mit FormatChecker oder eigenem aware-UTC-Validator; keine Secrets/Host-Pfade in Fixtures. Lauf → rot.
+- [x] Step 2: beide Schemas exakt nach IC-9 schreiben (Konstanten, Grenzen, Fehlerzweig, `response_contract`; keine optionalen Dependencies).
+- [x] Step 3: Tests grün; keine Schema-Datei in AC-01-Render-Erwartung (Hinweis für Task 14).
+- [x] Step 4: **Live-Verifikation:** `verified: … → …` notieren.
+  verified: `python3 -m pytest tests/test_status_probe_schema.py --basetemp=/var/tmp/pytest-agent-meta -q` → vor Step 2 rot (52 failed, 9 passed; Schema-Dateien fehlen), nach Step 2 grün (61 passed, rc=0). Subset `python3 -m pytest tests/test_status_probe_schema.py -k "schema or format or query or response" --basetemp=/var/tmp/pytest-agent-meta -q` → 61 passed, rc=0.
+- [x] Step 5: Commit `feat(schema): add status probe query/response schemas (#1720)`.
 
 ### Task task-8: `status_probe` Modul — Konstanten, Dataclasses, Validatoren, Sanitization, Parsing
 **Agent:** senior-developer
@@ -338,17 +341,23 @@ INDEX-Reihenfolge).
 **PR:** PR-2
 **Review-Findings:** —
 **Verification:** `python3 -m pytest tests/test_status_probe_schema.py --basetemp=/var/tmp/pytest-agent-meta -q` → vor Step 2 rot (`ImportError`), nach Step 2 grün; `rg -n "status_probe|socket|urllib|http|subprocess|write_atomic|mkdir" scripts/lib/status_view.py` → keine Treffer; `rg -n "SendMessage|TaskStop|send_input|close_agent|provider ==" scripts/lib/status_probe.py` → keine Treffer
-- [ ] Step 1: **Test zuerst** in `tests/test_status_probe_schema.py`: Exports/Signaturen (AC-35 inkl. `PROBE_ERROR_KINDS`); Validatoren akzeptieren gültige Queries/Responses und liefern Fehlergrund für alle IC-9/IC-10-Fehlerfälle (nie Exception); Schema-/Runtime-Parität; Überlänge (> `PROBE_TEXT_LIMITS`) → Validator-Fehler/`invalid`, keine Kürzung (F2); `sanitize_probe_text` Drop-Muster (Host-Pfad/Secret)/keine Längen-Kürzung/Nicht-String→`""`; `parse_probe_response_texts` Objekt/Array/JSONL/unparsebar; enge Import-/AST-Guards (einseitig, keine verbotenen Module/Calls, keine Provider-Namen). Lauf → rot.
-- [ ] Step 2: `scripts/lib/status_probe.py` mit `from __future__ import annotations`, `typing.Optional/Tuple/List/Sequence` implementieren; Konstanten/Dataclasses exakt IC-10; `status_view` einseitig importieren.
-- [ ] Step 3: Tests grün; `status_probe.py` unter 600 Zeilen bzw. klar modular; keine Provider-Literale.
-- [ ] Step 4: **Live-Verifikation:** `verified: … → …` notieren.
-- [ ] Step 5: Commit `feat(status): add read-only probe validators and sanitization (#1720)`.
+- [x] Step 1: **Test zuerst** in `tests/test_status_probe_schema.py`: Exports/Signaturen (AC-35 inkl. `PROBE_ERROR_KINDS`); Validatoren akzeptieren gültige Queries/Responses und liefern Fehlergrund für alle IC-9/IC-10-Fehlerfälle (nie Exception); Schema-/Runtime-Parität; Überlänge (> `PROBE_TEXT_LIMITS`) → Validator-Fehler/`invalid`, keine Kürzung (F2); `sanitize_probe_text` Drop-Muster (Host-Pfad/Secret)/keine Längen-Kürzung/Nicht-String→`""`; `parse_probe_response_texts` Objekt/Array/JSONL/unparsebar; enge Import-/AST-Guards (einseitig, keine verbotenen Module/Calls, keine Provider-Namen). Lauf → rot.
+- [x] Step 2: `scripts/lib/status_probe.py` mit `from __future__ import annotations`, `typing.Optional/Tuple/List/Sequence` implementieren; Konstanten/Dataclasses exakt IC-10; `status_view` einseitig importieren.
+- [x] Step 3: Tests grün; `status_probe.py` unter 600 Zeilen bzw. klar modular (455 Zeilen); keine Provider-Literale.
+- [x] Step 4: **Live-Verifikation:** `verified: … → …` notieren.
+  verified: `python3 -m pytest tests/test_status_probe_schema.py --basetemp=/var/tmp/pytest-agent-meta -q` → vor Step 2 rot (`ImportError: cannot import name 'status_probe' from 'lib'`, Kollektion abgebrochen), nach Step 2 grün (230 passed, rc=0). `python3 -m pytest tests/test_status_view.py --basetemp=/var/tmp/pytest-agent-meta -q` → 175 passed, 0 failed. `rg -n "status_probe|socket|urllib|http|subprocess|write_atomic|mkdir" scripts/lib/status_view.py` → keine Treffer (rc=1). `rg -n "SendMessage|TaskStop|send_input|close_agent|provider ==" scripts/lib/status_probe.py` → keine Treffer (rc=1). Merge-/Render-Exporte folgen in Task 9; Task-8-Exports enthalten `PROBE_*`-Konstanten inkl. `PROBE_ERROR_KINDS`, `ProbeStatusRow`, `MergedStatusSnapshot`, Validatoren, `sanitize_probe_text`, `parse_probe_response_texts`. Review-Fixes: untrusted Feldnamen/Werte aus Validator-Reasons entfernt, `_safe_invalid_reason` Defense-in-Depth, Python-3.9-Fractional-Timestamp-Normalisierung (`.5Z`/`.123+02:00`); `tests/test_status_probe_schema.py` + Capability: 401 passed (rc=0).
+- [x] Step 5: Commit `feat(status): add read-only probe validators and sanitization (#1720)`.
 
 ### Task task-9: `status_probe` Merge und Render (`merge_probe_results`, `render_merged_status`)
 **Agent:** senior-developer
 **Files:**
-- Modify: `scripts/lib/status_probe.py` — Merge-Semantik, Liveness-Recompute, `render_merged_status`
-- Modify: `tests/test_status_probe_schema.py` — Merge-/Render-/Fehlerpfad-/Trennungs-Pins
+- Modify: `scripts/lib/status_probe.py` — Re-Export von `merge_probe_results`/`render_merged_status` (Fassade, <600 Zeilen)
+- Create: `scripts/lib/status_probe_merge.py` — Merge-Semantik, Liveness-Recompute (`merge_probe_results`, F2/F3/F7)
+- Create: `scripts/lib/status_probe_render.py` — `render_merged_status` (F4)
+- Modify: `scripts/lib/status_view_types.py` — internes, nicht serialisiertes `_terminal_evidence`-Feld auf `StatusSnapshot` (F7)
+- Modify: `scripts/lib/status_view_sources.py` — Python-3.9-taugliche Fractional-Timestamp-Normalisierung (`.5Z`/`.123+02:00`)
+- Modify: `scripts/lib/status_view_collect.py` — Terminal-Evidenz beim Sammeln befüllen
+- Modify: `tests/test_status_probe_schema.py` — Merge-/Render-/Fehlerpfad-/Trennungs-Pins inkl. Guards über alle `status_probe*.py`
 **Interfaces:** IC-9/IC-10, AC-STATUS-31/32/33/35/36/37. **Produces:** `merge_probe_results(snapshot, response_texts, *, project_root, config=None, probe_state=None, now=None) -> MergedStatusSnapshot`; `render_merged_status(merged, *, format="table", detail="normal") -> str`; Merge-Präzedenz `probe > checkpoint > ledger > progress > handoff > viz`, Artefakte füllen Lücken, Konflikt → `SourceGap(probe, deviation)` (Probe-Wert bleibt), `status=="unknown"` liefert keinen Statuswert (leere Zeile → `missing`-Gap, kein Override), `role` optional aus Probe (Artefakt-Rows `role=""`, kein Gap bei leerer Artefakt-Rolle), `progress` `(done,total)` nur im `MergedStatusSnapshot`/`ProbeStatusRow`; **F4:** `progress` erscheint nur in `json` als Row-Feld `{"done":n,"total":m}` (nur bei gesetztem Wert) und in `detail="full"` als `progress=<done>/<total>` pro Row in `table`/`list`/`compact`, `table`/`list`/`compact` behalten IC-2-Spalten/-Kernfelder in `summary`/`normal`; **F3:** gemergte `blocked`-Zeilen ohne nicht-leeren Grund → `blocked_reason=""` + genau `SourceGap(probe, missing, "blocked without reason: <task_ref|agent>")` (Artefaktgrund füllt); **F2:** überlange Felder → `invalid`-Gap (keine Kürzung/kein `deviation`); **F7:** Liveness neu via `status_view.classify_liveness` mit Schwellen aus `status_view.resolve_liveness_thresholds(snapshot.plan_ref, project_root=project_root, config=config)` (gleiche Schwellen/Q5 10/15; kein privater Helper/keine `_PLAN_CLASS_RE`-Duplikation), `terminal_signaled` nur aus Artefakt-Viz-Evidenz; `started_at` bleibt Artefakt; Fehler-Records `timeout|unavailable|invalid` und `probe_state="empty"|"unavailable"` gemäß IC-9 (leere Antworten → `unavailable`-Gap; I2-Text „live probe unavailable: no probe tool declared; artefact-only view"); `sources += ("probe", "ok|empty|unavailable")`; Gaps `timeout|invalid|unavailable|missing|deviation`; deterministische Reihenfolge (bestehende zuerst, neue nach `(agent, task_ref)`); `render_merged_status` in `table|list|compact|json` mit Kopf `Scope`/`Session`/`generated_at`, Quellen, Gaps, JSON nur Allowlist (kein Host-Pfad außer `plan_ref`); keine Writes/Messaging/Netz/Subprozess, keine Provider-Namen, Antworten untrusted data (keine Aktionsausführung). **Consumes:** Task 8, `status_view.classify_liveness`, `status_view.resolve_liveness_thresholds`, `StatusSnapshot`/`SourceGap`.
 **Depends on:** task-8
 **Parallel with:** —
@@ -357,11 +366,12 @@ INDEX-Reihenfolge).
 **PR:** PR-2
 **Review-Findings:** —
 **Verification:** `python3 -m pytest tests/test_status_probe_schema.py --basetemp=/var/tmp/pytest-agent-meta -q` → vor Step 2 rot (fehlende Merge-/Render-Funktionen), nach Step 2 grün; `python3 -m pytest tests/test_status_probe_schema.py -k "merge or render or role or progress or probe_state or timeout or invalid" --basetemp=/var/tmp/pytest-agent-meta -q` → grün
-- [ ] Step 1: **Test zuerst:** Präzedenz/Gap/Fill-Konflikte; `unknown` kein Wert; `role` aus Probe vs. Artefakt-`""` (AC-36); `progress` nur gemergt und nur in `json`/`detail="full"` sichtbar, `summary`/`normal` in `table`/`list`/`compact` ohne `progress` (F4); F3 `blocked` ohne Grund → genau ein `SourceGap(probe, missing)`; F2 Überlänge → `invalid`, keine Kürzung; Liveness-Recompute mit `resolve_liveness_thresholds` (Q5/Override/terminal, F7), kein Regex-Duplikat/privater Helper; `sources.probe` `ok|empty|unavailable` inkl. I2-Gap-Text; Fehler-Records/leere Antworten/`probe_state`-Fälle; Sanitization/Deviation (nur Host-Pfad-/Secret-Redaktion); doppelte Antworten; deterministische Reihenfolge; `render_merged_status` alle Formate/JSON/Gaps/Header; AST-/Import-Guard beider Richtungen/Verbotsliste inkl. `_PLAN_CLASS_RE`-Duplikat-Verbot; keine Provider-Namen. Lauf → rot.
-- [ ] Step 2: Merge und Render in `status_probe.py` implementieren; `resolve_liveness_thresholds` aus `status_view` nutzen; `collect_status` wird **nicht** intern gerufen (Snapshot kommt als Argument); keine Schreib-/Netz-/Subprozess-/Provider-Importe.
-- [ ] Step 3: Tests grün; Ziel-Datei-Exports vollständig (AC-35); `rg`-Guard ohne Treffer.
-- [ ] Step 4: **Live-Verifikation:** `verified: … → …` notieren.
-- [ ] Step 5: Commit `feat(status): merge probe responses into status snapshots (#1720)`.
+- [x] Step 1: **Test zuerst:** Präzedenz/Gap/Fill-Konflikte; `unknown` kein Wert; `role` aus Probe vs. Artefakt-`""` (AC-36); `progress` nur gemergt und nur in `json`/`detail="full"` sichtbar, `summary`/`normal` in `table`/`list`/`compact` ohne `progress` (F4); F3 `blocked` ohne Grund → genau ein `SourceGap(probe, missing)`; F2 Überlänge → `invalid`, keine Kürzung; Liveness-Recompute mit `resolve_liveness_thresholds` (Q5/Override/terminal, F7), kein Regex-Duplikat/privater Helper; `sources.probe` `ok|empty|unavailable` inkl. I2-Gap-Text; Fehler-Records/leere Antworten/`probe_state`-Fälle; Sanitization/Deviation (nur Host-Pfad-/Secret-Redaktion); doppelte Antworten; deterministische Reihenfolge; `render_merged_status` alle Formate/JSON/Gaps/Header; AST-/Import-Guard beider Richtungen/Verbotsliste inkl. `_PLAN_CLASS_RE`-Duplikat-Verbot; keine Provider-Namen. Lauf → rot.
+- [x] Step 2: Merge und Render in `status_probe.py` implementieren; `resolve_liveness_thresholds` aus `status_view` nutzen; `collect_status` wird **nicht** intern gerufen (Snapshot kommt als Argument); keine Schreib-/Netz-/Subprozess-/Provider-Importe.
+- [x] Step 3: Tests grün; Ziel-Datei-Exports vollständig (AC-35); `rg`-Guard ohne Treffer.
+- [x] Step 4: **Live-Verifikation:** `verified: … → …` notieren.
+  verified: `python3 -m pytest tests/test_status_probe_schema.py --basetemp=/var/tmp/pytest-agent-meta -q` → vor Step 2 rot (29 failed, 232 passed; fehlende Merge-/Render-Funktionen), nach Step 2 grün (261 passed, rc=0). Subset `python3 -m pytest tests/test_status_probe_schema.py -k "merge or render or role or progress or probe_state or timeout or invalid" --basetemp=/var/tmp/pytest-agent-meta -q` → 151 passed, 110 deselected, rc=0. `python3 -m pytest tests/test_status_view.py --basetemp=/var/tmp/pytest-agent-meta -q` → 175 passed, rc=0. `wc -l scripts/lib/status_probe*.py` → 464 (`status_probe.py`), 582 (`status_probe_merge.py`), 135 (`status_probe_render.py`), jeweils <600. Review-Fixes: Terminal-Evidenz aus `StatusSnapshot._terminal_evidence` (nicht serialisiert) erhalten, Render-Parity-Test `render_merged_status == render_status`; `tests/test_status_view.py` + `tests/test_agent_status_cli.py` → 317 passed (rc=0). `rg -n "socket|urllib|http|subprocess|write_atomic|mkdir|SendMessage|TaskStop|send_input|close_agent|provider ==|_PLAN_CLASS_RE|collect_status" scripts/lib/status_probe*.py` → 0 Treffer (rc=1); `rg -n "status_probe" scripts/lib/status_view*.py` → 0 Treffer (rc=1). Merge/Render als interne Module `status_probe_merge.py`/`status_probe_render.py` abgespalten und in `status_probe.py` re-exportiert; Guards laufen über alle `status_probe*.py`.
+- [x] Step 5: Commit `feat(status): merge probe responses into status snapshots (#1720)`.
 
 ### Task task-10: Capability `worker_status_probe_tools` — YAML-Matrix, Dual-Use-/M4-Invarianten, Hook-Key
 **Agent:** developer
@@ -377,11 +387,12 @@ INDEX-Reihenfolge).
 **PR:** PR-2
 **Review-Findings:** —
 **Verification:** `python3 -m pytest tests/test_status_probe_capability.py --basetemp=/var/tmp/pytest-agent-meta -q` → vor Step 2 rot (Key fehlt/Matrix falsch), nach Step 2 grün; `python3 -m pytest tests/test_provider_agnostic_dispatch.py tests/test_provider_capabilities_gate_status.py --basetemp=/var/tmp/pytest-agent-meta -q` → 0 failed
-- [ ] Step 1: **Test zuerst** in `tests/test_status_probe_capability.py`: YAML lädt, alle 10 Provider haben explizite Liste, Initialmatrix (2 nicht-leer/8 leer), Whitelist, Dual-Use-/Kontroll-Nicht-Query-Verbot (F9), `_CAPABILITY_TOOL_KEYS`, M4 nicht opt-in/nicht overridable/Loader unverändert. Lauf → rot.
-- [ ] Step 2: YAML-Blöcke + Header-Doku + Hook-Key ergänzen (keine Code-Änderung an `providers.py`); YAML gültig.
-- [ ] Step 3: Tests grün; Nachbarn aus `Verification:` → 0 failed.
-- [ ] Step 4: **Live-Verifikation:** `verified: … → …` notieren.
-- [ ] Step 5: Commit `feat(capability): declare worker status probe tools (#1720)`.
+- [x] Step 1: **Test zuerst** in `tests/test_status_probe_capability.py`: YAML lädt, alle 10 Provider haben explizite Liste, Initialmatrix (2 nicht-leer/8 leer), Whitelist, Dual-Use-/Kontroll-Nicht-Query-Verbot (F9), `_CAPABILITY_TOOL_KEYS`, M4 nicht opt-in/nicht overridable/Loader unverändert. Lauf → rot.
+- [x] Step 2: YAML-Blöcke + Header-Doku + Hook-Key ergänzen (keine Code-Änderung an `providers.py`); YAML gültig.
+- [x] Step 3: Tests grün; Nachbarn aus `Verification:` → 0 failed.
+- [x] Step 4: **Live-Verifikation:** `verified: … → …` notieren.
+  verified: `python3 -m pytest tests/test_status_probe_capability.py --basetemp=/var/tmp/pytest-agent-meta -q` → vor Step 2 rot (35 failed, 33 passed: Key fehlt in allen Provider-Blöcken, `_CAPABILITY_TOOL_KEYS` ohne Key, M4-Assertions), nach Step 2 grün (68 passed, rc=0). Nachbarn `python3 -m pytest tests/test_provider_agnostic_dispatch.py tests/test_provider_capabilities_gate_status.py tests/test_topology_capability_invariant.py tests/test_capability_project_overlay.py --basetemp=/var/tmp/pytest-agent-meta -q` → 151 passed, 0 failed. `python3 -m pytest tests/test_hook_known_tool_names_consistency.py --basetemp=/var/tmp/pytest-agent-meta -q` → 14 passed. YAML-Parse: 10/10 Provider mit `worker_status_probe_tools` explizit, Claude `["SendMessage"]`, Gemini `["send_message"]`, übrige 8 `[]`. Header-Doku analog `worker_control_tools` ergänzt (Dual-Use M1, Kontroll-/Nicht-Query-Verbot F9, M4-Opt-in-Grenze, `surface_verified_state.commands: UNVERIFIED`-Vorbehalt); `providers.py` unverändert.
+- [x] Step 5: Commit `feat(capability): declare worker status probe tools (#1720)`.
 
 ### Task task-11: Command-Rendering-Infrastruktur — `STATUS_PROBE_*`, Overlay, `allowed-tools`, Direktive
 **Agent:** senior-developer
@@ -400,11 +411,12 @@ INDEX-Reihenfolge).
 **PR:** PR-2
 **Review-Findings:** —
 **Verification:** `python3 -m pytest tests/test_status_probe_capability.py tests/test_provider_agnostic_dispatch.py tests/test_commands_format_dispatch.py --basetemp=/var/tmp/pytest-agent-meta -q` → vor Step 2 rot (Helper/Registrierung fehlen), nach Step 2 grün (0 failed)
-- [ ] Step 1: **Test zuerst** in `tests/test_status_probe_capability.py`: `resolve_command_probe_vars` für leer/None/Nicht-Liste/Liste mit Leerstrings → `false`/`""`; `render_status_probe_tools`; `STATUS_PROBE_ENABLED` false-default/Whitelist; `_BUILTIN_VARS`/Standalone; Direktive parsen/strippen (bool vs. malformed); Overlay nur in Command-Schicht; `_apply_status_probe_allowed_tools` (Claude-Liste, TOML no-op, ohne Direktive no-op); `check_command_frontmatter` Bool-Fehler; 26 Bestands-Commands byte-identisch mit/ohne neue Variablen; `sync_pipeline.py`/`config.py` unberührt; keine Provider-Namen in Logik. Lauf → rot.
-- [ ] Step 2: Änderungen in `variables.py`, `commands.py`, `placeholders.py`, `consistency/commands.py`, `standalone.py` umsetzen (keine Provider-Equality, keine Conditional-Syntax-Änderung).
-- [ ] Step 3: Tests + Nachbarn aus `Verification:` → grün; Platzhalter-Guards ohne Marker-Leak.
-- [ ] Step 4: **Live-Verifikation:** `verified: … → …` notieren.
-- [ ] Step 5: Commit `feat(commands): add capability-gated probe rendering (#1720)`.
+- [x] Step 1: **Test zuerst** in `tests/test_status_probe_capability.py`: `resolve_command_probe_vars` für leer/None/Nicht-Liste/Liste mit Leerstrings → `false`/`""`; `render_status_probe_tools`; `STATUS_PROBE_ENABLED` false-default/Whitelist; `_BUILTIN_VARS`/Standalone; Direktive parsen/strippen (bool vs. malformed); Overlay nur in Command-Schicht; `_apply_status_probe_allowed_tools` (Claude-Liste, TOML no-op, ohne Direktive no-op); `check_command_frontmatter` Bool-Fehler; 26 Bestands-Commands byte-identisch mit/ohne neue Variablen; `sync_pipeline.py`/`config.py` unberührt; keine Provider-Namen in Logik. Lauf → rot.
+- [x] Step 2: Änderungen in `variables.py`, `commands.py`, `placeholders.py`, `consistency/commands.py`, `standalone.py` umsetzen (keine Provider-Equality, keine Conditional-Syntax-Änderung).
+- [x] Step 3: Tests + Nachbarn aus `Verification:` → grün; Platzhalter-Guards ohne Marker-Leak.
+- [x] Step 4: **Live-Verifikation:** `verified: … → …` notieren.
+  verified: `python3 -m pytest tests/test_status_probe_capability.py --basetemp=/var/tmp/pytest-agent-meta -q` → vor Step 2 rot (46 failed, 70 passed: Helper/Registrierung/Direktive/Overlay/Check fehlen), nach Step 2 grün (116 passed, rc=0). Nachbarn `python3 -m pytest tests/test_status_probe_capability.py tests/test_provider_agnostic_dispatch.py tests/test_commands_format_dispatch.py --basetemp=/var/tmp/pytest-agent-meta -q` → 225 passed, 0 failed. `python3 -m pytest tests/test_status_probe_schema.py tests/test_status_view.py --basetemp=/var/tmp/pytest-agent-meta -q` → 436 passed, 0 failed. Zusatz-Regression `python3 -m pytest tests/test_commands_requires_roles.py tests/test_placeholder_grace_and_derivation.py tests/test_template_integrity_checks.py tests/test_opencode_command_mechanics.py --basetemp=/var/tmp/pytest-agent-meta -q` → 99 passed, 0 failed. `rg -n "provider ==" scripts/lib/variables.py scripts/lib/commands.py scripts/lib/consistency/commands.py scripts/lib/standalone.py` → 0 Treffer; `rg -n "STATUS_PROBE" scripts/lib/sync_pipeline.py scripts/lib/config.py` → 0 Treffer. 26 Bestands-Commands über alle 7 Command-Provider byte-identisch zum Legacy-Pfad; `sync_commands_for_provider`-Signatur unverändert; `_apply_status_probe_allowed_tools` erwartet `status_probe: true` noch im Content (Direktive wird nach Transform/Overlay vor dem Schreiben entfernt; TOML-transform entfernt Frontmatter selbst).
+- [x] Step 5: Commit `feat(commands): add capability-gated probe rendering (#1720)`.
 
 ### Task task-12: CLI-Modus `--status-probe-merge` — Flags, Validator, `_STDOUT_CLEAN_MODES`, `allow_setup=False`, Exit-Codes
 **Agent:** senior-developer

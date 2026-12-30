@@ -60,6 +60,10 @@ def check_command_frontmatter(path: Path, content: str, agent_meta_root: Path) -
     # present it must be a list of roles defined in config/role-defaults.yaml.
     findings.extend(_check_requires_roles(content, rel, agent_meta_root))
 
+    # status_probe (SPEC-status-command Rev. 7, IC-8): optional generator
+    # directive; when present it must be a boolean.
+    findings.extend(_check_status_probe(content, rel))
+
     # argument-hint: recommended
     if "argument-hint" not in fm:
         findings.append(Finding(
@@ -107,6 +111,25 @@ def _check_requires_roles(content: str, rel: str, agent_meta_root: Path) -> list
         f"'requires_roles' names roles not defined in config/role-defaults.yaml: {unknown}",
         "Fix the role names or remove them from requires_roles.",
     )]
+
+
+def _check_status_probe(content: str, rel: str) -> list[Finding]:
+    """``commands.status-probe-not-bool`` for a malformed ``status_probe``.
+
+    Parses with the generator's own ``command_requests_status_probe`` so check
+    and sync agree on what is a non-boolean value.
+    """
+    from ..commands import command_requests_status_probe
+    from ..io import SyncError
+
+    try:
+        command_requests_status_probe(content)
+    except SyncError as exc:
+        return [Finding(
+            Severity.ERROR, "commands.status-probe-not-bool", rel, str(exc),
+            "Use: status_probe: true",
+        )]
+    return []
 
 
 # ── helpers ───────────────────────────────────────────────────────────────────

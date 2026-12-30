@@ -70,6 +70,57 @@ def _strip_requires_roles(content: str) -> str:
     return _REQUIRES_ROLES_ENTRY_RE.sub("", fm_block, count=1) + body
 
 
+# IC-8 (SPEC-status-command Rev. 7): generator directive in a command source's
+# frontmatter. Never rendered into the provider command.
+STATUS_PROBE_KEY = "status_probe"
+# The key line (scalar value) in frontmatter. Only this entry is parsed, so a
+# command whose remaining frontmatter is not strict YAML (external commands)
+# never aborts the sync.
+_STATUS_PROBE_ENTRY_RE = re.compile(r"^status_probe:[^\n]*\n?", re.MULTILINE)
+# Frontmatter ``allowed-tools`` entry: flow list on the key line or a block list
+# of indented ``- item`` lines.
+_ALLOWED_TOOLS_ENTRY_RE = re.compile(
+    r"^allowed-tools:[^\n]*(?:\n[ \t]+-[^\n]*)*", re.MULTILINE)
+
+
+def _status_probe_entry(fm_block: str):
+    """The ``status_probe`` entry (match object) of a frontmatter block, or ``None``."""
+    if STATUS_PROBE_KEY not in fm_block:
+        return None
+    return _STATUS_PROBE_ENTRY_RE.search(_fm_inner(fm_block) + "\n")
+
+
+def command_requests_status_probe(content: str) -> bool:
+    """Whether a command source requests the status probe (``status_probe``).
+
+    Absent resolves to ``False``. Raises ``SyncError`` for a present but
+    malformed value (not a boolean), so a typo never silently generates or
+    drops a command (mirrors ``command_required_roles``).
+    """
+    import yaml
+
+    fm_block, _ = _split_frontmatter(content)
+    entry = _status_probe_entry(fm_block) if fm_block else None
+    if entry is None:
+        return False
+    try:
+        value = (yaml_safe_load(entry.group(0)) or {}).get(STATUS_PROBE_KEY)
+    except yaml.YAMLError as exc:
+        raise SyncError(f"commands: unreadable '{STATUS_PROBE_KEY}' ({exc})") from exc
+    if not isinstance(value, bool):
+        raise SyncError(
+            f"commands: '{STATUS_PROBE_KEY}' must be a boolean, got {value!r}")
+    return value
+
+
+def _strip_status_probe_directive(content: str) -> str:
+    """Remove the ``status_probe`` entry from a command source."""
+    fm_block, body = _split_frontmatter(content)
+    if not fm_block or _status_probe_entry(fm_block) is None:
+        return content
+    return _STATUS_PROBE_ENTRY_RE.sub("", fm_block, count=1) + body
+
+
 def collect_command_sources(agent_meta_root: Path, platforms: list[str]) -> list[tuple[Path, str]]:
     """Collect command files from 0-external, 1-generic and 2-platform layers.
 
@@ -296,6 +347,82 @@ def _apply_command_capability_fields(
     return content
 
 
+def _declared_status_probe_tools(capabilities: dict) -> list[str]:
+    """Declared ``worker_status_probe_tools`` names (fail-safe, ordered)."""
+    raw = (
+        capabilities.get("worker_status_probe_tools")
+        if isinstance(capabilities, dict) else None
+    )
+    if not isinstance(raw, list):
+        return []
+    return [t for t in raw if isinstance(t, str) and t.strip()]
+
+
+def _frontmatter_allowed_tools(fm_block: str):
+    """The frontmatter ``allowed-tools`` list, or ``None`` when absent/not a list."""
+    import yaml
+
+    match = _ALLOWED_TOOLS_ENTRY_RE.search(fm_block)
+    if match is None:
+        return None
+    try:
+        parsed = yaml_safe_load(match.group(0) + "\n")
+    except yaml.YAMLError:
+        return None
+    value = parsed.get("allowed-tools") if isinstance(parsed, dict) else None
+    if not isinstance(value, list):
+        return None
+    return list(value)
+
+
+def _apply_status_probe_allowed_tools(
+    content: str, capabilities: dict, log: SyncLog, provider: str,
+) -> str:
+    """Add declared probe tools to the command's ``allowed-tools`` (IC-8).
+
+    Active only for a command that requests the probe (``status_probe: true``)
+    and a non-empty ``worker_status_probe_tools`` capability. Declared names
+    are merged deduplicated/order-preserving and written as a JSON array line.
+    Missing frontmatter/allowed-tools list warns and leaves the content
+    unchanged; TOML commands (frontmatter already transformed away) and
+    commands without the directive are a no-op.
+    """
+    if not command_requests_status_probe(content):
+        return content
+    tools = _declared_status_probe_tools(capabilities)
+    if not tools:
+        return content
+    fm_block, _ = _split_frontmatter(content)
+    if not fm_block:
+        log.warning(
+            f"{provider}: command has no frontmatter block -- "
+            "status_probe allowed-tools not applied"
+        )
+        return content
+    allowed = _frontmatter_allowed_tools(fm_block)
+    if allowed is None:
+        log.warning(
+            f"{provider}: command frontmatter has no 'allowed-tools' list -- "
+            "status_probe tools not applied"
+        )
+        return content
+    merged = list(allowed)
+    for tool in tools:
+        if tool not in merged:
+            merged.append(tool)
+    if merged == list(allowed):
+        return content
+    match = _ALLOWED_TOOLS_ENTRY_RE.search(fm_block)
+    if match is None:
+        return content
+    import json
+
+    line = "allowed-tools: " + json.dumps(merged, ensure_ascii=False)
+    new_fm = fm_block[:match.start()] + line + fm_block[match.end():]
+    _, body = _split_frontmatter(content)
+    return new_fm + body
+
+
 def _is_readable_text(path: Path) -> bool:
     try:
         path.read_text(encoding="utf-8")
@@ -341,7 +468,7 @@ def sync_commands_for_provider(
     """
     from .active_set import compute_active_set
     from .config import substitute
-    from .variables import strip_inactive_conditional_blocks
+    from .variables import resolve_command_probe_vars, strip_inactive_conditional_blocks
     from .providers import load_provider_capabilities, provider_commands_supported
 
     pc = (provider_config or {}).get(provider, {})
@@ -419,11 +546,14 @@ def sync_commands_for_provider(
             log.skip(str(target_path.relative_to(project_root)),
                      f"requires inactive role(s): {missing}")
             continue
+        probe_requested = command_requests_status_probe(content)
         content = _strip_requires_roles(content)
 
         if variables is not None:
-            content = substitute(content, variables, rel_source, log)
-            content = strip_inactive_conditional_blocks(content, variables, log=log)
+            command_vars = dict(variables)
+            command_vars.update(resolve_command_probe_vars(capabilities))
+            content = substitute(content, command_vars, rel_source, log)
+            content = strip_inactive_conditional_blocks(content, command_vars, log=log)
 
         content = transform(content, stem)
         # Issue #1534: opt-in command frontmatter mechanics (subagent,
@@ -432,6 +562,11 @@ def sync_commands_for_provider(
         content = _apply_command_capability_fields(
             content, stem, provider, capabilities, config, log,
         )
+        if probe_requested:
+            content = _apply_status_probe_allowed_tools(
+                content, capabilities, log, provider,
+            )
+        content = _strip_status_probe_directive(content)
 
         rel_out = str(target_path.relative_to(project_root))
         # Issue #1351: a same-named file the commands managed index does not

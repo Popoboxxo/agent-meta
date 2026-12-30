@@ -85,6 +85,10 @@ _BUILTIN_VARS: frozenset[str] = frozenset({
     # IC-2/IC-3): emitted by config.build_variables / agent_sync; register both
     # so the gate and its {{WORKER_CONTROL_TOOLS}} placeholder resolve.
     "WORKER_CONTROL_ENABLED", "WORKER_CONTROL_TOOLS",
+    # Status-command probe gate + tool list (SPEC-status-command Rev. 7,
+    # IC-8): resolved per provider in the command layer, not by build_variables.
+    # Register both so the gate and its {{STATUS_PROBE_TOOLS}} placeholder resolve.
+    "STATUS_PROBE_ENABLED", "STATUS_PROBE_TOOLS",
     "ORCHESTRATOR_ENABLED", "ORCHESTRATOR_STRICT", "DIRECT_DISPATCH_ENABLED", "DIRECT_DISPATCH_SECTION", "ORCHESTRATOR_OUTCOME_CACHING",
     # Delegation-first orchestrator mode (default true): emitted by
     # config._build_orch_variables from orchestrator.delegation-first and held

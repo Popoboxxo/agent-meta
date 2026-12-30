@@ -1,0 +1,165 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Agent Status Response v1",
+  "description": "Status reply to a status-query-v1 request (protocol status-response-v1, Issue #1720 IC-9). Exactly one compact JSON object; no codefence. Either a status branch (status required, no error) or an error branch (error set, all response data fields forbidden) — exactly one branch applies. Never contains secrets or absolute host paths; all strings are length-bounded (maxLength matches PROBE_TEXT_LIMITS; overlong values are rejected, never truncated).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "protocol",
+    "request_id",
+    "agent"
+  ],
+  "properties": {
+    "protocol": {
+      "type": "string",
+      "const": "status-response-v1",
+      "description": "Protocol constant of the status response."
+    },
+    "request_id": {
+      "type": "string",
+      "pattern": "^SQ-[A-Za-z0-9-]{6,48}$",
+      "description": "Correlating query identifier from the status-query-v1 request."
+    },
+    "agent": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "Agent/role name answering the probe (1..64 characters)."
+    },
+    "error": {
+      "type": "string",
+      "enum": [
+        "timeout",
+        "invalid",
+        "unavailable"
+      ],
+      "description": "Requester-side error record kind; when set, every response data field is forbidden."
+    },
+    "role": {
+      "type": "string",
+      "maxLength": 64,
+      "description": "Optional role name reported by the probe (max 64 characters)."
+    },
+    "task_ref": {
+      "type": "string",
+      "maxLength": 128,
+      "description": "Optional task reference (<plan_id>#<task_id>, max 128 characters)."
+    },
+    "task": {
+      "type": "string",
+      "maxLength": 300,
+      "description": "Optional task title/description (max 300 characters)."
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "pending",
+        "running",
+        "blocked",
+        "done",
+        "failed",
+        "unknown"
+      ],
+      "description": "Task status (lib.progress.STATUSES plus unknown); required unless error is set."
+    },
+    "progress": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "done",
+        "total"
+      ],
+      "properties": {
+        "done": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Completed units (non-negative)."
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Total units (non-negative); semantically done must not exceed total (validated by the runtime validator)."
+        }
+      },
+      "description": "Optional progress counter; semantically done <= total (draft-07 cannot express the comparison, the runtime validator enforces it)."
+    },
+    "last_activity": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Optional last activity timestamp; ISO-8601 with timezone (naive timestamps are invalid)."
+    },
+    "blocked_reason": {
+      "type": "string",
+      "maxLength": 300,
+      "description": "Optional reason when status is blocked (max 300 characters)."
+    },
+    "result": {
+      "type": "string",
+      "maxLength": 500,
+      "description": "Optional short result/next-step text (max 500 characters)."
+    }
+  },
+  "oneOf": [
+    {
+      "description": "Error branch: error set, no response data fields.",
+      "required": [
+        "error"
+      ],
+      "not": {
+        "anyOf": [
+          {
+            "required": [
+              "role"
+            ]
+          },
+          {
+            "required": [
+              "task_ref"
+            ]
+          },
+          {
+            "required": [
+              "task"
+            ]
+          },
+          {
+            "required": [
+              "status"
+            ]
+          },
+          {
+            "required": [
+              "progress"
+            ]
+          },
+          {
+            "required": [
+              "last_activity"
+            ]
+          },
+          {
+            "required": [
+              "blocked_reason"
+            ]
+          },
+          {
+            "required": [
+              "result"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "description": "Status branch: status required, error absent.",
+      "required": [
+        "status"
+      ],
+      "not": {
+        "required": [
+          "error"
+        ]
+      }
+    }
+  ]
+}
