@@ -1277,6 +1277,7 @@ _AC26_ALLOWED_NEW_PROPERTY_PREFIXES = (
     "agent-prompts",  # #1765: top-level project config keys declared in schema (standalone config schema wave)
     "tier-presets",  # #1765: top-level project config keys declared in schema (standalone config schema wave)
     "environments",  # #1765: top-level project config keys declared in schema (standalone config schema wave)
+    "context_file.soft_cap_override",  # #1755: project-side soft-cap override/waiver is a standalone context-cap config wave, not the topology gate
 )
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))

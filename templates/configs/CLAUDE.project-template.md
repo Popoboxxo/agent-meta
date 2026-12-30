@@ -5,10 +5,9 @@
 >
 > Generiert von agent-meta v{{AGENT_META_VERSION}} — `{{AGENT_META_DATE}}`
 >
-> **Längenempfehlung:** ≤ 200 Zeilen (Soft-Cap; `context_file.max_lines`, Default 200).
-> Über 200 Zeilen → Detailwissen in eigene Doku-Dateien (z.B. ARCHITECTURE.md, API.md)
-> auslagern und manuell verlinken. Ein bewusst höheres Limit kann das Projekt über
-> `context_file.max_lines` oder `context_file.soft_cap_override` (mit Grund) dokumentieren.
+> **Längenempfehlung:** ≤ 200 Zeilen; darüber Detailwissen in eigene Doku-Dateien
+> (z.B. ARCHITECTURE.md, API.md) auslagern. Höheres Limit per `context_file.max_lines`
+> oder `context_file.soft_cap_override` (mit Grund).
 > Agent-spezifisches Wissen → `.claude/3-project/<rolle>-ext.md` (Extension).
 >
 > **CLAUDE.md Hierarchie (Claude Code lädt in dieser Reihenfolge):**
