@@ -507,7 +507,8 @@ variables:
     - Typ-Annotationen verwenden
     - Ausführliche Docstrings
   EXTRA_DONTS: ""
-  CODE_QUALITY_RULES: ""
+  # DEPRECATED (#1766): CODE_QUALITY_RULES has no template consumer.
+  # Put quality rules into CODE_CONVENTIONS or EXTRA_DONTS instead.
   REQ_CATEGORIES: ""
 
   # --- Snippet-Pfade (optional) ---

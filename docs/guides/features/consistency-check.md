@@ -137,11 +137,21 @@ Starte agent-meta-manager und sage:
 |---|---|---|---|
 | `placeholders.typo` | ERROR | Bekannter Tippfehler in `{{VAR}}` (z.B. `DOCS_LANGAUGE`) | Runner |
 | `placeholders.unknown` | WARNING | `{{VAR}}` ist kein bekannter Built-in-Platzhalter | Runner |
+| `placeholders.unreferenced` | WARNING | In `project.yaml variables:` gesetzte Variable wird von keinem Template/Hook und keinem Runtime-Reader gelesen — setzen ist wirkungslos | Runner / `--validate` |
+| `placeholders.unreferenced-registry` | ERROR | Eintrag in `_UNREFERENCED_STD_VARS` ist kein Built-in oder hat inzwischen einen Konsumenten | Runner |
 
 > **Hinweis:** `placeholders.unknown` ist eine Warnung, kein Fehler — Projekte können
 > eigene Variablen in `project.yaml variables:` definieren. Nur echte Typos sind ERRORs.
+> `placeholders.unreferenced` ist ebenfalls nur eine Warnung und nennt Schlüssel sowie
+> Wertlänge (nie den Wert); die Behebung ist Entfernen aus `project.yaml` oder ein
+> Template-Konsument.
 
 Alle bekannten Built-in-Variablen: `scripts/lib/consistency/placeholders.py` → `_BUILTIN_VARS`.
+Als **deprecated/unreferenziert** markiert (Issue #1766, kein Template-Konsument) sind dort:
+`APP_URL`, `APP_USER`, `APT_PACKAGES`, `BASE_IMAGE`, `BINARY_NAME`, `BINARY_URL`,
+`CODE_QUALITY_RULES`, `DEFAULT_TEST_COMMAND`, `E2E_ENV_VARS`, `E2E_TEST_COMMAND`,
+`INSTALL_COMMAND`, `LOCKFILE`, `PORT`, `SMOKE_TEST_COMMAND`, `STARTUP_CREDENTIALS`,
+`TEST_APT_PACKAGES`, `TEST_BASE_IMAGE`, `TEST_BINARY_INSTALL`, `VOLUME_NAME`.
 
 ### Command-Checks (`lib/consistency/commands.py`)
 

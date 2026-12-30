@@ -387,10 +387,14 @@ Verfügbare Platzhalter:
 | `{{ARCHITECTURE}}` | developer | Verzeichnisstruktur |
 | `{{DEV_COMMANDS}}` | developer, orchestrator | Build/Run |
 | `{{EXTRA_DONTS}}` | developer | Zusätzliche Verbote |
-| `{{CODE_QUALITY_RULES}}` | validator | Linting-Regeln |
 | `{{REQ_CATEGORIES}}` | requirements | Anforderungs-Kategorien |
 | `{{TEST_COMMANDS}}` | tester | Test-Runner |
 | `{{BUILD_COMMANDS}}` | release | Build-Schritte |
+
+> **Nicht mehr verwenden:** `CODE_QUALITY_RULES` ist seit Issue #1766 als
+> deprecated/unreferenziert markiert (kein Template rendert es; `--validate`
+> warnt als `placeholders.unreferenced`). Linting-Regeln gehören in
+> `CODE_CONVENTIONS` oder `EXTRA_DONTS`.
 
 ### Strukturiertes Projektwissen → Extension
 
