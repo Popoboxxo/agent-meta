@@ -442,6 +442,18 @@ conventions:
   ci:
     workflow_naming:
       enabled: true
+# Dogfooding (#1749): this repo uses the framework default issue-label
+# taxonomy (type/* single, priority/p0-p3). The explicit section documents the
+# contract for the `sync.py --labels --check` CI gate without overriding any
+# framework default; `sync.prune: false` keeps label deletion manual.
+issue-conventions:
+  enabled: true
+  preset: default
+  adapter: inherit
+  create:
+    on-missing-label: warn-and-omit
+  sync:
+    prune: false
 repo_containment:
   enabled: true
   # Issue #1415 (ADR 0006; amended #1593): harness scratchpad +

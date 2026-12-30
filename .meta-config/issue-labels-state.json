@@ -1,0 +1,10 @@
+{
+  "adapters": {
+    "github": {
+      "Popoboxxo/agent-meta": {
+        "labels": {}
+      }
+    }
+  },
+  "version": 1
+}
