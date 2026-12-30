@@ -176,17 +176,22 @@ def _plugin_roles_by_addressability(
     return sorted(names)
 
 
-def _plugin_agent_allowlist(agent_meta_root: Path) -> List[str]:
-    """Return the delegated role names baked into the artifact allowlist.
+def _plugin_agent_allowlist(
+    agent_meta_root: Path,
+    active_roles: Optional[Iterable[str]] = None,
+) -> List[str]:
+    """Return the delegated role names of this project baked into the artifact.
 
     The allowlist is the framework's registered role inventory
-    (``config/role-defaults.yaml``) minus every role whose
+    (``config/role-defaults.yaml``) intersected with *active_roles* (the
+    project's active roles from the per-sync ActiveSet), minus every role whose
     ``routing.addressability`` is ``"excluded"``: an excluded role is an entry
     point, not a delegated role, so allowlisting it would exempt the Main Chat
-    from the enforce path. Provider-agnostic and fail-closed: a missing or
-    malformed registry yields ``[]``, and a role entry with missing or
-    malformed routing data is treated as NOT delegated (excluded) rather than
-    allowlisted. Never raises.
+    from the enforce path. When *active_roles* is ``None`` the full delegated
+    framework inventory is returned (direct helper use without project scope).
+    Provider-agnostic and fail-closed: a missing or malformed registry yields
+    ``[]``, and a role entry with missing or malformed routing data is treated
+    as NOT delegated (excluded) rather than allowlisted. Never raises.
     """
     excluded = set(_plugin_roles_by_addressability(agent_meta_root, "excluded"))
     data = load_yaml_file(
@@ -197,6 +202,14 @@ def _plugin_agent_allowlist(agent_meta_root: Path) -> List[str]:
     roles = data.get("roles") if isinstance(data, dict) else None
     if not isinstance(roles, dict):
         return []
+    active: Optional[Set[str]]
+    if active_roles is None:
+        active = None
+    else:
+        try:
+            active = {str(role) for role in active_roles}
+        except TypeError:
+            active = set()
     allowed: List[str] = []
     for name, entry in roles.items():
         routing = entry.get("routing") if isinstance(entry, dict) else None
@@ -204,6 +217,8 @@ def _plugin_agent_allowlist(agent_meta_root: Path) -> List[str]:
             # No usable routing data -> cannot prove it is delegated: exclude.
             continue
         if str(name) in excluded:
+            continue
+        if active is not None and str(name) not in active:
             continue
         allowed.append(str(name))
     return sorted(allowed)
@@ -388,6 +403,24 @@ def _scoped_capabilities(capabilities: Optional[dict], provider: str) -> dict:
     return capabilities
 
 
+def _active_role_names(active_set) -> Optional[Set[str]]:
+    """Return the role names of an ActiveSet (or a plain role iterable).
+
+    ``None`` means no active-set information was supplied. A plain iterable is
+    accepted like in ``topology.resolve_topology``, so tests can pass a
+    ``frozenset`` without building a full ActiveSet.
+    """
+    if active_set is None:
+        return None
+    roles = getattr(active_set, "roles", active_set)
+    if isinstance(roles, (str, bytes)):
+        return set()
+    try:
+        return {str(role) for role in roles}
+    except TypeError:
+        return set()
+
+
 def sync_runtime_gate_plugins(
     agent_meta_root: Path,
     project_root: Path,
@@ -397,6 +430,7 @@ def sync_runtime_gate_plugins(
     provider: str,
     provider_config: Optional[dict] = None,
     provider_capabilities: Optional[dict] = None,
+    active_set=None,
 ) -> None:
     """Deploy the provider-native gate artifact, capability-gated (IC-08).
 
@@ -420,6 +454,10 @@ def sync_runtime_gate_plugins(
     record). Its ``opencode-plugin-hook-*`` flags opt the generated v2 plugin
     into extra observe-only hook registrations (issue #1534); with none set the
     artifact is byte-identical to the pre-#1534 render.
+
+    ``active_set`` scopes the baked ``AGENT_ALLOWLIST`` to the project's active
+    roles (issue #1717). Without one the ActiveSet is computed from *config*
+    and *project_root*; failures fail closed to an empty allowlist.
     """
     pc = (provider_config or {}).get(provider, {}) if isinstance(provider_config, dict) else {}
     if not isinstance(pc, dict):
@@ -480,10 +518,26 @@ def sync_runtime_gate_plugins(
                         "config/role-defaults.yaml; orchestrator route guard "
                         "fails open for all subagent spawns"
                     )
+                active_roles = _active_role_names(active_set)
+                if active_roles is None:
+                    from .active_set import compute_active_set
+                    try:
+                        active_roles = _active_role_names(compute_active_set(
+                            config if isinstance(config, dict) else {},
+                            agent_meta_root,
+                            project_root,
+                            warn_sink=[],
+                        ))
+                    except Exception as exc:  # noqa: BLE001 - fail closed
+                        log.warning(
+                            "runtime-gate plugin: active-set resolution failed "
+                            f"({exc}); AGENT_ALLOWLIST is empty"
+                        )
+                        active_roles = set()
                 content = _render_plugin_template(
                     template_path.read_text(encoding="utf-8"),
                     _baked_plugin_mode(),
-                    _plugin_agent_allowlist(agent_meta_root),
+                    _plugin_agent_allowlist(agent_meta_root, active_roles),
                     optional_hooks=_scoped_capabilities(
                         provider_capabilities, provider,
                     ),

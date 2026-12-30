@@ -9,7 +9,7 @@
 // Sync-time-baked constants (no runtime config lookups; shared generator):
 //   MODE             — "enforce" (shipped since P6 passed 2026-12-16)
 //   STRICT           — true (shipped since P6 passed 2026-12-16)
-//   AGENT_ALLOWLIST  — delegated role names, so a future enforce path never
+//   AGENT_ALLOWLIST  — delegated role names of this project, so a future enforce path never
 //                      treats a dispatched subagent role as the Main Chat
 export const MODE = "{{RUNTIME_GATE_PLUGIN_MODE}}";
 export const STRICT = {{RUNTIME_GATE_PLUGIN_STRICT}};

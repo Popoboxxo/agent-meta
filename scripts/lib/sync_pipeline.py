@@ -2193,6 +2193,7 @@ def _sync_stage_per_provider(
             sync_runtime_gate_plugins(
                 agent_meta_root, project_root, config, log, args.dry_run,
                 provider, provider_config, provider_capabilities=caps,
+                active_set=active_set,
             )
         if provider_runtime_gate_tier(pc, caps) == "permission":
             sync_runtime_gate(

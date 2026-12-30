@@ -407,7 +407,7 @@ def validate_test_repo(test_repo_path: Path, agent_meta_root: Path, config: dict
         if pc.get("has_plugins", False):
             sync_runtime_gate_plugins(
                 agent_meta_root, test_repo_path, config, log, dry_run,
-                provider, provider_config,
+                provider, provider_config, active_set=active_set,
             )
         if provider_runtime_gate_tier(pc, caps) == "permission":
             sync_runtime_gate(
