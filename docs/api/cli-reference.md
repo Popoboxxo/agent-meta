@@ -362,9 +362,10 @@ it aggregates checkpoint, progress, plan-ledger, handoff/recovery and viz
 artifacts into one snapshot and prints it. It never writes files, never calls a
 provider or messaging API, never opens a network connection, never starts a
 subprocess and never executes a live probe. The mode is exclusive with every
-other mode, early/global/modifier flag; only `--config`, `--no-local-config`
-and `--harness` are allowed alongside it (inert companion flags are accepted
-but ignored). The four scope/format flags below are valid only with
+other mode and every early/global/modifier flag. Allowed alongside it are the
+global flags `--config`, `--no-local-config` and `--harness`; inert companion
+flags (e.g. `--write`, `--task`, `--summary`, `--profile`, `--details`) are
+accepted and ignored. The four scope/format flags below are valid only with
 `--agent-status` or `--status-probe-merge`; using any of them without a status
 mode is a usage error (exit 2). `--session` and `--all` are mutually exclusive.
 No probe flags belong to this mode (`--probe-response`/`--probe-state` with
@@ -384,7 +385,7 @@ Exit codes for `--agent-status`:
 | Exit | Meaning |
 |------|---------|
 | 0 | Run completed, including empty/missing/corrupt sources and config findings (fail-soft). Also `agent_status.enabled: false`. |
-| 1 | Runtime error: unsafe `--session` value or a config load error. |
+| 1 | Runtime error: unsafe `--session` value, a config load error, or an invalid harness. |
 | 2 | Usage error: mode/flag conflict, stray scope flag without a status mode, stray probe flag without `--status-probe-merge`, `--session` together with `--all`, or an invalid `--format`/`--detail` choice. |
 | 3 | Framework checkout missing or not a git checkout (`git submodule update --init .agent-meta`). |
 
@@ -402,9 +403,10 @@ and merges both with `status_probe.merge_probe_results` before rendering with
 `render_merged_status`. It never executes a probe, never calls a provider or
 messaging API, never opens a network connection, never starts a subprocess and
 never writes files. The mode is exclusive with `--agent-status` and with every
-other mode, early/global/modifier flag; only `--config`, `--no-local-config`
-and `--harness` plus the probe input flags below are allowed alongside it
-(inert companion flags are accepted but ignored). Handler order (F5): resolve
+other mode and every early/global/modifier flag. Allowed alongside it are the
+global flags `--config`, `--no-local-config` and `--harness` plus the probe
+input flags below; inert companion flags (e.g. `--write`, `--task`, `--summary`,
+`--profile`, `--details`) are accepted and ignored. Handler order (F5): resolve
 config (with `agent_status.enabled: false` stdout stays empty and exit is 0
 **without** any probe file/stdin I/O) → read/validate probe input (unreadable
 file or invalid UTF-8 → exit 1 on stderr, no traceback, before
@@ -440,8 +442,9 @@ reason produce `SourceGap(probe, missing)` (F3); `progress` appears only in
 `json` and `detail=full` (F4). Neither status mode stops, interrupts, closes,
 injects input, wakes, restarts, rescues or reconciles workers/sessions — only the
 query-only/read-only path (#1672). The prompt-side live-probe protocol is
-`status-query-v1` / `status-response-v1` with `response_contract`, one query per
-running target, a 60 s total budget and no retry; merge precedence is
+`status-query-v1` / `status-response-v1` with `response_contract` and
+`reply_within_seconds: 60`, one query per running target, a 60 s total budget
+and no retry; merge precedence is
 `probe > checkpoint > ledger > progress > handoff > viz` and `role` may be
 supplied by a probe response.
 

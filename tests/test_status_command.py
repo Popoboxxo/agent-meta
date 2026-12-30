@@ -528,6 +528,10 @@ DOC_MATRIX_PROVIDERS = (
     "Claude", "Opencode", "Gemini", "Continue", "Copilot",
     "Mammouth", "ZCode", "Codex", "KimiCode", "Hermes",
 )
+# Intentional must-update-on-template-change snapshots (issue #1720, Q2=A):
+# these hashes pin the untouched status-table snippet and orchestrator templates.
+# If a legitimate template/snippet change lands, update these digests together
+# with the scope/rebaseline decision documented in the Q2 section of the howto.
 EXPECTED_STATUS_TABLE_DIGEST = (
     "d6f110dbbf630f4005520a4215c071433c0c4f07d1836ae7cc849bfa75e526b2"
 )
@@ -709,7 +713,10 @@ def test_howto_live_probe_protocol_and_boundaries() -> None:
     assert "keine Probe-Flags" in text or "keine\n  Probe-Flags" in text
     assert "kein Retry" in text.lower() or "kein retry" in lower
     assert "kein polling" in lower and "keine schleife" in lower
-    assert "60" in text
+    assert "reply_within_seconds" in text
+    assert "reply_within_seconds: 60" in text
+    assert "60 Sekunden" in text
+    assert "PROBE_TIME_BUDGET_SECONDS = 60" in text
     assert "Worker ohne Handler" in text
     assert "best-effort" in lower
     assert "timeout" in lower and "invalid" in lower and "unavailable" in lower
@@ -759,6 +766,8 @@ def test_cli_reference_documents_both_status_modes() -> None:
     assert "provider ==" in text
     assert "status-query-v1" in text and "status-response-v1" in text
     assert "response_contract" in text
+    assert "reply_within_seconds" in text
+    assert "60 s total budget" in text
     assert "no retry" in text.lower()
     assert "probe > checkpoint > ledger > progress > handoff > viz" in text
     assert "SourceGap(probe, missing" in text
@@ -801,13 +810,15 @@ def test_q2_proactive_howto_no_push_no_daemon_and_manual_fallback() -> None:
     assert "daemon" in lower and "timer" in lower and "poller" in lower
     assert "on-demand" in lower
     assert "manueller fallback" in lower
-    assert "keine" in lower and "änderung an" in lower
+    assert "keine Änderung an" in text
     assert "orchestrator-templates" in lower
     assert "kein neues agent-rendering" in lower
-    assert "snippets/orchestrator/status-table.md" in text
 
 
 def test_q2_no_template_or_snippet_change() -> None:
+    # Intentional must-update-on-template-change snapshots: the hashes above
+    # pin snippet/template bytes; update them only with a documented scope
+    # and rebaseline decision (see Q2 section of docs/howto/agent-status.md).
     snippet_dir = REPO_ROOT / "snippets" / "orchestrator"
     assert sorted(p.name for p in snippet_dir.glob("*")) == (
         EXPECTED_ORCHESTRATOR_SNIPPET_FILES

@@ -7,7 +7,8 @@
 > **Scope:** Artefaktbasierter Agenten-/Task-Snapshot über Checkpoint, Progress,
 > Plan-Ledger, Handoff/Recovery und Viz; optionale Live-Probe nur im Command-Prompt.
 > **Quellen (Stand 2026-12-30):** `commands/1-generic/status.md`,
-> `scripts/lib/status_view.py` (und `status_view_*.py`), `scripts/lib/status_probe.py`,
+> `scripts/lib/status_view.py` (und `status_view_*.py`), `scripts/lib/status_probe.py`
+> (mit `status_probe_merge.py` und `status_probe_render.py`),
 > `config/provider-capabilities.yaml`, `docs/specs/2026-12-30-status-command-spec.md`.
 
 `{{AGENT_META_REL_PATH}}` ist der relative Pfad zum agent-meta-Submodul (üblich:
@@ -44,10 +45,15 @@ python3 {{AGENT_META_REL_PATH}}scripts/sync.py --agent-status --session <id> --d
 - `--session` und `--all` schließen sich aus (Exit 2).
 - `agent_status.enabled: false` liefert leere stdout-Ausgabe und Exit 0; der Command
   meldet genau das und erfindet keine Daten.
-- Der Command läuft prompt-only (kein Agent-Dispatch, kein `Write`/`Edit`, nur
-  `Bash`/`Read`/`Glob`); die einzige Wirkung ist stdout. Er verbietet
-  `git commit`, `git push`, `git branch`, jeden Schreibzugriff auf `.meta-viz/` und
-  jede Dateiänderung. Optionale Anreicherung (`git status --porcelain`, `git log -1`,
+- Der Command läuft prompt-only (kein Agent-Dispatch). Die Quell-Frontmatter deklariert
+  `allowed-tools: ["Bash", "Read", "Glob"]` (kein `Write`/`Edit`/`Agent`); im
+  Claude-Render kommt das deklarierte Probe-Tool `SendMessage` hinzu
+  (`allowed-tools: ["Bash", "Read", "Glob", "SendMessage"]`, siehe Provider-Matrix), das
+  Gemini-TOML-Command hat kein `allowed-tools`-Feld. Der Artefakt-only-Zweig gibt nur
+  stdout aus; der Probe-Zweig sendet pro laufendem Ziel genau eine
+  `status-query-v1`-Anfrage (keine Zustandsänderung, keine Kontrolle). Der Command
+  verbietet `git commit`, `git push`, `git branch`, jeden Schreibzugriff auf `.meta-viz/`
+  und jede Dateiänderung. Optionale Anreicherung (`git status --porcelain`, `git log -1`,
   `gh pr list`) ist read-only; ist `git`/`gh` nicht verfügbar, wird das als Lücke
   gemeldet statt geschätzt.
 
@@ -62,14 +68,16 @@ Config-Findings/Banner tragen.
 |---|---|
 | `table` | Kopf (Scope, Session, generated_at, Plan ref, Next task, Tasks, Steps), Tabelle mit `Agent`, `Task`, `Status`, `Liveness`, `Last activity`, `Result`, danach Sources und Gaps |
 | `list` | Kopf plus eine Zeile pro Row (`Agent`, `Task`, `Status`, `Liveness`, `Last activity`, Result) |
-| `compact` | Zwei Kopfzeilen, pro Row `<agent> [<status>|<liveness>] <task> (<last_activity>)`, `Sources: …`, `Gaps: …`; für Event-/Batch-Updates geeignet |
+| `compact` | Zwei Kopfzeilen, pro Row `<agent> [<status>|<liveness>] <task> (<last_activity>)`; bei `detail != summary` und nicht-leerem `blocked_reason` optionaler Suffix ` [blocked: <reason>]`; `Sources: …`, `Gaps: …`; für Event-/Batch-Updates geeignet |
 | `json` | `generated_at`, `scope`, `session_id`, `plan_ref`, `next_task`, `tasks`, `steps`, `rows`, `sources`, `gaps` |
 
 Detailgrade: `summary`, `normal` (Default), `full` (`--detail` überschreibt
 `agent_status.detail`):
 
-- `summary`: Result-Zelle wird ausgeblendet (`—`), Gaps nur als Anzahl.
-- `normal`: Result/blocked_reason, Sources und Gaps im Detail.
+- `summary`: Result-Zelle wird in `table` als `—` ausgeblendet; `list`/`compact` lassen
+  Result weg; Gaps nur als Anzahl.
+- `normal`: Result/blocked_reason, Sources und Gaps im Detail; `compact` hängt bei
+  nicht-leerem `blocked_reason` den Suffix ` [blocked: <reason>]` an.
 - `full`: zusätzlich pro Row ein Detailblock mit `role`, `task_ref`, `started_at`,
   `source`, `blocked_reason` und (nur im gemergten Live-Probe-Modell, F4)
   `progress=<done>/<total>`, sofern gesetzt.
@@ -352,8 +360,8 @@ python3 {{AGENT_META_REL_PATH}}scripts/sync.py --agent-status --format compact
 ```
 
 - **Nur Call-/Renderer-Nutzung:** Dokumentiert und getestet wird ausschließlich dieser
-  Aufruf am bestehenden Status-Tabellen-Vertrag. Es gibt **keine** Änderung an
-  `snippets/orchestrator/status-table.md` und **keine** Änderung an
+  Aufruf am bestehenden Status-Tabellen-Vertrag. Es gibt keine Änderung an
+  `snippets/orchestrator/status-table.md` und keine Änderung an
   Orchestrator-Templates (eine Template-Änderung wäre neuer Scope und müsste Scope und
   Rebaseline (24 Keys) explizit revidieren). Kein neues Agent-Rendering.
 - **`cadence`/`interval_seconds` sind advisory:** Die Config-Werte werden nur
