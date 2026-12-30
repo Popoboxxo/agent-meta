@@ -6,6 +6,10 @@
 
 - **`/doc-index` check-and-repair workflow (#1797):** new generic slash command and `doc-index-check.py --fix [--write]` repair mode (missing INDEX rows, stale directory/aggregate counts, stale Stand line; `--fix` is a dry-run unless `--write` is given). New WARNING checks `doc-index.archive-candidate` (terminal plans still directly under `docs/plans/`; archive moves are suggestion-only, no auto-archive) and `doc-index.stale-stand`, plus stale indexed heading count detection.
 
+### Fixed
+
+- **`test-repo.branch` accepted by the project-config schema (#1791):** the closed `test-repo` object now declares the optional `branch` string (backward-compatible contract, empty = default branch), so existing project configs no longer trigger the `Additional properties are not allowed ('branch' was unexpected)` validation warning.
+
 ## [2.0.0-beta.21] - 2026-12-28
 
 ### Added

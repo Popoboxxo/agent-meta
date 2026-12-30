@@ -10,8 +10,13 @@ Validiert die generierten Agenten-Dateien nach einer Implementierung in einem se
 test-repo:
   enabled: true
   path: "../agent-meta-test"          # relativ zum Workspace
+  branch: ""                          # optional, leer = Default-Branch
   env-var: "AGENT_META_TEST_REPO"     # optional: Umgebungsvariable fur Override
 ```
+
+`branch` ist optional und wird aus Kompatibilitätsgründen mit bestehenden
+Projektkonfigurationen akzeptiert; ein leerer Wert bezeichnet den Default-Branch.
+Die Validierung nutzt den vorhandenen Arbeitsbaum des Test-Repositories.
 
 ### Pfad-Auflösung (Prioritätsreihenfolge)
 
