@@ -1,6 +1,8 @@
 # Knowledge Engine — Phase C Design (AdminUI-Integration)
 
-**Status:** Freigegeben (User-Entscheidung: Presets sofort mitnehmen)
+> **Historisch (Phase C, 2026-07-24):** Die Korrekturen unten beschreiben den Stand vor Phase C — die Schema-Felder `sources-dir`, `wiki-dir`, `okf`, `operations`, `migration`, `search` existieren inzwischen in `config/project-config.schema.json` (siehe `knowledge-engine`), und Zeilennummern in `docs/ui/admin-ui.html` sind überholt. Aktuelle Autorität sind das Schema und `docs/concepts/knowledge-engine-concept.md`, nicht dieses Dokument.
+
+**Status:** Historisch (umgesetzt); Entscheidung war: Freigegeben (User-Entscheidung: Presets sofort mitnehmen)
 **Vorgänger:** Phase A (Feature-Flag, Bundle-Scaffolding, gemerged), Phase B (7 `knowledge-*` Agenten + Routing, gemerged auf `main`)
 **Quelle:** `docs/concepts/knowledge-engine-concept.md` §19 (AdminUI Integration) — korrigiert gegenüber tatsächlichem Codebase-Zustand
 
