@@ -1,5 +1,7 @@
 # Provider Abstraction Layer (PAL) — Syntax-Isolation
 
+> **Veraltet (Stand 5 Provider, 3 PAL-Dateien):** Die Provider-Liste und die Registrierungsschritte unten sind historisch. Aktuell zählt und gilt allein die Konfiguration: `config/ai-providers.yaml` plus die drei PAL-Dateien `config/provider-capabilities.yaml`, `config/provider-bootstrap.yaml`, `config/delegation-syntax.yaml` und das Provider-Enum in `config/project-config.schema.json` (vier Registries, siehe `docs/adr/0016-hermes-provider-target.md`). Ein neuer Provider ist nicht rein config-getrieben — Schema-Enum und Tests gehören dazu. Vor Aussagen über Provider die Config-Dateien lesen, nicht dieses Dokument.
+
 > Dieses Dokument beschreibt den Provider Abstraction Layer: wie agent-meta abstrakte Delegations-Platzhalter
 > in Templates verwendet und diese pro Provider in die native Syntax übersetzt — sowie wie Bootstrap-Mechanismen
 > die Agent-Registrierung für verschiedene Provider-Modelle sicherstellen.
