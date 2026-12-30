@@ -26,7 +26,9 @@ presets:
       applies_to_roles: [release]
       versioning:
         scheme: semver
-        tag_format: "v{major}.{minor}.{patch}"
+        # [-{prerelease}] = optional pre-release tail (e.g. v2.0.0-beta.18);
+        # stable tags are v2.0.0. Issue #1750.
+        tag_format: "v{major}.{minor}.{patch}[-{prerelease}]"
         bump_rules:
           - {trigger: "Breaking change", bump: major, example: "Removed commands, incompatible config"}
           - {trigger: "New feature", bump: minor, example: "New commands, new settings"}
@@ -107,7 +109,9 @@ presets:
       applies_to_roles: [release]
       versioning:
         scheme: semver
-        tag_format: "v{major}.{minor}.{patch}"
+        # [-{prerelease}] = optional pre-release tail (e.g. v2.0.0-beta.18);
+        # stable tags are v2.0.0. Issue #1750.
+        tag_format: "v{major}.{minor}.{patch}[-{prerelease}]"
         bump_rules:
           - {trigger: "BREAKING CHANGE footer / '!' nach type", bump: major, example: "feat!: ..."}
           - {trigger: "feat", bump: minor, example: "feat: add X"}

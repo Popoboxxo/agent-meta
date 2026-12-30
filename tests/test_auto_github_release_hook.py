@@ -82,6 +82,39 @@ def test_tag_format_prefix_and_version():
     assert tag_version("2026.09.0", "") == "2026.09.0"
 
 
+def test_tag_format_explicit_optional_prerelease_group():
+    # Issue #1750: [-{prerelease}] is an optional suffix, and the
+    # pre-release segment may itself contain dots (beta.18).
+    rx = tag_format_to_regex("v{major}.{minor}.{patch}[-{prerelease}]")
+    assert rx.match("v2.0.0")
+    assert rx.match("v2.0.0-beta.18")
+    assert rx.match("v2.0.0-rc.1")
+    assert not rx.match("2.0.0-beta.18")
+
+
+def test_default_preset_tag_format_covers_stable_and_prerelease():
+    # Issue #1750: the declared preset contract must express the pre-release
+    # tail actually used (v2.0.0-beta.18), not only v{major}.{minor}.{patch}.
+    sys.path.insert(0, str(_REPO_ROOT / "scripts"))
+    from lib.conventions import load_conventions_presets
+
+    presets = load_conventions_presets(_REPO_ROOT)
+    for name in ("default", "conventional-strict"):
+        tag_format = presets[name]["release"]["versioning"]["tag_format"]
+        assert "[-{prerelease}]" in tag_format, name
+        rx = tag_format_to_regex(tag_format)
+        assert rx.match("v2.0.0-beta.18"), name
+        assert rx.match("v2.0.0"), name
+        spec = {"versioning": {"tag_format": tag_format}, "github_release": {
+            "enabled": True, "title_pattern": "{tag}",
+            "pre_release_suffixes": ["alpha", "beta", "rc"],
+        }}
+        beta = decide("git push origin v2.0.0-beta.18", spec)
+        stable = decide("git push origin v2.0.0", spec)
+        assert beta["prerelease"] is True, name
+        assert stable["prerelease"] is False, name
+
+
 def test_is_prerelease():
     sfx = ["alpha", "beta", "rc"]
     assert is_prerelease("v1.2.3-beta.4", sfx)

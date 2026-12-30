@@ -29,6 +29,9 @@ from pathlib import Path
 # tag_format core does not spell out, so the compiled matcher allows it.
 _PRERELEASE_TAIL = r"(?:[-+][0-9A-Za-z.]+)?"
 _SEGMENT = r"[0-9A-Za-z]+"
+# {prerelease} may carry dot-separated identifiers (beta.18, rc.1).
+_PRERELEASE_SEGMENT = r"[0-9A-Za-z][0-9A-Za-z.]*"
+_PLACEHOLDER_PATTERNS = {"prerelease": _PRERELEASE_SEGMENT}
 # Built-in pre-release markers directly after a version digit, with or without
 # separator: PEP 440 / HACS (v1.3.0b0, v1.3.0rc1) and SemVer (-beta.1, -rc1).
 # Independent of pre_release_suffixes: such a tag must never go out as stable.
@@ -38,16 +41,44 @@ _BUILTIN_PRERELEASE = re.compile(
 )
 
 
+def _compile_tag_format(tag_format: str) -> str:
+    """Regex fragment for a tag_format; ``[...]`` groups are optional.
+
+    ``{prerelease}`` allows dot-separated identifiers (``beta.18``); every
+    other ``{placeholder}`` is one alphanumeric version segment.
+    """
+    out: list[str] = []
+    i = 0
+    while i < len(tag_format):
+        ch = tag_format[i]
+        if ch == "[":
+            end = tag_format.find("]", i + 1)
+            if end != -1:
+                out.append(f"(?:{_compile_tag_format(tag_format[i + 1:end])})?")
+                i = end + 1
+                continue
+        if ch == "{":
+            end = tag_format.find("}", i + 1)
+            if end != -1:
+                name = tag_format[i + 1:end]
+                out.append(_PLACEHOLDER_PATTERNS.get(name, _SEGMENT))
+                i = end + 1
+                continue
+        out.append(re.escape(ch))
+        i += 1
+    return "".join(out)
+
+
 def tag_format_to_regex(tag_format: str) -> re.Pattern:
     """Compile a conventions tag_format into an anchored tag matcher.
 
-    Literal characters are escaped; each ``{placeholder}`` becomes one version
-    segment; an optional pre-release/build tail is always permitted so
-    `v{major}.{minor}.{patch}` matches both `v1.2.3` and `v1.2.3-beta.1`.
+    Literal characters are escaped; ``{placeholder}`` becomes a version
+    segment; ``[...]`` marks an optional group (e.g. ``[-{prerelease}]``);
+    a pre-release/build tail is always permitted so both
+    `v{major}.{minor}.{patch}` and `v{major}.{minor}.{patch}[-{prerelease}]`
+    match `v1.2.3` and `v1.2.3-beta.1`.
     """
-    parts = re.split(r"\{[^}]*\}", tag_format)
-    regex = _SEGMENT.join(re.escape(p) for p in parts)
-    return re.compile(rf"^{regex}{_PRERELEASE_TAIL}$")
+    return re.compile(rf"^{_compile_tag_format(tag_format)}{_PRERELEASE_TAIL}$")
 
 
 def tag_format_prefix(tag_format: str) -> str:

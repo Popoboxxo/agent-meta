@@ -539,11 +539,13 @@ hooks:
 ```
 
 **Verhalten:**
-- **Tag-Erkennung:** `versioning.tag_format` (z. B. `v{major}.{minor}.{patch}`) wird zu einem
-  Regex kompiliert — jedes `{...}` wird ein Versionssegment, literale Zeichen (`v`, `.`) bleiben
-  erhalten, und ein optionaler Pre-Release/Build-Anhang (`-beta.1`, `-rc.2`, `+build.5`) ist
-  erlaubt. So matcht `v{major}.{minor}.{patch}` sowohl `v1.2.3` als auch `v1.2.3-beta.1`, aber
-  nicht `feature-branch`.
+- **Tag-Erkennung:** `versioning.tag_format` (Preset-Default:
+  `v{major}.{minor}.{patch}[-{prerelease}]`) wird zu einem Regex kompiliert — jedes `{...}` wird
+  ein Versionssegment, `[...]` markiert eine optionale Gruppe, `{prerelease}` erlaubt auch
+  punktgetrennte Identifier (`beta.18`), literale Zeichen (`v`, `.`) bleiben erhalten, und ein
+  optionaler Pre-Release/Build-Anhang (`-beta.1`, `-rc.2`, `+build.5`) ist erlaubt. So matcht
+  der Default sowohl `v1.2.3` als auch `v1.2.3-beta.1`, aber nicht `feature-branch`; das alte
+  Format `v{major}.{minor}.{patch}` bleibt rückwärtskompatibel.
 - **Pre-Release-Flag:** Alpha/Beta/RC/Dev-Tags erkennt der Hook immer, in SemVer-Form
   (`v1.2.3-beta.4`, `v1.2.3-rc1`) und in HACS-/PEP-440-Form (`v1.3.0b0`, `v1.3.0rc1`), und ruft
   `gh release create --prerelease` auf. `pre_release_suffixes` ergänzt eigene `-<suffix>`-Formen und
