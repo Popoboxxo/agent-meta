@@ -141,7 +141,7 @@ presets:
       applies_to_roles: [release]
       versioning:
         scheme: semver
-        tag_format: "v{major}.{minor}.{patch}"
+        tag_format: "v{major}.{minor}.{patch}[-{prerelease}]"
         bump_rules:
           - {trigger: "Breaking change", bump: major, example: "Removed commands, incompatible config"}
           - {trigger: "New feature", bump: minor, example: "New commands, new settings"}
