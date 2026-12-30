@@ -21,14 +21,9 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
-try:
-    import yaml  # type: ignore[import]
-except ImportError:  # pragma: no cover - PyYAML is a documented dependency
-    print("PyYAML is required (pip install pyyaml).", file=sys.stderr)
-    sys.exit(1)
-
 from scripts.lib.discovery import iter_role_templates
 from scripts.lib.frontmatter import parse_frontmatter_file
+from scripts.lib.io import load_yaml_file
 
 FRAMEWORK_REF = _REPO_ROOT / "docs" / "guides" / "framework-reference.md"
 INSTANTIATE = _REPO_ROOT / "docs" / "guides" / "setup" / "instantiate-project.md"
@@ -43,7 +38,7 @@ _EXCLUDED_TEMPLATES = frozenset({"provider-expert"})
 
 def _load_role_defaults(root: Path) -> dict:
     path = root / "config" / "role-defaults.yaml"
-    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    data = load_yaml_file(path) or {}
     roles = data.get("roles") if isinstance(data, dict) else None
     return roles if isinstance(roles, dict) else {}
 
