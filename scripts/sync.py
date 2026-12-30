@@ -37,6 +37,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 # Windows consoles often default to cp1252 — the sync report contains UTF-8
@@ -61,6 +62,7 @@ if str(_SCRIPTS_DIR) not in sys.path:
 # _SyncContext, the _handle_* mode handlers and the common tail live in
 # lib/cli_commands.py; sync.py keeps only the CLI shell (parser, dispatch
 # registry, main) and imports the handlers back for _MODE_HANDLERS.
+from lib.checkpoint import validate_session_id
 from lib.checkpoint_record import _handle_checkpoint
 from lib.cli_commands import (
     _CONFIG_CANDIDATES,
@@ -113,6 +115,12 @@ from lib.io import clear_gitignore_cache
 from lib.knowledge import sync_knowledge_engine  # noqa: F401  (deliberate re-export)
 from lib.log import SyncLog
 from lib.plan_ledger import handle_update_plan_ledger
+from lib.status_view import (
+    SourceGap,
+    collect_status,
+    render_status,
+    resolve_agent_status_config,
+)
 from lib.progress_paths import resolve_progress_paths
 from lib.rehydrate import _handle_rehydrate
 from lib.se_validate import _handle_validate_se
@@ -195,6 +203,71 @@ def _validate_update_models_flags(parser, args) -> None:
     if args.dry_run or args.check:
         parser.error("--update-models always writes; it cannot be combined with "
                      "--dry-run/--check")
+
+
+def _validate_agent_status_flags(parser, args) -> None:
+    """``--agent-status`` is an exclusive read-only mode (IC-3/M2).
+
+    Rejects every other mode, early/global/modifier flag and stray scope flag
+    (Exit 2). ``--config``/``--no-local-config``/``--harness`` and the inert
+    companion flags stay allowed.
+    """
+    active = getattr(args, "agent_status", False)
+    if not active:
+        stray = [
+            flag for flag, used in (
+                ("--session", getattr(args, "session", None) is not None),
+                ("--all", getattr(args, "status_all", False)),
+                ("--format", getattr(args, "format", None) is not None),
+                ("--detail", getattr(args, "detail", None) is not None),
+            ) if used
+        ]
+        if stray:
+            parser.error(
+                f"{', '.join(stray)} can only be used together with --agent-status")
+        return
+
+    own_handlers = {_handle_agent_status}
+    conflicts = [
+        _handler_flag_name(handler)
+        for predicate, handler in _MODE_HANDLERS
+        if handler not in own_handlers and predicate(args)
+    ]
+    for flag, used in (
+        ("--clear-cache", getattr(args, "clear_cache", False)),
+        ("--test-plugin", getattr(args, "test_plugin", None) is not None),
+        ("--update-models", getattr(args, "update_models", False)),
+        ("--adopt-upstream", getattr(args, "adopt_upstream", False)),
+        ("--render-standalone", getattr(args, "render_standalone", False)),
+        ("--admin-only", getattr(args, "admin_only", False)),
+        ("--admin", getattr(args, "admin", False)),
+        ("--add-skill", getattr(args, "add_skill", None) is not None),
+        ("--setup", getattr(args, "setup", False)),
+        ("--scan-staged", getattr(args, "scan_staged", False)),
+        ("--hash-report", getattr(args, "hash_report", None) is not None),
+        ("--init", getattr(args, "init", False)),
+        ("--check", getattr(args, "check", False)),
+        ("--dry-run", getattr(args, "dry_run", False)),
+        ("--json", getattr(args, "json", False)),
+        ("--fail-on-p0", getattr(args, "fail_on_p0", False)),
+        ("--viz", getattr(args, "viz", False)),
+        ("--viz-mode", getattr(args, "viz_mode", None) is not None),
+        ("--include-semantic", getattr(args, "include_semantic", False)),
+        ("--accept", getattr(args, "accept", None) is not None),
+        ("--accept-runtime", getattr(args, "accept_runtime", None) is not None),
+        ("--preview", getattr(args, "preview", None) is not None),
+        ("--strict", getattr(args, "strict", False)),
+        ("--strict-skips", getattr(args, "strict_skips", False)),
+        ("--provider", getattr(args, "provider", None) is not None),
+        ("--out", getattr(args, "out", None) is not None),
+    ):
+        if used and flag not in conflicts:
+            conflicts.append(flag)
+    if conflicts:
+        parser.error(
+            f"{', '.join(conflicts)} cannot be combined with --agent-status")
+    if getattr(args, "session", None) is not None and getattr(args, "status_all", False):
+        parser.error("--session and --all are mutually exclusive")
 
 
 def _validate_managed_block_flags(parser, args) -> None:
@@ -666,6 +739,24 @@ def _build_arg_parser() -> argparse.ArgumentParser:
                              "With --json emit one JSON object (schema_version '1') with every "
                              "class (path/files, mode, source, exists); otherwise print a "
                              "23-row table. Read-only; exit 2 when a class is unresolvable.")
+    parser.add_argument("--agent-status", action="store_true",
+                        dest="agent_status",
+                        help="Print the read-only artefact-only agent status snapshot "
+                             "(checkpoint, progress, plan ledger, handoff, viz). "
+                             "Exclusive with all other modes; no writes, exit 0 even "
+                             "without sources/config.")
+    parser.add_argument("--session", metavar="ID", default=None,
+                        help="With --agent-status: read only this session id.")
+    parser.add_argument("--all", action="store_true", dest="status_all",
+                        help="With --agent-status: aggregate all sessions.")
+    parser.add_argument("--format", choices=("table", "list", "compact", "json"),
+                        default=None,
+                        help="With --agent-status: output format (overrides "
+                             "agent_status.format).")
+    parser.add_argument("--detail", choices=("summary", "normal", "full"),
+                        default=None,
+                        help="With --agent-status: detail level (overrides "
+                             "agent_status.detail). Distinct from --details.")
     parser.add_argument("--migrate-artifact-aliases", action="store_true",
                         help="Preview a migration of legacy artifact-location aliases "
                              "(Issue #1186, D1) into the artifact-locations matrix. Prints a "
@@ -1419,6 +1510,49 @@ def _handle_cleanup_preview(ctx: _SyncContext) -> None:
     ctx.mode = "cleanup-preview"
 
 
+def _handle_agent_status(ctx) -> None:
+    """Handle ``--agent-status``: read-only artefact snapshot, Rev. 4 pur."""
+    ctx.read_only = True
+    ctx.mode = "agent-status"
+    args = ctx.args
+    log = getattr(ctx, "log", None)
+    config = getattr(ctx, "config", {})
+
+    cfg = resolve_agent_status_config(config)
+    for finding in cfg.findings:
+        if log is not None:
+            log.warning(finding)
+    if cfg.enabled is False:
+        sys.exit(0)
+
+    session_id = getattr(args, "session", None)
+    if session_id is not None:
+        try:
+            validate_session_id(session_id)
+        except ValueError as exc:
+            print(f"  !  agent-status: {exc}", file=sys.stderr)
+            sys.exit(1)
+
+    scope = "all" if getattr(args, "status_all", False) else "current"
+    snapshot = collect_status(
+        ctx.project_root, config, session_id=session_id, scope=scope)
+    config_path = getattr(ctx, "config_path", None)
+    if config == {} and (
+        config_path is None or not Path(config_path).exists()
+    ):
+        gap = SourceGap(
+            source="config",
+            message="no project config; using documented defaults",
+            kind="missing",
+        )
+        snapshot = replace(snapshot, gaps=snapshot.gaps + (gap,))
+
+    format_name = getattr(args, "format", None) or cfg.format
+    detail = getattr(args, "detail", None) or cfg.detail
+    print(render_status(snapshot, format=format_name, detail=detail))
+    sys.exit(0)
+
+
 # Ordered (predicate, handler) table. Order mirrors the original if/elif
 # chain exactly -- the first matching predicate wins, so flag precedence is
 # preserved. The default (no predicate matches) is _handle_sync.
@@ -1466,13 +1600,14 @@ _MODE_HANDLERS = [
     (lambda a: a.progress_report is not None, _handle_progress_report),
     (lambda a: a.progress_update, _handle_progress_update),
     (lambda a: a.update_plan_ledger is not None, handle_update_plan_ledger),
+    (lambda a: getattr(a, "agent_status", False), _handle_agent_status),
 ]
 
 
 # Modes that run _build_context with dry_run forced on and stdout on stderr.
 _STDOUT_CLEAN_MODES = ("cleanup_preview", "prune_sync_backups", "context_report", "deactivation_status",
                        "doctor", "health", "optimize_config", "apply_config_patch", "status_artifacts",
-                       "migrate_artifact_aliases")
+                       "migrate_artifact_aliases", "agent_status")
 
 # Exit-code convention: 1 generic sync failure, 2 usage/doctor runtime,
 # 3 framework checkout missing (issue #1388).
@@ -1520,6 +1655,7 @@ def main() -> None:
     _validate_managed_block_flags(parser, args)
     _validate_progress_flags(parser, args)
     _validate_update_models_flags(parser, args)
+    _validate_agent_status_flags(parser, args)
     _normalize_check_dry_run(args)
     _validate_hash_report_flags(parser, args)
     # Start every run with a fresh gitignore probe cache (#752): a long-lived
@@ -1564,6 +1700,12 @@ def main() -> None:
 
             pending = stack.enter_context(_io.dry_run_overlay())
         try:
+            # Read-only status modes never run the interactive setup wizard.
+            allow_setup = not (
+                getattr(args, "agent_status", False)
+                or getattr(args, "status_probe_merge", False)
+            )
+            build_kwargs = {} if allow_setup else {"allow_setup": False}
             if any(getattr(args, flag, False) for flag in _STDOUT_CLEAN_MODES):
                 # IC-06 / IC-22: the preview/report must emit exactly one JSON object
                 # on stdout and write nothing outside its own sink. Context building
@@ -1573,10 +1715,12 @@ def main() -> None:
                 saved_dry_run = args.dry_run
                 args.dry_run = True
                 with contextlib.redirect_stdout(sys.stderr):
-                    ctx = _build_context(args, agent_meta_root, log)
+                    ctx = _build_context(
+                        args, agent_meta_root, log, **build_kwargs)
                 args.dry_run = saved_dry_run
             else:
-                ctx = _build_context(args, agent_meta_root, log)
+                ctx = _build_context(
+                    args, agent_meta_root, log, **build_kwargs)
             if ctx is None:
                 return
 

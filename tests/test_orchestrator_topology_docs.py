@@ -1186,7 +1186,9 @@ _SCHEMA_BASELINE_COMMIT = "a41745e"
 # ADR-B). Only those sections are exempt; any other newly added
 # property is still reported as AC-26 drift. #1357 (progress display config:
 # documented defaults, deliberately not materialized by --fill-defaults) is
-# likewise its own config wave. #1349 (project-owned rules: declarative
+# likewise its own config wave. #1720 (agent_status config wave: status reporter
+# defaults, deliberately not materialized by --fill-defaults) is a separate
+# config wave, not topology. #1349 (project-owned rules: declarative
 # text/source/path entries) is a standalone rules config wave, not topology.
 # #1523 (plugin lifecycle: the `plugins-profile` selector and the framework-only
 # `lifecycle:` installer surface) is a standalone plugin config wave, not the
@@ -1246,6 +1248,7 @@ _AC26_ALLOWED_NEW_PROPERTY_PREFIXES = (
     "effort-overrides",
     "subagent-skills-overrides",
     "omit-claude-md-overrides",
+    "agent_status",  # #1720: agent_status config wave (status reporter, documented defaults, not materialized)
     "progress.display",  # #1357: progress display config wave (documented defaults, not materialized)
     # #1523: the plugin lifecycle config wave (`plugins-profile` profile selector
     # plus the framework-only `lifecycle:` installer surface) is a standalone

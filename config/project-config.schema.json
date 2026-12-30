@@ -4865,6 +4865,67 @@
           ]
         }
       }
+    },
+    "agent_status": {
+      "type": "object",
+      "description": "Read-only agent status snapshot configuration (Issue #1720). Documented defaults are resolved fail-soft by scripts/lib/status_view.py resolve_agent_status_config(); no nested 'default' keyword so _load_schema_defaults() does not materialize the block into project.yaml (same rule as progress.display).",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "Whether the status view renders (default true). Honoured by CLI and command, not by collect_status."
+        },
+        "cadence": {
+          "type": "string",
+          "enum": [
+            "on_demand",
+            "event",
+            "interval"
+          ],
+          "description": "Advisory update cadence (default on_demand). The library never polls or schedules."
+        },
+        "interval_seconds": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Advisory interval in seconds for a caller (default 60); no timer exists in the framework."
+        },
+        "format": {
+          "type": "string",
+          "enum": [
+            "table",
+            "list",
+            "compact"
+          ],
+          "description": "Default output format (default table); CLI --format additionally accepts json."
+        },
+        "detail": {
+          "type": "string",
+          "enum": [
+            "summary",
+            "normal",
+            "full"
+          ],
+          "description": "Default detail level (default normal)."
+        },
+        "liveness": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "description": "Whether liveness classification is shown (default true)."
+            },
+            "stall_after_minutes": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 1,
+              "description": "Optional global positive no-activity window override in minutes (default null: plan frontmatter task class / worker-liveness defaults; 0 is invalid, matching the resolver rule > 0)."
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
     }
   },
   "required": [

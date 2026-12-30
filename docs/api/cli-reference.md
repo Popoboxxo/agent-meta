@@ -355,6 +355,42 @@ documented deviation, to be resolved by a later spec revision per AC-26; out of 
 | `--status STATUS` | With `--update-plan-ledger`: value for the first `Status:` header line of the plan. See also the Session Resume & Checkpointing section. |
 | `--approved-by ACTOR` | With `--update-plan-ledger`: provenance actor for an `APPROVED` status; the only accepted value is `user-instruction` (argparse `choices` → exit 2 otherwise). Requires `spec-plan-workflow.approval.mode: delegated` and a dated status `APPROVED (<YYYY-MM-DD>)`; writes exactly one `> approved-by: user-instruction <date>` line directly below the status. A refused write leaves the plan unchanged and exits 1. |
 
+## Agent Status (`--agent-status`)
+
+`--agent-status` is a strictly read-only, artifact-only status mode (issue #1720):
+it aggregates checkpoint, progress, plan-ledger, handoff/recovery and viz
+artifacts into one snapshot and prints it. It never writes files, never calls a
+provider or messaging API, never opens a network connection, never starts a
+subprocess and never executes a live probe. The mode is exclusive with every
+other mode, early/global/modifier flag; only `--config`, `--no-local-config`
+and `--harness` are allowed alongside it (inert companion flags are accepted
+but ignored). The five flags below are valid **only** with `--agent-status`;
+using any of them without it is a usage error (exit 2). `--session` and `--all`
+are mutually exclusive. No probe flags belong to this mode; a live probe is a
+separate, opt-in mode.
+
+| Flag | Description |
+|------|-------------|
+| `--agent-status` | Print the read-only artifact-only agent status snapshot (checkpoint, progress, plan ledger, handoff, viz) in the configured format/detail. Exit 0 even without sources or config (missing/corrupt sources become `SourceGap` entries); config findings are written to stderr, stdout stays pure render output. With `agent_status.enabled: false` prints nothing and exits 0. |
+| `--session ID` | With `--agent-status`: read only this session id. An unsafe session id (path separators, `..`, absolute path, empty) is rejected with exit 1; the value is never passed to the checkpoint store. Combining it with `--all` is a usage error (exit 2). |
+| `--all` | With `--agent-status`: aggregate all sessions instead of the newest one (`scope: "all"`, `session_id: null`). Mutually exclusive with `--session`. |
+| `--format {table,list,compact,json}` | With `--agent-status`: output format, overriding `agent_status.format` (config whitelist is `table`, `list`, `compact`; `json` is CLI-only). `json` emits exactly one parseable JSON object on stdout with no banner. |
+| `--detail {summary,normal,full}` | With `--agent-status`: detail level, overriding `agent_status.detail`. Distinct from the progress flag `--details`: exact spellings win, ambiguous abbreviations are rejected with exit 2. |
+
+Exit codes for `--agent-status`:
+
+| Exit | Meaning |
+|------|---------|
+| 0 | Run completed, including empty/missing/corrupt sources and config findings (fail-soft). Also `agent_status.enabled: false`. |
+| 1 | Runtime error: unsafe `--session` value or a config load error. |
+| 2 | Usage error: mode/flag conflict, stray scope flag without `--agent-status`, `--session` together with `--all`, or an invalid `--format`/`--detail` choice. |
+| 3 | Framework checkout missing or not a git checkout (`git submodule update --init .agent-meta`). |
+
+The status view library (`scripts/lib/status_view.py` and its internal
+`status_view_*` modules) is read-only: it imports no write/lock/network/subprocess
+APIs and has no provider-specific branches. Missing, unavailable or deviating
+sources are reported as `SourceGap` entries in the output, never as a crash.
+
 ## Progress Reporting
 
 `--progress-report` is read-only, `--progress-update` is the only writer. Both use the
