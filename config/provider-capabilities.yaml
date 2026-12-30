@@ -862,10 +862,14 @@ capabilities:
     fanout_mechanism: native-batch
     barrier_collect: false
     # --- IC-09 context budget / channel keys (SPEC-CONTEXT-PROFILES-2026-10-11, Task 0a.5): pure data, not yet consumed by the render.
-    # Source: docs/analysis/2026-10-11-context-budget-provider-study.md. soft_cap_chars 12000 = Antigravity per-rule-file cap, UNVERIFIED (third-party, study 3.7); read_only_enforcement=tools UNVERIFIED. Keys marked UNVERIFIED here (not covered by surface_verified_state.context_file).
+    # Source: docs/analysis/2026-10-11-context-budget-provider-study.md. read_only_enforcement=tools UNVERIFIED. Keys marked UNVERIFIED here (not covered by surface_verified_state.context_file).
+    # Issue #1755: context_soft_cap_chars was 12000 (Antigravity per-rule-file
+    # cap, UNVERIFIED third-party study 3.7) — an UNVERIFIED per-rule-file cap
+    # must not gate the shared AGENTS.md entry file, so it is null. Project
+    # limits live in context_file.max_lines / context_file.soft_cap_override.
     context_hard_cap_bytes: null
     context_soft_cap_bytes: null
-    context_soft_cap_chars: 12000
+    context_soft_cap_chars: null
     context_soft_cap_lines: null
     roster_in_harness: false
     agents_md_visible_to_subagents: false

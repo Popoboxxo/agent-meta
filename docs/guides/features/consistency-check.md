@@ -178,6 +178,17 @@ Als **deprecated/unreferenziert** markiert (Issue #1766, kein Template-Konsument
 | `templates.provider-literal` | ERROR | Provider-Literale in generischen Templates (Ausnahmen in `config/active-set-references.yaml`) | Runner |
 | `templates.provider-literal-allow-dead` | WARNING | Tote Ausnahmen in `provider_literal_allow` | Runner |
 
+### Kontext-Dateien
+
+| Check-ID | Severity | Was geprüft wird | Läuft in |
+|---|---|---|---|
+| `context.size_guard` | WARNING | Generierte Provider-Kontextdatei (managed block) über `context_file.max_lines` (Default 200) ohne `oversize_acknowledged: true`; Adapter-Dateien zählen separat | Runner (`--validate`) |
+| `context.soft-cap-override` | INFO/WARNING | Sichtbarkeit von `context_file.soft_cap_override`: gültiger Override/Waiver = INFO (Werte + `reason`), ungültiger = WARNING (wird ignoriert, Provider-Cap bleibt) | Runner (`--validate`) |
+| `context.over-soft-cap` | WARNING | Einstiegsdatei über Provider-Soft-Cap (`context_soft_cap_{bytes,chars,lines}`) bzw. über `context_file.max_lines` / `context_file.soft_cap_override`; nie ein Hard-Fail | Sync-Ende |
+
+Details zum Override/Waiver und der Angleichung von Template-Empfehlung,
+`context_file.max_lines` und Provider-Cap: [Multi-Provider-Doku](../../providers/multi-provider.md#soft-cap-empfehlung-max_lines-und-provider-cap-1755).
+
 ---
 
 ## JSON-Output-Format (für CI)

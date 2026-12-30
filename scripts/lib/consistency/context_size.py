@@ -8,11 +8,15 @@ a compression target (#540), not a hard failure.
 Acknowledgment lives in .meta-config/project.yaml::
 
     context_file:
-      max_lines: 250                  # soft limit (default: 250)
+      max_lines: 200                  # soft limit (default: 200, #1755)
       oversize_acknowledged: true     # suppresses the warning for ALL files
+      soft_cap_override:              # optional explicit override/waiver (#1755)
+        reason: "..."
+        lines: 250
 
 Files without the agent-meta managed-block marker are not sync output and
-are therefore never reported.
+are therefore never reported. The line limit is shared with the
+``context.over-soft-cap`` line check (see :mod:`.context_soft_cap`).
 """
 
 from __future__ import annotations
@@ -20,9 +24,13 @@ from __future__ import annotations
 from pathlib import Path
 
 from ..path_guard import resolve_contained
+from .context_soft_cap import (
+    DEFAULT_MAX_LINES,
+    effective_max_lines,
+    load_project_config,
+)
 from .report import Finding, Severity
 
-DEFAULT_MAX_LINES = 250
 _PROJECT_CONFIG = ".meta-config/project.yaml"
 # Substring marker of a sync-generated managed region (context.py writes
 # "<!-- agent-meta:managed-begin -->"; substring match tolerates whitespace
@@ -31,15 +39,8 @@ _MANAGED_MARKER = "agent-meta:managed-begin"
 
 
 def _load_project_config(root: Path) -> dict:
-    """Load the full project config from root. Returns {} on absence.
-
-    Uses the shared lenient loader so a missing PyYAML install or a missing
-    project.yaml degrades to "no guard config" instead of crashing the suite.
-    """
-    from ..io import _load_yaml_or_json
-
-    config, _ = _load_yaml_or_json(root / _PROJECT_CONFIG)
-    return config
+    """Load the full project config from root. Returns {} on absence."""
+    return load_project_config(root)
 
 
 def check_context_file_size(
@@ -67,9 +68,9 @@ def check_context_file_size(
     cfg = config.get("context_file")
     cfg = cfg if isinstance(cfg, dict) else {}
 
-    max_lines = cfg.get("max_lines", DEFAULT_MAX_LINES)
-    if not isinstance(max_lines, int) or isinstance(max_lines, bool) or max_lines < 1:
-        max_lines = DEFAULT_MAX_LINES
+    # Authoritative line limit: soft_cap_override.lines > max_lines > default
+    # (the same resolution the over-soft-cap line check uses, #1755).
+    max_lines = effective_max_lines(config)
     acknowledged = cfg.get("oversize_acknowledged", False) is True
 
     if acknowledged:

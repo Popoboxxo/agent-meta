@@ -3004,7 +3004,7 @@ def _sync_stage_context_checks(
             log.warning(f"context.checks: measure_artifacts failed: {exc}")
         checks = [
             (context_budget, "check_over_hard_cap", {"report": report}),
-            (context_budget, "check_over_soft_cap", {"report": report}),
+            (context_budget, "check_over_soft_cap", {"report": report, "config": config}),
             (context_budget, "check_near_hard_cap", {"report": report}),
             (context_budget, "check_dangling_pointer", {}),
             (context_budget, "check_rule_unreachable", {}),

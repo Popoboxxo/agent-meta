@@ -48,6 +48,7 @@ from lib.consistency.artifact_contracts import check_artifact_contracts
 from lib.consistency.artifact_locations import check_artifact_locations
 from lib.consistency.commands import check_command_frontmatter
 from lib.consistency.context_size import check_context_file_size
+from lib.consistency.context_soft_cap import check_soft_cap_override
 from lib.consistency.context_topology import check_context_topology_consistency
 from lib.consistency.crossrefs import (
     check_changelog_mentions_new_files,
@@ -391,7 +392,8 @@ def _artifact_and_report_checks(
 
 
 def _docs_and_ui_checks(
-    root: Path, project_root: Path | None, project_config: dict
+    root: Path, project_root: Path | None, project_config: dict,
+    config: dict | None = None,
 ) -> list[Finding]:
     """Documentation, UI-help, doc-index and context-file checks."""
     findings: list[Finding] = []
@@ -430,6 +432,12 @@ def _docs_and_ui_checks(
     # Context size guard (issue #540, C2): warn on oversized generated
     # provider context files without acknowledgment (WARNING only).
     findings.extend(check_context_file_size(root))
+
+    # Project soft-cap override/waiver (#1755): surface a valid
+    # context_file.soft_cap_override as INFO (or an invalid one as WARNING);
+    # absent -> no finding. The consumer config wins when provided.
+    findings.extend(check_soft_cap_override(
+        config if config is not None else project_config))
 
     # Context topology consistency (SPEC-CONTEXT-FILE-MODES, AC-19):
     # WARNING-only validation of context_file.topology / adapter keys.
@@ -550,7 +558,8 @@ def run_checks(
             root, project_root, config, project_config, changed_files,
             check_citations,
         )
-        findings += _docs_and_ui_checks(root, project_root, project_config)
+        findings += _docs_and_ui_checks(
+            root, project_root, project_config, config=config)
         findings += _topology_and_taxonomy_checks(root, project_config, project_root)
         # PR template family (issue #957, IC-09): silent unless the project
         # config enables ``pr-templates``. The framework root scans the

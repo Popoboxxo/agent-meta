@@ -384,10 +384,12 @@ Referenz-Config: `tests/scenarios/configs/01-minimal-claude.project.yaml` (ein P
 | 1 | `surface-unverified` | Provider-Oberfläche ohne Runtime-Beleg; im Harness prüfen oder den dokumentierten Grund in `config/provider-capabilities.yaml::surface_rationale` akzeptieren. |
 | 1 | `context.agent-description-budget` | Hinweis auf die immer geladenen Agent-Beschreibungen; lange Beschreibungen kürzen (advisory, kein hartes Limit). |
 
-Dasselbe Projekt mit drei Providern (`Claude`, `Opencode`, `Gemini`) erzeugt **14**
+Dasselbe Projekt mit drei Providern (`Claude`, `Opencode`, `Gemini`) erzeugt **13**
 Warnungen: dieselben 6 Pipeline-Drops und 1× `orchestrator.strict`, dazu je Provider
-`surface-unverified` und `context.agent-description-budget` (3×) sowie 1×
-`context.over-soft-cap` für die geteilte `AGENTS.md`.
+`surface-unverified` und `context.agent-description-budget` (3×). Kein
+`context.over-soft-cap` für die geteilte `AGENTS.md`: der frühere Gemini-Cap (12000
+Zeichen) war ein UNVERIFIED Per-Rule-File-Wert und ist seit #1755 entfernt; ein
+Projekt-Override/Waiver steht in `context_file.soft_cap_override`.
 
 Jede Zeile enthält ihre Aktion; die `consistency-check`-Ausgabe von `--validate` hängt
 zusätzlich eine `-> ...`-Empfehlung an, und `sync.log` übernimmt diese Empfehlung seit

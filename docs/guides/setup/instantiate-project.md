@@ -552,7 +552,7 @@ Der Manager führt durch strukturierte Fragen:
 - Welche Fehler hat Claude wiederholt?
 - Welche Regeln sind veraltet oder redundant?
 - Welche häufigen Aufgaben fehlen noch in der Doku?
-- Ist die CLAUDE.md noch kompakt genug? (Empfehlung: 200–500 Zeilen)
+- Ist die CLAUDE.md noch kompakt genug? (Empfehlung: ≤ 200 Zeilen Soft-Cap, konfigurierbar über `context_file.max_lines` / `context_file.soft_cap_override`)
 
 ### Qualitätsprinzip
 
