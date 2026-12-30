@@ -119,15 +119,18 @@ def test_writer_deploys_the_opt_in_artifact(tmp_path):
 
 
 def test_writer_default_artifact_is_byte_identical(tmp_path):
+    from lib.active_set import compute_active_set
+
     runtime_gate.sync_runtime_gate_plugins(
         _REPO_ROOT, tmp_path, {}, SyncLog(), dry_run=False, provider="Opencode",
         provider_config=_PC,
     )
     artifact = tmp_path / ".opencode" / "plugins" / "agent-meta-runtime-gate.js"
+    active = compute_active_set({}, _REPO_ROOT, tmp_path, warn_sink=[])
     expected = runtime_gate._render_plugin_template(
         _TEMPLATE,
         runtime_gate._baked_plugin_mode(),
-        runtime_gate._plugin_agent_allowlist(_REPO_ROOT),
+        runtime_gate._plugin_agent_allowlist(_REPO_ROOT, active.roles),
         dispatcher_roles=runtime_gate._plugin_dispatcher_roles(_REPO_ROOT),
         enforce_orchestrator_routing=runtime_gate._plugin_enforce_orchestrator_routing(
             {}, "Opencode"

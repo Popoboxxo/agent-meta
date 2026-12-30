@@ -173,6 +173,25 @@ def test_agent_allowlist_baked_from_role_registry(tmp_path: Path) -> None:
     assert "AGENT_ALLOWLIST = {{" not in content
 
 
+def test_agent_allowlist_scoped_to_project_active_roles(tmp_path: Path) -> None:
+    """#1717: the allowlist is the project's active roles, not the full inventory."""
+    import json
+    import re
+
+    project_root = tmp_path / "project"
+    _sync(
+        project_root, _pc(),
+        config={"roles": ["developer", "orchestrator"]},
+    )
+    content = (project_root / _PLUGIN_REL).read_text(encoding="utf-8")
+    match = re.search(r"export const AGENT_ALLOWLIST = (\[.*?\]);", content)
+    assert match is not None, content
+
+    assert json.loads(match.group(1)) == ["developer"]
+    assert "ai-governance-engineer" not in match.group(1)
+    assert "senior-developer" not in match.group(1)
+
+
 def test_agent_allowlist_fails_closed_on_broken_routing(tmp_path: Path) -> None:
     """A role with missing/malformed routing is not provably delegated -> excluded."""
     from lib.runtime_gate import _plugin_agent_allowlist
