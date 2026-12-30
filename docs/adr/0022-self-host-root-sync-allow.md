@@ -50,7 +50,8 @@ checkout for Claude Code Auto Mode.
 
 **Option B — governed root release, self-host only.** In the self-host checkout,
 `claude_sanctioned_allow_entries(self_host=True)` in `scripts/lib/isolation.py`
-adds the six exact, literal, wildcard-free root full-sync commands:
+adds eight exact, literal, wildcard-free root entries: the six root full-sync
+commands
 
 - `Bash(python scripts/sync.py)`
 - `Bash(python scripts/sync.py --config .meta-config/project.yaml)`
@@ -58,6 +59,15 @@ adds the six exact, literal, wildcard-free root full-sync commands:
 - `Bash(python3 scripts/sync.py)`
 - `Bash(python3 scripts/sync.py --config .meta-config/project.yaml)`
 - `Bash(python3 scripts/sync.py --only-variables)`
+
+plus the two root `--regenerate-managed-blocks` forms
+
+- `Bash(python scripts/sync.py --regenerate-managed-blocks)`
+- `Bash(python3 scripts/sync.py --regenerate-managed-blocks)`
+
+That makes 16 entries in the self-host render: the 8 consumer `.agent-meta/`
+entries and these 8 root entries. A consumer render has only the 8 consumer
+`.agent-meta/` entries.
 
 Self-host means that the framework root and the project root resolve to the same
 directory, the same path comparison that makes `AGENT_META_REL_PATH` empty. There
@@ -68,7 +78,9 @@ clones of agent-meta count as self-host too.
 Consumers never get a root entry, neither from the managed merge nor from the
 settings template. This includes the root `--regenerate-managed-blocks` entries
 from #1695, which were on `main` but in no release: a consumer's own
-`scripts/sync.py` would run unreviewed with that flag as well.
+`scripts/sync.py` would run unreviewed with that flag as well. The self-host
+checkout does get those root `--regenerate-managed-blocks` entries, as listed
+above.
 
 Scope and invariants that do **not** change:
 
