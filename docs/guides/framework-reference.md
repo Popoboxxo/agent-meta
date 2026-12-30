@@ -1,8 +1,8 @@
 # Framework-Referenz
 
-> Aus dem README ausgelagerte Referenzabschnitte (Stand 2.0.0-beta.10). Quelle der Wahrheit bleibt der Code
-> (`agents/1-generic/*.md`-Frontmatter, `config/role-defaults.yaml`, `scripts/lib/`). Versionen und
-> Tiers im Roster driften mit jedem Template-Bump — bei Abweichung gilt der Code.
+> Aus dem README ausgelagerte Referenzabschnitte (Stand 2.0.0-beta.21). Quelle der Wahrheit bleibt der Code
+> (`agents/1-generic/*.md`-Frontmatter, `config/role-defaults.yaml`, `scripts/lib/`). Die Roster-Tabellen
+> werden mit `python3 scripts/gen_role_catalog.py` generiert — bei Abweichung gilt der Code.
 >
 > Verwandte Dokumente: [Quality Pipelines](quality-pipelines.md), [Reflection-Loops](reflection-loops.md),
 > [Agenten-Mindmap](../agent-mindmap.md), [SE-Kaskade](../se-cascade/se-workflow.md),
@@ -26,117 +26,120 @@ Tier = `model` aus `config/role-defaults.yaml`. Die Provider-Experten `claude-`,
 `continue-` und `copilot-expert` teilen sich das Template `agents/1-generic/provider-expert.md`
 (eine Version); `mammouth-expert` hat eine eigene Datei. Beschreibung = `short_desc`/`description` der Rolle.
 
-### Generische Agenten (88)
+<!-- BEGIN GENERATED ROLE CATALOG -->
+### Generische Agenten (89)
 
 | Agent | Tier | Version | Beschreibung |
 |-------|------|---------|--------------|
-| **accessibility-specialist** | balanced | 0.6.1 | WCAG 2.1/2.2 Compliance-Audit, ARIA-Checks, Keyboard-Navigation, Screenreader... |
-| **agent-meta-manager** | fast | 1.25.0 | agent-meta verwalten: Upgrade, Sync, Feedback, projektspezifische Agenten anl... |
+| **accessibility-specialist** | balanced | 0.6.3 | WCAG 2.1/2.2 Compliance-Audit, ARIA-Checks, Keyboard-Navigation, Screenreader... |
+| **agent-meta-manager** | fast | 2.3.2 | agent-meta verwalten: Upgrade, Sync, Feedback, projektspezifische Agenten anl... |
 | **agent-meta-scout** | fast | 1.5.2 | Claude-Ökosystem scouten: neue Skills, Rollen, Rules und Patterns entdecken |
-| **ai-governance-engineer** | powerful | 1.0.1 | Modellrisiko-Governance (Risikoklassifikation, Model Card, Bias, EU AI Act/NIST RMF, Decision Records) |
-| **ai-observability-engineer** | balanced | 1.0.1 | Agenten-spezifische SLIs (Task Success, Reasoning Quality, Approval Rate, Kosten/Drift) |
-| **ai-security-guardian** | powerful | 1.4.1 | KI-spezifische Sicherheitsrisiken: halluzinierte Deps, fabrizierte IAM, unsichere Defaults |
-| **api-specialist** | balanced | 1.7.0 | OpenAPI/Contract-First API Design, Schnittstellen-Spezifikationen. |
-| **app-lifecycle-governor** | balanced | 1.4.1 | App-Lifecycle-Governance: Ownership, SLA, Data-Classification, Deprecation |
-| **backend-reviewer** | balanced | 1.4.0 | Backend-Domain-Review: API-Contracts, Silent Failures, Concurrency, Middleware-Ketten. |
-| **bug-feature-analyzer** | fast | 1.5.1 | Issue-Triage: Eingehende Bug-Meldungen und Feature-Requests analysieren und k... |
-| **chaos-engineer** | balanced | 1.0.2 | Failure injection with hypothesis, steady-state and kill switch — never production by default |
-| **code-reviewer** | powerful | 1.9.2 | Clean Code Gatekeeper: Blast-Radius-Analyse, SOLID/DRY Prüfung, Code-Qualität... |
-| **concept-architect** | powerful | 1.4.1 | Systemdesign für komplexe Änderungen: Komponenten, Schnittstellen, Trade-offs |
-| **concept-reviewer** | powerful | 1.9.2 | Konzept-Critic: reviewt Design-Docs und Konzepte auf Vollständigkeit, Logik, ... |
-| **concept-specifier** | balanced | 1.4.2 | Technische Spezifikationen aus Anforderungen und Codebase-Kontext — implementiert nicht |
-| **context-engineer** | balanced | 1.0.0 | Context budget: instruction hierarchy, compaction, what enters the window and what does not |
+| **ai-governance-engineer** | powerful | 1.0.3 | Modellrisiko-Governance (Risikoklassifikation, Model Card, Bias, EU AI Act/NIST RMF, De... |
+| **ai-observability-engineer** | balanced | 1.0.3 | Agenten-spezifische SLIs (Task Success, Reasoning Quality, Approval Rate, Kosten/Drift) |
+| **ai-security-guardian** | powerful | 1.5.3 | KI-spezifische Sicherheitsrisiken: halluzinierte Deps, fabrizierte IAM, unsichere Defaults |
+| **api-specialist** | balanced | 1.8.1 | OpenAPI/Contract-First API Design, Schnittstellen-Spezifikationen. |
+| **app-lifecycle-governor** | balanced | 1.5.2 | App-Lifecycle-Governance: Ownership, SLA, Data-Classification, Deprecation |
+| **backend-reviewer** | balanced | 1.4.2 | Backend-Domain-Review: API-Contracts, Silent Failures, Concurrency, Middleware-Ketten. |
+| **bug-feature-analyzer** | fast | 1.6.1 | Issue-Triage: Eingehende Bug-Meldungen und Feature-Requests analysieren und k... |
+| **chaos-engineer** | balanced | 1.0.2 | Failure injection with hypothesis, steady-state and kill switch — never production by d... |
+| **claude-expert** | powerful | 1.5.1 | Absoluter Analyse-Experte für die Plattform Claude Code: Funktionsweise, Konf... |
+| **code-reviewer** | powerful | 1.9.7 | Clean Code Gatekeeper: Blast-Radius-Analyse, SOLID/DRY Prüfung, Code-Qualität... |
+| **concept-architect** | powerful | 1.5.0 | Systemdesign für komplexe Änderungen: Komponenten, Schnittstellen, Trade-offs |
+| **concept-reviewer** | powerful | 1.10.3 | Konzept-Critic: reviewt Design-Docs und Konzepte auf Vollständigkeit, Logik, ... |
+| **concept-specifier** | balanced | 1.6.0 | Technische Spezifikationen aus Anforderungen und Codebase-Kontext — implementiert nicht |
+| **context-engineer** | balanced | 1.0.0 | Context budget: instruction hierarchy, compaction, what enters the window and what does... |
+| **continue-expert** | powerful | 1.5.1 | Absoluter Analyse-Experte für die Plattform Continue: Funktionsweise, Konfigu... |
 | **control-framework-assessor** | powerful | 1.2.0 | Assesses governance, risk and control processes against a named framework (COSO... |
-| **copyeditor** | balanced | 0.5.1 | Lektorat: Stil, Satzbau, Wortwiederholungen, roter Faden, inhaltliche Konsistenz. |
-| **data-engineer** | balanced | 0.6.1 | ETL/ELT-Pipelines, Schema-Migration (Datenebene), Data-Quality-Checks, Lineag... |
-| **database-engineer** | powerful | 1.4.1 | Relationales Schema-Design, Datenbank-Migrationen, Query-Optimierung und Inde... |
-| **database-reviewer** | powerful | 1.5.0 | Datenbank-Domain-Review: Migration-Safety, N+1, Injection-Vektoren, Indexing, Transaktionen. |
-| **dependency-auditor** | balanced | 1.7.1 | Supply-Chain-Hygiene: SBOM-Analyse, Lizenz-Kompatibilität, Version-Drift und ... |
-| **design-system-architect** | balanced | 0.6.1 | Design-System-Schema → echte Token-Artefakte, Farbharmonie, Variant-Contracts. |
-| **developer** | balanced | 4.8.1 | Feature-Implementierung und Bugfixes |
-| **devops-engineer** | fast | 1.7.1 | CI/CD, Infrastructure as Code, Kubernetes, Observability. |
-| **docker** | fast | 1.9.1 | Dev-Stack verwalten, Test-Stack starten, Binary-Management, Dockerfiles erste... |
-| **documenter** | fast | 1.11.1 | CODEBASE_OVERVIEW, ARCHITECTURE, README, Erkenntnisse pflegen |
-| **e2e-tester** | balanced | 1.6.1 | E2E-Tests, visuelle Regression und Accessibility-Audits via Playwright |
-| **effort-estimator** | fast | 1.4.0 | Schätzt Aufwände für Entwicklungsaufgaben basierend auf Task-Typ und LLM-Kali... |
-| **explorer** | fast | 1.4.0 | Read-only Codebase-Recherche, Dependency- und Impact-Mapping, Datei- und Symb... |
+| **copilot-expert** | powerful | 1.5.1 | Absoluter Analyse-Experte für die Plattform GitHub Copilot: Funktionsweise, K... |
+| **copyeditor** | balanced | 0.5.3 | Lektorat: Stil, Satzbau, Wortwiederholungen, roter Faden, inhaltliche Konsistenz. |
+| **data-engineer** | balanced | 0.7.4 | ETL/ELT-Pipelines, Schema-Migration (Datenebene), Data-Quality-Checks, Lineag... |
+| **database-engineer** | powerful | 1.4.3 | Relationales Schema-Design, Datenbank-Migrationen, Query-Optimierung und Inde... |
+| **database-reviewer** | powerful | 1.5.2 | Datenbank-Domain-Review: Migration-Safety, N+1, Injection-Vektoren, Indexing, Transakti... |
+| **dependency-auditor** | balanced | 1.8.2 | Supply-Chain-Hygiene: SBOM-Analyse, Lizenz-Kompatibilität, Version-Drift und ... |
+| **design-system-architect** | balanced | 0.6.2 | Design-System-Schema → echte Token-Artefakte, Farbharmonie, Variant-Contracts. |
+| **developer** | balanced | 4.9.1 | Feature-Implementierung und Bugfixes |
+| **devops-engineer** | fast | 1.8.2 | CI/CD, Infrastructure as Code, Kubernetes, Observability. |
+| **docker** | fast | 1.10.1 | Dev-Stack verwalten, Test-Stack starten, Binary-Management, Dockerfiles erste... |
+| **documenter** | fast | 1.11.4 | CODEBASE_OVERVIEW, ARCHITECTURE, README, Erkenntnisse pflegen |
+| **e2e-tester** | balanced | 1.7.3 | E2E-Tests, visuelle Regression und Accessibility-Audits via Playwright |
+| **effort-estimator** | fast | 1.4.1 | Schätzt Aufwände für Entwicklungsaufgaben basierend auf Task-Typ und LLM-Kali... |
+| **explorer** | fast | 1.6.0 | Codebase-Recherche, Dependency- und Impact-Mapping, Datei- und Symbol-Suche (read-o... |
 | **export-manager** | fast | 1.6.0 | Target-agnostischer Output-Router: Markdown, Confluence, Jira-Xray, Notion. |
-| **feedback** | nano | 1.8.1 | Projekt-Feedback standardisieren: Bugs, Features, Verbesserungen als GitHub I... |
+| **feedback** | nano | 1.8.2 | Projekt-Feedback standardisieren: Bugs, Features, Verbesserungen als GitHub I... |
 | **fraud-risk-assessor** | powerful | 1.1.0 | Assesses occupational fraud risk and appraises the anti-fraud program across det... |
-| **frontend-component-engineer** | balanced | 0.6.1 | Screen-Spec + Token-Contract → produktionsreife UI-Komponenten. |
-| **frontend-reviewer** | balanced | 1.4.0 | Frontend-Domain-Review: Komponenten, State, SSR/Hydration, Browser-APIs, Render-Performance. |
-| **git** | nano | 2.1.0 | Commits, Branches, Tags, Push/Pull und alle Git-Operationen |
-| **ideation** | balanced | 1.15.0 | Neue Ideen explorieren, Vision schärfen, Übergabe an requirements |
-| **incident-responder** | balanced | 1.6.1 | Live-Incident-Koordination: korreliert Logs und Metriken, führt Runbook-Schri... |
+| **frontend-component-engineer** | balanced | 0.6.2 | Screen-Spec + Token-Contract → produktionsreife UI-Komponenten. |
+| **frontend-reviewer** | balanced | 1.4.2 | Frontend-Domain-Review: Komponenten, State, SSR/Hydration, Browser-APIs, Render-Perform... |
+| **gemini-expert** | balanced | 1.5.1 | Absoluter Analyse-Experte für die Plattform Gemini (Antigravity): Funktionswe... |
+| **git** | nano | 2.3.1 | Commits, Branches, Tags, Push/Pull und alle Git-Operationen |
+| **ideation** | balanced | 1.16.0 | Neue Ideen explorieren, Vision schärfen, Übergabe an requirements |
+| **incident-responder** | balanced | 1.6.4 | Live-Incident-Koordination: korreliert Logs und Metriken, führt Runbook-Schri... |
 | **intern-developer** | nano | 1.2.0 | [EASTER EGG / GAG] Der übereifrige Praktikant |
-| **junior-developer** | fast | 1.8.2 | Triviale Code-Änderungen (≤2 Dateien, kein Architektur-Impact) |
+| **junior-developer** | fast | 1.8.3 | Triviale Code-Änderungen (≤2 Dateien, kein Architektur-Impact) |
 | **knowledge-curator** | balanced | 1.4.2 | Strategische Knowledge-Engine-Steuerung: Schema-Evolution, Wiki-Strukturierun... |
 | **knowledge-gardener** | nano | 1.4.1 | Kleinteilige Wiki-Pflege: Links reparieren, Tags harmonisieren, Frontmatter e... |
 | **knowledge-indexer** | nano | 1.4.1 | Pflegt index.md (Content-Katalog, OKF §6) und log.md (Chronologisches Event-L... |
 | **knowledge-ingestor** | balanced | 1.6.2 | Sources einlesen, Key Information extrahieren, Wiki-Seiten erstellen/ aktuali... |
 | **knowledge-linter** | fast | 1.3.1 | Wiki-Gesundheitscheck: Widersprüche, Orphans, veraltete Claims, kaputte Links... |
-| **knowledge-migrator** | balanced | 1.5.2 | Vorhandene Projektinhalte aufräumen und OKF-konform ins Knowledge Wiki migrieren |
+| **knowledge-migrator** | balanced | 1.5.3 | Vorhandene Projektinhalte aufräumen und OKF-konform ins Knowledge Wiki migrieren |
 | **knowledge-querier** | fast | 1.5.2 | Fragen gegen das Knowledge Wiki beantworten |
-| **llm-evaluator** | powerful | 1.0.1 | Misst Modell-/Agenten-Output gegen Golden Dataset (Rubriken, LLM-as-judge, Regressions-Gates) |
-| **log-analyzer** | fast | 1.6.1 | System- und Applikations-Logs analysieren: Frequency-Clustering, Severity-Kla... |
+| **llm-evaluator** | powerful | 1.0.3 | Misst Modell-/Agenten-Output gegen Golden Dataset (Rubriken, LLM-as-judge, Regressions-... |
+| **log-analyzer** | fast | 1.7.0 | System- und Applikations-Logs analysieren: Frequency-Clustering, Severity-Kla... |
 | **mammouth-expert** | balanced | 2.0.0 | Absoluter Analyse-Experte für die Plattform Mammouth Code: Funktionsweise, Ko... |
-| **memory-architect** | balanced | 1.0.0 | Agent memory architecture: consolidation, retrieval quality, forgetting, write/read separation |
+| **memory-architect** | balanced | 1.0.0 | Agent memory architecture: consolidation, retrieval quality, forgetting, write/read sep... |
 | **meta-doctor** | fast | 1.0.0 | Diagnoses the agent-meta installation (reports only to the tmp-sink) |
-| **meta-feedback** | fast | 2.6.1 | Verbesserungsvorschläge für agent-meta als GitHub Issues einreichen |
+| **meta-feedback** | fast | 2.8.0 | Verbesserungsvorschläge für agent-meta als GitHub Issues einreichen |
 | **meta-optimizer** | balanced | 1.0.0 | Proposes compact project-config variants (proposal only) |
-| **openscad-developer** | balanced | 1.6.0 | Parametrische 3D-Modelle in OpenSCAD generieren, Render-Inspect-Refine via MC... |
-| **orchestrator** | balanced | 8.8.1 | Einstiegspunkt für alle Entwicklungsaufgaben |
-| **performance-optimizer** | powerful | 1.8.0 | Big-O Bottleneck-Identifikation und datengetriebene Performance-Optimierung. |
-| **planner** | balanced | 1.6.0 | Umsetzungsplanung |
-| **principal-developer** | max | 1.6.0 | Last-Resort-Eskalationsstufe |
-| **privacy-compliance-officer** | balanced | 1.0.0 | GDPR and AI-Act obligations: legal basis, minimisation, retention, transparency, oversight |
-| **product-manager** | balanced | 0.4.1 | Strategisches Produkt-Management: Backlog, User-Stories, Sprint-Planung, Prio... |
-| **prompt-engineer** | balanced | 1.11.0 | Der ultimative Experte für Prompt-Engineering |
-| **prompt-governor** | balanced | 1.5.2 | Prompt-Governance: PromptBOM, Audit-Trail, Provenance, Banned-Patterns |
-| **proofreader** | balanced | 0.5.1 | Korrektorat: reine Fehlerkorrektur — Rechtschreibung, Grammatik, Zeichensetzung. |
-| **claude-expert** | powerful | 1.5.1 | Absoluter Analyse-Experte für die Plattform Claude Code: Funktionsweise, Konf... |
-| **gemini-expert** | balanced | 1.5.1 | Absoluter Analyse-Experte für die Plattform Gemini (Antigravity): Funktionswe... |
 | **opencode-expert** | balanced | 1.5.1 | Absoluter Analyse-Experte für die Plattform Opencode: Funktionsweise, Konfigu... |
-| **continue-expert** | powerful | 1.5.1 | Absoluter Analyse-Experte für die Plattform Continue: Funktionsweise, Konfigu... |
-| **copilot-expert** | powerful | 1.5.1 | Absoluter Analyse-Experte für die Plattform GitHub Copilot: Funktionsweise, K... |
-| **rag-engineer** | balanced | 1.0.1 | RAG/Retrieval-Pipelines (Chunking, Embeddings, hybride Suche, Reranking, Retrieval-Eval) |
+| **openscad-developer** | balanced | 1.6.0 | Parametrische 3D-Modelle in OpenSCAD generieren, Render-Inspect-Refine via MC... |
+| **orchestrator** | balanced | 8.22.0 | Einstiegspunkt für alle Entwicklungsaufgaben |
+| **performance-optimizer** | powerful | 1.8.0 | Big-O Bottleneck-Identifikation und datengetriebene Performance-Optimierung. |
+| **planner** | balanced | 1.10.0 | Umsetzungsplanung |
+| **plugin-lifecycle-manager** | fast | 1.0.0 | Plugin lifecycle: status, plan, provision, update, doctor |
+| **principal-developer** | max | 1.6.2 | Last-Resort-Eskalationsstufe |
+| **privacy-compliance-officer** | balanced | 1.0.1 | GDPR and AI-Act obligations: legal basis, minimisation, retention, transparency, oversight |
+| **product-manager** | balanced | 0.4.3 | Strategisches Produkt-Management: Backlog, User-Stories, Sprint-Planung, Prio... |
+| **prompt-engineer** | balanced | 1.11.1 | Der ultimative Experte für Prompt-Engineering |
+| **prompt-governor** | balanced | 1.5.5 | Prompt-Governance: PromptBOM, Audit-Trail, Provenance, Banned-Patterns |
+| **proofreader** | balanced | 0.5.3 | Korrektorat: reine Fehlerkorrektur — Rechtschreibung, Grammatik, Zeichensetzung. |
+| **rag-engineer** | balanced | 1.0.3 | RAG/Retrieval-Pipelines (Chunking, Embeddings, hybride Suche, Reranking, Retrieval-Eval) |
 | **red-team-agent** | balanced | 1.0.0 | Adversarial prompt red-teaming against own systems: injection, jailbreak, tool misuse |
-| **refactoring-specialist** | balanced | 0.5.1 | Systematische großflächige Code-Transformation mit Sicherheitsnetz: Strangler... |
-| **release** | fast | 1.12.2 | Versioning, Changelog, Build-Artifact, GitHub Release erstellen |
+| **refactoring-specialist** | balanced | 0.5.3 | Systematische großflächige Code-Transformation mit Sicherheitsnetz: Strangler... |
+| **release** | fast | 1.15.0 | Versioning, Changelog, Build-Artifact, GitHub Release erstellen |
 | **reproducible-builds-engineer** | balanced | 1.0.2 | Build determinism and provenance: double-build byte compare, SBOM, non-determinism sources |
-| **requirements** | fast | 1.9.1 | Anforderungen aufnehmen, REQ-IDs vergeben, REQUIREMENTS.md pflegen |
-| **risk-based-audit-planner** | balanced | 1.1.0 | Risk-based audit scoping: auditable area to objectives, risks, key controls and... |
+| **requirements** | fast | 1.10.3 | Anforderungen aufnehmen, REQ-IDs vergeben, REQUIREMENTS.md pflegen |
+| **risk-based-audit-planner** | balanced | 1.2.0 | Risk-based audit scoping: auditable area to objectives, risks, key controls and... |
 | **secrets-manager** | balanced | 1.0.0 | Secret lifecycle: creation, storage, rotation, revocation, leak handling — references only |
-| **security-auditor** | powerful | 2.8.0 | Sicherheits-Audit: OWASP, Secrets, Dependencies, Supply-Chain |
-| **senior-developer** | powerful | 1.10.0 | Komplexe Features, Architektur-Entscheidungen, schwierige Bugs, Cross-Cutting... |
-| **sre-engineer** | balanced | 0.7.1 | Proaktive Reliability-Disziplin: SLI/SLO-Definition, Error-Budgets, Capacity-... |
-| **technical-writer** | fast | 0.4.1 | Externe entwickler- und nutzergerichtete Doku: API-Referenzen, Getting-Starte... |
-| **template-auditor** | fast | 1.0.0 | Read-only Audit der Agenten-Definitionen — Findings statt Fixes |
-| **test-executor** | nano | 1.2.2 | Bestehende Test-Suiten ausführen — kein Test-Design, kein Code-Schreiben |
-| **tester** | fast | 2.8.0 | TDD, Test-Suite ausführen, Testabdeckung sichern |
-| **ui-reviewer** | balanced | 1.4.0 | UI-Review: Design-Token-Conformance, Layout-Konsistenz, Interaction-States, i18n-Readiness. |
-| **ui-ux-designer** | balanced | 1.6.0 | UI-Spezifikationen, Mockups und Design-Systeme erstellen. |
-| **ux-researcher** | balanced | 1.0.1 | User research discipline: past behaviour over opinion, sample and bias stated, findings as hypotheses |
-| **validator** | balanced | 4.7.2 | Code gegen REQs prüfen, DoD-Checkliste, Traceability-Audit |
+| **security-auditor** | powerful | 2.8.3 | Sicherheits-Audit: OWASP, Secrets, Dependencies, Supply-Chain |
+| **senior-developer** | powerful | 1.11.3 | Komplexe Features, Architektur-Entscheidungen, schwierige Bugs, Cross-Cutting... |
+| **sre-engineer** | balanced | 0.7.2 | Proaktive Reliability-Disziplin: SLI/SLO-Definition, Error-Budgets, Capacity-... |
+| **technical-writer** | fast | 0.4.2 | Externe entwickler- und nutzergerichtete Doku: API-Referenzen, Getting-Starte... |
+| **template-auditor** | fast | 1.2.0 | Read-only Audit der Agenten-Definitionen — Findings statt Fixes |
+| **test-executor** | nano | 1.3.2 | Bestehende Test-Suiten ausführen — kein Test-Design, kein Code-Schreiben |
+| **tester** | fast | 2.10.6 | TDD, Test-Suite ausführen, Testabdeckung sichern |
+| **ui-reviewer** | balanced | 1.4.2 | UI-Review: Design-Token-Conformance, Layout-Konsistenz, Interaction-States, i18n-Readin... |
+| **ui-ux-designer** | balanced | 1.6.3 | UI-Spezifikationen, Mockups und Design-Systeme erstellen. |
+| **ux-researcher** | balanced | 1.0.3 | User research discipline: past behaviour over opinion, sample and bias stated, findings... |
+| **validator** | balanced | 4.9.1 | Code gegen REQs prüfen, DoD-Checkliste, Traceability-Audit |
 
 ### Systems-Engineering-Kaskade (Legacy SE-Modus) (14)
 
 | Agent | Tier | Version | Beschreibung |
 |-------|------|---------|--------------|
-| **se-architect** | powerful | 2.2.2 | Zerlegt Blackboxes in Whiteboxes nach strengen Architekturgesetzen (CQRS, Ort... |
-| **se-component-requirements** | balanced | 1.2.2 | L3-Component-Requirements pro Leaf-Component (Issue |
-| **se-critic** | powerful | 2.2.2 | Prüft Architekturentscheidungen iterativ auf Vollständigkeit, Konsistenz und ... |
-| **se-developer** | balanced | 1.8.2 | Standard SE-Leaf-Implementierung (2-4 Interfaces) mit strikter Interface-Disz... |
-| **se-integration-and-test-manager** | balanced | 2.2.4 | V&V-Orchestrator: Bestimmt Integrationsstrategie und koordiniert Test-Ebenen. |
-| **se-interface-mgr** | fast | 1.11.3 | Verwaltet und validiert alle Schnittstellenverträge domänenübergreifend. |
-| **se-junior-developer** | fast | 1.8.2 | Triviale SE-Leaf-Implementierung (0-1 Interfaces, kein cross-cutting) |
-| **se-requirements** | balanced | 2.2.3 | Nimmt Stakeholder-Bedürfnisse auf und erstellt das formale L1-Blackbox-Requir... |
-| **se-senior-developer** | powerful | 1.8.1 | Komplexe SE-Leaf-Implementierung (5+ Interfaces, cross-cutting, boundary-leve... |
-| **se-termination** | fast | 1.12.3 | Entscheidet deterministisch, ob der L3-Component-Leaf-Node erreicht wurde. |
+| **se-architect** | powerful | 2.2.3 | Zerlegt Blackboxes in Whiteboxes nach strengen Architekturgesetzen (CQRS, Ort... |
+| **se-component-requirements** | balanced | 1.2.3 | L3-Component-Requirements pro Leaf-Component (Issue |
+| **se-critic** | powerful | 2.2.3 | Prüft Architekturentscheidungen iterativ auf Vollständigkeit, Konsistenz und ... |
+| **se-developer** | balanced | 1.9.0 | Standard SE-Leaf-Implementierung (2-4 Interfaces) mit strikter Interface-Disz... |
+| **se-integration-and-test-manager** | balanced | 2.2.6 | V&V-Orchestrator: Bestimmt Integrationsstrategie und koordiniert Test-Ebenen. |
+| **se-interface-mgr** | fast | 1.11.4 | Verwaltet und validiert alle Schnittstellenverträge domänenübergreifend. |
+| **se-junior-developer** | fast | 1.8.5 | Triviale SE-Leaf-Implementierung (0-1 Interfaces, kein cross-cutting) |
+| **se-requirements** | balanced | 2.3.1 | Nimmt Stakeholder-Bedürfnisse auf und erstellt das formale L1-Blackbox-Requir... |
+| **se-senior-developer** | powerful | 1.8.5 | Komplexe SE-Leaf-Implementierung (5+ Interfaces, cross-cutting, boundary-leve... |
+| **se-termination** | fast | 1.12.4 | Entscheidet deterministisch, ob der L3-Component-Leaf-Node erreicht wurde. |
 | **se-test-engineer** | balanced | 1.7.1 | Entwickelt MBSE-Testmodelle und entwirft Integrationstests für den rechten V-... |
 | **se-testreviewer** | powerful | 1.6.1 | Auditiert Teststrategien auf Edge-Cases, Boundary Values, Äquivalenzklassen u... |
-| **se-validator** | powerful | 1.7.4 | L1 System-Validierung: End-to-End User Journeys gegen Stakeholder-Bedürfnisse. |
-| **se-verifier** | balanced | 1.8.2 | Multi-Level Verification (L1-Ln): Prüft integrierte Systeme gegen Architektur... |
+| **se-validator** | powerful | 1.7.6 | L1 System-Validierung: End-to-End User Journeys gegen Stakeholder-Bedürfnisse. |
+| **se-verifier** | balanced | 1.8.3 | Multi-Level Verification (L1-Ln): Prüft integrierte Systeme gegen Architektur... |
+<!-- END GENERATED ROLE CATALOG -->
 
 Hinweise:
 
