@@ -1075,6 +1075,8 @@ class FleetHandler(BaseHTTPRequestHandler):
         if body is None:
             body = b"" if status == 204 else json.dumps(
                 payload, ensure_ascii=False).encode("utf-8")
+        if self.command == "HEAD":
+            body = b""  # HEAD responses never carry a message body
         try:
             self.connection.settimeout(HANDLER_TIMEOUT)
             self.send_response(status)
