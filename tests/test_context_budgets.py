@@ -1382,11 +1382,12 @@ def test_compact_multi_provider_entry_file_below_hard_cap(measured_compact_multi
 #: were condensed, so the shared Codex/Gemini render (incl. the compact Gemini
 #: bootstrap fallback) fits the 32,768 B cap with margin. Re-measured Codex
 #: entry file: 31,893 B of 32,768 B = 97.3 %, 875 B headroom.
-#: 2026-12-30 (#1674 refused-commit fallback): the use-orchestrator Git
-#: Delegation rule gains one line (~220 B), re-measured Codex entry file
-#: 32,393 B of 32,768 B = 98.9 %, 375 B headroom; the ack follows the measured
-#: Ist so the near-cap guard stays load-bearing.
-NEAR_CAP_CODEX_ENTRY_BYTES = 32393
+#: 2026-12-30 (#1674 refused-commit fallback + hard-cap repair): the
+#: use-orchestrator Git Delegation/condensed prose is shortened so the shared
+#: Codex/Gemini render stays below the 32,768 B cap; re-measured Codex entry
+#: file 32,065 B of 32,768 B = 97.9 %, 703 B headroom; the ack follows the
+#: measured Ist so the near-cap guard stays load-bearing.
+NEAR_CAP_CODEX_ENTRY_BYTES = 32065
 #: Jitter allowance for the render (scratch root path + date stamp). Measured
 #: drift between two --basetemp roots of different lengths
 #: (/var/tmp/pytest-1514g vs /var/tmp/pytest-1514g-longer-basetemp-name): 0 B --
