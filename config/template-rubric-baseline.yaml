@@ -277,7 +277,6 @@ entries:
   - {rule: R5, role: ui-ux-designer}
   - {rule: R5, role: ux-researcher}
   - {rule: R5, role: validator}
-  - {rule: R9, role: agent-meta-manager}
   - {rule: R9, role: git}
   - {rule: R9, role: orchestrator}
   - {rule: R9, role: se-architect}

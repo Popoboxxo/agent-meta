@@ -2,7 +2,7 @@
 
 Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-plan-workflow` (`.meta-config/project.yaml`, Schlüssel `fallback-index`).
 
-- Stand: 2026-12-29 — 716 Dateien unter `docs/`, davon 619 Markdown-Dateien.
+- Stand: 2026-12-30 — 717 Dateien unter `docs/`, davon 620 Markdown-Dateien.
 - Pflege: neue Datei unter `docs/` -> hier eintragen. Titel, Status und Datum nur aus dem Dateikopf übernehmen; fehlender Status = „—“.
 - Weitere Übersichten: [plans/README.md](plans/README.md), [concepts/archive/README.md](concepts/archive/README.md).
 - `knowledge/wiki/index.md` ist ein separater (Wiki-)Index und hier nicht enthalten.
@@ -519,7 +519,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [reviews/2026-12-17-family-layer-877-review-round2.md](reviews/2026-12-17-family-layer-877-review-round2.md) | Concept Review — Domain-Cluster und Familien-Layer (#877) — Runde 2 (`2026-12-14-domain-clusters-and-family-layer-877-concept.md`, Rev. 2) | APPROVED | 2026-12-17 |
 | [reviews/2026-12-29-model-inherit-scope-spec-review.md](reviews/2026-12-29-model-inherit-scope-spec-review.md) | Concept Review: model-inherit-main-chat Scope (orchestrator-only) | — | 2026-12-29 |
 
-## guides (36)
+## guides (37)
 
 | Datei | Titel | Status | Datum |
 |---|---|---|---|
@@ -532,6 +532,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [guides/quality-pipelines.md](guides/quality-pipelines.md) | Quality Pipelines | — | — |
 | [guides/reflection-loops.md](guides/reflection-loops.md) | Reflection-Loops — Generische Iterative Verbesserung | — | — |
 | [guides/test-repo-validation.md](guides/test-repo-validation.md) | Test-Repository Validation | — | — |
+| [guides/agent-meta-manager-playbook.md](guides/agent-meta-manager-playbook.md) | agent-meta-manager playbook | — | — |
 
 ### guides/ci
 

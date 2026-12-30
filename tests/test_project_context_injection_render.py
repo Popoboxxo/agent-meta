@@ -951,7 +951,7 @@ def test_all_prose_matches_golden(tmp_path):
 # contract changes moved multiple slimming goldens, so the corpus pin follows
 # a26079ee -> d0e9ed98.
 # 2.0.0-beta.21 release bump: re-pinned d0e9ed98.. -> 70b371b6.. (corpus drift).
-_GOLDEN_CORPUS_SHA256 = "70b371b639cf7bf4b44f6c5804d81a736715e58fa0a47b02ad8e3945bbc0e3f8"
+_GOLDEN_CORPUS_SHA256 = "50399de1f5f424fca8926917b692ec9475dd2207ffbf31e1c39d65d6dc023ee1"
 
 
 def _golden_corpus_paths():
@@ -1119,6 +1119,9 @@ def test_golden_gate_file_untouched_by_this_issue():
     Release defaults (release 1.15.0, git 2.3.1, manager 2.3.1): these three
     goldens plus the reason log and the README manifest entry, so the corpus pin
     follows `b88c48eb..` -> `714c50e2..`.
+    #1690 AC3 (manager 2.3.2 -> 2.4.0): the `agent-meta-manager` golden moves
+    to the progressive-disclosure prompt (soft cap) and its README manifest
+    entry is added, so the corpus pin follows after recomputation.
     Unapproved drift still fails loudly.
     ``--validate`` output hint (manager 2.3.1 -> 2.3.2): the
     ``agent-meta-manager`` golden and its README manifest entry are rebaselined,

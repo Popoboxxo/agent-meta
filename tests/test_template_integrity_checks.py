@@ -374,6 +374,6 @@ def test_template_size_real_repo_count():
     The pinned count may only shrink; growth is a deliberate diff line.
     """
     findings = check_template_size(ROOT)
-    assert len(findings) == 6
-    assert sum(1 for f in findings if f.check == "templates.size-lines") == 4
-    assert sum(1 for f in findings if f.check == "templates.size-bytes") == 2
+    assert len(findings) == 4
+    assert sum(1 for f in findings if f.check == "templates.size-lines") == 3
+    assert sum(1 for f in findings if f.check == "templates.size-bytes") == 1

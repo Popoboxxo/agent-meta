@@ -19,14 +19,20 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _te_admin_helpers import _handler, _post  # noqa: E402
 from lib.test_environments import collect_test_environment_errors  # noqa: E402
 
-SRC = (REPO_ROOT / "agents" / "1-generic" / "agent-meta-manager.md").read_text(
+TEMPLATE = (REPO_ROOT / "agents" / "1-generic" / "agent-meta-manager.md").read_text(
     encoding="utf-8"
 )
+PLAYBOOK = (REPO_ROOT / "docs" / "guides" / "agent-meta-manager-playbook.md").read_text(
+    encoding="utf-8"
+)
+# The recipe moved to the progressive-disclosure playbook (#1690 AC3); the
+# prompt keeps the pointer. Version + confirmation row stay in the template.
+SRC = PLAYBOOK + "\n" + TEMPLATE
 HEADING = re.search(r"(?m)^## \d+[a-z]?\. Test environments.*$", SRC)
 
 
 def test_version_is_2_3_0():  # AC-ENV-13
-    assert 'version: "2.3.2"' in SRC
+    assert 'version: "2.4.0"' in SRC
 
 
 def test_recipe_steps_present():

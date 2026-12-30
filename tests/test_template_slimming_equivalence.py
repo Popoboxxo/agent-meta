@@ -594,6 +594,13 @@ Golden rebaseline log (the frozen set is edited only with a documented reason):
   and single-tag push; no other golden or normalization entry changed (diff
   manifest entry in ``tests/fixtures/slimming-golden/README.md``).
 
+* #1690 AC3 (``agent-meta-manager.md 2.3.2 -> 2.4.0``): progressive disclosure
+  below the template soft cap (300 lines / 20 KB); the prompt body is replaced
+  by compact decision rules + the topic index and points at
+  ``docs/guides/agent-meta-manager-playbook.md``. Only the
+  ``agent-meta-manager`` golden changed (diff manifest entry in
+  ``tests/fixtures/slimming-golden/README.md``); the frozen meta tokens and
+  the declared normalization regions are untouched.
 * Local model routing (D9/D10/D11, 2026-12-27, ``feat/local-model-routing``;
   ``orchestrator.md 8.21.0 -> 8.22.0``, ``ideation.md 1.15.3 -> 1.16.0``,
   ``concept-specifier.md 1.5.2 -> 1.6.0``, ``concept-architect.md 1.4.3 ->
