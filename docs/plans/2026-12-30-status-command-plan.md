@@ -76,6 +76,7 @@ refs:
 - Create: `scripts/lib/status_view_render.py` — Renderer für `table`/`list`/`compact`/`json` und Detailgrade.
 - Create: `tests/test_status_view.py` — Artefakt-Kern, Schema-Block, Read-only-/Trennungs-/Provider-Guards.
 - Modify: `config/project-config.schema.json` — Top-Level `agent_status` + `liveness` (IC-5).
+- Modify: `tests/test_orchestrator_topology_docs.py` — AC-26 allowlist entry `agent_status` (#1720 config wave; CI fix).
 - Modify: `scripts/lib/cli_commands.py` — `_build_context(..., *, allow_setup: bool = True)` (M-2).
 - Modify: `scripts/sync.py` — zwei Status-Modi, Flags, `_STDOUT_CLEAN_MODES`, Validator, Handler (IC-3).
 - Create: `tests/test_agent_status_cli.py` — CLI-Pins beide Modi, Stdout-Purity, M1/M-2, Exit-Codes, AST-Guard.
@@ -265,6 +266,7 @@ INDEX-Reihenfolge).
 **Files:**
 - Modify: `config/project-config.schema.json` — Top-Level `agent_status` inkl. `liveness`-Unterblock (IC-5)
 - Modify: `tests/test_status_view.py` — Schema-Validierungs- und `_load_schema_defaults`-Pins
+- Modify: `tests/test_orchestrator_topology_docs.py` — AC-26-Allowlist `agent_status` (#1720 Config-Wave)
 **Interfaces:** IC-5, AC-STATUS-13. **Produces:** Schema-Block `agent_status` mit `additionalProperties: false` (Top-Level und `liveness`), Enums `cadence`/`format`/`detail`, `interval_seconds.minimum: 0`, `liveness.stall_after_minutes` `type: ["integer","null"]`/`minimum: 1`, ohne `default`-Keywords in verschachtelten Properties; Tests gültige/ungültige Beispielconfigs (`stall_after_minutes: 0` → Schemafehler + Resolver-Finding) und Nicht-Materialisierung durch `_load_schema_defaults`.
 **Consumes:** `resolve_agent_status_config` (Task 1), `scripts/lib/config.py:_load_schema_defaults`, `progress.display`-Regel.
 **Depends on:** task-4
@@ -278,7 +280,7 @@ INDEX-Reihenfolge).
 - [x] Step 2: Schema-Block exakt nach IC-5 ergänzen (keine `default`-Keywords, Top-Level konsistent).
 - [x] Step 3: Ziel- + Nachbar-Regression aus `Verification:` → grün.
 - [x] Step 4: **Live-Verifikation:** `verified: … → …` notieren.
-  verified: `python3 -m pytest tests/test_status_view.py -k "agent_status_block or nested_default or agent_status_configs or materialize_agent_status or stall_after_minutes_zero" --basetemp=/var/tmp/pytest-agent-meta -q` → vor Schema-Block rot (31 failed, 2 passed, KeyError `agent_status`), nach Schema-Block grün (33 passed); Ziel- + Nachbar-Regression `python3 -m pytest tests/test_status_view.py tests/test_config_unknown_keys.py tests/test_fill_defaults_comments.py tests/test_progress_render.py --basetemp=/var/tmp/pytest-agent-meta -q` → 196 passed, 0 failed.
+  verified: `python3 -m pytest tests/test_status_view.py -k "agent_status_block or nested_default or agent_status_configs or materialize_agent_status or stall_after_minutes_zero" --basetemp=/var/tmp/pytest-agent-meta -q` → vor Schema-Block rot (31 failed, 2 passed, KeyError `agent_status`), nach Schema-Block grün (33 passed); Ziel- + Nachbar-Regression `python3 -m pytest tests/test_status_view.py tests/test_config_unknown_keys.py tests/test_fill_defaults_comments.py tests/test_progress_render.py --basetemp=/var/tmp/pytest-agent-meta -q` → 196 passed, 0 failed. AC-26-Allowlist-Fix (#1720): `tests/test_orchestrator_topology_docs.py` um `agent_status` ergänzt; Topologie-Drift-Guard bleibt aktiv.
 - [x] Step 5: Commit `feat(config): add agent_status schema block (#1720)`.
 
 ### Task task-6: CLI `--agent-status` (Rev. 4 pur) — Flags, Validator, Handler, `allow_setup`-Hook, Exit-Codes
