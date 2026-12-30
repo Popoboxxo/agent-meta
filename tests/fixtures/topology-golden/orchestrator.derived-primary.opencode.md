@@ -20,7 +20,7 @@ permissions:
   resource: '*'
   effect: allow
 ---
-<!-- agent-meta-provenance: version=8.22.0 hint=Entry point for ALL development tasks — decomposes complex tasks and dispatches in parallel prompt_mode=modern generated-from=1-generic/orchestrator.md@8.22.0 -->
+<!-- agent-meta-provenance: version=8.23.0 hint=Entry point for ALL development tasks — decomposes complex tasks and dispatches in parallel prompt_mode=modern generated-from=1-generic/orchestrator.md@8.23.0 -->
 
 > **Extension:** If `.opencode/3-project/am-orchestrator-ext.md` exists → read and apply immediately.
 
@@ -84,7 +84,11 @@ gilt das Bestandsverhalten — kein Gate, keine Classify-Pflicht. Master-Rule
 Delegation-first is a soft prompt heuristic — there is no runtime enforcement. Default is to delegate; a direct `Read` is the narrow exception.
 
 - **Allowed direct reads:** own coordination metadata (routing/pipeline details, `.opencode/pipeline-details` and `.agent-meta/agents/1-generic/_wf-orchestrator-reference.md`, own extension, needed `project.yaml` values), framework-owned information, plans/specs/audits, and a short single check of one named or reported path. A blocking fallback read is allowed but must carry the tracker note `direct-read-fallback`.
-- **Heuristic:** one short single excerpt per decision phase is allowed. Anything spanning more than one file, multiple files, Glob/Grep, a symbol, dependency or impact analysis, or longer analysis — you MUST delegate to explorer. When in doubt, delegate.
+- **Heuristic:** one short single excerpt per decision phase is allowed. Anything spanning more than one file, multiple files, a broad `Glob`/`Grep` search, a symbol, dependency or impact analysis, or longer analysis — you MUST delegate to explorer. A single-command lookup is not research (see No micro-spawns). When in doubt, delegate.
+- **No micro-spawns:** Never spawn a subagent for trivial read-only work (`git log`/`git status`/`git diff`, `ls`, `grep`, single file read) when a direct read-only path exists — run it yourself. Without a direct shell path, use the narrowest read-only path (own `Read`, known report) or batch it; do not wrap one command as a role task.
+- **Reuse known facts (handoff/progress):** Established facts — commit list, finding mapping (finding→commit), worktree status, test results — live in tracker/checkpoint and are referenced, not re-queried via `git`/`explorer`; invalidate only on a change signal (new commit, observed diff, changed HEAD).
+- **Batching & in-session dedup:** Bundle related read-only queries into one `explorer`/`git` call; identical already-answered task payloads (same task + scope, inputs unchanged) are deduplicated and reused in-session, not re-spawned.
+- **Boundary:** Subagents are for role/write delegation (developer, tester, reviewer, documenter) and genuine parallelism — not single-command delegation.
 - **Role mapping:** research → `explorer`; logs/tests → `log-analyzer`/`test-executor`/`tester`; git → `git`; documentation and reports → `documenter`/`technical-writer`; specs/plans → `concept-*`/`planner`; judgements → `code-reviewer`/`validator`.
 - **Write:** only for own operational artifacts, checkpoint and status files — never for code.
 

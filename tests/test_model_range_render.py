@@ -13,8 +13,8 @@ Covers IC-4/IC-5 of ``SPEC-model-range-960``:
   ``1998619e`` golden (``tests/fixtures/slimming-golden/orchestrator.md``) only
   by explicitly named deltas — the documenting §4 paragraph and the template
   version/wave pins (``8.18.0`` -> ``8.19.0`` for #960, later re-pinned to
-  ``8.22.0`` by the delegation-first, #1004 §7a and D9/D10/D11 local-routing
-  waves, whose §1a/``Research Brief`` block, resume subsection and local
+  ``8.23.0`` by the delegation-first, #1004 §7a, D9/D10/D11 local-routing and
+  #1773 no-micro-spawn waves, whose §1a/``Research Brief`` block, resume subsection and local
   routing/write-verification/spawn-limit additions are reversed before the
   digest); every other line and the routing detail file stay free of
   ``model_range``;
@@ -388,9 +388,9 @@ def test_without_model_range_only_the_two_named_ac1_deltas(tmp_path):
     1. the documenting §4 paragraph ``Model range (Taskgröße → Tier-Klammer)``,
        rendered unconditionally — present exactly once;
     2. the template version line (``8.18.0`` -> ``8.19.0`` at the #960 wave;
-       the current golden is re-pinned to ``8.22.0`` by the later
-       delegation-first, #1004 §7a and D9/D10/D11 local-routing waves, which
-       are reversed below).
+       the current golden is re-pinned to ``8.23.0`` by the later
+       delegation-first, #1004 §7a, D9/D10/D11 local-routing and #1773
+       no-micro-spawn waves, which are reversed below).
 
     Every other line stays byte-identical to the frozen ``1998619e`` golden,
     and no line outside the paragraph — nor the routing detail file — mentions
@@ -418,8 +418,8 @@ def test_without_model_range_only_the_two_named_ac1_deltas(tmp_path):
     _paragraph_line(golden)
 
     # Exception 2: the template version line and the pin derived from it.
-    assert _pin_value(golden, "version") == "8.22.0"
-    assert _pin_value(golden, "generated-from").endswith("/orchestrator.md@8.22.0")
+    assert _pin_value(golden, "version") == "8.23.0"
+    assert _pin_value(golden, "generated-from").endswith("/orchestrator.md@8.23.0")
 
     # Everything else: byte-identical to the frozen pre-#960 golden once the
     # #960 deltas and the later waves are reversed (paragraph dropped,
@@ -465,8 +465,8 @@ def test_model_range_present_leaves_paragraph_unchanged_and_detail_clean(tmp_pat
     assert all("model_range" not in line for line in detail_lines)
 
 
-def test_orchestrator_version_bumped_to_8_22_0():
+def test_orchestrator_version_bumped_to_8_23_0():
     frontmatter = _TEMPLATE.read_text(encoding="utf-8").split("\n---", 1)[0]
     match = re.search(r'^version:\s*"?([^"\n]+)"?', frontmatter, re.MULTILINE)
     assert match, "orchestrator template has no frontmatter version"
-    assert match.group(1) == "8.22.0"
+    assert match.group(1) == "8.23.0"

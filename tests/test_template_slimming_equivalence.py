@@ -616,6 +616,16 @@ Golden rebaseline log (the frozen set is edited only with a documented reason):
   digest follow (diff manifest entry in
   ``tests/fixtures/slimming-golden/README.md``).
 
+* #1773 (no micro-subagent spawns, 2026-12-30, ``orchestrator.md 8.22.0 ->
+  8.23.0``): the §1a Direct-Read Policy gains the no-micro-spawn, reuse-known-
+  facts, batching/in-session-dedup and delegation-boundary bullets and narrows
+  the heuristic carve-out for single-command lookups. Only the
+  ``orchestrator`` golden changed (frontmatter pins + those §1a lines); the
+  frozen meta tokens, the other 57 goldens, ``_GOLDEN_ROLE_COUNT`` (58) and
+  the normalization table are unchanged. ``_GOLDEN_CORPUS_SHA256`` and the
+  AC-T4 digest follow (diff manifest entry in
+  ``tests/fixtures/slimming-golden/README.md``).
+
 * D11 spawn-row namespace fix (2026-12-27, ``feat/local-model-routing``
   follow-up; scenario 109 false-fail under ``ignore-preferred``): the nine
   per-class spawn rows in the D11 block render as nested bullets

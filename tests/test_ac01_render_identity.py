@@ -2055,6 +2055,14 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
   re-pinned for the same reason (AC 64/77/88); the AC-T4 digest of the
   fixture trees follows in ``tests/test_opencode_v2_surface.py``.
 
+- Issue #1773 (no micro-subagent spawns, orchestrator 8.23.0): ac01-baseline
+  re-pinned via ``--write`` -- **20 of 1397 hashes moved; 0 added/removed**
+  (the orchestrator render of all ten providers: frontmatter pins plus the §1a
+  no-micro-spawn/reuse/batching/boundary bullets). AC-T4 digest of the
+  ``ac01-baseline`` tree follows in ``tests/test_opencode_v2_surface.py``;
+  ``slimming-golden``/``compact-golden`` follow the same orchestrator template
+  delta. Log: this file.
+
 - Issue #1692 (``dod-push-check.sh`` 2.8.0: read-only allowlist without
   ``python3`` + concrete fix message): ac01-baseline re-pinned via ``--write`` --
   **2 of 1397 hashes moved; 0 added/removed** (``Claude/.claude/hooks/dod-push-check.sh``

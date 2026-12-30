@@ -626,12 +626,18 @@ _PROVIDERS = ALL_PROVIDERS
 #     664,834 -> 684,709, Codex 658,222 -> 678,097, KimiCode 665,686 ->
 #     685,561, Mammouth 659,821 -> 679,696, Opencode 664,480 -> 684,355,
 #     ZCode 662,603 -> 682,478.
+# RE-PIN (#1773, orchestrator 8.22.0 -> 8.23.0, 2026-12-30):
+# measured fresh with `scripts/measure_context_repin.py --profile full`.
+# The orchestrator gains the §1a no-micro-spawn/reuse/batching/boundary
+# bullets (~1.1 KB); only the two providers that exceed tolerance are
+# re-pinned: Continue/orchestrator 66,243 -> 68,692 and Gemini/orchestrator
+# 67,794 -> 70,243. All other providers stay inside tolerance.
 _IST_FULL: Dict[str, Dict[str, int]] = {
     "Claude": {"always-loaded": 713527, "entry-file": 2573, "harness-roster": 684709, "orchestrator": 62413, "rules": 26867},
     "Codex": {"always-loaded": 710016, "entry-file": 32683, "harness-roster": 678097, "orchestrator": 61307},
-    "Continue": {"always-loaded": 31043, "entry-file": 443, "orchestrator": 66243, "rules": 29955},
+    "Continue": {"always-loaded": 31043, "entry-file": 443, "orchestrator": 68692, "rules": 29955},
     "Copilot": {"always-loaded": 41000, "entry-file": 10887, "orchestrator": 67461, "rules": 29674},
-    "Gemini": {"always-loaded": 41325, "entry-file": 41325, "orchestrator": 67794},
+    "Gemini": {"always-loaded": 41325, "entry-file": 41325, "orchestrator": 70243},
     # RE-PIN (W0b Hermes provider target, 2026-12-21, updated Batch 6): Hermes
     # gained context_file AGENTS.md + skills capability (#1701/#1702), so it now
     # renders an entry-file/always-loaded context in addition to the orchestrator.

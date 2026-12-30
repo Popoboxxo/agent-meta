@@ -304,3 +304,15 @@ plus the release pins (and the Opencode provenance comment). The
 masked-baseline comparisons (`orchestrator.unset-derived-subagent.*`) keep their
 frozen 8.11.1 pins and their bytes. The same change also adds the 42 task-3
 local-routing schema property paths to `schema-property-paths.json`.
+
+Rebaseline (#1773 no-micro-spawn rule, 2026-12-30):
+`agents/1-generic/orchestrator.md` 8.22.0 -> 8.23.0 adds the §1a
+no-micro-spawn, reuse-known-facts, batching/in-session-dedup and boundary
+bullets and narrows the Glob/Grep heuristic carve-out. The three
+equality-compared orchestrator goldens (`orchestrator.declared-primary.md`,
+`orchestrator.declared-subagent.md`, `orchestrator.derived-primary.opencode.md`)
+and the `orchestrator.unset-derived-subagent.*` fixtures were re-pinned to the
+new template render; the diff is exactly those §1a lines plus the release pins
+(and the Opencode provenance comment). The masked-baseline comparisons strip
+the delegation-first section, so their body comparison is unchanged.
+`schema-property-paths.json` is unchanged.

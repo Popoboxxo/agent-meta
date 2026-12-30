@@ -187,12 +187,16 @@ _ALLOWED_KEYS = frozenset({
 #:   bumps the version (Minor). Batch 4 (PR #1783) refined the orchestrator
 #:   template for idempotency, moving the v1 render; the v2-strip-map
 #:   independence guard stays green (no map leakage).
+#: - 8.23.0: #1773 adds the no-micro-spawn, reuse-known-facts, batching/dedup and
+#:   boundary bullets to the §1a Direct-Read Policy and narrows the Glob/Grep
+#:   heuristic; the v1 render moves with the pin; the v2-strip-map independence
+#:   guard stays green (no map leakage).
 #:
 #: The leak question is answered separately and mechanically by
 #: `test_ac1464_6_v1_render_is_independent_of_the_v2_strip_map` — that test is
 #: the AC-6/R3 guard, so a red digest here is not evidence of a leak.
 _V1_ORCHESTRATOR_SHA256 = (
-    "307a297cf2ace05581e6a0623fba3a8e19935be18a699ea888012763a0281ed7"
+    "1537f6fee14cd8cb2cc78e5139dbecdba4e154c82efed3b51eada5ac97bd9ba6"
 )
 
 
@@ -350,7 +354,7 @@ def test_ac1464_5_prompt_mode_appears_exactly_where_the_template_has_it(tmp_path
 
 
 def test_ac1464_6_v1_render_is_byte_frozen(tmp_path):
-    """AC-6: the v1 render is pinned for the CURRENT template state (8.22.0).
+    """AC-6: the v1 render is pinned for the CURRENT template state (8.23.0).
 
     Read the failure message as two questions, in this order:
 
