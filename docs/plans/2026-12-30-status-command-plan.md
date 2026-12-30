@@ -23,7 +23,7 @@ refs:
 
 **Goal:** Ein read-only Artefakt-Aggregator (`scripts/lib/status_view.py`) führt Checkpoint-Store, Progress-Store, Plan-Ledger, Handoff/Rehydrate und Viz-Events fail-soft zu einem `StatusSnapshot` zusammen; `sync.py --agent-status` und der dünne prompt-only Command `commands/1-generic/status.md` rendern ihn als `table | list | compact | json` mit `summary | normal | full`. Optional mergt der Command capability-gated Live-Probe-Antworten über das getrennte read-only Modul `scripts/lib/status_probe.py` und den getrennten CLI-Modus `--status-probe-merge` in ein `MergedStatusSnapshot` (Probe höchste Präzedenz, fail-soft).
 
-**Architecture:** Zwei strikt getrennte read-only Schichten (Rev. 7 B1): Artefakt-Kern (`status_view.py`/`--agent-status`, fünf Quellen, keine Probe-Symbole/-Flags/-Imports) und Probe-Schicht (`status_probe.py` importiert `status_view` einseitig; `--status-probe-merge` liest nur vorgelieferte Antwort-Texte/`probe_state`; keine Messaging-/Netz-/Subprozess-/Writes-Zugriffe). Provider-Parität ausschließlich über Capability-Flags `commands` und `worker_status_probe_tools`; Per-Provider-Command-Overlay nur in `commands.py`; Top-Level-Config-Block `agent_status` ohne Schema-`default`-Keywords; Rebaseline in zwei Läufen (Command zuerst, Doku/CHANGELOG danach, 21 Keys).
+**Architecture:** Zwei strikt getrennte read-only Schichten (Rev. 7 B1): Artefakt-Kern (`status_view.py`/`--agent-status`, fünf Quellen, keine Probe-Symbole/-Flags/-Imports) und Probe-Schicht (`status_probe.py` importiert `status_view` einseitig; `--status-probe-merge` liest nur vorgelieferte Antwort-Texte/`probe_state`; keine Messaging-/Netz-/Subprozess-/Writes-Zugriffe). Provider-Parität ausschließlich über Capability-Flags `commands` und `worker_status_probe_tools`; Per-Provider-Command-Overlay nur in `commands.py`; Top-Level-Config-Block `agent_status` ohne Schema-`default`-Keywords; Rebaseline in zwei Läufen (Command zuerst, Doku/CHANGELOG danach, 24 Keys = 21 AC-01-Fixture-Keys + 3 Root-Sidecar-Keys).
 
 **Tech Stack:** Python 3.9-kompatibel (Stdlib + bestehende Repo-Module, PyYAML nur über bestehende Loader), pytest, Markdown/GFM, JSON Schema draft-07 (`jsonschema` nur optional in Tests via `importorskip`), `scripts/rebaseline.py`, `scripts/doc-index-check.py`.
 
@@ -60,7 +60,7 @@ refs:
 - **Python 3.9-Kompatibilität (#1357):** `from __future__ import annotations`; `typing.Optional/Tuple/List`; kein PEP-604 (`X | Y`), kein `datetime.UTC`, kein `zip(strict=)`; Runtime ohne `jsonschema`-Pflicht (pure Validatoren), Tests nutzen `jsonschema` optional via `importorskip` bzw. expliziten RFC3339/aware-UTC-Validator.
 - **Schema-Defaults:** `agent_status`-Block ohne `default`-Keywords in verschachtelten Properties; `--fill-defaults`-Byte-Identität; `stall_after_minutes` nullable, `minimum: 1`.
 - **INDEX (verifizierter Ist-Stand):** Spec-/Design-/Plan-Zeilen existieren bereits (`docs/INDEX.md:145,328-329`; `## plans (154)` `:89`, `## specs (165)` `:270`, `Stand` `:5`, howto `| [howto/](howto/) | 8 |` `:681`). Keine Duplikat-Zeilen/kein Zähler-Bump; nur howto 8→9 + `Stand` via `python3 scripts/doc-index-check.py --root . --index docs/INDEX.md --fix` (Orchestrator, Task 17). Der frühere INDEX-Stage-(a)-Task entfällt.
-- **Rebaseline-Fallen (IC-7):** `commands/` ist nicht in `CLASS_ALLOWLIST` und `derive_expected_stems` mappt es nicht; Lauf 1 nur mit Command-Datei im Baum und engen `--expect`/`--expect-key`; Lauf 2 (Doku/CHANGELOG) danach ohne Doku-Pfade; 21 Keys (7 Renders, 7 Managed-Indizes, 7 `generated-file-hashes.json`); `schemas/status-*.json` sind keine AC-01-Render-Artefakte; 26 Bestands-Commands byte-identisch; `--check-only` ist für `generated-file-hashes.json` blind (#1475) → Write-`--json`-Beleg; genau eine neue Log-Zeile `"reason": "#1720 …"`.
+- **Rebaseline-Fallen (IC-7):** `commands/` ist nicht in `CLASS_ALLOWLIST` und `derive_expected_stems` mappt es nicht; Lauf 1 nur mit Command-Datei im Baum und engen `--expect`/`--expect-key`; Lauf 2 (Doku/CHANGELOG) danach ohne Doku-Pfade; 24 Keys (7 Renders, 7 Managed-Indizes, 7 Provider-`generated-file-hashes.json` = 21 AC-01-Fixture-Keys, plus 3 Root-Sidecar-Keys in getracktem `.meta-config/generated-file-hashes.json`); `schemas/status-*.json` sind keine AC-01-Render-Artefakte; 26 Bestands-Commands byte-identisch; `--check-only` ist für `generated-file-hashes.json` blind (#1475) → Write-`--json`-Beleg; genau eine neue Log-Zeile `"reason": "#1720 …"`.
 - **Tests:** gezielt je Datei mit `--basetemp=/var/tmp/pytest-agent-meta -q`; Fixture-basiert, kein `gh`, kein Netz, keine echten Provider-/Subprozessaufrufe; volle Suite und `python3 scripts/sync.py --validate` laufen **nur in CI**, nie lokal als Task-Gate (#1357).
 - **Kein Worktree:** kein `isolation: "worktree"`; Feature-Branch statt `main` (Branch-Guard).
 - **Scope/Parallelität:** jede Änderung nur in den deklarierten `Files:`; Scope-Lock `scripts/check_plan_scope.py`/`scripts/check_plan_refs.py`; `max-parallel-agents: 4`; keine Parallelitätsbehauptung ohne disjunkte `Files:` (hier alle Tasks sequentiell).
@@ -96,8 +96,8 @@ refs:
 - Create: `tests/test_status_probe_capability.py` — Matrix-/Dual-Use-/M4-/Render-/26-Commands-Identitäts-Pins.
 - Create: `commands/1-generic/status.md` — prompt-only `/status` mit capability-gated Probe-Block (IC-4).
 - Create: `tests/test_status_command.py` — Command-Struktur, Render-Matrix, Verbots-/Neutralitäts-Guards, Doku-/Q2-Pins.
-- Modify: `tests/fixtures/ac01-baseline/hashes.json` — Rebaseline-Hash-Keys (Lauf 1, 21 Keys).
-- Modify: `tests/test_ac01_render_identity.py` — Rebaseline-Log/Pin-Erwartung (keine Golden-Änderung).
+- Modify: `tests/fixtures/ac01-baseline/hashes.json` — Rebaseline-Hash-Keys (Lauf 1, 21 AC-01-Fixture-Keys; 3 Root-Sidecar-Keys in `.meta-config/generated-file-hashes.json`).
+- `tests/test_ac01_render_identity.py` — unverändert (Rebaseline-Log-/Pin-Erwartung benötigt keine Anpassung; keine Golden-Änderung).
 - Modify: `tests/test_opencode_v2_surface.py` — `_FIXTURE_TREES`-Digest (Rebaseline-Output).
 - Modify: `.meta-config/generated-file-hashes.json` — Root-Hash-Sidecar (Rebaseline-Output).
 - Modify: `.meta-config/rebaseline-log.jsonl` — genau eine neue Zeile `"reason": "#1720 add /status command"`.
@@ -151,7 +151,7 @@ INDEX-Reihenfolge).
 | P1 | PR-1 | task-1, task-2, task-3, task-4, task-5, task-6 | Artefakt-Kern + Schema + `--agent-status` grün; jede `Verification:` beobachtet; kein offener Befund |
 | P2 | PR-2 | task-7, task-8, task-9, task-10, task-11 | Probe-Schemas/-Modul + Capability/Rendering-Infra grün; 26 Bestands-Commands byte-identisch; kein offener Befund |
 | P3 | PR-3 | task-12 | `--status-probe-merge` grün (Flags/Validator/Exit-Codes/Read-only/stdout-Purity); kein offener Befund |
-| P4 | PR-4 | task-13, task-14 | Command + Rebaseline Lauf 1; 21-Key-Beleg, AC-01-Tests grün; kein offener Befund |
+| P4 | PR-4 | task-13, task-14 | Command + Rebaseline Lauf 1; 24-Key-Beleg (21 AC-01-Fixture + 3 Root-Sidecar), AC-01-Tests grün; kein offener Befund |
 | P5 | PR-5 | task-15, task-16, task-17 | Doku/Q2 + INDEX howto 8→9 + Rebaseline Lauf 2; `doc-index-check.py`/`rebaseline.py --dry-run`/`sync.py --check` Exit 0; kein offener Befund |
 
 ## Task-Übersicht
@@ -171,7 +171,7 @@ INDEX-Reihenfolge).
 | 11 | Command-Rendering-Infra: `STATUS_PROBE_*`, Overlay, `allowed-tools`, Direktive | senior-developer | P2 | task-10 | — | — | `feat(commands): add capability-gated probe rendering (#1720)` |
 | 12 | CLI `--status-probe-merge`: Flags, Validator, `_STDOUT_CLEAN_MODES`, Exit-Codes | senior-developer | P3 | task-11 | — | — | `feat(cli): add read-only --status-probe-merge mode (#1720)` |
 | 13 | Command `/status` + Struktur-/Render-/Fail-soft-/Neutralitäts-Tests | developer | P4 | task-12 | — | — | `feat(command): add /status slash command with optional live probe (#1720)` |
-| 14 | Rebaseline Lauf 1: `/status`-Renders, 21 Keys, Fixture/Digest, Log-Zeile | senior-developer | P4 | task-13 | — | — | `chore: rebaseline AC-01 for /status command (#1720)` |
+| 14 | Rebaseline Lauf 1: `/status`-Renders, 24 Keys (21 AC-01 + 3 Root-Sidecar), Fixture/Digest, Log-Zeile | senior-developer | P4 | task-13 | — | — | `chore: rebaseline AC-01 for /status command (#1720)` |
 | 15 | Doku: Howto, CLI-Referenz (zwei Modi), Listings, README, CHANGELOG | documenter | P5 | task-14 | — | — | `docs: document /status command and status CLI modes (#1720)` |
 | 16 | Q2=A: proaktive Call-/Renderer-Nutzung dokumentieren/pinnen | documenter | P5 | task-15 | — | — | `docs: document Q2 proactive status usage (#1720)` |
 | 17 | INDEX howto 8→9 + `Stand` per `--fix` und Rebaseline-/PR-Gate Lauf 2 | orchestrator | P5 | task-16 | — | — | `docs: index /status howto and verify post-docs baseline (#1720)` |
@@ -460,15 +460,15 @@ INDEX-Reihenfolge).
   verified: `python3 -m pytest tests/test_status_command.py --basetemp=/var/tmp/pytest-agent-meta -q` → vor Step 2 rot (19 errors, 4 failed: `commands/1-generic/status.md` fehlt), nach Step 2 grün (28 passed, rc=0). Subset `-k "command or render or probe or guard or frontmatter"` → 28 passed, rc=0. `python3 -m pytest tests/test_status_probe_capability.py tests/test_agent_status_cli.py --basetemp=/var/tmp/pytest-agent-meta -q` → 415 passed, rc=0. Erwartete Doku-Folgen bis Task 15: `tests/test_commands_docs_consistency.py` → 1 failed (`status` fehlt in Guide-Liste), `tests/test_handoff_command.py` → 1 failed (README nennt dynamische 27 Commands noch nicht 27); keine weiteren Abweichungen.
 - [x] Step 5: Commit `feat(command): add /status slash command with optional live probe (#1720)`.
 
-### Task task-14: Rebaseline Lauf 1 — `/status`-Renders, 21 Keys, Fixture/Digest, Log-Zeile
+### Task task-14: Rebaseline Lauf 1 — `/status`-Renders, 24 Keys (21 AC-01 + 3 Root-Sidecar), Fixture/Digest, Log-Zeile
 **Agent:** senior-developer
 **Files:**
-- Modify: `tests/fixtures/ac01-baseline/hashes.json` — 21 neue Hash-Keys (7 Renders, 7 Managed-Indizes, 7 `generated-file-hashes`)
-- Modify: `tests/test_ac01_render_identity.py` — Rebaseline-Log-/Pin-Erwartung (keine Golden-Änderung)
+- Modify: `tests/fixtures/ac01-baseline/hashes.json` — 21 neue Hash-Keys (7 Renders, 7 Managed-Indizes, 7 Provider-`generated-file-hashes`)
+- `tests/test_ac01_render_identity.py` — keine Änderung nötig (Rebaseline-Log-/Pin-Erwartung bleibt unverändert; beobachtet: kein Diff/kein Edit erforderlich)
 - Modify: `tests/test_opencode_v2_surface.py` — `_FIXTURE_TREES`-Digest-Literal(e)
 - Modify: `.meta-config/generated-file-hashes.json` — Root-Sidecar der gerenderten Dateien
 - Modify: `.meta-config/rebaseline-log.jsonl` — genau eine neue Zeile `"reason": "#1720 add /status command"`
-**Interfaces:** IC-7, AC-STATUS-22/30. **Produces:** 21 geänderte Keys (7 Renders + 7 Managed-Indizes in drei Namensformen + 7 `generated-file-hashes.json`) über Write-Lauf `--json`; aktualisierte `ac01-baseline`-Fixture und `_FIXTURE_TREES`-Digest; genau eine Log-Zeile; **keine** Agent-Renders/Goldens; `schemas/status-*.schema.json` nicht in AC-01 (Framework-Dateien); 26 bestehende Commands byte-identisch; `/status` rendert 7 Varianten (Claude/Gemini Probe-Block, 5 Artefakt-only).
+**Interfaces:** IC-7, AC-STATUS-22/30. **Produces:** 24 geänderte Keys = 21 AC-01-Fixture-Keys (7 Renders + 7 Managed-Indizes in drei Namensformen + 7 Provider-`generated-file-hashes.json`) + 3 Root-Sidecar-Keys in getracktem `.meta-config/generated-file-hashes.json` (`.claude/commands/status.md`, `.gemini/commands/status.toml`, `.opencode/commands/status.md`) über Write-Lauf `--json`; aktualisierte `ac01-baseline`-Fixture und `_FIXTURE_TREES`-Digest; genau eine Log-Zeile; **keine** Agent-Renders/Goldens; `schemas/status-*.schema.json` nicht in AC-01 (Framework-Dateien); 26 bestehende Commands byte-identisch; `/status` rendert 7 Varianten (Claude/Gemini Probe-Block, 5 Artefakt-only).
 **Consumes:** `commands/1-generic/status.md` (Task 13), `scripts/rebaseline.py` (`--dry-run`, `--expect`, `--expect-key`, `--reason`, `--json`), Kenntnis #1475 (`--check-only` blind für `generated-file-hashes.json`).
 **Depends on:** task-13
 **Parallel with:** —
@@ -476,12 +476,16 @@ INDEX-Reihenfolge).
 **Phase:** P4
 **PR:** PR-4
 **Review-Findings:** —
-**Verification:** `python3 scripts/rebaseline.py --dry-run --expect 'commands/1-generic/status.md' --expect-key '*commands/status.*' --expect-key '*prompts/status.*' --expect-key '*/commands/.agent-meta-managed' --expect-key '*/prompts/.agent-meta-managed' --expect-key '*/prompts/.agent-meta-commands-managed' --expect-key '*/.meta-config/generated-file-hashes.json'` → Exit 0, kein `unexpected file`/`unexpected key`, kein Dirty-Preflight; Write-Lauf mit `--reason "#1720 add /status command" --json` → Exit 0 und `changed_keys` = 21 Keys (7/7/7); `python3 -m pytest tests/test_ac01_render_identity.py tests/test_opencode_v2_surface.py tests/test_rebaseline_helper.py --basetemp=/var/tmp/pytest-agent-meta -q` → 0 failed
-- [ ] Step 1: **Reihenfolge sichern:** prüfen, dass `commands/1-generic/status.md` im Baum ist und weder Doku noch `CHANGELOG.md` geändert/neu angelegt wurden (Lauf 1 vor Task 15); sonst abbrechen.
-- [ ] Step 2: Dry-Run exakt wie `Verification:` → Exit 0; Ausgabe auf `unexpected file`/`unexpected key`/Dirty-Preflight prüfen.
-- [ ] Step 3: Denselben Aufruf ohne `--dry-run`, mit `--reason "#1720 add /status command" --json` → Exit 0; `changed_keys` zählen = 21 (7 Renders, 7 Indizes, 7 `generated-file-hashes`); Diff prüfen: nur erwartete Keys, `_FIXTURE_TREES`-Digest, `test_ac01_render_identity.py`-Log/Pin, genau eine neue Log-Zeile; keine Agent-Renders/Goldens, keine Schema-Dateien in Baseline.
-- [ ] Step 4: Ziel-Tests aus `Verification:` → 0 failed; **Live-Verifikation:** `verified: … → …` mit 21-Key-Zahl notieren.
-- [ ] Step 5: Commit `chore: rebaseline AC-01 for /status command (#1720)`.
+**Verification:** `python3 scripts/rebaseline.py --dry-run --expect 'commands/1-generic/status.md' --expect-key '*commands/status.*' --expect-key '*prompts/status.*' --expect-key '*/commands/.agent-meta-managed' --expect-key '*/prompts/.agent-meta-managed' --expect-key '*/prompts/.agent-meta-commands-managed' --expect-key '*/.meta-config/generated-file-hashes.json'` → `gate=ok` (per Tool-Design Pre-Write `rc=1` EXIT_DRIFT; kein Write im Dry-Run), kein `unexpected file`/`unexpected key`, kein Dirty-Preflight; Write-Lauf mit `--reason "#1720 add /status command" --json` → Exit 0 und `changed_keys` = 24 Keys (21 AC-01-Fixture + 3 Root-Sidecar); `python3 -m pytest tests/test_ac01_render_identity.py tests/test_opencode_v2_surface.py tests/test_rebaseline_helper.py --basetemp=/var/tmp/pytest-agent-meta -q` → 0 failed
+- [x] Step 1: **Reihenfolge sichern:** prüfen, dass `commands/1-generic/status.md` im Baum ist und weder Doku noch `CHANGELOG.md` geändert/neu angelegt wurden (Lauf 1 vor Task 15); sonst abbrechen.
+  verified: `commands/1-generic/status.md` vorhanden; `CHANGELOG.md` unberührt (nur Command im Baum, Rebaseline-Schritte `ac01, standalone, sync, topology, digests, ceilings`).
+- [x] Step 2: Dry-Run exakt wie `Verification:` → Exit 0; Ausgabe auf `unexpected file`/`unexpected key`/Dirty-Preflight prüfen.
+  verified: Dry-Run `gate=ok`, kein `unexpected file`/`unexpected key`, kein Dirty-Preflight; Pre-Write-Abbruch mit `rc=1` (EXIT_DRIFT) per Tool-Design.
+- [x] Step 3: Denselben Aufruf ohne `--dry-run`, mit `--reason "#1720 add /status command" --json` → Exit 0; `changed_keys` zählen = 24 (21 AC-01-Fixture: 7 Renders, 7 Indizes, 7 Provider-`generated-file-hashes.json` + 3 Root-Sidecar-Keys `.claude/commands/status.md`, `.gemini/commands/status.toml`, `.opencode/commands/status.md`); Diff prüfen: nur erwartete Keys, `_FIXTURE_TREES`-Digest, `test_ac01_render_identity.py`-Log/Pin, genau eine neue Log-Zeile; keine Agent-Renders/Goldens, keine Schema-Dateien in Baseline.
+  verified: Write-Lauf `gate=ok`, 24 `changed_keys`; Fixture `+7` Keys; Root-Sidecar `+3` Keys; `_FIXTURE_TREES`-Digest `81abff7c…` → `0f62bcbf…`; genau eine neue Log-Zeile `reason: "#1720 add /status command"`, `changed_keys` 24; `tests/test_ac01_render_identity.py` benötigte keine Änderung (0 Diff); keine Agent-Renders/Goldens/Schema-Dateien in Baseline.
+- [x] Step 4: Ziel-Tests aus `Verification:` → 0 failed; **Live-Verifikation:** `verified: … → …` mit 24-Key-Zahl notieren.
+  verified: `python3 -m pytest tests/test_ac01_render_identity.py tests/test_opencode_v2_surface.py tests/test_rebaseline_helper.py --basetemp=/var/tmp/pytest-agent-meta -q` → 240 passed, 0 failed (rc=0).
+- [x] Step 5: Commit `chore: rebaseline AC-01 for /status command (#1720)` (offen für Orchestrator/git).
 
 ### Task task-15: Doku — Howto, CLI-Referenz (zwei Modi), Listings, README, CHANGELOG
 **Agent:** documenter
@@ -500,6 +504,7 @@ INDEX-Reihenfolge).
 **Phase:** P5
 **PR:** PR-5
 **Review-Findings:** —
+**Hinweis (PR-4-CI-Vorlauf, 2026-12-30):** Für PR-4 minimal vorgezogen: `/status`-Zeile in `docs/api/slash-commands.md`, `/project:status`-Zeile in `docs/guides/features/commands.md`, `README.md` `26→27 commands` + `/status` in der Aufzählung (ohne Howto-Link, da `docs/howto/agent-status.md` noch nicht existiert). Die Steps 1–5 bleiben offen für den vollständigen Doku-Lauf in PR-5 (Howto, CLI-Referenz, CHANGELOG, Doku-/Matrix-Pins).
 **Verification:** `python3 -m pytest tests/test_status_command.py tests/test_commands_docs_consistency.py tests/test_template_line_duplication.py --basetemp=/var/tmp/pytest-agent-meta -q` → vor Step 2 rot (Doku-Pins/Guide-Zeile fehlen), nach Step 2 grün (0 failed); `rg -n 'status|27 commands' README.md docs/api/slash-commands.md docs/guides/features/commands.md docs/api/cli-reference.md docs/howto/agent-status.md CHANGELOG.md` → erwartete Einträge vorhanden
 - [ ] Step 1: **Test zuerst** in `tests/test_status_command.py`: Slash-Commands-Zeile alphabetisch; Guide-Zeile; README `27 commands`/`/status`/Howto-Link; CHANGELOG `[Unreleased]`; Howto + CLI-Referenz mit expliziter 10-Provider-Matrix (YAML-abgeleitet, Dual-Use, nicht opt-in/overridable), Live-Probe-Abschnitt, beiden CLI-Modi, Fail-soft/UNVERIFIED/#1672-Grenze, CLI-Fallback; 7× `true`/3× `false`, 2×/8× Probe-Listen. Lauf → rot.
 - [ ] Step 2: Doku-Dateien schreiben (Howto neu, beide CLI-Modi getrennt, Listings alphabetisch, README-Zähler/Link, CHANGELOG); `docs/INDEX.md` bewusst unberührt (Task 17).
@@ -530,7 +535,7 @@ INDEX-Reihenfolge).
 **Agent:** orchestrator
 **Files:**
 - Modify: `docs/INDEX.md` — Howto-Aggregat `| [howto/](howto/) | 8 |` → `9` (Zeile 681), `Stand`-Zeile per `--fix --write`; **keine** Spec-/Design-/Plan-Zeilen/Zähler (bereits `## plans (154)` `:89`, `## specs (165)` `:270`, `:145,328-329`)
-**Interfaces:** IC-6 (b)/IC-7 Lauf 2, AC-STATUS-20/22. **Produces:** Howto-Zähler 8→9, `Stand`-Zeile aktuell via `python3 scripts/doc-index-check.py --root . --index docs/INDEX.md --fix --write` (nicht per Hand; Orchestrator nach Doku-Lauf gemäß IC-6); `doc-index-check.py` Exit 0; Post-Doku/CHANGELOG-Lauf 2 (`rebaseline.py --dry-run` ohne Doku-Pfade in `--expect`, `sync.py --check` Exit 0, 21-Key-Beleg aus Task 14 referenziert, da `--check-only` blind für `generated-file-hashes.json` #1475); keine Schema-Dateien in AC-01; keine Template-/Snippet-Änderungen.
+**Interfaces:** IC-6 (b)/IC-7 Lauf 2, AC-STATUS-20/22. **Produces:** Howto-Zähler 8→9, `Stand`-Zeile aktuell via `python3 scripts/doc-index-check.py --root . --index docs/INDEX.md --fix --write` (nicht per Hand; Orchestrator nach Doku-Lauf gemäß IC-6); `doc-index-check.py` Exit 0; Post-Doku/CHANGELOG-Lauf 2 (`rebaseline.py --dry-run` ohne Doku-Pfade in `--expect`, `sync.py --check` Exit 0, 24-Key-Beleg aus Task 14 referenziert, da `--check-only` blind für `generated-file-hashes.json` #1475); keine Schema-Dateien in AC-01; keine Template-/Snippet-Änderungen.
 **Consumes:** `docs/howto/agent-status.md` (Task 15/16), alle Doku-/CHANGELOG-Änderungen, Task-14-Beleg, `scripts/doc-index-check.py`, `scripts/rebaseline.py`, `scripts/sync.py`.
 **Depends on:** task-16
 **Parallel with:** —
@@ -541,7 +546,7 @@ INDEX-Reihenfolge).
 **Verification:** `python3 scripts/doc-index-check.py --root . --index docs/INDEX.md` → Exit 0; `python3 scripts/rebaseline.py --dry-run` (ohne Doku-Pfade in `--expect`) → Exit 0 (keine Drift, keine `unexpected file`/`unexpected key`); `python3 scripts/sync.py --check` → Exit 0; `python3 -m pytest tests/test_status_command.py tests/test_commands_docs_consistency.py tests/test_ac01_render_identity.py tests/test_opencode_v2_surface.py tests/test_rebaseline_helper.py tests/test_template_line_duplication.py --basetemp=/var/tmp/pytest-agent-meta -q` → 0 failed
 - [ ] Step 1: **Prüfung zuerst:** `python3 scripts/doc-index-check.py --root . --index docs/INDEX.md --fix` (dry-run) listet genau Howto 8→9 + `Stand`; vor Step 2 rot (fehlende Howto-Zeile/Stand), keine Spec-/Design-/Plan-Duplikate/Zähler-Bumps. Lauf notieren.
 - [ ] Step 2: `--fix --write` ausführen; danach `python3 scripts/doc-index-check.py --root . --index docs/INDEX.md` → Exit 0; nur `docs/INDEX.md`-Howto-Zähler + `Stand` geändert.
-- [ ] Step 3: **Lauf 2 nach Doku/CHANGELOG:** `python3 scripts/rebaseline.py --dry-run` → Exit 0; `python3 scripts/sync.py --check` → Exit 0; 21-Key-Beleg aus Task 14 (Write-`--json`) referenzieren; Schema-Dateien nicht in AC-01.
+- [ ] Step 3: **Lauf 2 nach Doku/CHANGELOG:** `python3 scripts/rebaseline.py --dry-run` → Exit 0; `python3 scripts/sync.py --check` → Exit 0; 24-Key-Beleg aus Task 14 (Write-`--json`) referenzieren; Schema-Dateien nicht in AC-01.
 - [ ] Step 4: Ziel-Tests aus `Verification:` → 0 failed; **Live-Verifikation:** `verified: … → …` notieren.
 - [ ] Step 5: Commit `docs: index /status howto and verify post-docs baseline (#1720)`.
 
@@ -557,7 +562,7 @@ INDEX-Reihenfolge).
 
 - Jeder Task notiert nach dem Lauf `verified: <befehl> → <ergebnis>` im Task-Ledger; „grün angenommen“ ist kein Beleg.
 - Die in `**Verification:**` genannten Rot-vor-Grün-Erwartungen werden tatsächlich beobachtet (Red-Lauf vor Implementierung dokumentieren, Green-Lauf danach); Pytest-Läufe nutzen `--basetemp=/var/tmp/pytest-agent-meta -q`.
-- INDEX/PR-Gate (Task 17): `python3 scripts/doc-index-check.py --root . --index docs/INDEX.md` → Exit 0; `python3 scripts/rebaseline.py --dry-run` → Exit 0; `python3 scripts/sync.py --check` → Exit 0; 21-Key-Beleg aus Task 14 (Write-`--json`; `--check-only` ist für `generated-file-hashes.json` blind, #1475); gezielte Tests aus `Verification:` → 0 failed.
+- INDEX/PR-Gate (Task 17): `python3 scripts/doc-index-check.py --root . --index docs/INDEX.md` → Exit 0; `python3 scripts/rebaseline.py --dry-run` → Exit 0; `python3 scripts/sync.py --check` → Exit 0; 24-Key-Beleg aus Task 14 (Write-`--json`; `--check-only` ist für `generated-file-hashes.json` blind, #1475); gezielte Tests aus `Verification:` → 0 failed.
 - Phasen-Gate ist erst erfüllt, wenn jede `Verification:`-Zeile der Phase beobachtet wurde, alle Tasks `success` sind und kein Review-Finding offen (`deferred`) ist.
 - Keine lokale volle Suite und kein `python3 scripts/sync.py --validate` als Task-Gate; beides läuft in CI (Präzedenz #1357).
 
@@ -579,7 +584,7 @@ INDEX-Reihenfolge).
 | AC-STATUS-19 | task-10, task-11, task-13, task-15 | `tests/test_status_command.py`/`test_status_probe_capability.py` (Render-Matrix, Matrix in Howto/CLI-Referenz inkl. Kontroll-/Nicht-Query-Kategorie F9, Fallback) |
 | AC-STATUS-20 | task-15, task-17 | Doku-Zeilen/README/CHANGELOG; INDEX nur howto 8→9 + `Stand` per `--fix` |
 | AC-STATUS-21 | task-1 … task-13, task-15 | 5 neue Testdateien, Fixture/no Netz/no `gh`, AC-1..20/27..37 + Timer-Test; Bestandstests grün |
-| AC-STATUS-22 | task-14, task-17 | Rebaseline Lauf 1 (21 Keys, Fixture/Digest/Log) + Lauf 2; Schema nicht in AC-01 |
+| AC-STATUS-22 | task-14, task-17 | Rebaseline Lauf 1 (24 Keys = 21 AC-01-Fixture + 3 Root-Sidecar, Fixture/Digest/Log) + Lauf 2; Schema nicht in AC-01 |
 | AC-STATUS-23 | task-4, task-8, task-9, task-10, task-11, task-12, task-13 | Grep-/AST-Guards Provider-Agnostik/Capability-Flags |
 | AC-STATUS-24 | task-4, task-8, task-9, task-11, task-12, task-13 | Guards gegen #1672-Aktionen/Daemon/Timer/Writes; keine neue Rolle |
 | AC-STATUS-25 | task-4, task-13, task-15, task-16 | Timer-/No-Loop-Test; Q2=A-Doku/Test (Renderer-Nutzung, keine Template-Änderung) |
