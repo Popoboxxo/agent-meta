@@ -121,9 +121,19 @@ def _opencode_like(surface: str, mechanisms: dict | None = _SURFACE_MECHANISMS) 
 # --- mechanism selection ----------------------------------------------------
 
 
-def test_real_registry_opencode_v1_keeps_opencode_native():
-    """AC-5: the committed v1 default resolves to the v1 mechanism."""
+def test_real_registry_opencode_v2_default_keeps_opencode_native_v2():
+    """#1727: the committed default resolves to the v2 mechanism."""
     cfg = load_providers_config(_REPO_ROOT)["Opencode"]
+    assert cfg["surface-version"] == "v2"
+    assert cfg["agent-transform"]["frontmatter-mechanism"] == "opencode-native-v2"
+
+
+def test_real_registry_opencode_explicit_v1_keeps_opencode_native():
+    """AC2 (#1727): an explicit v1 project override stays on the v1 mechanism."""
+    cfg = load_providers_config(
+        _REPO_ROOT,
+        {"provider-options": {"Opencode": {"surface-version": "v1"}}},
+    )["Opencode"]
     assert cfg["surface-version"] == "v1"
     assert cfg["agent-transform"]["frontmatter-mechanism"] == "opencode-native"
 
@@ -146,6 +156,15 @@ def test_v1_selects_opencode_native(tmp_path):
     _write_config(tmp_path, {"Opencode": _opencode_like("v1")})
     cfg = load_providers_config(tmp_path)["Opencode"]
     assert cfg["agent-transform"]["frontmatter-mechanism"] == "opencode-native"
+
+
+def test_absent_surface_version_selects_opencode_native_v2(tmp_path):
+    """AC1 (#1727): a provider entry without surface-version resolves to v2."""
+    entry = _opencode_like("v2")
+    del entry["surface-version"]
+    _write_config(tmp_path, {"Opencode": entry})
+    cfg = load_providers_config(tmp_path)["Opencode"]
+    assert cfg["agent-transform"]["frontmatter-mechanism"] == "opencode-native-v2"
 
 
 def test_absent_surface_mechanisms_leaves_declared_value(tmp_path):
@@ -3326,7 +3345,7 @@ def test_mcp_writer_passes_secret_gate_params_to_write_checked(tmp_path, monkeyp
 
 
 def _resolved_surface_pc(surface: str | None = "v2") -> dict:
-    """Resolve the real registry entry for *surface* (``None`` = committed v1)."""
+    """Resolve the real registry entry for *surface* (``None`` = committed default)."""
     project_config = (
         None
         if surface is None
@@ -3416,7 +3435,7 @@ def test_ac_c12_v1_project_keeps_tier_permission_and_no_plugin_file(tmp_path):
     static ``opencode-plugin-js`` protocol stays, and the plugin writer creates
     no artifact (and not even the plugin directory).
     """
-    pc = _resolved_surface_pc(None)
+    pc = _resolved_surface_pc("v1")
     caps = _opencode_caps()
 
     assert pc["surface-version"] == "v1"
@@ -3527,7 +3546,7 @@ def test_qa_d01_stage_does_not_dispatch_plugin_writer_for_v1(
     called at all (``test_plugin_dispatch_noop_without_capability`` proves the
     same for a synthetic fixture).
     """
-    pc = _resolved_surface_pc(None)
+    pc = _resolved_surface_pc("v1")
     assert pc["has_plugins"] is False, (
         "non-vacuity: the v1 entry really resolves the capability off"
     )
@@ -3912,7 +3931,7 @@ def test_v1_tier_permission_unchanged_with_c3_registry(tmp_path):
     static protocol, so v1 stays on the unchanged Spec-A path
     (``permission`` map plus ``default_agent``) and the mode never matters.
     """
-    v1 = _resolved_surface_pc(None)
+    v1 = _resolved_surface_pc("v1")
     v2 = _resolved_surface_pc("v2")
     caps = _opencode_caps()
 
@@ -4277,12 +4296,14 @@ def test_ac_d4_v1_artifacts_byte_identical_to_pre_change_output(tmp_path):
         agent_meta_root=_REPO_ROOT,
     ) == expected
 
-    # Real v1 registry: the opencode-native mechanism still dispatches to the
-    # unchanged builder — `permission:` map, never a `permissions:` list.
+    # Real v1 project override: the opencode-native mechanism still dispatches
+    # to the unchanged builder — `permission:` map, never a `permissions:` list.
+    v1_project = {"provider-options": {"Opencode": {"surface-version": "v1"}}}
     v1_artifact = provider_transform.transform_agent_content_for_provider(
         _v2_template(), "Opencode", "developer", "developer", "new description",
-        "1-generic/developer.md@2.0.0", {}, _REPO_ROOT, tmp_path,
-        tmp_path / "developer.md", load_providers_config(_REPO_ROOT), SyncLog(),
+        "1-generic/developer.md@2.0.0", v1_project, _REPO_ROOT, tmp_path,
+        tmp_path / "developer.md",
+        load_providers_config(_REPO_ROOT, v1_project), SyncLog(),
     )
     v1_fm = _frontmatter_of(v1_artifact)
     assert "permission" in v1_fm
@@ -4424,10 +4445,10 @@ def test_ac_c14_orchestrator_artifact_has_edit_deny_at_plugin_tier(tmp_path):
     assert fm["mode"] == "primary"
 
 
-def test_ac_d6_mammouth_with_surface_v2_keeps_opencode_native_output(tmp_path):
+def test_ac_d6_mammouth_without_surface_maps_keeps_opencode_native_output(tmp_path):
     """AC-D6: a fork without `surface-mechanisms` keeps the v1 surface (REV-R5).
 
-    Mammouth declares an explicit non-default `surface-version` without a
+    Mammouth declares an explicit non-default v1 `surface-version` without a
     `mcp-config.surface-formats` map, so the selection is a no-op and the
     resolution reports the REV-R5 warning. The agent artifact therefore keeps
     the `permission:` map — never a v2 `permissions:` list.
@@ -4435,7 +4456,7 @@ def test_ac_d6_mammouth_with_surface_v2_keeps_opencode_native_output(tmp_path):
     from lib import providers as providers_lib
 
     entry = json.loads(json.dumps(load_providers_config(_REPO_ROOT)["Mammouth"]))
-    entry["surface-version"] = "v2"
+    entry["surface-version"] = "v1"
     assert "surface-mechanisms" not in (entry.get("agent-transform") or {})
     _write_config(tmp_path, {"Mammouth": entry})
     registry = load_providers_config(tmp_path)
@@ -5050,9 +5071,9 @@ def _scenario_79_project(*, surface: str) -> dict:
     options = (config.get("provider-options") or {}).get("Opencode") or {}
     if surface == "v1":
         for key in _SCENARIO_79_V2_OPTIONS:
-            options.pop(key, None)
-        if not options:
-            config.pop("provider-options", None)
+            if key != "surface-version":
+                options.pop(key, None)
+        options["surface-version"] = "v1"
     else:
         assert options.get("surface-version") == "v2", (
             f"scenario 79 must opt into v2 through the project channel (got {options!r})"
@@ -5341,10 +5362,9 @@ _AC_D5_ONLY_ON_V2 = (
 
 
 def _ac_d5_config(surface: str) -> dict:
-    """The four-provider config; ``v1`` drops the Opencode surface option."""
+    """The four-provider config with an explicit Opencode surface version."""
     config = json.loads(json.dumps(_AC_D5_BASE_CONFIG))
-    if surface == "v2":
-        config["provider-options"] = {"Opencode": {"surface-version": "v2"}}
+    config["provider-options"] = {"Opencode": {"surface-version": surface}}
     return config
 
 
@@ -6043,7 +6063,7 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # Claude/.meta-config/context-hashes.json; second re-pin shortens the note to
 # stay under the session-budget ratchet).
 _FIXTURE_TREES = {
-    "ac01-baseline": "7dd04e1e02857f5a18d34954733d7a552cad731680e2e75f9b605eaf940ac5dd",
+    "ac01-baseline": "8616076ddfc3f132a519c99131cabb4ddd0fc022282879e7d4fb356b48d23db8",
     "slimming-golden": "a1d4fbefd21d0f217026084c683c27798cf3de656fb00418b2d075048a3e813b",
     "compact-golden": "415571dc66a05c0f735be3ebe201b49c72fb0f8351c1635874503cfb58fed356",
 }

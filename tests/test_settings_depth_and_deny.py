@@ -130,7 +130,10 @@ def _denied_globs(doc: dict) -> set:
 
 def test_agents_md_deny_skipped_for_active_reader(tmp_path):
     """Opencode reads AGENTS.md (capability true) -> no **/AGENTS.md deny."""
-    provider_config = load_providers_config(_REPO_ROOT)
+    provider_config = load_providers_config(
+        _REPO_ROOT,
+        {"provider-options": {"Opencode": {"surface-version": "v1"}}},
+    )
     sync_provider_isolation(
         tmp_path,
         ["Opencode", "Codex"],
@@ -150,7 +153,10 @@ def test_agents_md_deny_skipped_for_active_reader(tmp_path):
 
 def test_agents_md_deny_kept_without_reader_capability(tmp_path):
     """No capability data -> the conservative deny is retained (fail-safe)."""
-    provider_config = load_providers_config(_REPO_ROOT)
+    provider_config = load_providers_config(
+        _REPO_ROOT,
+        {"provider-options": {"Opencode": {"surface-version": "v1"}}},
+    )
     sync_provider_isolation(
         tmp_path,
         ["Opencode", "Codex"],

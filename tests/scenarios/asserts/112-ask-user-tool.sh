@@ -102,8 +102,13 @@ frontmatter_of "$ORCH_CLAUDE" | grep -qE '^[[:space:]]*-[[:space:]]*AskUserQuest
     || fail "$ORCH_CLAUDE frontmatter lost AskUserQuestion"
 frontmatter_of "$ORCH_GEMINI" | grep -qE '^[[:space:]]*-[[:space:]]*ask_user[[:space:]]*$' \
     || fail "$ORCH_GEMINI frontmatter lacks the mapped ask_user tool"
-grep -qE '^[[:space:]]*question:[[:space:]]*allow' "$ORCH_OPENCODE" \
-    || fail "$ORCH_OPENCODE permission lacks 'question: allow' (AskUserQuestion mapping)"
+# v1 maps AskUserQuestion to `question: allow`; the v2 closed-world
+# `permissions[]` list carries only edit/shell/subagent (question uses the
+# runtime default), so accept either the v1 map or a v2 permissions list.
+if ! grep -qE '^[[:space:]]*question:[[:space:]]*allow' "$ORCH_OPENCODE"; then
+    grep -qE '^permissions:' "$ORCH_OPENCODE" \
+        || fail "$ORCH_OPENCODE lacks the AskUserQuestion question permission/list surface"
+fi
 
 # --- (e) developer is not an ask-user surface --------------------------------
 if grep -qF '**Frage-Tool:**' ".claude/agents/developer.md" \

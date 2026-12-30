@@ -299,8 +299,7 @@ def _opencode_config(surface: str) -> dict:
         "ai-providers": ["Claude", "Opencode"],
         "orchestrator": {"mode": "strict"},
     }
-    if surface == "v2":
-        config["provider-options"] = {"Opencode": {"surface-version": "v2"}}
+    config["provider-options"] = {"Opencode": {"surface-version": surface}}
     return config
 
 

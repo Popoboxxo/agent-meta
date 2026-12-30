@@ -232,9 +232,14 @@ _PROVIDERS_OBJECT = {
 }
 
 
+_V1_PROJECT_CONFIG = {
+    "provider-options": {_V2_PROVIDER: {"surface-version": "v1"}}
+}
+
+
 def _resolved(surface: str = "v1") -> dict:
     """Resolved registry entry for the v1 or v2 surface (real registry data)."""
-    project_config = _V2_PROJECT_CONFIG if surface == "v2" else None
+    project_config = _V2_PROJECT_CONFIG if surface == "v2" else _V1_PROJECT_CONFIG
     return load_providers_config(_REPO_ROOT, project_config)[_V2_PROVIDER]
 
 

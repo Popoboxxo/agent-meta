@@ -69,9 +69,10 @@ if grep -qF '#1181' ".claude/agents/orchestrator.md"; then
     fail ".claude/agents/orchestrator.md must NOT contain '#1181' (no grant line for non-granted role)"
 fi
 
-# --- (c) Opencode documenter: bash: deny + hookless WARN --------------------
+# --- (c) Opencode documenter: shell/bash deny + hookless WARN ---------------
 grep -qF 'bash: deny' ".opencode/agents/documenter.md" \
-    || fail ".opencode/agents/documenter.md missing 'bash: deny' (hookless provider must not render a grant)"
+    || grep -A2 -E '^[[:space:]]*- action: shell$' ".opencode/agents/documenter.md" | grep -q 'effect: deny' \
+    || fail ".opencode/agents/documenter.md missing shell/bash deny (hookless provider must not render a grant)"
 grep -qF "$HOOKLESS_WARN" ".scenario-logs/sync.log" \
     || fail ".scenario-logs/sync.log missing hookless-provider WARN '$HOOKLESS_WARN'"
 

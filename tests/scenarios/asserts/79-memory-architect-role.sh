@@ -33,7 +33,9 @@ for forbidden in Write Edit Agent; do
         fail "memory-architect declares forbidden tool '${forbidden}'"
     fi
 done
-grep -q 'edit: deny' .opencode/agents/memory-architect.md || fail "Opencode does not deny edit for memory-architect"
+grep -q 'edit: deny' .opencode/agents/memory-architect.md \
+    || grep -A2 -E '^[[:space:]]*- action: edit$' .opencode/agents/memory-architect.md | grep -q 'effect: deny' \
+    || fail "Opencode does not deny edit for memory-architect"
 
 SOURCE="$REPO_ROOT/agents/1-generic/memory-architect.md"
 [ -f "$SOURCE" ] || fail "source template missing: $SOURCE"

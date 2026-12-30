@@ -196,8 +196,8 @@ def _project_config(surface: str, mode: str, topology: str) -> dict:
         "ai-providers": [provider],
         "orchestrator": {"mode": mode, "topology": topology},
     }
-    if surface == "v2":
-        config["provider-options"] = {provider: {"surface-version": "v2"}}
+    if surface in _OPENCODE_SURFACES:
+        config["provider-options"] = {provider: {"surface-version": surface}}
     return config
 
 

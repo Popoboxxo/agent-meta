@@ -53,7 +53,10 @@ def _caps(shell, state=VERIFIED):
 
 
 def _render(template: str, caps: dict, *, v2: bool = False):
-    pc = copy.deepcopy(load_providers_config(REPO_ROOT))
+    project_config = {
+        "provider-options": {PROVIDER: {"surface-version": "v2" if v2 else "v1"}}
+    }
+    pc = copy.deepcopy(load_providers_config(REPO_ROOT, project_config))
     entry = pc[PROVIDER]
     if v2:
         entry["agent-transform"]["frontmatter-mechanism"] = "opencode-native-v2"

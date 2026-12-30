@@ -107,7 +107,9 @@ def test_validate_status_line_per_provider():
     assert len(lines) == len(providers)
     by_provider = {line.split(":", 1)[0]: line for line in lines}
     assert by_provider["Claude"] == "Claude: hook (enforced)"
-    assert by_provider["Opencode"] == "Opencode: permission (partial)"
+    # The v2 default resolves to tier plugin -> enforced (the declared
+    # runtime_gate capability label remains `permission`).
+    assert by_provider["Opencode"] == "Opencode: permission (enforced)"
     # #1676/#1680: base Gemini hook wiring is now internally consistent, so the
     # default (no profile) is enforced rather than reporting a mismatch.
     assert by_provider["Gemini"] == "Gemini: hook (enforced)"

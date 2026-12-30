@@ -2809,7 +2809,7 @@ class TestWriteProjectSectionContextProfile(unittest.TestCase):
 
 _OPENCODE_REGISTRY_FIXTURE: dict[str, Any] = {
     "Opencode": {
-        "surface-version": "v1",
+        "surface-version": "v2",
         "mcp-config": {
             "format": "opencode-json",
             "surface-formats": {
@@ -2858,10 +2858,10 @@ class TestValidateSurfaceVersionsHelper(unittest.TestCase):
 
     def test_non_default_value_without_formats_rejected(self) -> None:
         with self.assertRaises(ValueError):
-            admin_server._validate_surface_versions(self._prov("v2"))
+            admin_server._validate_surface_versions(self._prov("v1"))
 
-    def test_default_v1_without_formats_accepted(self) -> None:
-        admin_server._validate_surface_versions(self._prov("v1"))
+    def test_default_v2_without_formats_accepted(self) -> None:
+        admin_server._validate_surface_versions(self._prov("v2"))
 
     def test_non_string_value_is_ignored(self) -> None:
         admin_server._validate_surface_versions(
@@ -2872,21 +2872,29 @@ class TestValidateSurfaceVersionsHelper(unittest.TestCase):
 
     def test_allow_no_formats_opts_out(self) -> None:
         admin_server._validate_surface_versions(
-            self._prov("v2"), allow_no_formats=True)
+            self._prov("v1"), allow_no_formats=True)
 
     def test_empty_string_is_treated_as_unset_default(self) -> None:
         # F-01 parity with lib/providers.py: "" is the explicit "unset"
         # sentinel — accepted (no 400) ...
         admin_server._validate_surface_versions(self._prov(""))
         # ... and never exposed as a distinct active-surface value (it resolves
-        # like the implicit v1 default).
+        # like the implicit v2 default).
         active = admin_server._compute_active_surface({
             "P": {
                 "surface-version": "",
-                "mcp-config": {"format": "f", "surface-formats": {"v1": "f"}},
+                "mcp-config": {"format": "f", "surface-formats": {"v2": "f"}},
             }
         })
-        self.assertEqual(active["P"]["version"], "v1")
+        self.assertEqual(active["P"]["version"], "v2")
+
+    def test_missing_surface_version_is_treated_as_default_v2(self) -> None:
+        active = admin_server._compute_active_surface({
+            "P": {
+                "mcp-config": {"format": "f", "surface-formats": {"v2": "f"}},
+            }
+        })
+        self.assertEqual(active["P"]["version"], "v2")
 
 
 class TestAiProvidersSurfaceValidation(unittest.TestCase):
@@ -2965,12 +2973,12 @@ class TestAiProvidersSurfaceValidation(unittest.TestCase):
             self.assertIn("active-surface", body)
             self.assertIn("active-surface", body["providers"])
 
-    def test_put_v2_without_surface_formats_rejected(self) -> None:
+    def test_put_v1_without_surface_formats_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             handler = self._make_handler(root)
             handler._read_body = lambda: {
-                "providers": {"FutureProvider": {"surface-version": "v2"}}}
+                "providers": {"FutureProvider": {"surface-version": "v1"}}}
             handler._send_json = lambda result, status=200: None
             with self.assertRaises(ValueError):
                 handler._route_put_config("ai-providers")
@@ -3134,7 +3142,7 @@ class TestProjectProviderOptionsSurfaceValidation(unittest.TestCase):
             _write_registry_file(root, _OPENCODE_REGISTRY_FIXTURE)
             handler._read_body = lambda: {
                 "provider-options": {
-                    "NoSuchProvider": {"surface-version": "v2"}}}
+                    "NoSuchProvider": {"surface-version": "v1"}}}
             handler._send_json = lambda result, status=200: None
             with self.assertRaises(ValueError):
                 handler._route_put_config("project")
@@ -3153,14 +3161,14 @@ class TestGetAiProvidersActiveSurface(unittest.TestCase):
             admin_server.ConfigManager(root, mode="project_admin"))
         return handler
 
-    def test_get_exposes_active_surface_for_opted_in_project(self) -> None:
+    def test_get_exposes_active_surface_for_pinned_v1_project(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             handler = self._make_handler(root)
             _write_registry_file(root, _OPENCODE_REGISTRY_FIXTURE)
             handler.config_manager.write(
                 "project",
-                {"provider-options": {"Opencode": {"surface-version": "v2"}}},
+                {"provider-options": {"Opencode": {"surface-version": "v1"}}},
             )
 
             captured: dict[str, Any] = {}
@@ -3169,20 +3177,20 @@ class TestGetAiProvidersActiveSurface(unittest.TestCase):
             handler._handle_get_ai_providers()
 
             payload = captured["result"]
-            # The editable registry stays raw (v1); the badge shows the
-            # effective (project-resolved) surface.
+            # The editable registry stays raw (v2 default); the badge shows the
+            # effective (project-resolved) v1 surface.
             self.assertEqual(
-                payload["providers"]["Opencode"]["surface-version"], "v1")
+                payload["providers"]["Opencode"]["surface-version"], "v2")
             self.assertEqual(
                 payload["active-surface"]["Opencode"],
                 {
-                    "version": "v2",
-                    "format": "opencode-json-v2",
-                    "mechanism": "opencode-native-v2",
+                    "version": "v1",
+                    "format": "opencode-json",
+                    "mechanism": "opencode-native",
                 },
             )
 
-    def test_get_defaults_to_v1_without_project_optin(self) -> None:
+    def test_get_defaults_to_v2_without_project_optin(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             handler = self._make_handler(root)
@@ -3196,9 +3204,9 @@ class TestGetAiProvidersActiveSurface(unittest.TestCase):
             self.assertEqual(
                 captured["result"]["active-surface"]["Opencode"],
                 {
-                    "version": "v1",
-                    "format": "opencode-json",
-                    "mechanism": "opencode-native",
+                    "version": "v2",
+                    "format": "opencode-json-v2",
+                    "mechanism": "opencode-native-v2",
                 },
             )
 

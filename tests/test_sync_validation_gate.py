@@ -259,13 +259,13 @@ def test_collect_artifact_findings_scans_active_providers(monkeypatch, tmp_path:
 def test_collect_artifact_findings_clean_tree_has_no_errors(monkeypatch, tmp_path: Path) -> None:
     """A tree with no artifact errors yields exactly the expected REV-R5 warning.
 
-    The ``Probe`` fixture declares a non-default ``surface-version`` without
-    ``mcp-config.surface-formats``, so the clean tree is not entirely silent:
-    the gate must report exactly one WARNING (no ERROR), and it must not be
-    silently discarded.
+    The ``Probe`` fixture declares a non-default ``surface-version: v1``
+    without ``mcp-config.surface-formats``, so the clean tree is not entirely
+    silent: the gate must report exactly one WARNING (no ERROR), and it must not
+    be silently discarded.
     """
     monkeypatch.setattr(
-        agent_sync, "load_providers_config", lambda _root, _config=None: _probe_pc("v2")
+        agent_sync, "load_providers_config", lambda _root, _config=None: _probe_pc("v1")
     )
     agents_dir = tmp_path / ".probe" / "agents"
     agents_dir.mkdir(parents=True)

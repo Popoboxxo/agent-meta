@@ -39,7 +39,10 @@ from scripts.lib.providers import load_providers_config
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
-_PROVIDER_CONFIG = load_providers_config(REPO_ROOT)
+# These tests pin the v1 ``permission`` map; the default is v2 since #1727.
+_PROVIDER_CONFIG = load_providers_config(
+    REPO_ROOT, {"provider-options": {"Opencode": {"surface-version": "v1"}}}
+)
 
 # The gate is requested: tier `permission` (provider-capabilities.yaml) plus an
 # effectively strict orchestrator (three-tier precedence resolver).

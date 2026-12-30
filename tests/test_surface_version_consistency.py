@@ -189,7 +189,7 @@ def test_unset_project_is_byte_identical_to_registry_default(tmp_path):
 
 
 def test_non_default_without_formats_warns_in_both_paths(tmp_path):
-    """[REV-R5] A v2 opt-in without ``surface-formats`` is a WARNING, not a pass.
+    """[REV-R5] A non-default v1 override without ``surface-formats`` warns.
 
     The resolver is fail-safe (keeps the declared shape), so the reject-or-warn
     pair must surface on the check path as a ``Severity.WARNING`` finding instead
@@ -198,7 +198,7 @@ def test_non_default_without_formats_warns_in_both_paths(tmp_path):
     root = tmp_path / "fw"
     root.mkdir()
     _write_registry(root, formats=None, mechanisms=None)
-    project = _project("v2")
+    project = _project("v1")
 
     warnings = _surface_version_warnings(load_providers_config(root, project))
     assert warnings, "a non-default value without surface-formats must warn"

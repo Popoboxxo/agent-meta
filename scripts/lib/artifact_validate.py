@@ -102,9 +102,9 @@ def artifact_v2_surface(provider_config: dict | None) -> bool:
     """Whether the provider declares the v2 silent-drop surface (spec §2.1/§5).
 
     The allow-list is the v2 guard; the v1 byte shape keeps its unknown keys,
-    which the runtime normalizes internally.
+    which the runtime normalizes internally. Missing ``surface-version`` = v2 (#1727).
     """
-    surface = str((provider_config or {}).get("surface-version", "v1"))
+    surface = str((provider_config or {}).get("surface-version") or "v2")
     mechanism = str(_artifact_transform(provider_config).get("frontmatter-mechanism", "provider-md"))
     return surface == "v2" or mechanism.endswith("-v2")
 

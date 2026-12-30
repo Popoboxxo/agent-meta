@@ -45,12 +45,12 @@ cli.json                   ← CLI-Konfiguration (nur v2 und nur bei gesetzter `
 
 ## Surface v1 vs. v2
 
-Opencode kennt zwei Konfigurations-Oberflächen. **v1 ist der Default und bleibt byte-stabil**;
-v2 ist opt-in und wird über den bestehenden Schalter `surface-version` gewählt. Die Auswahl ist
-reine Konfigurationsdaten: agent-meta löst daraus den Frontmatter-Mechanismus und das
-MCP-Format auf und verzweigt nie auf einen Provider-Namen.
+Opencode kennt zwei Konfigurations-Oberflächen. **v2 ist der Default** (seit #1727, ADR 0024);
+v1 bleibt byte-stabil und ist über den bestehenden Schalter `surface-version: v1` explizit
+wählbar. Die Auswahl ist reine Konfigurationsdaten: agent-meta löst daraus den
+Frontmatter-Mechanismus und das MCP-Format auf und verzweigt nie auf einen Provider-Namen.
 
-| Aspekt | v1 (Default) | v2 (opt-in) |
+| Aspekt | v1 (expliziter Opt-in) | v2 (Default) |
 |---|---|---|
 | `surface-version` | `v1` | `v2` |
 | aufgelöster Frontmatter-Mechanismus | `opencode-native` | `opencode-native-v2` |
@@ -77,12 +77,19 @@ Alias**. In `.meta-config/project.yaml`:
 ```yaml
 provider-options:
   Opencode:
-    surface-version: v2
+    surface-version: v1
 ```
 
-Ohne diesen Eintrag bleibt `v1` aktiv; das ist der Registry-Default. Die Optionen wirken nur auf
-v2. Steht eine v2-Option in einem v1-Projekt, schreibt agent-meta nichts und meldet
+Ohne diesen Eintrag ist `v2` aktiv; das ist der Registry-Default (ADR 0024). Ein expliziter
+`surface-version: v2` bleibt ebenfalls gültig. Die Optionen wirken nur auf v2. Steht eine
+v2-Option in einem v1-Projekt, schreibt agent-meta nichts und meldet
 `opencode-v2-option-ignored: <key> requires surface-version v2`.
+
+**Bestandsprojekte ohne Eintrag** wechseln beim nächsten Sync auf v2 (nested `mcp.servers`,
+`permissions[]`, Plugin-Tier). Eine automatische Erkennung bestehender `opencode.json` oder eine
+einmalige Sync-Warnung gibt es nicht (bewusst zurückgestellt, ADR 0024). Wer bei v1 bleiben will,
+setzt vor dem Upgrade `provider-options.Opencode.surface-version: v1`; der v1-Pfad bleibt
+byte-identisch.
 
 v2-Optionen unter `provider-options.Opencode`:
 

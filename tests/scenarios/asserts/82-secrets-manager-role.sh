@@ -33,7 +33,9 @@ for forbidden in Write Edit Agent; do
         fail "secrets-manager declares forbidden tool '${forbidden}'"
     fi
 done
-grep -q 'edit: deny' .opencode/agents/secrets-manager.md || fail "Opencode does not deny edit for secrets-manager"
+grep -q 'edit: deny' .opencode/agents/secrets-manager.md \
+    || grep -A2 -E '^[[:space:]]*- action: edit$' .opencode/agents/secrets-manager.md | grep -q 'effect: deny' \
+    || fail "Opencode does not deny edit for secrets-manager"
 
 SOURCE="$REPO_ROOT/agents/1-generic/secrets-manager.md"
 [ -f "$SOURCE" ] || fail "source template missing: $SOURCE"

@@ -33,7 +33,9 @@ for forbidden in Write Edit Agent; do
         fail "red-team-agent declares forbidden tool '${forbidden}'"
     fi
 done
-grep -q 'edit: deny' .opencode/agents/red-team-agent.md || fail "Opencode does not deny edit for red-team-agent"
+grep -q 'edit: deny' .opencode/agents/red-team-agent.md \
+    || grep -A2 -E '^[[:space:]]*- action: edit$' .opencode/agents/red-team-agent.md | grep -q 'effect: deny' \
+    || fail "Opencode does not deny edit for red-team-agent"
 
 SOURCE="$REPO_ROOT/agents/1-generic/red-team-agent.md"
 [ -f "$SOURCE" ] || fail "source template missing: $SOURCE"

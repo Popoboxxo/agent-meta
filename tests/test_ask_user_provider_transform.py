@@ -116,17 +116,20 @@ def test_ask_user_strip_matrix(provider, mode):
     )
 
 
+_OPENCODE_V1 = {"provider-options": {"Opencode": {"surface-version": "v1"}}}
+
+
 @pytest.mark.parametrize("provider", _CAPABLE)
 @pytest.mark.parametrize("mode", _MODES)
 def test_ask_user_token_kept_for_capable_provider(provider, mode):
     """A true-capability provider keeps the token on its native surface."""
-    text, log = _render(provider, mode=mode)
+    project_config = _OPENCODE_V1 if provider == "Opencode" else None
+    text, log = _render(provider, mode=mode, project_config=project_config)
 
     assert not _ask_user_warnings(log), log.warnings
     if provider == "Opencode":
-        # Opencode renders a permission map, not a tools list; the native
-        # mapping is asserted by
-        # test_opencode_permission_maps_ask_user_question_to_question.
+        # The v1 surface renders a permission map; the v2 default maps no
+        # question action in its closed-world permissions[] list.
         assert _frontmatter(text).get("permission", {}).get("question") == "allow"
     elif mode == "remove":
         # remove drops the whole tools field, capability or not.
@@ -146,8 +149,8 @@ def _gemini(profile: str) -> str:
 
 
 def test_opencode_permission_maps_ask_user_question_to_question():
-    """The Opencode permission comes from the mapping, not the default allow."""
-    text, _log = _render("Opencode")
+    """The v1 Opencode permission comes from the mapping, not the default allow."""
+    text, _log = _render("Opencode", project_config=_OPENCODE_V1)
     permission = _frontmatter(text).get("permission") or {}
 
     assert permission.get("question") == "allow", (

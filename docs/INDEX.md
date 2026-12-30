@@ -2,7 +2,7 @@
 
 Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-plan-workflow` (`.meta-config/project.yaml`, Schlüssel `fallback-index`).
 
-- Stand: 2026-12-30 — 720 Dateien unter `docs/`, davon 623 Markdown-Dateien.
+- Stand: 2026-12-30 — 721 Dateien unter `docs/`, davon 624 Markdown-Dateien.
 - Pflege: neue Datei unter `docs/` -> hier eintragen. Titel, Status und Datum nur aus dem Dateikopf übernehmen; fehlender Status = „—“.
 - Weitere Übersichten: [plans/README.md](plans/README.md), [concepts/archive/README.md](concepts/archive/README.md).
 - `knowledge/wiki/index.md` ist ein separater (Wiki-)Index und hier nicht enthalten.
@@ -459,7 +459,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 |---|---|---|---|
 | [specs/767-auto-commit-permission-authority.md](specs/767-auto-commit-permission-authority.md) | auto_commit Commit-Authority vs. tatsächliche Permissions — Spec | Entwurf \| Issue: #767 \| verwandt: #694, #706 | — |
 
-## adr (22)
+## adr (23)
 
 | Datei | Titel | Status | Datum |
 |---|---|---|---|
@@ -467,7 +467,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [adr/0002-orchestrator-mode-topology.md](adr/0002-orchestrator-mode-topology.md) | ADR 0002: Orchestrator 'mode' × 'topology' — Positionen, Gate-Zusagen und Defaults | Accepted | 2026-11-09 |
 | [adr/0003-entry-prefix-ic4-ausnahme.md](adr/0003-entry-prefix-ic4-ausnahme.md) | ADR 0003: `entry_prefix` — Ausnahme von IC-4 (byte-identische Migrations-Invariante) | Superseded by ADR 0021 (2026-12-23) | 2026-11-23 |
 | [adr/0004-gemini-frontmatter-foreign-keys.md](adr/0004-gemini-frontmatter-foreign-keys.md) | ADR 0004: Gemini-Fremd-Keys im Frontmatter — Strip über `frontmatter_strip_fields` plus `--validate`-Allowlist | Accepted | 2026-12-01 |
-| [adr/0005-opencode-surface-version-default.md](adr/0005-opencode-surface-version-default.md) | ADR 0005: OpenCode-Default `surface-version` bleibt v1 — SDK-Paketnamen V1 vs. V2 | Accepted | 2026-12-01 |
+| [adr/0005-opencode-surface-version-default.md](adr/0005-opencode-surface-version-default.md) | ADR 0005: OpenCode-Default `surface-version` bleibt v1 — SDK-Paketnamen V1 vs. V2 | Superseded by ADR 0024 (2026-12-30) | 2026-12-01 |
 | [adr/0006-containment-extra-roots.md](adr/0006-containment-extra-roots.md) | ADR 0006: Containment-Zusatzwurzeln (Harness-Scratchpad / `additionalDirectories`) | Accepted (2026-12-01) | 2026-12-01 |
 | [adr/0007-gemini-antigravity-surface-profiles.md](adr/0007-gemini-antigravity-surface-profiles.md) | ADR 0007: Gemini-/Antigravity-Surface-Profile per Config-Key, Default unverändert | Accepted | 2026-12-01 |
 | [adr/0008-opencode-v2-frontmatter-provenance.md](adr/0008-opencode-v2-frontmatter-provenance.md) | ADR 0008: OpenCode-v2-Frontmatter — Metadaten in den Provenance-Kommentar, surface-scoped gestrippt | Accepted | 2026-12-05 |
@@ -485,6 +485,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [adr/0021-changelog-default-ebenen.md](adr/0021-changelog-default-ebenen.md) | ADR 0021: CHANGELOG-Default in drei Ebenen — `entry_prefix` folgt der REQ-Traceability | Accepted | 2026-12-23 |
 | [adr/0022-self-host-root-sync-allow.md](adr/0022-self-host-root-sync-allow.md) | ADR 0022: Self-Host Root Full-Sync Allow für Claude Code (Option B) — governte Umkehr des #1735-Root-Ausschlusses mit akzeptiertem Selbstmodifikations-/TOCTOU-/`provider-isolation`-Auto-Run-Risiko (Q1=B/Q2=Claude Code, #1735, PR #1736) | Accepted (APPROVED 2026-12-25) | 2026-12-25 |
 | [adr/0023-fleet-host-connector.md](adr/0023-fleet-host-connector.md) | ADR-0023: Fleet Host-Connector — multi-host hub-and-spoke instead of per-repo sidecars | Proposed (draft) | 2026-12-28 |
+| [adr/0024-opencode-default-surface-version-v2.md](adr/0024-opencode-default-surface-version-v2.md) | ADR 0024: OpenCode-Default `surface-version` v2 — v1 bleibt expliziter Opt-in | Accepted | 2026-12-30 |
 
 ## reviews (31)
 

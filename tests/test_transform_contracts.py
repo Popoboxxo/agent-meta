@@ -298,11 +298,10 @@ def test_allowed_fields_violation_yields_a_finding_on_v2_surface() -> None:
 def test_opencode_v2_emitted_frontmatter_passes_shipped_allow_list() -> None:
     """Task-18 regression guard: the real Opencode v2 output must validate clean.
 
-    Both surfaces emit ``prompt_mode`` verbatim (Opencode declares no
-    ``strip-fields``), and Opencode preserves unknown frontmatter keys in its
-    ``options`` bucket rather than dropping them. The shipped
-    ``agent-transform.allowed-fields`` must therefore contain every key the
-    transform actually emits — a v2 project must pass ``--validate``.
+    The shipped v2 surface strips the bookkeeping keys into the provenance
+    comment (#1464); every key the transform still emits must be covered by the
+    shipped ``agent-transform.allowed-fields`` — a v2 project must pass
+    ``--validate``.
     """
     config = copy.deepcopy(_PROVIDER_CONFIG)
     transform = config["Opencode"]["agent-transform"]
@@ -310,8 +309,7 @@ def test_opencode_v2_emitted_frontmatter_passes_shipped_allow_list() -> None:
 
     out, _ = _transform("Opencode", provider_config=config)
     emitted = set(_frontmatter(out))
-    # Only asserted on the shipped data: this reproduces the Task-18 defect.
-    assert "prompt_mode" in emitted, "the Opencode transform emits prompt_mode"
+    assert "description" in emitted and "name" in emitted
 
     contract = resolve_artifact_contract(config["Opencode"])
     assert contract.allowed_fields is not None, "v2 surface enforces the allow-list"

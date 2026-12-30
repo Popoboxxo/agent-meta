@@ -59,6 +59,7 @@ TOOLS_ONLY="$(awk '/^---$/{c++; next} c==1' .claude/agents/meta-optimizer.md \
     || fail "Claude tools must be exactly Read/Glob/Grep (TodoWrite dropped by sentinel), got: $TOOLS_ONLY"
 # Opencode must deny edits explicitly.
 grep -q 'edit: deny' .opencode/agents/meta-optimizer.md \
+    || grep -A2 -E '^[[:space:]]*- action: edit$' .opencode/agents/meta-optimizer.md | grep -q 'effect: deny' \
     || fail "Opencode permission block does not deny edit (no write tools)"
 
 # 3. source template declares no model: field (model resolution stays in config).

@@ -1,6 +1,6 @@
 # ADR 0005: OpenCode-Default `surface-version` bleibt v1 — SDK-Paketnamen V1 vs. V2
 
-- Status: Accepted
+- Status: Superseded by ADR 0024 (`docs/adr/0024-opencode-default-surface-version-v2.md`, 2026-12-30)
 - Datum: 2026-12-01
 - Bezug: #1413, Spec `docs/specs/2026-11-30-harness-compat-wave-spec.md` (ADR-C, IC-1413, AC-1413-1..5, OF-9 = A, S-O1, R-15), Plan `docs/plans/2026-11-30-harness-compat-wave-plan.md` (Task 6 Befund S-O1, Task 11)
 

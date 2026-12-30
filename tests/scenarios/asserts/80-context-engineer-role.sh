@@ -33,7 +33,9 @@ for forbidden in Write Edit Agent; do
         fail "context-engineer declares forbidden tool '${forbidden}'"
     fi
 done
-grep -q 'edit: deny' .opencode/agents/context-engineer.md || fail "Opencode does not deny edit for context-engineer"
+grep -q 'edit: deny' .opencode/agents/context-engineer.md \
+    || grep -A2 -E '^[[:space:]]*- action: edit$' .opencode/agents/context-engineer.md | grep -q 'effect: deny' \
+    || fail "Opencode does not deny edit for context-engineer"
 
 SOURCE="$REPO_ROOT/agents/1-generic/context-engineer.md"
 [ -f "$SOURCE" ] || fail "source template missing: $SOURCE"

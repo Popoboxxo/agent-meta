@@ -27,22 +27,25 @@ from lib.consistency.report import Severity
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
-def _provider_config():
+def _provider_config(config=None):
     from lib.providers import load_providers_config
-    return load_providers_config(_REPO_ROOT)
+    return load_providers_config(_REPO_ROOT, config)
 
 
 def _check(config, agent_meta_root=None):
     return check_orchestrator_strict_hook_support(
-        _REPO_ROOT, config, _provider_config(),
+        _REPO_ROOT, config, _provider_config(config),
         _REPO_ROOT if agent_meta_root is None else agent_meta_root,
     )
 
 
 def test_warns_for_active_provider_without_hook_support():
     """AC-13: Opencode is now the `permission` tier -> INFO, not WARNING."""
-    config = {"ai-providers": ["Claude", "Opencode"],
-              "orchestrator": {"enabled": True, "strict": True}}
+    config = {
+        "ai-providers": ["Claude", "Opencode"],
+        "orchestrator": {"enabled": True, "strict": True},
+        "provider-options": {"Opencode": {"surface-version": "v1"}},
+    }
     findings = _check(config)
     assert any(f.severity == Severity.INFO and "Opencode" in f.message for f in findings)
 
@@ -82,6 +85,7 @@ def test_provider_override_turns_strict_on_despite_global_off():
             "strict": False,
             "provider-overrides": {"Opencode": {"mode": "strict"}},
         },
+        "provider-options": {"Opencode": {"surface-version": "v1"}},
     }
     assert any(f.severity == Severity.INFO and "Opencode" in f.message for f in _check(config))
 
@@ -93,6 +97,7 @@ def test_global_mode_key_triggers_warning_without_legacy_booleans():
     config = {
         "ai-providers": ["Claude", "Opencode"],
         "orchestrator": {"mode": "strict"},
+        "provider-options": {"Opencode": {"surface-version": "v1"}},
     }
     assert any(f.severity == Severity.INFO and "Opencode" in f.message for f in _check(config))
 
@@ -103,6 +108,7 @@ def test_malformed_provider_overrides_null_does_not_crash():
     config = {
         "ai-providers": ["Claude", "Opencode"],
         "orchestrator": {"enabled": True, "strict": True, "provider-overrides": None},
+        "provider-options": {"Opencode": {"surface-version": "v1"}},
     }
     assert any(f.severity == Severity.INFO and "Opencode" in f.message for f in _check(config))
 
@@ -124,6 +130,7 @@ def test_malformed_provider_override_null_entry_does_not_crash():
             "strict": True,
             "provider-overrides": {"Opencode": None},
         },
+        "provider-options": {"Opencode": {"surface-version": "v1"}},
     }
     assert any(f.severity == Severity.INFO and "Opencode" in f.message for f in _check(config))
 
@@ -135,7 +142,11 @@ def test_malformed_provider_override_null_entry_does_not_crash():
 
 def test_permission_tier_yields_info():
     """AC-12: a `permission`-tier provider yields INFO stating partial enforcement."""
-    config = {"ai-providers": ["Opencode"], "orchestrator": {"mode": "strict"}}
+    config = {
+        "ai-providers": ["Opencode"],
+        "orchestrator": {"mode": "strict"},
+        "provider-options": {"Opencode": {"surface-version": "v1"}},
+    }
     findings = _check(config)
     assert len(findings) == 1
     finding = findings[0]
@@ -188,7 +199,11 @@ def test_gemini_cli_surface_yields_no_finding_with_require_runtime_gate():
 def test_unreadable_capabilities_registry_degrades_to_advisory(tmp_path):
     """Fail-safe (IC-11): a missing capability registry must not crash and must
     fall back to `advisory` (WARNING), never a stronger guarantee."""
-    config = {"ai-providers": ["Opencode"], "orchestrator": {"mode": "strict"}}
+    config = {
+        "ai-providers": ["Opencode"],
+        "orchestrator": {"mode": "strict"},
+        "provider-options": {"Opencode": {"surface-version": "v1"}},
+    }
     findings = _check(config, agent_meta_root=tmp_path)
     assert any(f.severity == Severity.WARNING and "Opencode" in f.message
                for f in findings)
@@ -212,9 +227,12 @@ def test_gemini_no_warning_after_antigravity_hook_protocol():
 
 
 def test_gemini_and_opencode_active_warning_only_for_opencode():
-    """AC-13: Gemini (hook) -> no finding; Opencode (permission) -> INFO."""
-    config = {"ai-providers": ["Gemini", "Opencode"],
-              "orchestrator": {"mode": "strict"}}
+    """AC-13: Gemini (hook) -> no finding; Opencode v1 (permission) -> INFO."""
+    config = {
+        "ai-providers": ["Gemini", "Opencode"],
+        "orchestrator": {"mode": "strict"},
+        "provider-options": {"Opencode": {"surface-version": "v1"}},
+    }
     findings = _check(config)
     assert any(f.severity == Severity.INFO and "Opencode" in f.message for f in findings)
     assert not any("Gemini" in f.message for f in findings)
@@ -284,24 +302,23 @@ def test_default_config_announces_the_hard_default_after_the_grace_window(tmp_pa
 
     checks = [f.check for f in findings]
     assert "orchestrator-strict.default-flip-grace" not in checks
-    # Ten registry providers: Claude/Gemini stay silent (hook tier), the other
-    # eight cannot enforce strict at runtime -- Opencode as INFO (permission
-    # tier), the seven advisory-tier providers (Continue, Copilot, Mammouth,
-    # Codex, ZCode, KimiCode, Hermes) as WARNING.
-    assert checks == ["orchestrator-strict.no-hook-support"] * 8, [
+    # Ten registry providers: Claude/Gemini (hook) and Opencode (default v2
+    # plugin) stay silent; the seven advisory-tier providers (Continue,
+    # Copilot, Mammouth, Codex, ZCode, KimiCode, Hermes) cannot enforce strict
+    # at runtime and warn.
+    assert checks == ["orchestrator-strict.no-hook-support"] * 7, [
         (f.severity.value, f.message) for f in findings
     ]
 
     by_severity = {}
     for finding in findings:
         by_severity.setdefault(finding.severity, []).append(finding.message)
-    # Hook/plugin-tier providers (Claude, Gemini) stay silent.
-    assert not any("Claude" in m or "Gemini" in m
+    # Hook/plugin-tier providers (Claude, Gemini, Opencode) stay silent.
+    assert not any("Claude" in m or "Gemini" in m or "Opencode" in m
                    for messages in by_severity.values() for m in messages)
-    # Permission tier -> INFO; advisory tiers -> WARNING (require-runtime-gate
-    # is not set in a default config, so nothing escalates to ERROR).
-    assert len(by_severity[Severity.INFO]) == 1
-    assert "Opencode" in by_severity[Severity.INFO][0]
+    # Advisory tiers -> WARNING (require-runtime-gate is not set in a default
+    # config, so nothing escalates to ERROR).
+    assert Severity.INFO not in by_severity
     assert len(by_severity[Severity.WARNING]) == 7
     assert Severity.ERROR not in by_severity
 

@@ -45,6 +45,7 @@ for forbidden in Write Edit Agent; do
 done
 # Opencode must deny edits explicitly.
 grep -q 'edit: deny' .opencode/agents/meta-doctor.md \
+    || grep -A2 -E '^[[:space:]]*- action: edit$' .opencode/agents/meta-doctor.md | grep -q 'effect: deny' \
     || fail "Opencode permission block does not deny edit (no Write/Edit tools)"
 
 # 3. source template declares no model: field (model resolution stays in config).

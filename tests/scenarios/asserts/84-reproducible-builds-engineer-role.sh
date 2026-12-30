@@ -33,7 +33,9 @@ for forbidden in Write Edit Agent; do
         fail "reproducible-builds-engineer declares forbidden tool '${forbidden}'"
     fi
 done
-grep -q 'edit: deny' .opencode/agents/reproducible-builds-engineer.md || fail "Opencode does not deny edit for reproducible-builds-engineer"
+grep -q 'edit: deny' .opencode/agents/reproducible-builds-engineer.md \
+    || grep -A2 -E '^[[:space:]]*- action: edit$' .opencode/agents/reproducible-builds-engineer.md | grep -q 'effect: deny' \
+    || fail "Opencode does not deny edit for reproducible-builds-engineer"
 
 SOURCE="$REPO_ROOT/agents/1-generic/reproducible-builds-engineer.md"
 [ -f "$SOURCE" ] || fail "source template missing: $SOURCE"

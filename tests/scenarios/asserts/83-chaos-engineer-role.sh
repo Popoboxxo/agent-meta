@@ -33,7 +33,9 @@ for forbidden in Write Edit Agent; do
         fail "chaos-engineer declares forbidden tool '${forbidden}'"
     fi
 done
-grep -q 'edit: deny' .opencode/agents/chaos-engineer.md || fail "Opencode does not deny edit for chaos-engineer"
+grep -q 'edit: deny' .opencode/agents/chaos-engineer.md \
+    || grep -A2 -E '^[[:space:]]*- action: edit$' .opencode/agents/chaos-engineer.md | grep -q 'effect: deny' \
+    || fail "Opencode does not deny edit for chaos-engineer"
 
 SOURCE="$REPO_ROOT/agents/1-generic/chaos-engineer.md"
 [ -f "$SOURCE" ] || fail "source template missing: $SOURCE"

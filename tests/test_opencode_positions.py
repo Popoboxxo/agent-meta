@@ -123,8 +123,7 @@ def _project_config(*, mode: str, topology: str | None, surface: str) -> dict:
     }
     if topology is not None:
         config["orchestrator"]["topology"] = topology
-    if surface == "v2":
-        config["provider-options"] = {_PROVIDER: {"surface-version": "v2"}}
+    config["provider-options"] = {_PROVIDER: {"surface-version": surface}}
     return config
 
 

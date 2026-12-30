@@ -113,8 +113,8 @@ def test_shared_managed_block_identical_with_gate_vars(loaded_config):
 
     The test above renders without any ``GATE_*`` bundle and therefore never
     caught the #794 double-write. This variant injects the real per-provider
-    bundle (Opencode=``permission``, Gemini=``hook``) and asserts one shared
-    render at the weakest tier (``permission``), so the second writer is a no-op.
+    bundle (Opencode v2=``plugin``, Gemini=``hook``) and asserts one shared
+    render at the weakest tier (``plugin``), so the second writer is a no-op.
     """
     from lib.context import _build_managed_block
     from lib.log import SyncLog
@@ -138,9 +138,11 @@ def test_shared_managed_block_identical_with_gate_vars(loaded_config):
         f"GATE_* vars -- the shared render must use the weakest active sharer tier "
         f"(issue #794)"
     )
-    assert "runtime-partially enforced" in baseline
-    assert "NICHT erzwungen" in baseline
-    assert "Keine Ausnahmen" not in baseline
+    # Default OpenCode v2 (plugin) + Gemini (hook) fold to the weakest tier plugin.
+    assert "# CRITICAL GATE" in baseline
+    assert "Keine Ausnahmen." in baseline
+    assert "runtime-partially enforced" not in baseline
+    assert "NICHT erzwungen" not in baseline
 
 
 def test_repeated_sync_never_reports_pending_agents_md_change(tmp_path, loaded_config):

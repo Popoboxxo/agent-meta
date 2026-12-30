@@ -177,7 +177,7 @@ def test_provider_locator_values():
 
 def test_provider_surface_contract_values():
     entry = _hermes_provider()
-    assert entry["surface-version"] == "v1"
+    assert entry["surface-version"] == "v2"
     assert entry["agent-discovery"] is False
     assert entry["model-format"] == "{model}"
     transform = entry["agent-transform"]

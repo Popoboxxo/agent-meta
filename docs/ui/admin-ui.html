@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-y24s0LIJpCS0njXFQkLBmJWfl1rV5VhcAF8GGoiRMK8=' 'sha256-AVnipv0f3JUCzK5KKh8jjKCPpcV5oVxl7r85YMRupt4='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'self' http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-Vg777rgX0W2n0EAqVvIDq72N2IDBqA21cisBxWLO8bw=' 'sha256-AVnipv0f3JUCzK5KKh8jjKCPpcV5oVxl7r85YMRupt4='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'self' http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>agent-meta Admin UI</title>
 <link rel="icon" type="image/png" href="/favicon.png">
 <style>
@@ -2476,11 +2476,11 @@ async function viewAIProviders() {
     panel.appendChild(summary);
     // surface-version options come from THIS provider's declared
     // mcp-config.surface-formats map; when it is absent/empty only the implicit
-    // default v1 is resolvable (REV-R5).
+    // default v2 is resolvable (REV-R5).
     const surfaceFormats = conf["mcp-config"] && conf["mcp-config"]["surface-formats"];
     const declaredFormats = (surfaceFormats && typeof surfaceFormats === "object")
       ? Object.keys(surfaceFormats) : [];
-    const surfaceOptions = declaredFormats.length ? declaredFormats : ["v1"];
+    const surfaceOptions = declaredFormats.length ? declaredFormats : ["v2"];
     const schema = {
       type: "object",
       properties: inferSchema(conf, { enumFields: { "surface-version": surfaceOptions } }),
@@ -7588,7 +7588,7 @@ async function viewProjectProviders() {
     " (selects the generation surface — the options come from that provider's ",
     el("code", {}, ["mcp-config.surface-formats"]),
     " keys in ai-providers.yaml; when the provider declares none only the ",
-    "implicit default ", el("code", {}, ["v1"]), " is offered; unset = v1); ",
+    "implicit default ", el("code", {}, ["v2"]), " is offered; unset = v2); ",
     el("code", {}, ["agent-discovery"]),
     " (boolean — opts into the provider's discovery surface, e.g. Antigravity ",
     el("code", {}, [".agents/*"]), "; unset = false).",
@@ -7648,14 +7648,14 @@ async function viewProjectProviders() {
 
     // Dedicated surface-version <select> + agent-discovery checkbox. Their
     // options come from this provider's declared mcp-config.surface-formats
-    // keys in ai-providers.yaml (fallback [v1] per REV-R5). Both write straight
+    // keys in ai-providers.yaml (fallback [v2] per REV-R5). Both write straight
     // into provOpts, which is the live object the Save button serializes, so no
     // extra onChange bookkeeping is needed on this page.
     const regEntry = (aiProvidersRegistry[provName] && typeof aiProvidersRegistry[provName] === "object")
       ? aiProvidersRegistry[provName] : {};
     const formats = regEntry["mcp-config"] && regEntry["mcp-config"]["surface-formats"];
     const declaredFormats = (formats && typeof formats === "object") ? Object.keys(formats) : [];
-    const surfaceOptions = declaredFormats.length ? declaredFormats : ["v1"];
+    const surfaceOptions = declaredFormats.length ? declaredFormats : ["v2"];
 
     const surfaceControls = el("div", { style: "display:flex; flex-direction:column; gap:var(--space-2); margin-bottom:var(--space-2);" });
 

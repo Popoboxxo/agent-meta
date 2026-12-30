@@ -174,7 +174,8 @@ aktiven Providers:
   **best-effort, nicht garantiert**: die Delegations-Provenienz ist nicht erzwungen,
   und die Child-Session-Propagation (`deriveSubagentSessionPermission`, **#765**) ist
   **unverifiziert**. Das ist der Status des OpenCode-v1-Blocks
-  (`runtime_gate: permission` in `config/provider-capabilities.yaml`).
+  (`runtime_gate: permission` in `config/provider-capabilities.yaml`); seit #1727
+  ist v1 der explizite Opt-in (Default ist v2).
 - **`plugin`** — die native Plugin-Tier ist **Phase 1** und wird für OpenCode v2 über die
   aufgelösten Surface-Daten (`surface-has-plugins.v2: true`,
   `surface-plugin-protocols.v2: opencode-plugin-v2-js`) erreicht. Die P6-Live-Verifikation
@@ -183,13 +184,15 @@ aktiven Providers:
   `effect`/`message`. Die statischen `permissions[]`-Deny-Tripel bleiben als Fallback
   aktiv (P6b: final, kein Doppelblock). Der Modus `observe` bleibt ausschließlich als
   renderbare Test-/Legacy-Variante erhalten. Kein Provider deklariert
-  `runtime_gate: plugin` (die Tier entsteht aus den Surface-Flags; v1 bleibt `permission`).
+  `runtime_gate: plugin` (die Tier entsteht aus den Surface-Flags; v2 ist seit #1727
+  Default, v1 bleibt `permission` als expliziter Opt-in).
 - **`advisory`** — rein prompt-basiert (fail-safe Default für unbekannte oder
   fehlende Konfiguration); die Garantie auf hook-losen Providern.
 
-Damit ist die Garantie ehrlich fixiert: **OpenCode v1 = `permission` (best-effort, nicht
-garantiert), OpenCode v2 = `plugin` (`enforce`, P6-verifiziert für opencode v2.5.1, mit
-`permissions[]`-Fallback), hook-lose Provider = `advisory`**; nirgends wird eine
+Damit ist die Garantie ehrlich fixiert: **OpenCode v2 (Default seit #1727) = `plugin`
+(`enforce`, P6-verifiziert für opencode v2.5.1, mit `permissions[]`-Fallback), OpenCode v1
+(expliziter Opt-in) = `permission` (best-effort, nicht garantiert), hook-lose Provider =
+`advisory`**; nirgends wird eine
 vollständig erzwungene Zusage behauptet. A2 schreibt keinen neuen Root-Key und umgeht den
 create-only Settings-Initializer (**#747**); der Managed-State ist reversibel und
 namespaced. Insgesamt bleibt der Gate eine **Convention boundary**, keine

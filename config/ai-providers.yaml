@@ -3,11 +3,11 @@ providers:
     agents_dir: .claude/agents
     agent_ext: .md
     # Provider contract (SPEC-PROVIDER-AUDIT-OPENCODE-V2-2026-09-30, Task 4):
-    # surface-version selects the generation surface (v1 default, byte-stable),
-    # agent-discovery gates the .agents/* discovery surface (default off) and
-    # model-format is applied exactly once at emission. Values only — no code
-    # branches on a provider name.
-    surface-version: "v1"
+    # surface-version selects the generation surface (v2 default; an explicit v1
+    # stays byte-stable), agent-discovery gates the .agents/* discovery surface
+    # (default off) and model-format is applied exactly once at emission. Values
+    # only — no code branches on a provider name.
+    surface-version: "v2"
     agent-discovery: false
     model-format: "{model}"
     # Optional capability (#1261): user-level file whose `enabled_key` mapping
@@ -235,7 +235,7 @@ providers:
     # Default flip deferred until a runtime probe (#1411/#860); see
     # provider-capabilities.yaml Gemini special_notes (also G4-2/G4-3).
     # Explicit surfaces: surface-profiles below (#1411, ADR-B).
-    surface-version: "v1"
+    surface-version: "v2"
     agent-discovery: false
     model-format: "{model}"
     # OQ-6: Antigravity accepts only inherit|flash|pro — no concrete tier IDs.
@@ -582,11 +582,11 @@ providers:
     display-name: OpenCode
     agents_dir: .opencode/agents
     agent_ext: .md
-    # OQ-8: v2 is opt-in; v1 stays the default byte shape. surface-version: v2
-    # selects frontmatter-mechanism: opencode-native-v2 and
-    # mcp-config.format: opencode-json-v2 (consumed by Tasks 6/8, never by a
-    # provider-name branch).
-    surface-version: "v1"
+    # #1727: v2 is the default; an explicit surface-version: v1 remains fully
+    # supported and keeps the byte-stable v1 shape. v2 selects
+    # frontmatter-mechanism: opencode-native-v2 and mcp-config.format:
+    # opencode-json-v2 (consumed by Tasks 6/8, never by a provider-name branch).
+    surface-version: "v2"
     agent-discovery: false
     model-format: "{model}"
     # v1 and v2 emit this role as `mode: primary` and write it as
@@ -668,8 +668,9 @@ providers:
       committed-file: opencode.json
       secrets-file: .opencode/mcp.local.json
       # OQ-8/AC-5: surface-version is data that SELECTS the MCP format; the
-      # writer keeps dispatching on `format` only. v1 stays the flat default,
-      # v2 selects the nested mcp.servers shape (design §3.1/§3.4, DECISION-7).
+      # writer keeps dispatching on `format` only. v2 (the default) selects the
+      # nested mcp.servers shape; an explicit v1 keeps the flat shape (design
+      # §3.1/§3.4, DECISION-7).
       format: opencode-json
       surface-formats:
         v1: opencode-json
@@ -839,7 +840,7 @@ providers:
   Continue:
     agents_dir: .continue/agents
     agent_ext: .md
-    surface-version: "v1"
+    surface-version: "v2"
     agent-discovery: false
     model-format: "{model}"
     context_file: .continue/rules/project-context.md
@@ -930,7 +931,7 @@ providers:
     # .agent.md extension under .github/agents/ (migration is default-on).
     agents_dir: .github/agents
     agent_ext: .agent.md
-    surface-version: "v1"
+    surface-version: "v2"
     agent-discovery: false
     model-format: "{model}"
     context_file: .github/copilot-instructions.md
@@ -1011,7 +1012,7 @@ providers:
     agent_ext: .md
     # PRE-5/OQ-7: Mammouth reads AGENTS.md; MAMMOUTH.md and its routing entry
     # are retired. F8/N17: tools need the object form (tools-format: map).
-    surface-version: "v1"
+    surface-version: "v2"
     agent-discovery: false
     # #852: Mammouth (OpenCode fork) resolves models at runtime as
     # "<provider>/<model-id>" (e.g. "mammouth/claude-sonnet-5"); a bare ID
@@ -1137,7 +1138,7 @@ providers:
   Codex:
     agents_dir: .codex/agents
     agent_ext: .toml
-    surface-version: "v1"
+    surface-version: "v2"
     agent-discovery: false
     model-format: "{model}"
     context_file: AGENTS.md
@@ -1237,7 +1238,7 @@ providers:
   ZCode:
     agents_dir: .zcode/agents
     agent_ext: .md
-    surface-version: "v1"
+    surface-version: "v2"
     agent-discovery: false
     model-format: "{model}"
     context_file: AGENTS.md
@@ -1314,7 +1315,7 @@ providers:
     # F2/H6/OQ-3: only runtime-verified kimi-code/... aliases are emitted; the
     # catalog lists the formatted model-tiers values plus the runtime aliases
     # observed via `kimi provider list --json`. Bare IDs are forbidden.
-    surface-version: "v1"
+    surface-version: "v2"
     agent-discovery: false
     model-format: "kimi-code/{model}"
     model-catalog:
@@ -1415,7 +1416,7 @@ providers:
   Hermes:
     agents_dir: .hermes/agents
     agent_ext: .md
-    surface-version: "v1"
+    surface-version: "v2"
     agent-discovery: false
     model-format: "{model}"
     # Hermes reads AGENTS.md as project context (like other AGENTS.md providers).

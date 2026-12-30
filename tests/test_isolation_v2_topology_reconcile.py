@@ -75,8 +75,7 @@ def _config(topology: str, *, surface: str = "v2") -> dict:
         "ai-providers": [PROVIDER],
         "orchestrator": {"mode": "strict", "topology": topology},
     }
-    if surface == "v2":
-        config["provider-options"] = {PROVIDER: {"surface-version": "v2"}}
+    config["provider-options"] = {PROVIDER: {"surface-version": surface}}
     return config
 
 

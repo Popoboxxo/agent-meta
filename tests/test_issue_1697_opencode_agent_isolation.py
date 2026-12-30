@@ -43,8 +43,7 @@ _CONFIG = {
 
 def _registry(surface: str) -> dict:
     config = copy.deepcopy(_CONFIG)
-    if surface == "v2":
-        config["provider-options"] = {PROVIDER: {"surface-version": "v2"}}
+    config["provider-options"] = {PROVIDER: {"surface-version": surface}}
     return load_providers_config(_REPO_ROOT, config)
 
 
