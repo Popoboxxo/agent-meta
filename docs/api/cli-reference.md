@@ -306,6 +306,12 @@ soon as one sharer resolves to `full` (safe side, ADR-5), and a requested `compa
 downgraded with a single WARN `context-profile.shared-file-downgrade` per file, naming the
 requesting providers.
 
+The `compact` profile also switches the generated Gemini bootstrap block to its compact
+discovery instruction (same registration obligation) even when an explicit
+`context_file.mode: full` keeps the entry file itself dense; a shared context file follows
+the shared-file downgrade above. Without an opt-in key the full per-role enumeration stays
+byte-identical.
+
 `--context-report --profile compact|both` (IC-11) renders the profile into a work directory below
 the tmp-sink and reports the `full` ↔ `compact` delta; `--profile compact` injects
 `context-profile: compact` into the work-dir *copy* of `project.yaml` only — the project config on

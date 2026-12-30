@@ -12,6 +12,7 @@
 
 ### Fixed
 
+- **Compact Gemini bootstrap follows `context-profile: compact` (#1760):** the generated Gemini/Antigravity bootstrap block switches to the short discovery instruction (read all `.md` files in the provider agents directory, register each filename stem via `define_subagent`) whenever the provider's effective context profile is `compact` or the shared-file downgrade keeps it compact — also when an explicit `context_file.mode: full` keeps the entry file dense. The full profile render stays byte-identical; the 58-role block shrinks from 6,821 to 448 chars (132 to 9 lines).
 - **Sync hygiene cluster (#1692):** `sync.log` warnings now carry their finding suggestion (actionable), duplicate per-stage `quality-pipelines` missing-role warnings collapse into the single `active-set.pipeline-dropped` line per pipeline, the minimal-config baseline (9 warnings) is documented and tested, the `secret_scan_mode: commit` warning names the exact sync/scan command for framework and consumer checkouts, `dod-push-check` allows read-only `ls`/`git status` without `python3` while still failing closed for everything else, and `report.completeness` explains the legacy WARNING ratchet.
 - **`test-repo.branch` accepted by the project-config schema (#1791):** the closed `test-repo` object now declares the optional `branch` string (backward-compatible contract, empty = default branch), so existing project configs no longer trigger the `Additional properties are not allowed ('branch' was unexpected)` validation warning.
 

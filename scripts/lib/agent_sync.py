@@ -2494,6 +2494,60 @@ def _cleanup_stale_agents(
 
     write_managed_index(managed_index, expected_filenames, dry_run)
 
+def _bootstrap_compact_enabled(
+    provider: str,
+    variables: dict,
+    config: dict | None,
+    provider_config: dict | None,
+) -> bool:
+    """Whether this provider's bootstrap block uses the compact form (#1760).
+
+    The compact bootstrap is part of the ``context-profile: compact`` bundle,
+    not only of the explicit ``context_file.mode: compact`` (``COMPACT_MODE``):
+    a project that opts into the compact profile while keeping an explicit
+    ``context_file.mode: full`` still gets the short registration instruction.
+    Shared context files follow the same safe-side downgrade as the context
+    renderer (one ``full`` sharer -> full form). Without a config (unit
+    callers) the pre-resolved variables are authoritative; no opt-in keeps the
+    full form byte-identical.
+    """
+    if config is not None:
+        from .context_profile import (
+            resolve_context_profile,
+            resolve_shared_file_profile,
+        )
+
+        resolved = resolve_context_profile(config, provider)
+        if (
+            resolved.sources["context_file_mode"] == "explicit"
+            and resolved.context_file_mode == "compact"
+        ):
+            return True
+        if provider_config:
+            from .context import _shared_context_users
+
+            try:
+                shared_users = _shared_context_users(
+                    provider, provider_config, config)
+            except ValueError:
+                shared_users = [provider]
+            profiles = [
+                resolve_context_profile(config, user) for user in shared_users
+            ]
+            return resolve_shared_file_profile(profiles) == "compact"
+        return resolved.profile == "compact"
+
+    provider_profile = (
+        variables.get("_PROVIDER_CONTEXT_PROFILE_VARS") or {}
+    ).get(provider)
+    if provider_profile is not None:
+        if provider_profile.get("CONTEXT_PROFILE_COMPACT") == "true":
+            return True
+    elif variables.get("CONTEXT_PROFILE_COMPACT") == "true":
+        return True
+    return variables.get("COMPACT_MODE") == "true"
+
+
 def _run_provider_bootstrap(
     provider: str,
     pc: dict,
@@ -2533,7 +2587,9 @@ def _run_provider_bootstrap(
             provider, target_dir, project_root,
             dry_run=dry_run, log=log,
             context_file=pc.get("context_file"),
-            compact=variables.get("COMPACT_MODE") == "true",
+            compact=_bootstrap_compact_enabled(
+                provider, variables, config, provider_config
+            ),
             agents_label=pc.get("agents_dir", f".{provider.lower()}/agents"),
             hard_cap_guard=guard,
         )
