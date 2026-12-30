@@ -252,10 +252,8 @@ variables:
     - Named Exports (kein default export)
     - kebab-case: `module-name.ts`, Tests: `<module>.test.ts`
   EXTRA_DONTS: ""
-  CODE_QUALITY_RULES: |
-    - Keine ungenutzten Imports
-    - Keine impliziten `any`
-    - Alle Funktionen typisiert
+  # DEPRECATED (#1766): kein Template rendert CODE_QUALITY_RULES — der Wert ist
+  # wirkungslos. Regeln stattdessen in CODE_CONVENTIONS oder EXTRA_DONTS ablegen.
 
   # Pfad zu sprachspezifischen Snippet-Dateien — relativ zu .agent-meta/snippets/
   # (z.B. 'tester/bun-typescript.md'). NICHT .claude/snippets/ verwenden!

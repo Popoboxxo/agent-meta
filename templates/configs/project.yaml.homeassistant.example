@@ -105,7 +105,8 @@ variables:
     - Kommentare: Jede Automatisierung mit Zweck-Kommentar
     - Moderne Syntax: action: statt service:, template: Domain
   EXTRA_DONTS: ""
-  CODE_QUALITY_RULES: ""
+  # DEPRECATED (#1766): CODE_QUALITY_RULES has no template consumer.
+  # Put quality rules into CODE_CONVENTIONS or EXTRA_DONTS instead.
   REQ_CATEGORIES: ""
 
   # --- Snippets (HA hat keine Code-Snippets — leer lassen) ---

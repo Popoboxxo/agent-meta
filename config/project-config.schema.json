@@ -294,7 +294,9 @@
           "type": "string"
         },
         "CODE_QUALITY_RULES": {
-          "type": "string"
+          "type": "string",
+          "deprecated": true,
+          "description": "DEPRECATED (issue #1766): no template renders this variable, so setting it has no effect on generated output. Move the rules into CODE_CONVENTIONS or EXTRA_DONTS; '--validate' emits placeholders.unreferenced when it is set."
         },
         "REQ_CATEGORIES": {
           "type": "string"

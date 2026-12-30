@@ -466,7 +466,8 @@ variables:
     - camelCase für Variablen, PascalCase für Klassen
     - Keine any-Typen
   EXTRA_DONTS: ""
-  CODE_QUALITY_RULES: ""
+  # DEPRECATED (#1766): CODE_QUALITY_RULES has no template consumer — put
+  # quality rules into CODE_CONVENTIONS or EXTRA_DONTS instead.
   REQ_CATEGORIES: ""
 
   # --- Snippets (optional — Pfad relativ zu snippets/) ---

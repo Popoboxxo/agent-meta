@@ -74,7 +74,7 @@ from lib.consistency.model_contracts import check_model_contracts
 from lib.consistency.model_routing import check_model_routing
 from lib.consistency.placeholders import (
     check_consumer_only_vars, check_placeholders, check_single_brace_known_vars,
-    load_project_vars,
+    check_unreferenced_std_vars, check_unreferenced_variables, load_project_vars,
 )
 from lib.consistency.pr_templates import check_pr_templates
 from lib.consistency.project_context_injection import check_project_context_injection
@@ -328,6 +328,12 @@ def _model_and_template_checks(
     findings += check_single_brace_known_vars(root)
     # #1476: consumer-only variables stay consumer-less (both directions).
     findings += check_consumer_only_vars(_AGENT_META_ROOT)
+    # #1766: unreferenced standard variables are marked, and configured
+    # no-op variables surface as WARNING findings (never ERROR).
+    findings += check_unreferenced_std_vars(root)
+    _effective_config = config if config is not None else project_config
+    findings += check_unreferenced_variables(
+        root, _effective_config, project_root=project_root)
     findings += check_based_on_stale(root)  # ERROR since IC-15 Nr. 24 (#885 F-09)
     # Project-local roles (#958, IC-11): ten stable finding IDs; empty in the
     # framework repository without `.meta-config/agents/` (no noise, Z6).

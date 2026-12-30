@@ -52,11 +52,18 @@ _BUILTIN_VARS: frozenset[str] = frozenset({
     # Knowledge Domain
     "KNOWLEDGE_DOMAIN",
     # Code quality
+    # CODE_QUALITY_RULES is deprecated/unreferenced (#1766, see _UNREFERENCED_STD_VARS)
     "CODE_CONVENTIONS", "ARCHITECTURE", "EXTRA_DONTS", "CODE_QUALITY_RULES",
     # Tester / developer snippets
     "TESTER_SNIPPETS_PATH", "DEVELOPER_SNIPPETS_PATH", "SNIPPETS_DIR",
     # Docker / deployment
-    "SERVICE_NAME", "CONTAINER_NAME", "PRIMARY_PORT", "EXTRA_PORTS", "PORT",
+    "SERVICE_NAME", "CONTAINER_NAME", "PRIMARY_PORT", "EXTRA_PORTS",
+    # PORT, APP_URL, APP_USER, BASE_IMAGE, APT_PACKAGES, TEST_BASE_IMAGE,
+    # TEST_APT_PACKAGES, TEST_BINARY_INSTALL, BINARY_NAME, BINARY_URL,
+    # INSTALL_COMMAND, LOCKFILE, DEFAULT_TEST_COMMAND, SMOKE_TEST_COMMAND,
+    # E2E_TEST_COMMAND, E2E_ENV_VARS, VOLUME_NAME, STARTUP_CREDENTIALS are
+    # registered but unreferenced (deprecated, #1766 -> _UNREFERENCED_STD_VARS)
+    "PORT",
     "DOCKER_STACKS_OVERVIEW", "EXTRA_VOLUMES", "EXTRA_VOLUME_DEFINITIONS",
     "EXTRA_ENV_VARS", "EXTRA_STARTUP_INFO", "HOST_LAN_IP",
     "APP_URL", "APP_USER", "BASE_IMAGE", "APT_PACKAGES",
@@ -338,6 +345,62 @@ _CONSUMER_SCAN_GLOBS: tuple[str, ...] = (
     "commands/*/*.md",
     "templates/**/*.md",
     "standalone/**/*.md",
+)
+
+# ---------------------------------------------------------------------------
+# Unreferenced standard variables (#1766)
+# ---------------------------------------------------------------------------
+# Framework-standard variables that are registered/documented as project
+# variables but have **no** template consumer and no builder or runtime reader.
+# Setting one in project.yaml is a silent no-op: the value reaches no
+# generated artifact. They stay in ``_BUILTIN_VARS`` for backward compatibility
+# (existing consumer configs keep resolving without ``placeholders.unknown``);
+# this mapping is the explicit "deprecated / unreferenced" mark.
+#
+# ``--validate`` / ``consistency-check.py`` emit ``placeholders.unreferenced``
+# (WARNING) when one is set in a project config. The registry is shrink-only:
+# wiring a variable into a template must remove it here, or
+# ``check_unreferenced_std_vars`` fails with an ERROR.
+_UNREFERENCED_STD_VARS: dict[str, str] = {
+    "APP_URL": "Docker/deployment variable without a template consumer",
+    "APP_USER": "Docker/deployment variable without a template consumer",
+    "APT_PACKAGES": "Docker/test-environment variable without a template consumer",
+    "BASE_IMAGE": "Docker variable without a template consumer",
+    "BINARY_NAME": "Release/test variable without a template consumer",
+    "BINARY_URL": "Release/test variable without a template consumer",
+    "CODE_QUALITY_RULES": (
+        "no template renders it (content is lost; use CODE_CONVENTIONS or "
+        "EXTRA_DONTS instead)"
+    ),
+    "DEFAULT_TEST_COMMAND": "test-environment variable without a template consumer",
+    "E2E_ENV_VARS": "E2E/test variable without a template consumer",
+    "E2E_TEST_COMMAND": "E2E/test variable without a template consumer",
+    "INSTALL_COMMAND": "test-environment variable without a template consumer",
+    "LOCKFILE": "test-environment variable without a template consumer",
+    "PORT": "Docker variable without a template consumer (use PRIMARY_PORT)",
+    "SMOKE_TEST_COMMAND": "test-environment variable without a template consumer",
+    "STARTUP_CREDENTIALS": "Docker variable without a template consumer",
+    "TEST_APT_PACKAGES": "test-environment variable without a template consumer",
+    "TEST_BASE_IMAGE": "test-environment variable without a template consumer",
+    "TEST_BINARY_INSTALL": "test-environment variable without a template consumer",
+    "VOLUME_NAME": "Docker variable without a template consumer",
+}
+
+#: Files scanned when deciding whether a variable has a real consumer.
+_REFERENCE_SCAN_GLOBS: tuple[str, ...] = (
+    "agents/**/*.md",
+    "rules/**/*.md",
+    "snippets/**/*.md",
+    "commands/**/*.md",
+    "templates/**/*",
+    "hooks/**/*",
+    "standalone/**/*.md",
+)
+
+#: ``{{VAR}}`` and conditionals ``{{#if VAR}}`` / ``{{#unless VAR}}``. Escaped
+#: examples (``{{%VAR%}}``) are not consumers: sync.py renders them literally.
+_VARIABLE_REF_RE = re.compile(
+    r"\{\{(?!%)\s*(?:#(?:if|unless)\s+)?([A-Za-z0-9_.]+)"
 )
 
 #: Fallback provider roots when ``config/ai-providers.yaml`` is unreadable
@@ -702,4 +765,144 @@ def check_consumer_only_vars(agent_meta_root: Path) -> list[Finding]:
                 f"left (expected one of: {', '.join(sorted(producers))}).",
                 "Restore the producer, or delete the _CONSUMER_ONLY_VARS entry.",
             ))
+    return findings
+
+
+# --- #1766 unreferenced standard variables -----------------------------------
+_UNREFERENCED_CHECK = "placeholders.unreferenced"
+_UNREFERENCED_REGISTRY_CHECK = "placeholders.unreferenced-registry"
+
+
+def _runtime_reader_keys(agent_meta_root: Path) -> set[str]:
+    """Reader keys from the runtime config-reader registry (fail-soft)."""
+    path = agent_meta_root / "config" / "runtime-config-readers.yaml"
+    data = load_yaml_file(path, on_error="default", default={})
+    if not isinstance(data, dict):
+        return set()
+    keys: set[str] = set()
+    for entry in data.get("readers") or []:
+        if isinstance(entry, dict):
+            key = entry.get("key")
+            if isinstance(key, str) and key:
+                keys.add(key)
+    return keys
+
+
+def _runtime_reader_covers(reader_keys: set[str], key: str) -> bool:
+    """True when a registered runtime reader consumes ``key`` (prefix-aware)."""
+    for reader_key in reader_keys:
+        if reader_key in (key, "variables." + key):
+            return True
+        if reader_key.startswith(key + ".") or reader_key.startswith(
+                "variables." + key + "."):
+            return True
+    return False
+
+
+def referenced_variables(agent_meta_root: Path,
+                         project_root: Path | None = None) -> set[str]:
+    """Variable names referenced by a template, rule, command, snippet or hook.
+
+    Scans the framework render sources plus project role templates
+    (``.meta-config/agents``). Escaped ``{{%VAR%}}`` examples do not count.
+    """
+    roots = [agent_meta_root]
+    if project_root is not None and Path(project_root) != agent_meta_root:
+        roots.append(Path(project_root))
+    names: set[str] = set()
+    for root in roots:
+        paths: list[Path] = []
+        for pattern in _REFERENCE_SCAN_GLOBS:
+            paths.extend(sorted(root.glob(pattern)))
+        paths.extend(sorted((root / ".meta-config" / "agents").glob("**/*.md")))
+        for path in paths:
+            if not path.is_file():
+                continue
+            try:
+                text = path.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError):
+                continue
+            names.update(_VARIABLE_REF_RE.findall(text))
+    return names
+
+
+def check_unreferenced_std_vars(agent_meta_root: Path) -> list[Finding]:
+    """ERROR when the unreferenced-variable registry drifts (#1766).
+
+    Every entry must still be a registered builtin and must not have gained a
+    consumer or a runtime reader. Shrink-only: wiring a variable into a
+    template requires deleting its registry entry in the same change.
+    """
+    findings: list[Finding] = []
+    refs = referenced_variables(agent_meta_root)
+    readers = _runtime_reader_keys(agent_meta_root)
+    where = "scripts/lib/consistency/placeholders.py"
+    for var in sorted(_UNREFERENCED_STD_VARS):
+        if var not in _BUILTIN_VARS:
+            findings.append(Finding(
+                Severity.ERROR, _UNREFERENCED_REGISTRY_CHECK, where,
+                f"Unreferenced-variable entry '{var}' is not in _BUILTIN_VARS.",
+                "Add it to _BUILTIN_VARS or remove the stale registry entry.",
+            ))
+        if var in refs or _runtime_reader_covers(readers, var):
+            findings.append(Finding(
+                Severity.ERROR, _UNREFERENCED_REGISTRY_CHECK, where,
+                f"Variable '{var}' is now consumed but still marked unreferenced.",
+                "Remove it from _UNREFERENCED_STD_VARS; the mark must stay shrink-only.",
+            ))
+    return findings
+
+
+def check_unreferenced_variables(agent_meta_root: Path,
+                                 config: dict | None = None,
+                                 project_root: Path | None = None) -> list[Finding]:
+    """WARNING for every configured variable that no template/reader consumes.
+
+    A variable set under ``variables:`` in project.yaml that appears in no
+    template (agents, rules, templates, snippets, commands, hooks, standalone,
+    project role templates) and is read by no runtime reader has no effect on
+    generated output. The warning names the key and value length, never the
+    value (it may be a credential).
+    """
+    base = Path(project_root) if project_root is not None else agent_meta_root
+    if config is None:
+        config = load_yaml_file(
+            base / ".meta-config" / "project.yaml",
+            on_error="default", default={},
+        )
+    variables = config.get("variables") if isinstance(config, dict) else None
+    if not isinstance(variables, dict):
+        return []
+    refs = referenced_variables(agent_meta_root, project_root=project_root)
+    readers = _runtime_reader_keys(agent_meta_root)
+    findings: list[Finding] = []
+    for key in sorted(variables, key=str):
+        value = variables[key]
+        if value is None:
+            continue
+        key_str = str(key)
+        if key_str in refs or _runtime_reader_covers(readers, key_str):
+            continue
+        reason = _UNREFERENCED_STD_VARS.get(key_str)
+        message = (
+            f"Variable 'variables.{key_str}' is referenced by no template or "
+            f"runtime reader -- setting it has no effect on generated output "
+            f"(value length {len(str(value))})."
+        )
+        if reason:
+            message += f" Known unreferenced standard variable: {reason}."
+            suggestion = (
+                f"Remove variables.{key_str} from project.yaml; it is a "
+                "deprecated/unreferenced standard variable and no template "
+                "renders it."
+            )
+        else:
+            suggestion = (
+                f"Remove variables.{key_str} from project.yaml, or reference "
+                f"{{{{{key_str}}}}} from a template."
+            )
+        findings.append(Finding(
+            Severity.WARNING, _UNREFERENCED_CHECK,
+            ".meta-config/project.yaml", message, suggestion,
+        ))
     return findings
