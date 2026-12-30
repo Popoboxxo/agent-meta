@@ -1534,6 +1534,16 @@ def test_head_returns_405_and_favicon_204(tmp_path: Path) -> None:
         assert (status, raw) == (204, b"")
 
 
+def test_head_response_carries_no_body(tmp_path: Path) -> None:
+    # issue #1691: a HEAD reply must not send a message body after the headers
+    with _running_server(tmp_path) as (server, _token):
+        reply = _raw_exchange(server, b"HEAD / HTTP/1.0\r\n\r\n", timeout=5.0)
+    head, separator, body = reply.partition(b"\r\n\r\n")
+    assert separator, "missing header terminator in HEAD reply"
+    assert head.startswith(b"HTTP/1.0 405 "), head[:40]
+    assert body == b"", f"HEAD reply leaked a body: {body!r}"
+
+
 @pytest.mark.parametrize("headers,blocked", [
     ({"Sec-Fetch-Site": "cross-site"}, True),
     ({"Sec-Fetch-Site": "same-site"}, True),
