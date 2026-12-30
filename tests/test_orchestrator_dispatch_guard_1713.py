@@ -528,11 +528,9 @@ def test_generated_permission_tier_context_carries_direct_dispatch_exceptions(tm
     # Force the v1 surface on a copy: the repo project opts into Opencode v2
     # (plugin tier); v1 resolves to the permission tier (GATE_PARTIAL).
     config = copy.deepcopy(config)
-    provider_options = config.get("provider-options")
-    if isinstance(provider_options, dict):
-        opencode_options = provider_options.get("Opencode")
-        if isinstance(opencode_options, dict):
-            opencode_options.pop("surface-version", None)
+    provider_options = config.setdefault("provider-options", {})
+    opencode_options = provider_options.setdefault("Opencode", {})
+    opencode_options["surface-version"] = "v1"
     variables, _ = build_variables(config, _REPO_ROOT, tmp_path)
     provider_config = load_providers_config(_REPO_ROOT, config)
     log = SyncLog()

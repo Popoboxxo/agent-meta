@@ -4,7 +4,7 @@ Task 4 of SPEC-PROVIDER-AUDIT-OPENCODE-V2-2026-09-30 pins the provider
 contract keys as *config data* (values only, no provider-name branches in
 ``scripts/lib/``):
 
-  - ``surface-version`` (str, enum ``v1``/``v2``, default ``v1``)
+  - ``surface-version`` (str, enum ``v1``/``v2``, default ``v2``)
   - ``agent-discovery`` (bool, default ``false``; ``true`` enables the
     ``.agents/*`` discovery surface, Gemini/Antigravity default-off)
   - ``model-format`` / ``model-catalog`` (KimiCode ``kimi-code/{model}``)
@@ -105,12 +105,12 @@ def test_registry_is_nonempty_with_reference_provider():
 
 
 @pytest.mark.parametrize("provider", _PROVIDER_NAMES)
-def test_every_provider_declares_surface_version_v1(provider):
-    """AC-21/OQ-8: surface-version is a string defaulting to ``v1`` everywhere;
-    ``v2`` is an opt-in that selects ``opencode-json-v2`` (Task 6/8)."""
+def test_every_provider_declares_surface_version_v2(provider):
+    """#1727: surface-version is a string defaulting to ``v2`` everywhere;
+    an explicit ``v1`` remains the byte-stable opt-in surface."""
     value = _PROVIDERS[provider].get("surface-version")
-    assert value == "v1", (
-        f"{provider}.surface-version must be the string 'v1' (v2 is opt-in)"
+    assert value == "v2", (
+        f"{provider}.surface-version must be the string 'v2' (v2 is the default)"
     )
 
 
@@ -175,15 +175,17 @@ def test_mcp_config_format_values_are_known():
     assert not unknown, f"unknown mcp-config.format values: {unknown}"
 
 
-def test_opencode_surface_v1_primary_role_and_format():
-    """PRE-3/OQ-4 + OQ-8: one Opencode provider, v1 default, orchestrator as
-    the v2 primary entry, flat ``opencode-json`` MCP format for v1."""
+def test_opencode_surface_v2_primary_role_and_format():
+    """#1727: one Opencode provider, v2 default, orchestrator as the v2 primary
+    entry; the static format remains the declared v1 fallback in config data."""
     cfg = _PROVIDERS["Opencode"]
-    assert cfg["surface-version"] == "v1"
+    assert cfg["surface-version"] == "v2"
     assert cfg["agent-discovery"] is False
     assert cfg["primary-role"] == "orchestrator"
     assert cfg["mcp-config"]["format"] == "opencode-json"
+    assert cfg["mcp-config"]["surface-formats"]["v2"] == "opencode-json-v2"
     assert cfg["agent-transform"]["frontmatter-mechanism"] == "opencode-native"
+    assert cfg["agent-transform"]["surface-mechanisms"]["v2"] == "opencode-native-v2"
     allowed = cfg["agent-transform"].get("allowed-fields")
     assert isinstance(allowed, list) and allowed, (
         "Opencode.agent-transform.allowed-fields must be populated (§4.3)"

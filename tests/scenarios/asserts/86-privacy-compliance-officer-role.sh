@@ -33,7 +33,9 @@ for forbidden in Write Edit Agent; do
         fail "privacy-compliance-officer declares forbidden tool '${forbidden}'"
     fi
 done
-grep -q 'edit: deny' .opencode/agents/privacy-compliance-officer.md || fail "Opencode does not deny edit for privacy-compliance-officer"
+grep -q 'edit: deny' .opencode/agents/privacy-compliance-officer.md \
+    || grep -A2 -E '^[[:space:]]*- action: edit$' .opencode/agents/privacy-compliance-officer.md | grep -q 'effect: deny' \
+    || fail "Opencode does not deny edit for privacy-compliance-officer"
 
 SOURCE="$REPO_ROOT/agents/1-generic/privacy-compliance-officer.md"
 [ -f "$SOURCE" ] || fail "source template missing: $SOURCE"

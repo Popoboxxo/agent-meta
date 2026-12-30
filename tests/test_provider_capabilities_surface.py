@@ -168,7 +168,10 @@ def test_effective_tier_follows_selected_surface():
 
 def test_effective_tier_keeps_permission_without_flags():
     """AC-1428.2: the registry is unwrapped, never forwarded raw (F5)."""
-    config = {"ai-providers": ["Opencode"]}
+    config = {
+        "ai-providers": ["Opencode"],
+        "provider-options": {"Opencode": {"surface-version": "v1"}},
+    }
     pcfg = load_providers_config(REPO_ROOT, config)
     pc = pcfg["Opencode"]
     assert not pc.get("has_hooks")
@@ -197,8 +200,13 @@ def test_surface_maps_only_declare_advisory_or_hook():
 
 
 def test_effective_tier_is_never_stronger_than_declared():
-    """AC-1428.8: a surface declaration may only weaken, never strengthen."""
-    base_pcfg = load_providers_config(REPO_ROOT, {})
+    """AC-1428.8: a surface declaration may only weaken, never strengthen.
+
+    The baseline uses the explicit v1 surface (the pre-#1727 default): the v2
+    default resolves the verified plugin tier above the declared capability
+    label by design, so the "declaration may only weaken" invariant is checked
+    on the surface-less v1 baseline.
+    """
     for provider, caps in CAPS.items():
         by_surface = caps.get("runtime-gate-by-surface") or {}
         for surface in by_surface:
@@ -210,8 +218,10 @@ def test_effective_tier_is_never_stronger_than_declared():
                 provider,
                 surface,
             )
-        declared = resolve_runtime_gate(provider, {}, base_pcfg, CAPS)
-        effective = effective_runtime_gate_tier(provider, {}, base_pcfg, CAPS)
+        base_config = {"provider-options": {provider: {"surface-version": "v1"}}}
+        base_pcfg = load_providers_config(REPO_ROOT, base_config)
+        declared = resolve_runtime_gate(provider, base_config, base_pcfg, CAPS)
+        effective = effective_runtime_gate_tier(provider, base_config, base_pcfg, CAPS)
         assert RUNTIME_GATE_TIER_RANK[effective] <= RUNTIME_GATE_TIER_RANK[declared], provider
 
 

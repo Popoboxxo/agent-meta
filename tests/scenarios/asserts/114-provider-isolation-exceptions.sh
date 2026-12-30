@@ -40,9 +40,19 @@ assert "priority = 990" in toml, "private-path rule must outrank the analysis ru
 assert "agent-meta-state.json" in toml, toml
 
 # --- Opencode: a non-exempt foreign dir keeps the full deny ------------------
-permission = json.loads(Path("opencode.json").read_text(encoding="utf-8"))["permission"]
-assert permission["read"][".claude/**"] == "deny", permission
-assert permission["edit"][".claude/**"] == "deny", permission
+doc = json.loads(Path("opencode.json").read_text(encoding="utf-8"))
+permission = doc.get("permission")
+if isinstance(permission, dict):
+    assert permission["read"][".claude/**"] == "deny", permission
+    assert permission["edit"][".claude/**"] == "deny", permission
+else:
+    triples = {
+        (entry.get("action"), entry.get("resource"), entry.get("effect"))
+        for entry in doc.get("permissions") or []
+        if isinstance(entry, dict)
+    }
+    assert ("read", ".claude/**", "deny") in triples, triples
+    assert ("edit", ".claude/**", "deny") in triples, triples
 PY
 
 echo "ASSERT OK (114-provider-isolation-exceptions): read-only exception + private deny generated"

@@ -21,6 +21,10 @@ from .surface_view import apply_surface_profiles, resolve_runtime_gate
 
 _logger = logging.getLogger(__name__)
 
+#: Implicit fallback when a provider entry declares no ``surface-version``
+#: (#1727). Data resolution uses this value as a map lookup key only.
+_SURFACE_DEFAULT_VERSION = "v2"
+
 PROVIDERS_CONFIG_YAML = "config/ai-providers.yaml"
 _PROVIDERS_CONFIG_LEGACY = "providers.config.yaml"
 _PROVIDERS_CONFIG_JSON = "providers.config.json"
@@ -100,6 +104,21 @@ def explicit_primary_role(provider_config: dict, provider: str) -> str | None:
     return value if isinstance(value, str) and value else None
 
 
+def _effective_surface_version(entry: dict) -> str | None:
+    """Return the entry's surface-version key, applying the v2 default (#1727).
+
+    An absent key or the empty-string "unset" sentinel resolves to
+    :data:`_SURFACE_DEFAULT_VERSION`; an explicit malformed non-string value
+    returns ``None`` so callers keep the statically declared shape (fail-safe).
+    """
+    surface_version = entry.get("surface-version")
+    if surface_version is None or surface_version == "":
+        return _SURFACE_DEFAULT_VERSION
+    if isinstance(surface_version, str):
+        return surface_version
+    return None
+
+
 def _apply_surface_format_selection(provider_config: dict) -> dict:
     """Resolve ``mcp-config.format`` from ``surface-version`` + ``mcp-config.surface-formats``.
 
@@ -127,8 +146,8 @@ def _apply_surface_format_selection(provider_config: dict) -> dict:
         surface_formats = mcp_config.get("surface-formats")
         if not isinstance(surface_formats, dict) or not surface_formats:
             continue
-        surface_version = entry.get("surface-version")
-        if not isinstance(surface_version, str) or surface_version not in surface_formats:
+        surface_version = _effective_surface_version(entry)
+        if surface_version is None or surface_version not in surface_formats:
             continue
         selected_format = surface_formats[surface_version]
         if isinstance(selected_format, str) and selected_format:
@@ -165,8 +184,8 @@ def _apply_surface_mechanism_selection(provider_config: dict) -> dict:
         surface_mechanisms = transform.get("surface-mechanisms")
         if not isinstance(surface_mechanisms, dict) or not surface_mechanisms:
             continue
-        surface_version = entry.get("surface-version")
-        if not isinstance(surface_version, str) or surface_version not in surface_mechanisms:
+        surface_version = _effective_surface_version(entry)
+        if surface_version is None or surface_version not in surface_mechanisms:
             continue
         selected_mechanism = surface_mechanisms[surface_version]
         if isinstance(selected_mechanism, str) and selected_mechanism:
@@ -216,8 +235,8 @@ def _apply_surface_aux_selection(provider_config: dict) -> dict:
     for entry in provider_config.values():
         if not isinstance(entry, dict):
             continue
-        surface_version = entry.get("surface-version")
-        if not isinstance(surface_version, str) or not surface_version:
+        surface_version = _effective_surface_version(entry)
+        if surface_version is None:
             continue
         cli_files = entry.get("cli-files")
         if isinstance(cli_files, dict) and cli_files:
@@ -293,9 +312,12 @@ _SURFACE_OVERRIDE_KEYS: tuple[str, ...] = tuple(_SURFACE_OVERRIDE_TYPES)
 
 #: ``surface-version`` values that are the implicit default / no-op. Kept as a
 #: module constant (not an inline literal) so the REV-R5 check below never pairs
-#: a ``v1`` literal with a comparison — the AC-23 guard scans comparison nodes
-#: for the surface-version domain literals regardless of variable naming.
-_SURFACE_DEFAULT_VERSIONS: frozenset[str] = frozenset({"", "v1"})
+#: a surface-version literal with a comparison — the AC-23 guard scans
+#: comparison nodes for the surface-version domain literals regardless of
+#: variable naming.
+_SURFACE_DEFAULT_VERSIONS: frozenset[str] = frozenset(
+    {"", _SURFACE_DEFAULT_VERSION}
+)
 
 
 def _apply_project_surface_overrides(
@@ -385,7 +407,7 @@ def _surface_version_warnings(provider_config: dict) -> list[str]:
             )
         warnings.append(
             f"provider '{provider}': {detail} — the declared "
-            "surface stays unchanged; add surface-formats or use the default v1."
+            "surface stays unchanged; add surface-formats or use the default v2."
         )
     return warnings
 
@@ -409,7 +431,8 @@ def load_providers_config(
     ``lib.surface_view``; an unknown profile raises ``UnknownSurfaceProfile``)
     are applied **before** surface resolution (D1/D2) so every consumer of the
     resolved config agrees. ``project_config=None`` (the
-    default) is a strict no-op that keeps the v1 output byte-frozen (D5).
+    default) is a strict no-op that keeps the default (v2) output byte-stable;
+    an explicit ``surface-version: v1`` keeps the v1 output byte-frozen (D5).
     """
     if not _YAML_AVAILABLE and (agent_meta_root / PROVIDERS_CONFIG_YAML).exists():
         # SR-A-16: without PyYAML the registry would silently degrade to the

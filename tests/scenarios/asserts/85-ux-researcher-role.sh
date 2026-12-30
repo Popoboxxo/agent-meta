@@ -33,7 +33,9 @@ for forbidden in Write Edit Agent; do
         fail "ux-researcher declares forbidden tool '${forbidden}'"
     fi
 done
-grep -q 'edit: deny' .opencode/agents/ux-researcher.md || fail "Opencode does not deny edit for ux-researcher"
+grep -q 'edit: deny' .opencode/agents/ux-researcher.md \
+    || grep -A2 -E '^[[:space:]]*- action: edit$' .opencode/agents/ux-researcher.md | grep -q 'effect: deny' \
+    || fail "Opencode does not deny edit for ux-researcher"
 
 SOURCE="$REPO_ROOT/agents/1-generic/ux-researcher.md"
 [ -f "$SOURCE" ] || fail "source template missing: $SOURCE"

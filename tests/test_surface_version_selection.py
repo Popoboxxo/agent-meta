@@ -73,14 +73,42 @@ def _opencode_like(surface: str, formats: dict | None = _SURFACE_FORMATS) -> dic
     return {"surface-version": surface, "mcp-config": mcp}
 
 
-# --- real registry: v1 default stays the flat byte shape -------------------
+# --- real registry: v2 default selects the nested format -------------------
 
 
-def test_real_registry_opencode_v1_keeps_flat_format():
-    """AC-5: the committed v1 default resolves to the flat ``opencode-json``."""
+def test_real_registry_opencode_v2_default_selects_nested_format():
+    """#1727: the committed default resolves to the v2 ``opencode-json-v2``."""
     cfg = load_providers_config(_REPO_ROOT)["Opencode"]
+    assert cfg["surface-version"] == "v2"
+    assert cfg["mcp-config"]["format"] == "opencode-json-v2"
+
+
+def test_real_registry_opencode_explicit_v1_keeps_flat_format():
+    """AC2 (#1727): an explicit v1 project override still selects v1."""
+    cfg = load_providers_config(
+        _REPO_ROOT,
+        {"provider-options": {"Opencode": {"surface-version": "v1"}}},
+    )["Opencode"]
     assert cfg["surface-version"] == "v1"
     assert cfg["mcp-config"]["format"] == "opencode-json"
+
+
+def test_absent_surface_version_resolves_v2_selection(tmp_path):
+    """AC1 (#1727): a provider entry without surface-version resolves to v2."""
+    entry = {"mcp-config": {"format": "placeholder", "surface-formats": _SURFACE_FORMATS}}
+    _write_config(tmp_path, {"FutureProvider": entry})
+    cfg = load_providers_config(tmp_path)["FutureProvider"]
+    assert cfg["mcp-config"]["format"] == "opencode-json-v2"
+
+
+def test_artifact_validator_defaults_missing_surface_version_to_v2():
+    """AC1 (#1727): the artifact validator fallback is v2, explicit v1 stays v1."""
+    from lib.artifact_validate import artifact_v2_surface
+
+    assert artifact_v2_surface({}) is True
+    assert artifact_v2_surface({"surface-version": ""}) is True
+    assert artifact_v2_surface({"surface-version": "v2"}) is True
+    assert artifact_v2_surface({"surface-version": "v1"}) is False
 
 
 def test_real_registry_declares_surface_formats_map():
@@ -500,9 +528,9 @@ def test_override_helper_ignores_unknown_provider(tmp_path):
 
 
 def test_surface_version_warning_without_formats(tmp_path):
-    """REV-R5: a non-default value without a map is a fail-loud warning, not a pass."""
+    """REV-R5: a non-default v1 value without a map is a fail-loud warning."""
     _write_config(tmp_path, {"Opencode": _surface_provider(None, None)})
-    project = {"provider-options": {"Opencode": {"surface-version": "v2"}}}
+    project = {"provider-options": {"Opencode": {"surface-version": "v1"}}}
     cfg = load_providers_config(tmp_path, project)
     warnings = _surface_version_warnings(cfg)
     assert warnings, "a non-default value without surface-formats must warn"
@@ -516,8 +544,8 @@ def test_surface_version_no_warning_when_formats_declared(tmp_path):
     assert _surface_version_warnings(load_providers_config(tmp_path)) == []
 
 
-def test_surface_version_no_warning_for_default_v1(tmp_path):
-    """The implicit v1 default without a map is valid and silent."""
-    _write_config(tmp_path, {"Opencode": _surface_provider(None, None)})
+def test_surface_version_no_warning_for_default_v2(tmp_path):
+    """The implicit v2 default without a map is valid and silent."""
+    _write_config(tmp_path, {"Opencode": _surface_provider(None, None, version="v2")})
     assert _surface_version_warnings(load_providers_config(tmp_path)) == []
 

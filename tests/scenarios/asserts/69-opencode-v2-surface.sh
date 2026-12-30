@@ -14,13 +14,13 @@
 # baseline, and a fail-loud mismatch via `sync.py --check`.
 #
 # Parts:
-#   1. SHIPPED DEFAULT (v1 frozen): <REPO_ROOT>/config/ai-providers.yaml declares
-#      `surface-version: "v1"` + the `surface-formats` map v1->opencode-json,
-#      v2->opencode-json-v2.
-#   1b. V1 FLAT SURFACE + ENTRY POINT: a scratch project generated with NO
-#      project-channel key (and one with an explicit v1) keeps the flat `mcp`
-#      shape frozen; entry point (`mode: primary` + `default_agent`) emitted on
-#      v1 as well (#1006), and both outputs stay byte-identical.
+#   1. SHIPPED DEFAULT (v2 since #1727): <REPO_ROOT>/config/ai-providers.yaml
+#      declares `surface-version: "v2"` + the `surface-formats` map
+#      v1->opencode-json, v2->opencode-json-v2.
+#   1b. EXPLICIT V1 SURFACE + ENTRY POINT: a scratch project generated with an
+#      explicit `surface-version: v1` keeps the flat `mcp` shape frozen and
+#      differs from the unset (default v2) output; entry point (`mode: primary`
+#      + `default_agent`) is emitted on v1 as well (#1006).
 #   2. V2 PROJECT CHANNEL: the PRIMARY project (synced by the harness from the
 #      fixture above) must emit the v2 shape/mechanism — nested `mcp.servers`, no
 #      flat top-level server map, the depth as `experimental.subagent_depth`
@@ -50,7 +50,7 @@ fail() {
 REGISTRY="$REPO_ROOT/config/ai-providers.yaml"
 [ -f "$REGISTRY" ] || fail "registry missing: $REGISTRY"
 
-# 1. Shipped default is v1 and the surface-formats selection data is present.
+# 1. Shipped default is v2 and the surface-formats selection data is present.
 python3 - "$REGISTRY" <<'PY' || fail "shipped surface-version default / surface-formats contract violated"
 import sys
 try:
@@ -60,8 +60,8 @@ except ImportError:
 with open(sys.argv[1], encoding="utf-8") as fh:
     providers = yaml.safe_load(fh)["providers"]
 oc = providers["Opencode"]
-assert oc.get("surface-version") == "v1", (
-    f"shipped Opencode.surface-version must default to v1 (got {oc.get('surface-version')!r})"
+assert oc.get("surface-version") == "v2", (
+    f"shipped Opencode.surface-version must default to v2 (got {oc.get('surface-version')!r})"
 )
 mcp = oc.get("mcp-config") or {}
 assert mcp.get("format") == "opencode-json", mcp
@@ -121,36 +121,40 @@ EOF
         || return 1
 }
 
-# --- 1b. v1/unset byte-identity (pre-change baseline is flat v1 shape). ------
+# --- 1b. default (unset) is v2; explicit v1 keeps the frozen flat shape. ----
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 PROJ_UNSET="$WORK/unset"
 PROJ_V1="$WORK/v1"
-_write_project "$PROJ_UNSET" "s69unset" "unset" || fail "unset v1 sync failed — see $PROJ_UNSET/sync.log"
+_write_project "$PROJ_UNSET" "s69unset" "unset" || fail "unset sync failed — see $PROJ_UNSET/sync.log"
 _write_project "$PROJ_V1" "s69v1" "v1" || fail "explicit-v1 sync failed — see $PROJ_V1/sync.log"
 
 [ -f "$PROJ_UNSET/opencode.json" ] || fail "unset output missing: opencode.json"
 
-# Explicit v1 is byte-identical to the no-key default (project override is a no-op).
+# The no-key default is v2 (nested mcp.servers); explicit v1 must differ.
 cmp -s "$PROJ_V1/opencode.json" "$PROJ_UNSET/opencode.json" \
-    || fail "explicit surface-version: v1 is not byte-identical to unset v1 output"
+    && fail "unset default must resolve to v2, not the explicit v1 shape"
 
-# The v1 baseline keeps the frozen flat `mcp` shape; the entry point is shared
-# with v2 (#1006, OQ-8 amendment A2).
-python3 - "$PROJ_UNSET/opencode.json" <<'PY' || fail "v1 opencode.json is not the frozen flat shape"
+# The explicit v1 baseline keeps the frozen flat `mcp` shape; the entry point
+# is shared with v2 (#1006, OQ-8 amendment A2).
+python3 - "$PROJ_V1/opencode.json" "$PROJ_UNSET/opencode.json" <<'PY' || fail "default/v1 opencode.json shape contract violated"
 import json
 import sys
-doc = json.load(open(sys.argv[1], encoding="utf-8"))
-mcp = doc.get("mcp")
+v1 = json.load(open(sys.argv[1], encoding="utf-8"))
+default = json.load(open(sys.argv[2], encoding="utf-8"))
+mcp = v1.get("mcp")
 assert isinstance(mcp, dict), "v1 opencode.json requires the flat top-level 'mcp' object"
 assert "servers" not in mcp, "v1 flat 'mcp' must not carry a nested 'servers' key"
-assert doc.get("default_agent") == "orchestrator", "v1 must carry default_agent from the explicit primary-role (#1006)"
+assert v1.get("default_agent") == "orchestrator", "v1 must carry default_agent from the explicit primary-role (#1006)"
+assert isinstance(default.get("mcp"), dict) and "servers" in default["mcp"], (
+    "unset default must resolve to the v2 nested mcp.servers shape"
+)
 PY
 
-# v1 emits the same entry-point frontmatter: `mode: primary` for the explicit
+# v1 emits the entry-point frontmatter: `mode: primary` for the explicit
 # primary-role, `mode: subagent` for every other generated role (#1006).
-python3 - "$PROJ_UNSET/.opencode/agents/orchestrator.md" \
-          "$PROJ_UNSET/.opencode/agents/developer.md" <<'PY' \
+python3 - "$PROJ_V1/.opencode/agents/orchestrator.md" \
+          "$PROJ_V1/.opencode/agents/developer.md" <<'PY' \
     || fail "v1 frontmatter entry point not applied"
 import sys
 def fm(path):
@@ -235,7 +239,7 @@ grep -qF 'MODE = "enforce"' "$PLUGIN" \
     || fail "the v2 plugin artifact must bake MODE = \"enforce\" (P6 green, #1256)"
 grep -qF 'STRICT = true' "$PLUGIN" \
     || fail "the v2 plugin artifact must bake STRICT = true (P6 green, #1256)"
-[ ! -e "$PROJ_UNSET/.opencode/plugins/agent-meta-runtime-gate.js" ] \
+[ ! -e "$PROJ_V1/.opencode/plugins/agent-meta-runtime-gate.js" ] \
     || fail "the v1 baseline must not receive any plugin artifact (B-D7 / AC-C13)"
 
 python3 - .opencode/agents/orchestrator.md .opencode/agents/developer.md <<'PY' || fail "v2 frontmatter mechanism not applied"
@@ -330,4 +334,4 @@ json.dump({"mcp": {"servers": {}}, "default_agent": "orchestrator"},
 assert check_artifact_contracts(root, project) == []
 PY
 
-echo "ASSERT OK (69-opencode-v2-surface): project channel -> v2 shape/mechanism (nested mcp.servers + default_agent + mode: primary), v1/unset byte-identical, --check rc 0 on v2 and fail-loud on a v1 tree"
+echo "ASSERT OK (69-opencode-v2-surface): shipped default + project channel -> v2 shape/mechanism (nested mcp.servers + default_agent + mode: primary), explicit v1 flat shape, --check rc 0 on v2 and fail-loud on a v1 tree"

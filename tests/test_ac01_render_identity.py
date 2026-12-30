@@ -2085,6 +2085,16 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
   ``ac01-baseline`` digest ``1b8ad0d2..`` -> ``7dd04e1e..``; slimming/compact
   unchanged.
 
+- Issue #1727 (OpenCode default `surface-version` v2, ADR 0024): the Opencode
+  matrix project renders on v2 unless pinned to v1, so its agent frontmatter
+  (`permissions[]` + provenance strip), `opencode.json` (`mcp.servers`,
+  `permissions`, `experimental.subagent_depth`), `agent-meta-state.json`, the
+  plugin/CLI artifacts and `generated-file-hashes.json` move. ac01-baseline
+  re-pinned via ``--write``; ``slimming-golden``/``compact-golden`` unchanged.
+  AC-T4 ``ac01-baseline`` digest ``7dd04e1e..`` -> ``8616076d..``. Explicit
+  ``surface-version: v1`` stays byte-identical and is covered by the v1
+  scenario/tests.
+
 Run: python -m pytest tests/test_ac01_render_identity.py -q
 """
 

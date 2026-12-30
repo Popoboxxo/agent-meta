@@ -194,8 +194,9 @@ def test_resolver_malformed_values_fail_safe_and_warn_once(caplog):
 
 def test_mechanism_partition_matches_the_documented_matrix():
     """AC-01/AC-02 context (F-01): three providers use a
-    `frontmatter-mechanism` (Opencode and — as an OpenCode fork — Mammouth share
-    `opencode-native`, Codex uses `codex-toml`; Mammouth joined in IC-15 Nr. 6);
+    `frontmatter-mechanism` (Opencode defaults to `opencode-native-v2`, Mammouth
+    stays `opencode-native`, Codex uses `codex-toml`; Mammouth joined in IC-15
+    Nr. 6);
     the other providers patch the frontmatter -- the count follows the registry
     (nine before Hermes joined in W0b, ten after; the tenth is a patch surface)."""
     assert len(_MECHANISM_PROVIDERS) == 3, _MECHANISM_PROVIDERS
@@ -203,7 +204,9 @@ def test_mechanism_partition_matches_the_documented_matrix():
         _NO_MECHANISM_PROVIDERS
     )
     assert len(_NO_MECHANISM_PROVIDERS) == 7, _NO_MECHANISM_PROVIDERS
-    assert set(_MECHANISM_BY_PROVIDER.values()) - {None} == {"opencode-native", "codex-toml"}
+    assert set(_MECHANISM_BY_PROVIDER.values()) - {None} == {
+        "opencode-native-v2", "opencode-native", "codex-toml"
+    }
 
 
 @pytest.mark.parametrize("provider", _NO_MECHANISM_PROVIDERS)
@@ -225,7 +228,7 @@ def test_mechanism_providers_drop_reference_standards_token(provider, tmp_path):
     assert REFERENCE_STANDARDS_FIELD not in out
     mechanism = _MECHANISM_BY_PROVIDER[provider]
 
-    if mechanism == "opencode-native":
+    if mechanism in ("opencode-native", "opencode-native-v2"):
         fm = parse_frontmatter_text(out)
         assert REFERENCE_STANDARDS_FIELD not in fm
         assert fm.get("name") == "code-reviewer"

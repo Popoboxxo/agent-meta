@@ -1583,7 +1583,7 @@ def collect_artifact_findings(
                 CHECK,
                 str(agent_meta_root),
                 message,
-                "Declare mcp-config.surface-formats or use the default v1.",
+                "Declare mcp-config.surface-formats or use the default v2.",
             ),
         ))
     return findings

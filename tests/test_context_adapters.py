@@ -478,7 +478,7 @@ def test_rollback_keeps_foreign_adapter_files(tmp_path, loaded_config):
 
 
 def test_rollback_restores_weakest_tier_core(tmp_path, loaded_config):
-    """AC-18: the core again carries the shared weakest-tier (permission) block."""
+    """AC-18: the core again carries the shared weakest-tier (plugin) block."""
     config, provider_config, capabilities = loaded_config
     cfg = _to_unified(config)
     shutil.copy(_REPO_ROOT / "AGENTS.md", tmp_path / "AGENTS.md")
@@ -491,9 +491,10 @@ def test_rollback_restores_weakest_tier_core(tmp_path, loaded_config):
     )
     assert managed, "the core must carry a managed block after rollback to unified"
     text = managed.group(0)
-    assert "runtime-partially enforced" in text
-    assert "NICHT erzwungen" in text
-    assert "Keine Ausnahmen" not in text
+    assert "# CRITICAL GATE" in text
+    assert "Keine Ausnahmen." in text
+    assert "runtime-partially enforced" not in text
+    assert "NICHT erzwungen" not in text
 
 
 def test_rollback_check_reports_no_pending(tmp_path, loaded_config):

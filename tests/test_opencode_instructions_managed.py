@@ -91,7 +91,10 @@ def test_non_v2_surface_manages_nothing(monkeypatch):
     monkeypatch.setattr(
         providers, "load_provider_capabilities", lambda root: caps,
     )
-    registry = copy.deepcopy(providers.load_providers_config(_REPO_ROOT))
+    registry = copy.deepcopy(providers.load_providers_config(
+        _REPO_ROOT,
+        {"provider-options": {"Opencode": {"surface-version": "v1"}}},
+    ))
     config = {"provider-options": {"Opencode": {"instructions": _INSTRUCTIONS}}}
     assert opencode_v2_config.build_managed_keys(
         config, "Opencode", registry, _REPO_ROOT, SyncLog(),

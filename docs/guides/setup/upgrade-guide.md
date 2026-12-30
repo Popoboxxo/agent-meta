@@ -96,6 +96,24 @@ still. Projekte mit eigenem Tracker-Label-Schema sollten vor dem Upgrade
 
 ---
 
+## OpenCode: `surface-version`-Default ist v2 (#1727)
+
+Seit #1727 ist der Default für OpenCode `v2` (nested `mcp.servers`, `permissions[]`,
+Plugin-Tier). Projekte ohne `.meta-config/project.yaml`-Eintrag wechseln beim nächsten Sync auf
+v2. Wer bei v1 bleiben will, pinnt vor dem Upgrade:
+
+```yaml
+provider-options:
+  Opencode:
+    surface-version: v1
+```
+
+Ein explizites `surface-version: v1` liefert weiterhin byte-identische v1-Ausgabe. Eine
+automatische Erkennung bestehender `opencode.json` oder eine einmalige Sync-Warnung gibt es
+nicht (ADR 0024).
+
+---
+
 ## Upgrade mit Extension-Dateien
 
 Der **managed block** in jeder Extension-Datei enthält auto-generierten Kontext

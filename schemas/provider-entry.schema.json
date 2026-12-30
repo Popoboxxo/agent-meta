@@ -367,7 +367,7 @@
         },
         "surface-version": {
           "type": "string",
-          "description": "Declared generation surface version (v1 is the byte-stable default)."
+          "description": "Declared generation surface version (v2 is the default; an explicit v1 stays byte-stable)."
         },
         "agent-discovery": {
           "type": "boolean",

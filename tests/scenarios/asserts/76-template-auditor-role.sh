@@ -42,6 +42,7 @@ for forbidden in Write Edit Agent; do
 done
 # Opencode must deny edits explicitly.
 grep -q 'edit: deny' .opencode/agents/template-auditor.md \
+    || grep -A2 -E '^[[:space:]]*- action: edit$' .opencode/agents/template-auditor.md | grep -q 'effect: deny' \
     || fail "Opencode permission block does not deny edit (read-only role)"
 
 # 3. source template declares no model: field (model resolution stays in config).

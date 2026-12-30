@@ -60,20 +60,20 @@ providers:
   # The first provider block.
   Alpha:
     agents_dir: .agents/alpha
-    surface-version: "v1"  # inline comment
+    surface-version: "v2"  # inline comment
     # Nested capability list.
     capabilities:
       - agents
       - rules
   Beta:
     agents_dir: .agents/beta
-    surface-version: "v1"
+    surface-version: "v2"
 """
 
 _COMMENT_FREE_REGISTRY = """\
 providers:
   Alpha:
-    surface-version: "v1"
+    surface-version: "v2"
 """
 
 
@@ -282,7 +282,7 @@ class TestConfigManagerWriteGuard(unittest.TestCase):
             manager = admin_server.ConfigManager(root, mode="super_admin")
             result = manager.write(
                 "ai-providers",
-                {"providers": {"Alpha": {"surface-version": "v1"}}},
+                {"providers": {"Alpha": {"surface-version": "v2"}}},
                 allow_lossy=True,
             )
             self.assertEqual(result["status"], "saved")

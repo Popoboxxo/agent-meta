@@ -112,6 +112,16 @@ def test_v1_resolves_neither(tmp_path):
     assert "model-pattern" not in cfg["agent-transform"]
 
 
+def test_absent_surface_version_resolves_v2_aux_values(tmp_path):
+    """AC1 (#1727): an entry without surface-version uses the v2 default."""
+    entry = _surface_provider("v2")
+    del entry["surface-version"]
+    _write_config(tmp_path, {"Opencode": entry})
+    cfg = load_providers_config(tmp_path)["Opencode"]
+    assert cfg["cli_file"] == "cli.json"
+    assert cfg["agent-transform"]["model-pattern"] == _SURFACE_MODEL_PATTERNS["v2"]
+
+
 def test_missing_surface_key_keeps_static_value(tmp_path):
     """Fail-safe: an unknown surface key keeps the statically declared values.
 
@@ -166,18 +176,27 @@ def test_resolution_is_provider_name_agnostic(tmp_path):
 # --- shipped registry ------------------------------------------------------
 
 
-def test_real_registry_opencode_v1_default_has_no_cli_file():
-    """The committed v1 default stays byte-frozen: no ``cli_file`` is injected.
-
-    Non-vacuity anchor: the registry really declares both maps, so the absence
-    on v1 is a *selection* result (v1 is not a key of either map), not a
-    missing declaration.
-    """
+def test_real_registry_opencode_v2_default_selects_cli_file_and_pattern():
+    """#1727: the committed v2 default resolves the v2 auxiliary values."""
     cfg = load_providers_config(_REPO_ROOT)["Opencode"]
+    assert cfg["surface-version"] == "v2"
+    assert cfg["cli-files"] == _SURFACE_CLI_FILES
+    assert cfg["agent-transform"]["surface-model-patterns"] == _SURFACE_MODEL_PATTERNS
+    assert cfg["cli_file"] == "cli.json"
+    assert cfg["agent-transform"]["model-pattern"] == _SURFACE_MODEL_PATTERNS["v2"]
+
+
+def test_real_registry_opencode_explicit_v1_has_no_cli_file():
+    """AC2 (#1727): an explicit v1 override keeps the byte-frozen v1 shape."""
+    cfg = load_providers_config(
+        _REPO_ROOT,
+        {"provider-options": {"Opencode": {"surface-version": "v1"}}},
+    )["Opencode"]
     assert cfg["surface-version"] == "v1"
     assert cfg["cli-files"] == _SURFACE_CLI_FILES
     assert cfg["agent-transform"]["surface-model-patterns"] == _SURFACE_MODEL_PATTERNS
     assert "cli_file" not in cfg
+    assert "model-pattern" not in cfg["agent-transform"]
     assert "model-pattern" not in cfg["agent-transform"]
 
 

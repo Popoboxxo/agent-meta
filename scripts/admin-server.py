@@ -887,17 +887,18 @@ def _is_bare_backup_name(name: Any) -> bool:
 
 
 #: Implicit resolvable surface versions (SPEC-ADMIN-UI-OPENCODE-SURFACE-
-#: AMENDMENT-2026-10-03, REV-R5). Mirrors ``_SURFACE_DEFAULT_VERSIONS`` in
-#: ``lib/providers.py``: a provider without an ``mcp-config.surface-formats``
-#: map can only resolve the default ``v1``; any other declared value must be
-#: rejected (no silent ``{v1, v2}`` acceptance fallback).
+#: AMENDMENT-2026-10-03, REV-R5; default v2 since #1727). Mirrors
+#: ``_SURFACE_DEFAULT_VERSIONS`` in ``lib/providers.py``: a provider without an
+#: ``mcp-config.surface-formats`` map can only resolve the default ``v2``; any
+#: other declared value must be rejected (no silent ``{v1, v2}`` acceptance
+#: fallback).
 #:
 #: ``""`` is the explicit "unset" sentinel: an empty string is treated exactly
-#: like the implicit ``v1`` default (the resolver ignores it — see
+#: like the implicit ``v2`` default (the resolver ignores it — see
 #: ``lib/providers.py::_apply_surface_format_selection`` /
 #: ``_surface_version_warnings``), so it is neither rejected nor exposed as a
 #: distinct active-surface value.
-_SURFACE_DEFAULT_VERSIONS: frozenset[str] = frozenset({"", "v1"})
+_SURFACE_DEFAULT_VERSIONS: frozenset[str] = frozenset({"", "v2"})
 
 
 def _validate_surface_versions(
@@ -913,7 +914,7 @@ def _validate_surface_versions(
     - provider declares ``mcp-config.surface-formats``: the value MUST be a
       key of that mapping; an unknown value is rejected.
     - provider declares NO ``surface-formats`` map: only the implicit default
-      (``v1``) is accepted; any other value is rejected (REV-R5). Passing
+      (``v2``) is accepted; any other value is rejected (REV-R5). Passing
       ``allow_no_formats=True`` opts out of that rejection.
     - a non-string ``surface-version`` (or an absent one) is ignored — the
       resolver ignores it too, so there is nothing to resolve.
@@ -951,7 +952,7 @@ def _validate_surface_versions(
         raise ValueError(
             f"provider '{provider}': surface-version '{surface_version}' is "
             "declared without an mcp-config.surface-formats map — only the "
-            "implicit default 'v1' is resolvable"
+            "implicit default 'v2' is resolvable"
         )
 
 
@@ -960,7 +961,7 @@ def _compute_active_surface(providers: dict) -> dict:
 
     SPEC-ADMIN-UI-OPENCODE-SURFACE-AMENDMENT-2026-10-03 §3.2. For every
     provider that declares an ``mcp-config.surface-formats`` map, expose the
-    resolved ``version`` (declared or implicit ``v1``), ``format``
+    resolved ``version`` (declared or implicit ``v2``), ``format``
     (``mcp-config.format``) and ``mechanism``
     (``agent-transform.frontmatter-mechanism``). The input is expected to be
     the *resolved* registry (``load_providers_config``), so format/mechanism
@@ -983,7 +984,7 @@ def _compute_active_surface(providers: dict) -> dict:
             continue
         surface_version = entry.get("surface-version")
         if not isinstance(surface_version, str) or not surface_version:
-            surface_version = "v1"
+            surface_version = "v2"
         transform = entry.get("agent-transform")
         mechanism = (
             transform.get("frontmatter-mechanism")
@@ -7619,7 +7620,7 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         declares ``surface-version`` the allowed set is read from that
         provider's registry ``mcp-config.surface-formats`` via the shared
         :func:`_validate_surface_versions` helper. A provider absent from the
-        registry has no format map and may only declare ``v1``. Raises
+        registry has no format map and may only declare ``v2``. Raises
         ``ValueError`` (mapped to HTTP 400) — callers invoke it *before* any
         write.
         """

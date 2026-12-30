@@ -173,10 +173,11 @@ def test_shared_runtime_gate_vars_failsafe_never_raises():
 def test_shared_managed_block_identical_with_gate_vars(loaded_config):
     """AC-03: with the real per-sharer GATE_* vars the renders are identical.
 
-    The render must carry the permission (GATE_PARTIAL) variant — not the hook
-    (GATE_ENFORCED) variant — for the shared AGENTS.md group. Only the active
-    sharers render the file (IC-15 Nr. 1: the shared block is derived from the
-    active sharers, an inactive provider never writes it).
+    The render must carry the plugin (GATE_ENFORCED) variant — the weakest tier
+    of active OpenCode v2 (plugin) + Gemini (hook) — for the shared AGENTS.md
+    group. Only the active sharers render the file (IC-15 Nr. 1: the shared
+    block is derived from the active sharers, an inactive provider never writes
+    it).
     """
     config, provider_config, capabilities = loaded_config
     renders = {}
@@ -200,16 +201,18 @@ def test_shared_managed_block_identical_with_gate_vars(loaded_config):
         f"AGENTS.md sharers {diverged} render a different managed block than "
         f"{_ACTIVE_AGENTS_MD_SHARERS[0]} even with real GATE_* vars injected"
     )
-    assert "runtime-partially enforced" in baseline
-    assert "NICHT erzwungen" in baseline
-    assert "Keine Ausnahmen" not in baseline
+    # Default OpenCode v2 (plugin) + Gemini (hook) fold to the weakest tier plugin.
+    assert "# CRITICAL GATE" in baseline
+    assert "Keine Ausnahmen." in baseline
+    assert "runtime-partially enforced" not in baseline
+    assert "NICHT erzwungen" not in baseline
 
 
 # --- AC-04: effective shared tier is the weakest ACTIVE sharer ------------
 
 
 def test_effective_shared_tier_is_weakest_active_sharer(loaded_config):
-    """AC-04: active {Opencode, Gemini} -> permission; inactive advisory do not lower it."""
+    """AC-04: active {Opencode(v2 plugin), Gemini(hook)} -> plugin; inactive advisory do not lower it."""
     config, provider_config, capabilities = loaded_config
 
     from lib.providers import resolve_providers
@@ -228,7 +231,7 @@ def test_effective_shared_tier_is_weakest_active_sharer(loaded_config):
     active_bundle = shared_runtime_gate_vars(
         active_shared, provider_config, capabilities, config
     )
-    assert active_bundle["ENFORCEMENT_TIER"] == "permission"
+    assert active_bundle["ENFORCEMENT_TIER"] == "plugin"
 
     # The configured-but-inactive advisory sharers must NOT lower the tier to
     # advisory (they read the file in this project, so they are not sharers).

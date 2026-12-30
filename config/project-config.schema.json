@@ -1342,7 +1342,7 @@
             },
             "surface-version": {
               "type": "string",
-              "description": "Generation surface for this provider. Must be a key of ai-providers.yaml's mcp-config.surface-formats (Opencode: v1|v2). Default: v1 (unchanged)."
+              "description": "Generation surface for this provider. Must be a key of ai-providers.yaml's mcp-config.surface-formats (Opencode: v1|v2). Default: v2 (OpenCode); an explicit v1 keeps the v1 surface."
             },
             "agent-discovery": {
               "type": "boolean",
@@ -1386,7 +1386,7 @@
             },
             "surface-version": {
               "type": "string",
-              "description": "Generation surface for this provider. Must be a key of ai-providers.yaml's mcp-config.surface-formats (Opencode: v1|v2). Default: v1 (unchanged)."
+              "description": "Generation surface for this provider. Must be a key of ai-providers.yaml's mcp-config.surface-formats (Opencode: v1|v2). Default: v2 (OpenCode); an explicit v1 keeps the v1 surface."
             },
             "agent-discovery": {
               "type": "boolean",
@@ -1478,7 +1478,7 @@
             },
             "surface-version": {
               "type": "string",
-              "description": "Generation surface for this provider. Must be a key of ai-providers.yaml's mcp-config.surface-formats (Opencode: v1|v2). Default: v1 (unchanged)."
+              "description": "Generation surface for this provider. Must be a key of ai-providers.yaml's mcp-config.surface-formats (Opencode: v1|v2). Default: v2 (OpenCode); an explicit v1 keeps the v1 surface."
             },
             "agent-discovery": {
               "type": "boolean",
@@ -1514,7 +1514,7 @@
             },
             "surface-version": {
               "type": "string",
-              "description": "Generation surface for this provider. Must be a key of ai-providers.yaml's mcp-config.surface-formats (Opencode: v1|v2). Default: v1 (unchanged)."
+              "description": "Generation surface for this provider. Must be a key of ai-providers.yaml's mcp-config.surface-formats (Opencode: v1|v2). Default: v2 (OpenCode); an explicit v1 keeps the v1 surface."
             },
             "agent-discovery": {
               "type": "boolean",
@@ -1645,7 +1645,7 @@
             },
             "surface-version": {
               "type": "string",
-              "description": "Generation surface for this provider. Must be a key of ai-providers.yaml's mcp-config.surface-formats (Opencode: v1|v2). Default: v1 (unchanged)."
+              "description": "Generation surface for this provider. Must be a key of ai-providers.yaml's mcp-config.surface-formats (Opencode: v1|v2). Default: v2 (OpenCode); an explicit v1 keeps the v1 surface."
             },
             "agent-discovery": {
               "type": "boolean",

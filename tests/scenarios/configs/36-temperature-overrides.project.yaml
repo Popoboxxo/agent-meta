@@ -2,6 +2,10 @@ agent-meta-version: 0.101.0
 ai-providers:
 - Claude
 - Opencode
+# v1-specific legacy frontmatter field: pin the v1 surface explicitly (#1727).
+provider-options:
+  Opencode:
+    surface-version: v1
 platforms: []
 roles:
 - developer

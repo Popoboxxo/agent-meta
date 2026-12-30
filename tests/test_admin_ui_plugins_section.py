@@ -57,10 +57,10 @@ def test_ai_providers_strips_reserved_active_surface_key():
     assert 'delete conf["active-surface"];' in HTML
 
 
-def test_ai_providers_surface_options_from_formats_with_v1_fallback():
-    """surface-version options = surface-formats keys, fallback ["v1"]."""
+def test_ai_providers_surface_options_from_formats_with_v2_fallback():
+    """surface-version options = surface-formats keys, fallback ["v2"]."""
     assert "surface-formats" in HTML
-    assert 'declaredFormats.length ? declaredFormats : ["v1"]' in HTML
+    assert 'declaredFormats.length ? declaredFormats : ["v2"]' in HTML
     assert 'enumFields: { "surface-version": surfaceOptions }' in HTML
 
 

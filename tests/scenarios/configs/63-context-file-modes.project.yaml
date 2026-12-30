@@ -3,6 +3,11 @@ ai-providers:
 - Claude
 - Gemini
 - Opencode
+# The scenario pins the legacy v1 surface so its shared weakest-tier baseline
+# ("runtime-partially enforced") stays stable under the v2 default (#1727).
+provider-options:
+  Opencode:
+    surface-version: v1
 dod-preset: rapid-prototyping
 platforms: []
 roles:
