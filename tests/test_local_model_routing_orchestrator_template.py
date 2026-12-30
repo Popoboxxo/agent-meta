@@ -688,4 +688,4 @@ def test_task_8_template_version_bumped():
     frontmatter = _TEMPLATE.read_text(encoding="utf-8").split("\n---", 1)[0]
     match = re.search(r'^version:\s*"?([0-9.]+)"?$', frontmatter, re.MULTILINE)
     assert match, "orchestrator template has no frontmatter version"
-    assert match.group(1) == "8.22.0"
+    assert match.group(1) == "8.23.0"

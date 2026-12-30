@@ -1559,7 +1559,7 @@ def test_task_19_contract_completeness(tmp_path):
     assert "_wf-orchestrator-reference" not in generated_hashes_text
 
     for template, version in (
-        ("agents/1-generic/orchestrator.md", "8.22.0"),
+        ("agents/1-generic/orchestrator.md", "8.23.0"),
         ("agents/1-generic/ideation.md", "1.16.0"),
         ("agents/1-generic/concept-specifier.md", "1.6.0"),
         ("agents/1-generic/concept-architect.md", "1.5.0"),

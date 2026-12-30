@@ -733,3 +733,18 @@ AC4 re-test (a) `dod-push-check` and (j) `ROUTING_DETAILS_PATH`. Only
 frozen meta tokens, the `model:` pin, the other 57 goldens and the
 normalization table are unchanged. `_GOLDEN_CORPUS_SHA256` and the AC-T4
 digest follow.
+
+## Diff manifest — #1773 no micro-subagent spawns (2026-12-30)
+
+**Reason:** issue #1773 AC1–AC4 — the orchestrator `### 1a. Delegation-first —
+Direct-Read Policy` gains the explicit no-micro-spawn rule for trivial
+read-only work (`git log`/`git status`/`git diff`, `ls`, `grep`), the
+reuse-known-facts handoff/progress rule (commit list, finding mapping, change
+signal), the batching/in-session-dedup rule and the role/write-vs-single-command
+boundary; the heuristic now excludes single-command lookups from the
+`Glob`/`Grep` research delegation. `orchestrator.md` `8.22.0 -> 8.23.0` — only
+its golden moved (frontmatter pins + the §1a block); the frozen meta tokens,
+the `model:` pin, the other 57 goldens, `_GOLDEN_ROLE_COUNT` (58) and the
+normalization table are unchanged. `compact-golden/orchestrator.md` and the
+topology orchestrator goldens carry the same template delta.
+`_GOLDEN_CORPUS_SHA256` and the AC-T4 digest follow.

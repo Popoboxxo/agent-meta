@@ -6,6 +6,10 @@
 
 - **`/doc-index` check-and-repair workflow (#1797):** new generic slash command and `doc-index-check.py --fix [--write]` repair mode (missing INDEX rows, stale directory/aggregate counts, stale Stand line; `--fix` is a dry-run unless `--write` is given). New WARNING checks `doc-index.archive-candidate` (terminal plans still directly under `docs/plans/`; archive moves are suggestion-only, no auto-archive) and `doc-index.stale-stand`, plus stale indexed heading count detection.
 
+### Changed
+
+- **Orchestrator 8.23.0 — no micro-subagent spawns for trivial read-only work (#1773):** the delegation-first Direct-Read Policy forbids wrapping single read-only commands (`git log`/`git status`/`git diff`, `ls`, `grep`, one file read) as subagent role tasks when a direct read-only path exists, requires reusing known handoff/progress facts (commit list, finding mapping, worktree status) instead of re-querying them without a change signal, bundles related read-only queries into one `explorer`/`git` call with in-session dedup of identical already-answered payloads, and states the role/write + genuine-parallelism delegation boundary. Golden/hash baselines (`ac01-baseline`, `slimming-golden`, `compact-golden`, topology goldens, fixture-tree digests, context-budget pins) are re-pinned for the template delta.
+
 ### Fixed
 
 - **Sync hygiene cluster (#1692):** `sync.log` warnings now carry their finding suggestion (actionable), duplicate per-stage `quality-pipelines` missing-role warnings collapse into the single `active-set.pipeline-dropped` line per pipeline, the minimal-config baseline (9 warnings) is documented and tested, the `secret_scan_mode: commit` warning names the exact sync/scan command for framework and consumer checkouts, `dod-push-check` allows read-only `ls`/`git status` without `python3` while still failing closed for everything else, and `report.completeness` explains the legacy WARNING ratchet.
