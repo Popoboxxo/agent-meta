@@ -416,7 +416,9 @@ repo_containment:
 # dod:
 #   security-audit: true
 
-# Release-Gates — pre-release-check.sh Dispatcher, überschreibt dod-preset-Defaults
+# Release-Gates — pre-release-check.sh Dispatcher, überschreibt die
+# dod-preset-Release-Gate-Defaults pro Key (unabhängig vom 'dod:'-Block;
+# nicht gelistete Gates fallen auf den Preset-Default / Script-Header durch)
 # release-gates:
 #   docker-image-scan: true
 #   my-custom-gate: false            # z.B. hooks/*/release-gates/my-custom-gate.sh

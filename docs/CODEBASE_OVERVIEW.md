@@ -1250,6 +1250,7 @@ Reiner Dispatcher ohne Gate-Logik. Führt zur Laufzeit jedes `*.sh`-Script in se
     artifact-freshness.sh                      (eingebaut, agent-meta-managed)
     docker-image-scan.sh                       (eingebaut, agent-meta-managed)
     action-pin-validation.sh                   (eingebaut, agent-meta-managed)
+    scenario-suite.sh                          (eingebaut, agent-meta-managed)
     my-project-custom-check.sh                 (projekteigen — sync.py fasst nicht an)
 ```
 
@@ -1259,7 +1260,7 @@ Reiner Dispatcher ohne Gate-Logik. Führt zur Laufzeit jedes `*.sh`-Script in se
 - Projekteigene Gates werden via direktes Ablegen in `release-gates/` hinzugefügt (kein Framework-Änderung nötig)
 - Gates sind **nicht** native Hook-Events — `pre-release-check.sh` wird explizit vom `release`-Agent aufgerufen (siehe `agents/1-generic/release.md`, Workflow-Schritt "Mechanized pre-release gates")
 
-### 10.2 Die drei eingebauten Gates
+### 10.2 Die vier eingebauten Gates
 
 **1. `artifact-freshness.sh`**
 - Prüft ob generierte Artefakte nach Quelländerungen neu gebaut wurden
@@ -1276,11 +1277,25 @@ Reiner Dispatcher ohne Gate-Logik. Führt zur Laufzeit jedes `*.sh`-Script in se
 - Verhindert Supply-Chain-Risiken durch gelöschte/rebasierte Tags
 - Voraussetzung: `gh` CLI installiert und authentifiziert
 
+**4. `scenario-suite.sh`**
+- Läuft den vollständigen Szenario-Katalog (`tests/scenarios/run.sh`, Profil `release`)
+- Voraussetzung: agent-meta-Checkout mit `tests/scenarios/run.sh` (`AGENT_META_ROOT`, `.agent-meta/`-Submodul oder Framework-Repo); sonst `[SKIP]`
+- Setzt `SCENARIO_PROFILE=release` explizit — `dev` ist kein Release-Beweis
+
+**Plattform-Gate:** `release-migration-test-gate` (bei `platforms: [hacs]` aus
+`hooks/2-platform/release-gates/` deployt) ist kein 1-generic-Built-in, steht in keinem
+DoD-Preset und fällt auf seinen Script-Header (`enabled_by_default: false`) zurück.
+
 **Graceful Skipping:** Jedes Gate überspringt sich selbst (Exit 0, `[SKIP]`-Log) wenn deaktiviert oder eine Voraussetzung fehlt.
 
 ### 10.3 Konfiguration: 3-stufige Auflösung
 
-**Ablauf (höchste zu niedrigste Priorität):**
+Zwei unabhängige Gate-Familien: das flache `dod:`-Block / die DoD-Kriterien des `dod-preset`
+(`tests-required`, `req-traceability`, …) sind von den Release-Gates getrennt —
+`resolve_dod()` schließt `release-gates` aus. Ein `dod:`-Override ändert kein Gate, ein
+`release-gates:`-Override ändert kein DoD-Kriterium.
+
+**Ablauf (höchste zu niedrigste Priorität, pro Gate-Key):**
 
 1. **Project Override** — `.meta-config/project.yaml: release-gates:`
    ```yaml
@@ -1288,20 +1303,28 @@ Reiner Dispatcher ohne Gate-Logik. Führt zur Laufzeit jedes `*.sh`-Script in se
      artifact-freshness: { enabled: true }
      docker-image-scan: { enabled: true, dockerfile: Dockerfile }
      action-pin-validation: { enabled: false }
+     scenario-suite: { enabled: true }
      custom-gate: { enabled: true }          # projekteigenames Gate
    ```
+   Pro Key: nicht gelistete Gates fallen auf Stufe 2/3 durch (kein Block-Ersatz).
 
 2. **Preset-Default** — `config/dod-presets.yaml: presets.<dod-preset>.release-gates:`
-   - Nur für die 3 eingebauten Gate-Namen definiert
-   - Beispiel `spec-certified` Preset: alle 3 Gates `enabled: true`
-   - Andere Presets (rapid-prototyping, standard, etc.): alle 3 Gates `enabled: false`
+   - Nur für die 4 eingebauten Gate-Namen definiert (`artifact-freshness`, `docker-image-scan`, `action-pin-validation`, `scenario-suite`)
+   - Beispiel `spec-certified` Preset: alle 4 Gates `enabled: true`
+   - Andere Presets (rapid-prototyping, standard, etc.): alle 4 Gates `enabled: false`
 
-3. **Gate-Script's `enabled_by_default` Header** — Fallback wenn Name in keiner anderen Quelle vorhanden
+3. **Gate-Script's `enabled_by_default` Header** — Fallback wenn Name in keiner anderen Quelle vorhanden (z. B. Plattform-Gate `release-migration-test-gate` oder neues Built-in)
+
+**Laufzeit-Override `PRE_RELEASE_GATE_ENABLED`** ist eine separate One-off-Ebene (beim direkten
+Script-Aufruf, nicht Teil dieser Konfigurations-Precedence).
 
 **Beispiel-Auflösung:**
+- `dod-preset: rapid-prototyping` (alle DoD-Flags aus) + explizite `release-gates` für
+  `artifact-freshness`, `docker-image-scan`, `action-pin-validation`: diese drei Gates sind an,
+  `scenario-suite` bleibt aus (Preset-Default), DoD-Flags bleiben aus.
 - Gate `artifact-freshness` im `spec-driven` Preset: `enabled: false` (Preset-Default)
 - Projekt überschreibt: `release-gates.artifact-freshness.enabled: true` → Effektiv `true`
-- Andere Gates der gleichen Quelle werden ignoriert
+- Andere Gates der gleichen Quelle bleiben auf ihrem Preset-Default
 
 ### 10.4 Integration in Scripts
 
@@ -1332,7 +1355,7 @@ def sync_release_gates(
 ) -> None:
 ```
 
-Kopiert die 3 eingebauten Gate-Scripts aus `hooks/1-generic/release-gates/` nach `<hooks_dir>/release-gates/`, mit Platzhalter-Substitution:
+Kopiert die 4 eingebauten Gate-Scripts aus `hooks/1-generic/release-gates/` nach `<hooks_dir>/release-gates/`, mit Platzhalter-Substitution:
 - Sync-Zeit-Platzhalter `{{RELEASE_GATE_ENABLED_DEFAULT}}` wird mit Preset-Default ersetzt (keine One-off-Override, sondern Fallback)
 - Projekteigene Gates (nicht in `.agent-meta-managed`) werden nie angefasst
 
@@ -1368,25 +1391,29 @@ presets:
       artifact-freshness: false
       docker-image-scan: false
       action-pin-validation: false
+      scenario-suite: false
   standard:
     release-gates:
       artifact-freshness: false
       docker-image-scan: false
       action-pin-validation: false
+      scenario-suite: false
   spec-certified:
     release-gates:
       artifact-freshness: true    # Strenge QA-Anforderung
       docker-image-scan: true
       action-pin-validation: true
+      scenario-suite: true
   rapid-prototyping:
     release-gates:
       artifact-freshness: false
       docker-image-scan: false
       action-pin-validation: false
+      scenario-suite: false
   # ... weitere Presets
 ```
 
-Alle Presets enthalten explizit ein `release-gates:` Feld (leere oder gefüllte Defaults), so dass `resolve_release_gates()` deterministisch arbeitet.
+Alle Presets enthalten explizit ein `release-gates:` Feld (leere oder gefüllte Defaults), so dass `resolve_release_gates()` deterministisch arbeitet. Top-Level `release-gates:` in `project.yaml` überschreibt pro Gate-Key und ist unabhängig vom flachen `dod:`-Block; nicht gelistete Keys fallen auf diese Preset-Defaults durch.
 
 ### 10.7 One-Off-Override per Umgebungsvariable
 
@@ -1426,9 +1453,9 @@ exit 0
 
 ### 10.9 Referenzen
 
-- **Vollständige Dokumentation:** `docs/RELEASE_GATES.md` (Deutsch, 327 Zeilen)
+- **Vollständige Dokumentation:** `docs/RELEASE_GATES.md` (Deutsch)
   - Architektür-Überblick
-  - Alle 3 Gate-Implementierungen im Detail
+  - Alle 4 Gate-Implementierungen im Detail (+ Plattform-Gate `release-migration-test-gate`)
   - Konfiguration & Precedence
   - 2 komplette Anwendungsbeispiele (Django+Docker, Next.js+CDN)
   - Manuelles Testen

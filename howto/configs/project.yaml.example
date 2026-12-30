@@ -148,9 +148,11 @@ dod:
 
 # Release-Gates: pre-release-check.sh Dispatcher (hooks/*/release-gates/*.sh, issue #558).
 # Plugin-Architektur, kein festes Enum — Keys sind Gate-Skript-Dateinamen (ohne .sh).
-# Die drei eingebauten Gates ('artifact-freshness', 'docker-image-scan',
-# 'action-pin-validation') haben je Preset einen Default in config/dod-presets.yaml;
-# dieser Block überschreibt das projektspezifisch mit höchster Präzedenz.
+# Die vier eingebauten Gates ('artifact-freshness', 'docker-image-scan',
+# 'action-pin-validation', 'scenario-suite') haben je Preset einen Default in
+# config/dod-presets.yaml; dieser Block überschreibt pro Gate-Key mit höchster
+# Präzedenz (unabhängig vom 'dod:'-Block; nicht gelistete Keys fallen auf den
+# Preset-Default durch — kein Block-Ersatz).
 # Zwei Formen möglich: bare bool ODER Objekt-Form mit 'enabled' + eigenen Gate-Keys.
 # / Release gate toggles: plugin-style, not a fixed enum. Keys are gate script file
 # stems. Accepts either a bare boolean or an object form ({enabled: bool, ...}) —

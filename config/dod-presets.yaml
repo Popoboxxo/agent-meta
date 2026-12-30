@@ -14,8 +14,14 @@
 # NOT part of the flat 'dod' block — resolved separately via
 # scripts/lib/dod.py::resolve_release_gates() and overridden at the project
 # level via the top-level 'release-gates:' key in project.yaml (see
-# config/project-config.schema.json), not via 'dod:'. Gate names here map 1:1
-# to hooks/1-generic/release-gates/<name>.sh file stems.
+# config/project-config.schema.json), not via 'dod:'.
+# Per-key merge: a top-level 'release-gates.<name>.enabled' override replaces
+# only that gate key; unlisted gate keys keep these preset defaults (it is an
+# independent override layer, not a block replacement). The flat 'dod:' block
+# and the preset's DoD flags are a separate axis and never affect gate keys.
+# Gate names here map 1:1 to hooks/1-generic/release-gates/<name>.sh file stems.
+# Platform gates (e.g. hooks/2-platform/release-gates/) are not listed here and
+# fall back to their script's enabled_by_default header.
 
 presets:
   full:                 # enterprise / regulated
