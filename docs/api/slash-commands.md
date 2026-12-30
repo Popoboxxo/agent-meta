@@ -25,6 +25,7 @@ Slash Commands are chat shortcuts that allow you to trigger specific workflows w
 | `/report-bug` | Report a bug via feedback agent |
 | `/set-preset` | Change DoD preset or speech mode |
 | `/set-release-checklist` | Change the release checklist mode (off, advisory, strict) |
+| `/status` | Show the aggregated agent and task status snapshot (read-only, optional live probe) |
 | `/test-orchestration` | Run orchestration dry-run and validate functions |
 | `/update-extensions` | Update managed blocks in project extension files |
 | `/update-meta` | Re-sync all agents without upgrading version |

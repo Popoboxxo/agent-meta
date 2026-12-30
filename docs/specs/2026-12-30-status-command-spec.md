@@ -972,15 +972,25 @@ python3 scripts/rebaseline.py --dry-run \
 # Lauf 2: Doku + CHANGELOG danach (nicht über --expect freischalten)
 ```
 
-Erwartete Wirkung: **weiterhin 21** geänderte Keys (7 neue Renders, 7 Managed-Indizes in drei
-Namensformen, 7 `generated-file-hashes.json`); `tests/fixtures/ac01-baseline/hashes.json` und
-der `ac01-baseline`-Digest in `tests/test_opencode_v2_surface.py` ändern sich; **keine**
+Erwartete Wirkung: **24** geänderte Keys — **(21 AC-01-Fixture-Keys)** (7 neue Renders
+`Claude/.claude/commands/status.md`, `Continue/.continue/prompts/status.md`,
+`Copilot/.github/prompts/status.prompt.md`, `Gemini/.gemini/commands/status.toml`,
+`Mammouth/.mammouth/commands/status.md`, `Opencode/.opencode/commands/status.md`,
+`ZCode/.zcode/commands/status.md`; 7 Managed-Indizes in drei Namensformen; 7 Provider-
+`generated-file-hashes.json`-Keys) **plus 3 Root-Sidecar-Keys** im getrackten
+`.meta-config/generated-file-hashes.json` (`.claude/commands/status.md`,
+`.gemini/commands/status.toml`, `.opencode/commands/status.md`); `tests/fixtures/ac01-baseline/hashes.json`
+und der `ac01-baseline`-Digest in `tests/test_opencode_v2_surface.py` ändern sich; **keine**
 Agent-Renders, keine Golden-Änderungen, **keine** Änderung an den 26 bestehenden Command-
 Renders (Rev. 6: neue Render-Variablen wirken nur in `status.md`; `schemas/status-*.schema.json`
 sind Framework-Dateien und keine Projekt-Render-Artefakte, daher nicht in der AC-01-Baseline).
-Weil `--check-only` für die `generated-file-hashes.json`-Keys blind ist (#1475), ist der Beweis
-zusätzlich die `--json`-Ausgabe des Write-Laufs. Genau eine neue Zeile in
-`.meta-config/rebaseline-log.jsonl` mit `"reason"` = `#1720 …`.
+Der `--dry-run`-Gate ist `gate=ok`, endet aber per Tool-Design vor dem Write mit `rc=1`
+(EXIT_DRIFT) — der Pre-Write-Exit-Code ist kein Fehlschlag, solange `gate=ok` und keine
+`unexpected file`/`unexpected key`/Dirty-Preflight-Meldung vorliegt. Weil `--check-only` für
+die `generated-file-hashes.json`-Keys blind ist (#1475), ist der Beweis zusätzlich die
+`--json`-Ausgabe des Write-Laufs (`changed_keys` = 24). Genau eine neue Zeile in
+`.meta-config/rebaseline-log.jsonl` mit `"reason"` = `#1720 add /status command` und
+`changed_keys` = 24.
 
 ### IC-8 — Rev. 6: Capability `worker_status_probe_tools` + per-Provider-Command-Rendering
 
@@ -1760,12 +1770,18 @@ kein Push/Daemon/Timer.
     belegt: Lauf 1 mit engem `--expect` (nur `commands/1-generic/status.md`) und den
     `--expect-key`-Globs für 3 Index-Namensformen + `generated-file-hashes.json`, Lauf 2
     (Doku/CHANGELOG) danach; `rebaseline.py --check-only` → Exit 0 **und** der Write-Lauf
-    (`--json`) weist genau **21** geänderte Keys aus (7 Renders, 7 Indizes, 7
-    `generated-file-hashes.json` — unverändert auch mit Rev. 6, weil die 26 bestehenden
-    Commands byte-identisch bleiben und `schemas/status-*.schema.json` keine Projekt-Render-
-    Artefakte sind); `tests/fixtures/ac01-baseline/hashes.json` und der `ac01-baseline`-Digest
+    (`--json`) weist genau **24** geänderte Keys aus: 7 neue `/status`-Renders + 7
+    Managed-Index-Keys (drei Namensformen) + 7 Provider-`generated-file-hashes.json`-Keys
+    (= 21 AC-01-Fixture-Keys) + 3 Root-Sidecar-Keys in der getrackten
+    `.meta-config/generated-file-hashes.json` (`.claude/commands/status.md`,
+    `.gemini/commands/status.toml`, `.opencode/commands/status.md`); unverändert auch mit
+    Rev. 6, weil die 26 bestehenden Commands byte-identisch bleiben und
+    `schemas/status-*.schema.json` keine Projekt-Render-Artefakte sind. Der Dry-Run-Gate ist
+    `gate=ok` mit Pre-Write-SEMANTIK `rc=1` (EXIT_DRIFT, per Tool-Design; kein Write im
+    Dry-Run); `tests/fixtures/ac01-baseline/hashes.json` und der `ac01-baseline`-Digest
     ändern sich nur wie beschrieben; keine Agent-Renders/Goldens; genau eine neue Zeile in
-    `.meta-config/rebaseline-log.jsonl` mit `"reason"` = `#1720 …`.
+    `.meta-config/rebaseline-log.jsonl` mit `"reason"` = `#1720 add /status command` und
+    `changed_keys` = 24.
 23. **AC-STATUS-23 (Provider-Agnostik):** In `scripts/lib/status_view.py`,
     `scripts/lib/status_probe.py`, im
     `--agent-status`- und `--status-probe-merge`-Handler von `scripts/sync.py`, in
@@ -1791,7 +1807,7 @@ kein Push/Daemon/Timer.
     Orchestrator-Vertrag: Status-Tabelle bei Batch-Mitglieds-Abschluss/BARRIER,
     `snippets/orchestrator/status-table.md`) dokumentiert und getestet; **keine** Änderung an
     `snippets/orchestrator/status-table.md` oder Orchestrator-Templates (eine Template-Änderung
-    wäre neuer Scope und müsste Scope/Rebaseline (21 Keys) explizit revidieren); kein Daemon,
+    wäre neuer Scope und müsste Scope/Rebaseline (24 Keys) explizit revidieren); kein Daemon,
     kein neues Agent-Rendering. Die Live-Probe (Rev. 6; separates Modul/Merge-Modus) ist
     optional/on-demand im `/status`-Command und kein Event-/Intervall-Push.
 26. **AC-STATUS-26 (Gate):** Diese Spec bleibt bis zur Nutzer-Freigabe im Status
@@ -1987,7 +2003,7 @@ Nachfrage“ ehrlich erfüllt? — `ENTSCHIEDEN (2026-12-30)`: Option A.**
   Renderer im Kompaktformat (`--agent-status --format compact`); es wird **nur** die Call-/
   Renderer-Nutzung dokumentiert und getestet; **keine** Änderung an
   `snippets/orchestrator/status-table.md` oder Orchestrator-Templates (eine Template-Änderung
-  wäre neuer Scope und müsste Scope/Rebaseline mit 21 Keys revidieren); kein Daemon, kein
+  wäre neuer Scope und müsste Scope/Rebaseline mit 24 Keys revidieren); kein Daemon, kein
   neues Agent-Rendering. AC-STATUS-25 ist damit finalisiert.
 - Verworfen: Option B (nur On-demand, Issue-AK formal offen); Option C (Provider-Hook/Timer/
   Capability für echten Push — größter Scope, Daemon-/Poller-Nähe). Trade-off von A: setzt beim
@@ -2065,7 +2081,7 @@ die explizite Nutzer-Freigabe `Status: APPROVED` (Datum).
   `summary`, CLI statt Agent, `--detail full` nur auf Anfrage.
 - **R5 — Rebaseline-Drift:** falsche `--expect`/`--expect-key`-Globs → Exit 3/Rollback;
   `--check-only`-Blindheit für `generated-file-hashes.json` (#1475). Minderung: zwei Läufe,
-  enge Globs, 21-Keys-Beweis via Write-`--json`, keine Doku im ersten Lauf.
+  enge Globs, 24-Keys-Beweis via Write-`--json`, keine Doku im ersten Lauf.
 - **R6 — Scope Creep zu #1672:** Aktionen/Interrupts/Heartbeat-Schreiben schleichen sich ein.
   Minderung: Nicht-Ziele, Grep-Guard, explizite Abgrenzung in Doku/Spec.
 - **R7 — Read-only-Verletzung/Setup-Wizard:** versteckte Writes (mkdir/locks) in `.meta-viz/`,
@@ -2129,7 +2145,7 @@ die explizite Nutzer-Freigabe `Status: APPROVED` (Datum).
   `STATUS_PROBE_ENABLED` in `_FALSE_DEFAULT_CONDITIONALS` + Conditional-Whitelist, beide
   Variablen in `_BUILTIN_VARS` + Standalone-Fallback, Overlay nur in `sync_commands_for_provider`
   (nicht `build_variables`), Byte-Identitäts-Test der 26 Bestands-Commands, Rebaseline bleibt
-  bei 21 Keys.
+  bei 24 Keys.
 - **R17 — Schema-/Validator-Drift (Probe-Protokoll):** Prompt-Antworten könnten Felder/
   Längen/Zeiten/Schemata verletzen oder Secrets/Host-Pfade mitschleppen; Worker ohne Handler
   antworten Prosa/ungültig. Minderung:

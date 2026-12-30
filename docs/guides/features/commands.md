@@ -206,6 +206,7 @@ Aufruf: `/project:doc-now src/api` → delegiert mit dem Argument `src/api` an d
 | `/project:report-bug` | Bug per Feedback-Agent als standardisiertes GitHub-Issue melden |
 | `/project:set-preset` | DoD-Preset oder Speech-Mode des Projekts wechseln |
 | `/project:set-release-checklist` | Release-Checklisten-Modus des Projekts ändern |
+| `/project:status` | Agenten- und Task-Status-Snapshot anzeigen (read-only, optionale Live-Probe) |
 | `/project:test-orchestration` | Orchestration-Dry-Run durchführen und wichtige Funktionen validieren |
 | `/project:update-extensions` | Managed-Blöcke in Projekt-Extension-Dateien nach agent-meta-Upgrade aktualisieren |
 | `/project:update-meta` | Alle Agenten aus aktuellen agent-meta-Templates neu syncen, ohne Versions-Upgrade |
