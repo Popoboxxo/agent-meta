@@ -2,7 +2,7 @@
 
 Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-plan-workflow` (`.meta-config/project.yaml`, Schlüssel `fallback-index`).
 
-- Stand: 2026-12-30 — 722 Dateien unter `docs/`, davon 625 Markdown-Dateien.
+- Stand: 2026-12-30 — 723 Dateien unter `docs/`, davon 626 Markdown-Dateien.
 - Pflege: neue Datei unter `docs/` -> hier eintragen. Titel, Status und Datum nur aus dem Dateikopf übernehmen; fehlender Status = „—“.
 - Weitere Übersichten: [plans/README.md](plans/README.md), [concepts/archive/README.md](concepts/archive/README.md).
 - `knowledge/wiki/index.md` ist ein separater (Wiki-)Index und hier nicht enthalten.
@@ -680,7 +680,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 |---|---|---|
 | [architecture/](architecture/) | 10 | Architektur-Dokumente |
 | [conclusions/](conclusions/) | 9 | Abschlussberichte |
-| [howto/](howto/) | 8 | Anleitungen |
+| [howto/](howto/) | 9 | Anleitungen |
 | [issues/](issues/) | 5 | Issue-Notizen |
 | [providers/](providers/) | 6 | Provider-Dokumentation |
 | [se-cascade/](se-cascade/) | 9 | SE-Kaskaden-Artefakte |
