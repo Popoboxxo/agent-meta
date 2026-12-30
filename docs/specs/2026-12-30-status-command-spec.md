@@ -1,14 +1,15 @@
 # Agent-Status-Reporter (`/status` + `sync.py --agent-status`) — Spec
 
-> Status: Entwurf (2026-12-30)
-> **Revision:** Rev. 7 (2026-12-30) — Review-Runde Rev. 6 eingearbeitet: **F1** `--probe-response`/`--probe-state` verlangen `--status-probe-merge` (nicht `--agent-status`) → Exit 2; **F2** keine Kürzung überlanger Felder: `PROBE_TEXT_LIMITS` sind Validierungs-/Schema-Grenzen, Überlänge → `invalid`-Record → `SourceGap(probe, invalid)`, Sanitization nur Host-Pfad-/Secret-Redaktion (best-effort); **F3** gemergte `blocked`-Zeilen ohne Grund → `SourceGap(probe, missing)`; **F4** `progress` sichtbar in `json` (pro Zeile) und `detail="full"` (`progress=<done>/<total>`), `table`/`list`/`compact` behalten IC-2-Spalten; **F5** Handler-Reihenfolge: Config → `enabled=false` Exit 0 ohne Probe-Datei-I/O → Probe lesen/validieren → `collect_status` → Config-Gap → Merge → Render; **F6** Discovery exakt `--agent-status $ARGUMENTS --format json` (`--format json` zuletzt), finaler Merge-Aufruf mit Nutzer-Format/Detail; **F7** `status_view.resolve_liveness_thresholds(...)` als gemeinsame Schwellen-Schnittstelle für `collect_status` und `status_probe.merge_probe_results`; **F8** R7 nennt beide Modi in `_STDOUT_CLEAN_MODES` und `allow_setup=False`; **F9** Kategorie „Kontroll-/Nicht-Query-Tools" (verifiziert `TaskStop`, `send_input`, `close_agent`, `wait_agent`; `interrupt`/`stop`/`kill` nur generische Guard-Namen); **F10** Dateischätzung vereinheitlicht (~30–34); **I1** `PROBE_ERROR_KINDS` in Design-Komponententabelle; **I2** Gap-Text „no probe tool declared" deckt fehlende Capability und leere Liste; **I4** `--detail` (exakt) vs `--details` (Präfix): exakte Treffer gewinnen, mehrdeutige Abkürzungen → Exit 2. Q1–Q9-Entscheidungen und AC-STATUS-1–37 (Nummerierung unverändert) bleiben; Status `Entwurf`, Nutzer-`APPROVED` steht aus.
+> Status: APPROVED (2026-12-30)
+> approved-by: user-instruction 2026-12-30
+> **Revision:** Rev. 7 (2026-12-30) — Review-Runde Rev. 6 eingearbeitet: **F1** `--probe-response`/`--probe-state` verlangen `--status-probe-merge` (nicht `--agent-status`) → Exit 2; **F2** keine Kürzung überlanger Felder: `PROBE_TEXT_LIMITS` sind Validierungs-/Schema-Grenzen, Überlänge → `invalid`-Record → `SourceGap(probe, invalid)`, Sanitization nur Host-Pfad-/Secret-Redaktion (best-effort); **F3** gemergte `blocked`-Zeilen ohne Grund → `SourceGap(probe, missing)`; **F4** `progress` sichtbar in `json` (pro Zeile) und `detail="full"` (`progress=<done>/<total>`), `table`/`list`/`compact` behalten IC-2-Spalten; **F5** Handler-Reihenfolge: Config → `enabled=false` Exit 0 ohne Probe-Datei-I/O → Probe lesen/validieren → `collect_status` → Config-Gap → Merge → Render; **F6** Discovery exakt `--agent-status $ARGUMENTS --format json` (`--format json` zuletzt), finaler Merge-Aufruf mit Nutzer-Format/Detail; **F7** `status_view.resolve_liveness_thresholds(...)` als gemeinsame Schwellen-Schnittstelle für `collect_status` und `status_probe.merge_probe_results`; **F8** R7 nennt beide Modi in `_STDOUT_CLEAN_MODES` und `allow_setup=False`; **F9** Kategorie „Kontroll-/Nicht-Query-Tools" (verifiziert `TaskStop`, `send_input`, `close_agent`, `wait_agent`; `interrupt`/`stop`/`kill` nur generische Guard-Namen); **F10** Dateischätzung vereinheitlicht (~30–34); **I1** `PROBE_ERROR_KINDS` in Design-Komponententabelle; **I2** Gap-Text „no probe tool declared" deckt fehlende Capability und leere Liste; **I4** `--detail` (exakt) vs `--details` (Präfix): exakte Treffer gewinnen, mehrdeutige Abkürzungen → Exit 2. Q1–Q9-Entscheidungen und AC-STATUS-1–37 (Nummerierung unverändert) bleiben; Status `APPROVED` (2026-12-30).
 > **Issue:** #1720 — feat: provider-agnostic agent status reporter for the main chat (unified, configurable format + fleet liveness check)
 > **Verwandt:** #1672 (Watchdog: Detect/Interrupt/Rescue — **out of scope**), #1357 (progress reporting / Event-Store), #1773 (keine Micro-Subagent-Spawns), #681 (worker-liveness guidance)
 > **spec-id:** `SPEC-status-command-2026-12-30`
 > **Design:** `docs/specs/2026-12-30-status-command-design.md`
 > **Klassifikation:** XL / Architectural (F7: öffentliche Command-/CLI-/Config-Contracts, Schema-Änderung, mehrere Subsystem-Grenzen; ~30–34 Dateien inkl. Tests/Doku/Rebaseline)
 > **Basis:** Arbeitsbaum `main`, Stand 2026-12-30; vor Plan-Erstellung gegen den PR-Basis-Commit verifizieren.
-> **Freigabe:** **Q1–Q9 sind am 2026-12-30 durch den Nutzer entschieden** (Q1 = C + capability-gated Live-Probe-Schicht; Q2–Q9 = A; Entscheidungsprotokoll in `## Offene Fragen`). Die Spec ist damit fachlich entscheidungsreif und **bereit für die explizite Nutzer-Freigabe `Status: APPROVED`**; sie bleibt bis dahin `Entwurf (2026-12-30)`. Plan und Implementierung starten erst nach `Status: APPROVED` mit Datum (Approval-Gate). Keine offene Q-Bedingung mehr; AC-STATUS-25 ist nicht mehr an eine ausstehende Q2-Entscheidung gekoppelt.
+> **Freigabe:** **Q1–Q9 sind am 2026-12-30 durch den Nutzer entschieden** (Q1 = C + capability-gated Live-Probe-Schicht; Q2–Q9 = A; Entscheidungsprotokoll in `## Offene Fragen`). Die Spec ist am 2026-12-30 durch den Nutzer freigegeben (`Status: APPROVED (2026-12-30)`); Plan und Implementierung sind ab diesem Datum freigegeben (Approval-Gate erfüllt). Keine offene Q-Bedingung mehr; AC-STATUS-25 ist nicht mehr an eine ausstehende Q2-Entscheidung gekoppelt.
 > **Sprache:** Deutsch (interne Doku), Code/Symbole/Commands Englisch.
 
 ## Problem
@@ -112,6 +113,13 @@ sie bearbeiten, ob sie noch aktiv sind und wo Daten fehlen. Vorhandene Flächen 
 ## Interface Contracts (Datei:Symbol, Signatur, Fehlerpfade)
 
 ### IC-1 — `scripts/lib/status_view.py` (neu): Konstanten und Dataclasses
+
+Intern ist die Implementierung in die kohäsiven Helfermodule `status_view_types.py`,
+`status_view_sources.py`, `status_view_events.py`, `status_view_collect.py` und
+`status_view_render.py` aufgeteilt (jeweils unter der 600-Zeilen-Grenze); `status_view.py` ist die
+öffentliche Fassade und re-exportiert die vollständige IC-1/IC-2-API (alle genannten Symbole
+bleiben unter `lib.status_view` importierbar, inklusive der in IC-2 als intern bezeichneten
+Adapter-Namen für Tests).
 
 Modul importiert nur Stdlib + `lib.progress` (`STATUSES`, `STATUS_ALIASES`,
 `read_progress`), `lib.checkpoint`, `lib.recovery`, `lib.viz`,
@@ -374,6 +382,9 @@ Vertrag und Fehlerpfade:
 - **`collect_status`**: nie `raise` für fehlende/corrupte/unlesbare Quellen. `scope` ∈
   `{"current", "all"}`; `scope == "current"` mit `session_id` liest genau diese Session,
   ohne `session_id` die neueste Session; `scope == "all"` aggregiert alle Sessions. Ein
+  explizit gesetztes `session_id` gewinnt auch bei `scope == "all"`: alle Quellen werden auf
+  diese Session beschränkt, `Snapshot.scope` meldet weiterhin `"all"` und `Snapshot.session_id`
+  die explizite Session. Ein
   ungültiger `session_id`-Wert wird **nicht** an `CheckpointStore` gereicht, sondern als
   `SourceGap(source="checkpoint", kind="unavailable", message="invalid session id")` erfasst.
   Jeder Quell-Adapter läuft isoliert: eine unerwartete Exception einer Quelle wird zu

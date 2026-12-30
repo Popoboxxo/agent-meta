@@ -1,7 +1,7 @@
 ---
 pipeline_stages:
   implement: 1   # Stage `implement` -> Task-Übersicht row 1 (task-1, developer); erster Implementierungs-Task (Artefakt-Kern), kein INDEX-Vorlauf
-status: entwurf
+status: in_progress
 date: 2026-12-30
 rev: 3
 spec-id: SPEC-status-command-2026-12-30
@@ -16,10 +16,10 @@ refs:
 
 # Agent-Status-Reporter (`/status` + `sync.py --agent-status` + Live-Probe) Implementation Plan
 
-> Status: Entwurf (2026-12-30), Rev. 3 — **Pre-Approval-Entwurf, nicht ausführbar.**
-> Spec: Rev. 7, Stand `Status: Entwurf (2026-12-30)`; Design: Rev. 7, Stand `Entwurf`.
+> Status: IN PROGRESS (2026-12-30), Rev. 3 — Spec APPROVED (2026-12-30).
+> Spec: Rev. 7, Stand `Status: APPROVED (2026-12-30)`; Design: Rev. 7, Stand `Entwurf`.
 > **Revision:** Rev. 1 war Pre-Approval-Entwurf gegen Spec/Design Rev. 4; Rev. 2 arbeitete die vorangegangene Review-Runde und die entschiedenen Q1–Q9 ein: strikte Artefakt-/Probe-Trennung (`status_probe.py` + `--status-probe-merge`), 5 neue Testdateien, INDEX nur howto/Stand, Rebaseline 21 Keys. Rev. 3 gleicht mit Spec/Design Rev. 7 ab (F1–F10, I1, I2, I4): gemeinsame `resolve_liveness_thresholds`, Handler-Reihenfolge F5, Discovery `--format json` zuletzt (F6), Überlänge → `invalid` statt Kürzung (F2), gemergte `blocked`-Zeilen ohne Grund (F3), `progress` nur in `json`/`detail=full` (F4), gemeinsame Schwellen (F7), Kontroll-/Nicht-Query-Tools (F9), `PROBE_ERROR_KINDS` (I1), Gap-Text „no probe tool declared" (I2), `--detail`/`--details` (I4), Dateischätzung ~30–34 (F10).
-> **Approval Gate (bindend, Spec AC-STATUS-26):** Q1–Q9 sind am 2026-12-30 entschieden (Q1 = C + capability-gated Live-Probe; Q2–Q9 = A). Die Spec bleibt bis zur expliziten Nutzer-Freigabe `Status: Entwurf (2026-12-30)`; weder Plan-Ausführung noch Implementierung starten vor `> Status: APPROVED (YYYY-MM-DD)`. Alle Checkboxen bleiben bis zum Gate offen. `--validate-spec-plan` meldet für dieses Paar bis zur Freigabe erwartungsgemäß `spec_plan_approval_marker` (ERROR, Spec nicht APPROVED) ohne Gate-Wirkung vor der Freigabe (Spec R10). Kein Worktree (`isolation: "worktree"` verboten); keine Implementierung und kein Commit durch den Planner.
+> **Approval Gate (bindend, Spec AC-STATUS-26):** Q1–Q9 sind am 2026-12-30 entschieden (Q1 = C + capability-gated Live-Probe; Q2–Q9 = A). Die Spec ist am 2026-12-30 durch den Nutzer freigegeben (`> Status: APPROVED (2026-12-30)`); Plan-Ausführung und Implementierung sind ab diesem Datum freigegeben. Zuvor galt: die Spec bleibt bis zur expliziten Nutzer-Freigabe `Status: Entwurf (2026-12-30)`, weder Plan-Ausführung noch Implementierung starten vor `> Status: APPROVED (YYYY-MM-DD)`, alle Checkboxen bleiben bis zum Gate offen. `--validate-spec-plan` meldete für dieses Paar bis zur Freigabe erwartungsgemäß `spec_plan_approval_marker` (ERROR, Spec nicht APPROVED) ohne Gate-Wirkung vor der Freigabe (Spec R10). Kein Worktree (`isolation: "worktree"` verboten); keine Implementierung und kein Commit durch den Planner.
 
 **Goal:** Ein read-only Artefakt-Aggregator (`scripts/lib/status_view.py`) führt Checkpoint-Store, Progress-Store, Plan-Ledger, Handoff/Rehydrate und Viz-Events fail-soft zu einem `StatusSnapshot` zusammen; `sync.py --agent-status` und der dünne prompt-only Command `commands/1-generic/status.md` rendern ihn als `table | list | compact | json` mit `summary | normal | full`. Optional mergt der Command capability-gated Live-Probe-Antworten über das getrennte read-only Modul `scripts/lib/status_probe.py` und den getrennten CLI-Modus `--status-probe-merge` in ein `MergedStatusSnapshot` (Probe höchste Präzedenz, fail-soft).
 
@@ -49,7 +49,7 @@ refs:
 
 ## Global Constraints
 
-- **Execution Gate:** Implementierung erst nach `> Status: APPROVED (YYYY-MM-DD)` der Spec (AC-STATUS-26). Q1–Q9 sind entschieden; die Freigabe steht noch aus. Der Plan wird ohne dieses Gate nicht dispatcht; der Planner implementiert nichts.
+- **Execution Gate:** Implementierung erst nach `> Status: APPROVED (YYYY-MM-DD)` der Spec (AC-STATUS-26). Q1–Q9 sind entschieden; die Freigabe wurde am 2026-12-30 erteilt (`Status: APPROVED (2026-12-30)`). Der Plan wird ohne dieses Gate nicht dispatcht; der Planner implementiert nichts.
 - **Routing:** Alle Implementierungs-, Review- und Commit-Loops laufen über den `orchestrator`; der Main Chat reicht nur den Brief ein und dispatcht keine Worker direkt.
 - **Provider-agnostisch:** Keine Provider-Namen und kein `if provider ==` in `status_view.py`, `status_probe.py`, den Status-Handlern, neuer Logik in `commands.py`/`variables.py`, Schemas oder `commands/1-generic/status.md`; Gates ausschließlich über `commands` und `worker_status_probe_tools`; `STATUS_PROBE_TOOLS` nur aus der Capability.
 - **Strikt artefaktbasiert (B1):** `status_view.py` und `--agent-status` bleiben Rev.-4-pur: `SOURCES` genau fünf (`checkpoint|progress|ledger|handoff|viz`), keine `PROBE_*`-Symbole, kein `merge_probe_results`/`MergedStatusSnapshot`, kein `progress`-Feld auf `AgentStatusRow`, `role=""` für Artefakt-Zeilen, kein `status_probe`-Import und keine Probe-Flags. Ausgabe byte-identisch zu Rev. 4.
@@ -68,7 +68,12 @@ refs:
 ## File Structure
 
 - Modify: `docs/INDEX.md` — nur Howto-Aggregat `8`→`9` + `Stand` per `--fix`; keine Spec-/Design-/Plan-Zeilen/Zähler.
-- Create: `scripts/lib/status_view.py` — Read-only Artefakt-Aggregator/Renderer (IC-1/IC-2).
+- Create: `scripts/lib/status_view.py` — Öffentliche Fassade des Read-only Artefakt-Aggregators/Renderers (re-exportiert die vollständige IC-1/IC-2-API).
+- Create: `scripts/lib/status_view_types.py` — Konstanten, Dataclasses, Config-Resolver, Vokabular, Liveness, Schwellen.
+- Create: `scripts/lib/status_view_sources.py` — Gemeinsame Helfer/Redaktion + Checkpoint-, Progress- und Ledger-Adapter.
+- Create: `scripts/lib/status_view_events.py` — Handoff-/Viz-Adapter + Session-Kandidaten-Discovery.
+- Create: `scripts/lib/status_view_collect.py` — Zeilen-Akkumulator, Präzedenz-Merge, `collect_status`.
+- Create: `scripts/lib/status_view_render.py` — Renderer für `table`/`list`/`compact`/`json` und Detailgrade.
 - Create: `tests/test_status_view.py` — Artefakt-Kern, Schema-Block, Read-only-/Trennungs-/Provider-Guards.
 - Modify: `config/project-config.schema.json` — Top-Level `agent_status` + `liveness` (IC-5).
 - Modify: `scripts/lib/cli_commands.py` — `_build_context(..., *, allow_setup: bool = True)` (M-2).
@@ -171,7 +176,8 @@ INDEX-Reihenfolge).
 ### Task task-1: `status_view` Kern — Konstanten, Dataclasses, Config-Resolver, Vokabular, Liveness
 **Agent:** developer
 **Files:**
-- Create: `scripts/lib/status_view.py` — Konstanten, frozen Dataclasses, Config-Resolver, Normalizer, Liveness-Klassifikation
+- Create: `scripts/lib/status_view_types.py` — Konstanten, frozen Dataclasses, Config-Resolver, Normalizer, Liveness-Klassifikation, Schwellen
+- Create: `scripts/lib/status_view.py` — Öffentliche Fassade (re-exportiert die Kern-Symbole)
 - Create: `tests/test_status_view.py` — Unit-Fixtures/Pins für IC-1/IC-2-Kern
 **Interfaces:** IC-1/IC-2 (Kern), AC-STATUS-1/3/6/7/8/12/27. **Produces:** `FORMATS`, `CONFIG_FORMATS`, `DETAILS`, `CADENCES`, `LIVENESS_STATES`, `SOURCES` (genau fünf `checkpoint|progress|ledger|handoff|viz`), `GAP_KINDS`; frozen `SourceGap.to_dict()`, `AgentStatusRow.to_dict()` (ohne `progress`, `role=""`), `StatusSnapshot.to_dict()`, `AgentStatusConfig`; `resolve_agent_status_config(config: object = None) -> AgentStatusConfig`; `normalize_agent_status(raw: object) -> Optional[str]`; `classify_liveness(...)` exakt IC-2 inkl. `dead_after_minutes`/`terminal_signaled`/`liveness_enabled`; **`resolve_liveness_thresholds(plan_ref: str = "", *, project_root: Optional[Path] = None, config: Optional[dict] = None, plan_text: Optional[str] = None, task_class_token: Optional[str] = None) -> Tuple[int, int]`** (exportiert, AC-1/AC-8, F7: Token-Präzedenz `task_class_token` > `plan_text` via modulinternem `_PLAN_CLASS_RE` > `project_root / plan_ref` innerhalb `project_root` > Q5-Default; `stall_after_minutes` überschreibt nur das weiche Fenster; wirft nie); Klassen S→(10,15), M→(20,30), L/XL→(60,90) und Q5-Default 10/15. **Consumes:** `lib.progress.STATUSES`, `lib.progress.STATUS_ALIASES` (kein `normalize_status`), Stdlib; keine Probe-/Schreib-/Netz-/Subprozess-Imports, kein `status_probe`-Import, keine Provider-Namen.
 **Depends on:** —
@@ -181,16 +187,20 @@ INDEX-Reihenfolge).
 **PR:** PR-1
 **Review-Findings:** —
 **Verification:** `python3 -m pytest tests/test_status_view.py --basetemp=/var/tmp/pytest-agent-meta -q` → vor Step 2 rot (`ModuleNotFoundError: lib.status_view`), nach Step 2 grün (0 failed); `python3 -m pytest tests/test_status_view.py -k "config or liveness or normalize or vocabulary" --basetemp=/var/tmp/pytest-agent-meta -q` → grün
-- [ ] Step 1: **Test zuerst** in `tests/test_status_view.py`: Resolver-Defaults/Findings (`agent_status.<key>: …; using <default>`, nie `raise`); Aliase `in_progress→running`, `completed→done`, `timeout→failed`, unbekannt→`None`; `classify_liveness`-Reihenfolge (deaktiviert/terminal→`not_applicable`, leer/unbekannt→`unknown`, Terminal-Signal/ungültige Zeit→`dead`/`unknown`, Hard-Deadline→`dead`, soft→`suspect_stalled`, sonst `alive`), Klassen-Tabelle und Q5 10/15; `resolve_liveness_thresholds` separat (Token-Präzedenz `task_class_token` > `plan_text` > `project_root/plan_ref` > Q5-Default; Pfad außerhalb `project_root`/unlesbar → Default; `stall_after_minutes`-Override nur weich; wirft nie); `to_dict()`-Allowlist; `SOURCES` genau fünf; keine `PROBE_*`/`progress`-Row-Felder. Lauf → rot.
-- [ ] Step 2: `scripts/lib/status_view.py` mit `from __future__ import annotations`, `typing.Optional/Tuple/List`, frozen Dataclasses exakt IC-1, fail-soft Resolver, `normalize_agent_status`, `classify_liveness`, `resolve_liveness_thresholds` implementieren; `_PLAN_CLASS_RE` nur hier; `role` bleibt `""`; keine Schreib-/Netz-/Subprozess-/Probe-Imports/Provider-Literale.
-- [ ] Step 3: Tests grün; Export-/Signatur-Smoke (AC-1 inkl. `resolve_liveness_thresholds`) grün; kein `if provider ==`.
-- [ ] Step 4: **Live-Verifikation:** `Verification:`-Befehle ausführen und `verified: … → …` notieren.
-- [ ] Step 5: Commit `feat(status): add config, vocabulary and liveness core (#1720)`.
+- [x] Step 1: **Test zuerst** in `tests/test_status_view.py`: Resolver-Defaults/Findings (`agent_status.<key>: …; using <default>`, nie `raise`); Aliase `in_progress→running`, `completed→done`, `timeout→failed`, unbekannt→`None`; `classify_liveness`-Reihenfolge (deaktiviert/terminal→`not_applicable`, leer/unbekannt→`unknown`, Terminal-Signal/ungültige Zeit→`dead`/`unknown`, Hard-Deadline→`dead`, soft→`suspect_stalled`, sonst `alive`), Klassen-Tabelle und Q5 10/15; `resolve_liveness_thresholds` separat (Token-Präzedenz `task_class_token` > `plan_text` > `project_root/plan_ref` > Q5-Default; Pfad außerhalb `project_root`/unlesbar → Default; `stall_after_minutes`-Override nur weich; wirft nie); `to_dict()`-Allowlist; `SOURCES` genau fünf; keine `PROBE_*`/`progress`-Row-Felder. Lauf → rot.
+- [x] Step 2: `scripts/lib/status_view.py` mit `from __future__ import annotations`, `typing.Optional/Tuple/List`, frozen Dataclasses exakt IC-1, fail-soft Resolver, `normalize_agent_status`, `classify_liveness`, `resolve_liveness_thresholds` implementieren; `_PLAN_CLASS_RE` nur hier; `role` bleibt `""`; keine Schreib-/Netz-/Subprozess-/Probe-Imports/Provider-Literale.
+- [x] Step 3: Tests grün; Export-/Signatur-Smoke (AC-1 inkl. `resolve_liveness_thresholds`) grün; kein `if provider ==`.
+- [x] Step 4: **Live-Verifikation:** `Verification:`-Befehle ausführen und `verified: … → …` notieren.
+  verified: `python3 -m pytest tests/test_status_view.py --basetemp=/var/tmp/pytest-agent-meta -q` → vor Step 2 rot (`ImportError: cannot import name 'status_view' from 'lib'`), nach Step 2 grün (60 passed); final 115 passed. `python3 -m pytest tests/test_status_view.py -k "config or liveness or normalize or vocabulary" --basetemp=/var/tmp/pytest-agent-meta -q` → 48 passed.
+- [x] Step 5: Commit `feat(status): add config, vocabulary and liveness core (#1720)`.
 
 ### Task task-2: `status_view` Adapter, Präzedenz, Session-Auswahl, `collect_status`
 **Agent:** senior-developer
 **Files:**
-- Modify: `scripts/lib/status_view.py` — Quell-Adapter, Merge/Präzedenz, Session-Kandidaten, Zähler, `collect_status`
+- Create: `scripts/lib/status_view_sources.py` — Quell-Adapter (Checkpoint/Progress/Ledger) + gemeinsame Helfer
+- Create: `scripts/lib/status_view_events.py` — Handoff-/Viz-Adapter + Session-Kandidaten
+- Create: `scripts/lib/status_view_collect.py` — Merge/Präzedenz, Zähler, `collect_status`
+- Modify: `scripts/lib/status_view.py` — Fassade um Adapter-/Collect-Re-Exports erweitern
 - Modify: `tests/test_status_view.py` — Fixture-Projekt mit allen fünf Quellen, Präzedenz-/Gap-/Zeit-/Session-Fällen
 **Interfaces:** IC-2, AC-STATUS-2/3/4/5/6/7/8/10/16/27. **Produces:** `collect_status(project_root, config=None, *, session_id=None, scope="current", now=None) -> StatusSnapshot`; Adapter `_collect_checkpoints`, `_collect_ledger`, `_collect_progress`, `_collect_handoff`, `_collect_viz`; aware-UTC-Zeitnormalisierung (Epoch/ISO, naive/unparsebar ungültig); Session-Kandidaten (Checkpoint `updated_at`/`created_at`, `viz.list_sessions`, Legacy-`events.jsonl` mit `session_id=None`); `SourceGap` bei fehlender/corrupter/unlesbarer Quelle, `CheckpointPathError`, ungültiger `session_id`; `blocked_reason` aus Checkpoint `status_summary`/`next_step`/`result` bzw. Progress `details`/`impact`; `started_at` = Min eigener Zeilen-Records; Schwellen pro Zeile über die gemeinsame exportierte `resolve_liveness_thresholds(plan_ref, project_root=project_root, config=config)` (F7, kein privater Helper/Regex-Duplikat); `role=""`; feste Sortierung. **Consumes:** Task 1 (inkl. `resolve_liveness_thresholds`), `lib.checkpoint`, `lib.progress.read_progress`, `lib.recovery`, `lib.viz`, `lib.consistency.spec_plan.parse_task_ledgers`, `lib.plan_identity` (`TASK_HEADER_RE`, `derive_plan_id`, `make_task_ref`).
 **Depends on:** task-1
@@ -200,16 +210,18 @@ INDEX-Reihenfolge).
 **PR:** PR-1
 **Review-Findings:** —
 **Verification:** `python3 -m pytest tests/test_status_view.py --basetemp=/var/tmp/pytest-agent-meta -q` → vor Step 2 rot (fehlendes `collect_status`), nach Step 2 grün; `python3 -m pytest tests/test_status_view.py -k "collect or session or precedence or blocked or started_at or terminal" --basetemp=/var/tmp/pytest-agent-meta -q` → grün
-- [ ] Step 1: **Test zuerst:** Fixture mit fünf Quellen (inkl. verschachtelter Subagenten) → getrennte Rows, `sources` fünf `ok|empty|unavailable`, keine Exception (AC-2/3); Ledger-Zähler/`next_task`/`plan_ref` + Missing-Gap (AC-4); Präzedenz/Deviation-Gap (AC-5); Issue-Mapping `running|stalled|blocked|done|dead|unknown` gemäß autoritativer Reihenfolge, `blocked` ohne Grund → ein `SourceGap(missing)` (AC-6); Terminal-Fixtures `agent_end`/`session_end`/Erfolg/`agent_start` (AC-7); Plan `klasse: M`/Override/Q5 via `resolve_liveness_thresholds` (AC-8/F7), kein eigener Regex-Parse; Zeitnormalisierung, Session-Kandidaten/Tie-Break/Legacy, `CheckpointPathError`, korrupte JSON-Quelle (AC-10/16); `started_at` nur eigene Records; `role == ""`; kein eigener Progress-Pfad-Resolver. Lauf → rot.
-- [ ] Step 2: Adapter und `collect_status` fail-soft mit pro-Quelle-Exception-Isolation umsetzen; `scope` `current|all`; `now` default aware UTC; Schwellen ausschließlich über `resolve_liveness_thresholds`; keine Schreib-APIs.
-- [ ] Step 3: Tests grün; Nachbarn `tests/test_progress_view.py tests/test_progress_store.py` → 0 failed.
-- [ ] Step 4: **Live-Verifikation:** `verified: … → …` notieren.
-- [ ] Step 5: Commit `feat(status): aggregate checkpoint, ledger, progress, handoff and viz (#1720)`.
+- [x] Step 1: **Test zuerst:** Fixture mit fünf Quellen (inkl. verschachtelter Subagenten) → getrennte Rows, `sources` fünf `ok|empty|unavailable`, keine Exception (AC-2/3); Ledger-Zähler/`next_task`/`plan_ref` + Missing-Gap (AC-4); Präzedenz/Deviation-Gap (AC-5); Issue-Mapping `running|stalled|blocked|done|dead|unknown` gemäß autoritativer Reihenfolge, `blocked` ohne Grund → ein `SourceGap(missing)` (AC-6); Terminal-Fixtures `agent_end`/`session_end`/Erfolg/`agent_start` (AC-7); Plan `klasse: M`/Override/Q5 via `resolve_liveness_thresholds` (AC-8/F7), kein eigener Regex-Parse; Zeitnormalisierung, Session-Kandidaten/Tie-Break/Legacy, `CheckpointPathError`, korrupte JSON-Quelle (AC-10/16); `started_at` nur eigene Records; `role == ""`; kein eigener Progress-Pfad-Resolver. Lauf → rot.
+- [x] Step 2: Adapter und `collect_status` fail-soft mit pro-Quelle-Exception-Isolation umsetzen; `scope` `current|all`; `now` default aware UTC; Schwellen ausschließlich über `resolve_liveness_thresholds`; keine Schreib-APIs.
+- [x] Step 3: Tests grün; Nachbarn `tests/test_progress_view.py tests/test_progress_store.py` → 0 failed.
+- [x] Step 4: **Live-Verifikation:** `verified: … → …` notieren.
+  verified: `python3 -m pytest tests/test_status_view.py --basetemp=/var/tmp/pytest-agent-meta -q` → vor Step 2 rot (`ImportError: cannot import name 'collect_status'`), nach Step 2 grün (97 passed); final 115 passed. -k "collect or session or precedence or blocked or started_at or terminal" → 35 passed; Nachbarn `python3 -m pytest tests/test_progress_view.py tests/test_progress_store.py --basetemp=/var/tmp/pytest-agent-meta -q` → 30 passed, 0 failed.
+- [x] Step 5: Commit `feat(status): aggregate checkpoint, ledger, progress, handoff and viz (#1720)`.
 
 ### Task task-3: `status_view` Renderer — Formate, Detailgrade, JSON, Kopf
 **Agent:** developer
 **Files:**
-- Modify: `scripts/lib/status_view.py` — `render_status` mit Kopf, Formaten, Detailgraden, JSON
+- Create: `scripts/lib/status_view_render.py` — `render_status` mit Kopf, Formaten, Detailgraden, JSON
+- Modify: `scripts/lib/status_view.py` — Fassade um Render-Re-Exports erweitern
 - Modify: `tests/test_status_view.py` — Format-/Detail-/JSON-/Degradations-Pins
 **Interfaces:** IC-2, AC-STATUS-9/16/27. **Produces:** `render_status(snapshot, *, format="table", detail="normal") -> str`; Kopf jeder Ausgabe mit `Scope`, `Session` (`none` bei Legacy/ohne Session), `generated_at`; `table` GFM `Agent|Task|Status|Liveness|Last activity|Result` (`blocked_reason` in `Result`, sonst `result`/`next_step`); `list`; `compact` `<agent> [<status>|<liveness>] <task> (<last_activity>)`; `json` `json.dumps(snapshot.to_dict(), ensure_ascii=False)` mit `tasks`/`steps`-Objekten, `sources`-Dict, `gaps`, `blocked_reason`; `Sources`/`Gaps` (`none` ohne Lücken); Detail `summary|normal|full` (`full` zusätzlich `role`, `task_ref`, `started_at`, `source`, `blocked_reason`); unbekanntes Format/Detail fail-soft; keine ANSI; **kein** Probe-`source`/`progress`-Feld; Artefakt-Ausgabe byte-identisch zu Rev. 4.
 **Consumes:** `StatusSnapshot`/`AgentStatusRow`/`SourceGap` aus Task 1/2.
@@ -220,17 +232,18 @@ INDEX-Reihenfolge).
 **PR:** PR-1
 **Review-Findings:** —
 **Verification:** `python3 -m pytest tests/test_status_view.py --basetemp=/var/tmp/pytest-agent-meta -q` → vor Step 2 rot (Renderer fehlt), nach Step 2 grün; `python3 -m pytest tests/test_status_view.py -k "render or json or detail or header" --basetemp=/var/tmp/pytest-agent-meta -q` → grün
-- [ ] Step 1: **Test zuerst:** alle vier Formate inkl. Kopf `Scope`/`Session`/`generated_at`, `Session none` bei Legacy, `table`-Spalten + `blocked_reason` in `Result`, `list`/`compact`-Kernfelder, JSON-Schlüssel/parsebares Objekt (`tasks`/`steps` als Objekte, `sources` als Dict, `gaps`), `Sources`/`Gaps` mit/ohne Lücken, Detailgrade (`summary` ohne `result`/`started_at`, `full` mit `role`/`task_ref`/`started_at`/`source`), unbekanntes Format/Detail ohne Exception, keine ANSI-Escapes, kein `progress`-Feld/keine `probe`-Quelle. Lauf → rot.
-- [ ] Step 2: `render_status` rein implementieren; Zell-Sanitization (Zeilenumbrüche/`|`), keine Seiteneffekte, keine Probe-Zweige.
-- [ ] Step 3: Tests grün; JSON-Purity-Check (ein Objekt) grün.
-- [ ] Step 4: **Live-Verifikation:** `verified: … → …` notieren.
-- [ ] Step 5: Commit `feat(status): render snapshots in four formats and details (#1720)`.
+- [x] Step 1: **Test zuerst:** alle vier Formate inkl. Kopf `Scope`/`Session`/`generated_at`, `Session none` bei Legacy, `table`-Spalten + `blocked_reason` in `Result`, `list`/`compact`-Kernfelder, JSON-Schlüssel/parsebares Objekt (`tasks`/`steps` als Objekte, `sources` als Dict, `gaps`), `Sources`/`Gaps` mit/ohne Lücken, Detailgrade (`summary` ohne `result`/`started_at`, `full` mit `role`/`task_ref`/`started_at`/`source`), unbekanntes Format/Detail ohne Exception, keine ANSI-Escapes, kein `progress`-Feld/keine `probe`-Quelle. Lauf → rot.
+- [x] Step 2: `render_status` rein implementieren; Zell-Sanitization (Zeilenumbrüche/`|`), keine Seiteneffekte, keine Probe-Zweige.
+- [x] Step 3: Tests grün; JSON-Purity-Check (ein Objekt) grün.
+- [x] Step 4: **Live-Verifikation:** `verified: … → …` notieren.
+  verified: `python3 -m pytest tests/test_status_view.py --basetemp=/var/tmp/pytest-agent-meta -q` → vor Step 2 rot (`ImportError: cannot import name 'render_status'`), nach Step 2 grün (115 passed). -k "render or json or detail or header" → 20 passed.
+- [x] Step 5: Commit `feat(status): render snapshots in four formats and details (#1720)`.
 
 ### Task task-4: Read-only-, Provider- und Artefakt-Trennungs-Guards (`status_view`)
 **Agent:** tester
 **Files:**
 - Modify: `tests/test_status_view.py` — Read-only-Beweis, AST-/Import-Guards, Provider-/Action-/Timer-/Trennungs-Guards
-- Modify: `scripts/lib/status_view.py` — nur falls ein Guard eine Verletzung aufdeckt (Fix im selben Scope)
+- Modify: `scripts/lib/status_view*.py` — nur falls ein Guard eine Verletzung aufdeckt (Fix im selben Scope; Guards prüfen Fassade und alle internen Module)
 **Interfaces:** AC-STATUS-11/23/24/25/27/37. **Produces:** Digest/Dateiliste/mtimes unverändert inkl. `.meta-viz/`; AST-/Import-Prüfung nur direkte Imports/Aufrufe in `status_view.py` (kein `write_atomic`, Lock, `mkdir`, `subprocess`, `os.remove`/`unlink`/`rename`; transitiver `write_atomic`-Import in `lib.progress` zulässig; kein eigener Progress-Resolver); kein Provider-Name/`if provider ==`; keine #1672-Aktion, kein Timer/Thread/Loop/Sleep; **keine** `PROBE_*`/`merge_probe_results`/`MergedStatusSnapshot`/`progress`-Feld/`status_probe`-Import; Artefakt-JSON/Table ohne `probe`-Quelle.
 **Consumes:** `scripts/lib/status_view.py` (Task 1–3).
 **Depends on:** task-3
@@ -240,11 +253,12 @@ INDEX-Reihenfolge).
 **PR:** PR-1
 **Review-Findings:** —
 **Verification:** `python3 -m pytest tests/test_status_view.py --basetemp=/var/tmp/pytest-agent-meta -q` → grün (0 failed, Guards inklusive); `rg -n "provider ==|PROBE_|merge_probe_results|MergedStatusSnapshot|status_probe|write_atomic|subprocess|threading|Timer|SendMessage|TaskStop|send_input|close_agent" scripts/lib/status_view.py` → keine Treffer
-- [ ] Step 1: **Test zuerst:** Digest/mtime-Snapshot vor/nach `collect_status`+`render_status`; AST-/Import-/Call-Prüfung auf `status_view.py` (Verbotsliste oben; `read_progress`/`STATUSES`/`STATUS_ALIASES` erlaubt); Provider-Namen-Abwesenheit/`if provider ==`-Verbot; Grep/AST-Guard gegen Aktions-/Daemon-/Timer-Tokens, `while True`, Threads; Probe-Symbol-/`status_probe`-Import-Verbot; JSON enthält kein `progress`-Feld und keine `probe`-Quelle. Lauf → rot/grün je Guard.
-- [ ] Step 2: Guards grün schalten; bei Verstoß `status_view.py` minimal korrigieren (keine Verhaltensänderung über die Spec hinaus).
-- [ ] Step 3: Ziel-Testlauf + `rg`-Guard aus `Verification:` → 0 Treffer.
-- [ ] Step 4: **Live-Verifikation:** `verified: … → …` notieren.
-- [ ] Step 5: Commit `test(status): pin read-only and provider-agnostic guards (#1720)`.
+- [x] Step 1: **Test zuerst:** Digest/mtime-Snapshot vor/nach `collect_status`+`render_status`; AST-/Import-/Call-Prüfung auf `status_view.py` (Verbotsliste oben; `read_progress`/`STATUSES`/`STATUS_ALIASES` erlaubt); Provider-Namen-Abwesenheit/`if provider ==`-Verbot; Grep/AST-Guard gegen Aktions-/Daemon-/Timer-Tokens, `while True`, Threads; Probe-Symbol-/`status_probe`-Import-Verbot; JSON enthält kein `progress`-Feld und keine `probe`-Quelle. Lauf → rot/grün je Guard.
+- [x] Step 2: Guards grün schalten; bei Verstoß `status_view.py` minimal korrigieren (keine Verhaltensänderung über die Spec hinaus).
+- [x] Step 3: Ziel-Testlauf + `rg`-Guard aus `Verification:` → 0 Treffer.
+- [x] Step 4: **Live-Verifikation:** `verified: … → …` notieren.
+  verified: `python3 -m pytest tests/test_status_view.py --basetemp=/var/tmp/pytest-agent-meta -q` → vor Fix rot (`probe_status` Identifier, 1 failed / 122 passed), nach Umbenennung auf `effective_status` grün (123 passed, rc=0); `rg -n "provider ==|PROBE_|merge_probe_results|MergedStatusSnapshot|status_probe|write_atomic|subprocess|threading|Timer|SendMessage|TaskStop|send_input|close_agent" scripts/lib/status_view.py` → 0 Treffer (rc=1).
+- [x] Step 5: Commit `test(status): pin read-only and provider-agnostic guards (#1720)`.
 
 ### Task task-5: Schema-Block `agent_status` und Fill-Defaults-Identität
 **Agent:** developer
@@ -260,11 +274,12 @@ INDEX-Reihenfolge).
 **PR:** PR-1
 **Review-Findings:** —
 **Verification:** `python3 -m pytest tests/test_status_view.py tests/test_config_unknown_keys.py tests/test_fill_defaults_comments.py tests/test_progress_render.py --basetemp=/var/tmp/pytest-agent-meta -q` → vor Step 2 rot (Schema-Tests), nach Step 2 grün (0 failed)
-- [ ] Step 1: **Test zuerst:** Schema lädt als JSON; `properties.agent_status` vorhanden; `additionalProperties is False` auf Top-Level/`liveness`; Enums, `interval_seconds.minimum == 0`, `stall_after_minutes` nullable + `minimum == 1`; rekursiv kein `default` im Block; Schema lehnt unbekannte Keys/`0` ab; `_load_schema_defaults(agent_meta_root)` enthält keinen `agent_status`-Key; Resolver-Finding bei `stall_after_minutes: 0`. Lauf → rot.
-- [ ] Step 2: Schema-Block exakt nach IC-5 ergänzen (keine `default`-Keywords, Top-Level konsistent).
-- [ ] Step 3: Ziel- + Nachbar-Regression aus `Verification:` → grün.
-- [ ] Step 4: **Live-Verifikation:** `verified: … → …` notieren.
-- [ ] Step 5: Commit `feat(config): add agent_status schema block (#1720)`.
+- [x] Step 1: **Test zuerst:** Schema lädt als JSON; `properties.agent_status` vorhanden; `additionalProperties is False` auf Top-Level/`liveness`; Enums, `interval_seconds.minimum == 0`, `stall_after_minutes` nullable + `minimum == 1`; rekursiv kein `default` im Block; Schema lehnt unbekannte Keys/`0` ab; `_load_schema_defaults(agent_meta_root)` enthält keinen `agent_status`-Key; Resolver-Finding bei `stall_after_minutes: 0`. Lauf → rot.
+- [x] Step 2: Schema-Block exakt nach IC-5 ergänzen (keine `default`-Keywords, Top-Level konsistent).
+- [x] Step 3: Ziel- + Nachbar-Regression aus `Verification:` → grün.
+- [x] Step 4: **Live-Verifikation:** `verified: … → …` notieren.
+  verified: `python3 -m pytest tests/test_status_view.py -k "agent_status_block or nested_default or agent_status_configs or materialize_agent_status or stall_after_minutes_zero" --basetemp=/var/tmp/pytest-agent-meta -q` → vor Schema-Block rot (31 failed, 2 passed, KeyError `agent_status`), nach Schema-Block grün (33 passed); Ziel- + Nachbar-Regression `python3 -m pytest tests/test_status_view.py tests/test_config_unknown_keys.py tests/test_fill_defaults_comments.py tests/test_progress_render.py --basetemp=/var/tmp/pytest-agent-meta -q` → 196 passed, 0 failed.
+- [x] Step 5: Commit `feat(config): add agent_status schema block (#1720)`.
 
 ### Task task-6: CLI `--agent-status` (Rev. 4 pur) — Flags, Validator, Handler, `allow_setup`-Hook, Exit-Codes
 **Agent:** senior-developer
@@ -280,11 +295,12 @@ INDEX-Reihenfolge).
 **PR:** PR-1
 **Review-Findings:** —
 **Verification:** `python3 -m pytest tests/test_agent_status_cli.py --basetemp=/var/tmp/pytest-agent-meta -q` → vor Step 2 rot (`ImportError`/unbekannte Flags), nach Step 2 grün (0 failed); `python3 -m pytest tests/test_checkpoint_cli.py tests/test_progress_cli.py tests/test_artifact_status_cli.py tests/test_audit_config_readonly.py --basetemp=/var/tmp/pytest-agent-meta -q` → 0 failed
-- [ ] Step 1: **Test zuerst** in `tests/test_agent_status_cli.py`: Ausgabe = `render_status`, Overrides vor Config, `enabled: false` → stdout leer Exit 0, Findings stderr, `--format json` = ein parsebares Objekt ohne Banner; M-2 ohne Config → kein Wizard/Prompt (Pipe/nicht-TTY), keine Writes, Defaults + `SourceGap(source="config", kind="missing")`, Exit 0; `--session`/`--all`/Default-Scope; Exit 2 parametrisiert über alle `_MODE_HANDLERS`-Prädikate und alle Early-/Global-/Modifier-Flags (Liste IC-3/AC-15), stray `--session`/`--all`/`--format`/`--detail`, `--session`+`--all`, ungültige Choices; `--config`/`--no-local-config`/`--harness` erlaubt (Harness-Guard-Fehler Exit 1), inerte Begleitflags; Validator vor `--scan-staged`/`_build_context`; unsichere Session Exit 1 ohne Traceback; Config-Ladefehler Exit 1; fehlender Framework-Checkout Exit 3; Self-Host M1-Fixture mit abweichendem Schema-Enum: keine Schema-Datei geschrieben, kein Auto-Detect-Banner auf stdout, JSON pur; keine Provider-Literale im Handler; Artefakt-JSON ohne `progress`/`probe`-Quelle. Lauf → rot.
-- [ ] Step 2: `cli_commands.py`-Hook und `sync.py`-Änderungen nach IC-3 (Rev. 4 pur) implementieren; `_STDOUT_CLEAN_MODES`-Zweig nutzt bestehende `dry_run=True`+`redirect_stdout(stderr)`-Mechanik; `allow_setup=not getattr(args, "agent_status", False)` (Probe-Modus folgt Task 12); kein Probe-Import in sync.py.
-- [ ] Step 3: Tests grün; Nachbar-Regression aus `Verification:` → 0 failed; `rg` im Handlerbereich ohne Provider-Equality.
-- [ ] Step 4: **Live-Verifikation:** `verified: … → …` notieren.
-- [ ] Step 5: Commit `feat(cli): add read-only --agent-status mode (#1720)`.
+- [x] Step 1: **Test zuerst** in `tests/test_agent_status_cli.py`: Ausgabe = `render_status`, Overrides vor Config, `enabled: false` → stdout leer Exit 0, Findings stderr, `--format json` = ein parsebares Objekt ohne Banner; M-2 ohne Config → kein Wizard/Prompt (Pipe/nicht-TTY), keine Writes, Defaults + `SourceGap(source="config", kind="missing")`, Exit 0; `--session`/`--all`/Default-Scope; Exit 2 parametrisiert über alle `_MODE_HANDLERS`-Prädikate und alle Early-/Global-/Modifier-Flags (Liste IC-3/AC-15), stray `--session`/`--all`/`--format`/`--detail`, `--session`+`--all`, ungültige Choices; `--config`/`--no-local-config`/`--harness` erlaubt (Harness-Guard-Fehler Exit 1), inerte Begleitflags; Validator vor `--scan-staged`/`_build_context`; unsichere Session Exit 1 ohne Traceback; Config-Ladefehler Exit 1; fehlender Framework-Checkout Exit 3; Self-Host M1-Fixture mit abweichendem Schema-Enum: keine Schema-Datei geschrieben, kein Auto-Detect-Banner auf stdout, JSON pur; keine Provider-Literale im Handler; Artefakt-JSON ohne `progress`/`probe`-Quelle. Lauf → rot.
+- [x] Step 2: `cli_commands.py`-Hook und `sync.py`-Änderungen nach IC-3 (Rev. 4 pur) implementieren; `_STDOUT_CLEAN_MODES`-Zweig nutzt bestehende `dry_run=True`+`redirect_stdout(stderr)`-Mechanik; `allow_setup=not getattr(args, "agent_status", False)` (Probe-Modus folgt Task 12); kein Probe-Import in sync.py.
+- [x] Step 3: Tests grün; Nachbar-Regression aus `Verification:` → 0 failed; `rg` im Handlerbereich ohne Provider-Equality.
+- [x] Step 4: **Live-Verifikation:** `verified: … → …` notieren.
+  verified: `python3 -m pytest tests/test_agent_status_cli.py --basetemp=/var/tmp/pytest-agent-meta -q` → vor Step 2 rot (69 failed, 73 passed; fehlende Flags/Handler/Validator), nach Step 2 grün (142 passed, rc=0). Nachbar-Regression `python3 -m pytest tests/test_checkpoint_cli.py tests/test_progress_cli.py tests/test_artifact_status_cli.py tests/test_audit_config_readonly.py --basetemp=/var/tmp/pytest-agent-meta -q` → 59 passed, 0 failed. `python3 -m pytest tests/test_status_view.py --basetemp=/var/tmp/pytest-agent-meta -q` → 156 passed, 0 failed. Zusatz-Regression `tests/test_harness_sync_guard.py tests/test_framework_checkout_guard.py tests/test_deactivation_status_read_only.py tests/test_cleanup_preview_cli.py` → 30 passed. `rg` im Handler-/Validatorbereich ohne Provider-Equality/Probe-Symbole (AST-Guard-Tests grün).
+- [x] Step 5: Commit `feat(cli): add read-only --agent-status mode (#1720)`.
 
 ### Task task-7: Probe-Schemas `status-query`/`status-response` + Fixture-/FormatChecker-Tests
 **Agent:** developer

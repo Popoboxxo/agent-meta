@@ -834,13 +834,18 @@ def _update_models(args, agent_meta_root: Path, log: SyncLog) -> None:
             print(f"     {row['provider']}: {row['model']} ({', '.join(row['used-by'])})")
 
 
-def _build_context(args, agent_meta_root: Path, log: "SyncLog"):
+def _build_context(args, agent_meta_root: Path, log: "SyncLog", *,
+                   allow_setup: bool = True):
     """Run the pre-config CLI modes and build the shared sync context.
 
     Returns ``None`` when an early-return mode handled the invocation (the
     caller should then simply return), otherwise a populated
     :class:`_SyncContext`. Preserves the original linear order of the
     early-return modes, --setup fall-through and config auto-detection.
+
+    ``allow_setup=False`` (used by the read-only status CLI modes) skips the
+    interactive setup wizard when no config can be resolved and returns a
+    minimal context instead (no prompts, no writes, no TTY dependency).
     """
     if args.clear_cache:
         from lib.cache import CACHE_FILE, invalidate
@@ -912,8 +917,9 @@ def _build_context(args, agent_meta_root: Path, log: "SyncLog"):
     # Runs early so even short-circuit modes (--create-rule, --validate, …)
     # pick up the latest enum. Honors --dry-run.
     if agent_meta_root.resolve() == Path.cwd().resolve():
-        update_roles_enum(agent_meta_root, log, dry_run=args.dry_run)
-        update_providers_enum(agent_meta_root, log, dry_run=args.dry_run)
+        schema_dry_run = args.dry_run or not allow_setup
+        update_roles_enum(agent_meta_root, log, dry_run=schema_dry_run)
+        update_providers_enum(agent_meta_root, log, dry_run=schema_dry_run)
     else:
         log.skip("schema", "skipped enum update (running as submodule)")
 
@@ -959,6 +965,21 @@ def _build_context(args, agent_meta_root: Path, log: "SyncLog"):
                 print(f"  i  auto-detected config: {candidate}")
                 break
         if not args.config:
+            if not allow_setup:
+                # Read-only status modes: never start the interactive wizard
+                # (no prompts, no writes, no TTY dependency). Return the
+                # documented minimal context; the handler resolves defaults.
+                minimal_project_root = Path.cwd()
+                harness = _resolve_and_guard_harness(
+                    args, agent_meta_root, minimal_project_root, log)
+                return _SyncContext(
+                    args=args, log=log, agent_meta_root=agent_meta_root,
+                    project_root=minimal_project_root, config={},
+                    config_path=minimal_project_root / ".meta-config" / "project.yaml",
+                    variables={}, platforms=[],
+                    source_version=read_version(agent_meta_root),
+                    viz_cfg={}, harness=harness,
+                )
             print("  i  Keine Konfiguration gefunden. Starte Setup-Wizard...\n")
             from lib.setup import run_setup_wizard
             target_config = cwd / ".meta-config" / "project.yaml"
