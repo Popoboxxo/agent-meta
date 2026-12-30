@@ -79,6 +79,12 @@ presets:
     # exactly like delivery-contract above.
     agent-memory-boundary:
       embed: false
+    # Ask-user default (#1767): every user question uses the native ask-user
+    # tool first, plain text only as fallback. Never embedded -- the shared
+    # Codex/Gemini AGENTS.md is at its 32 KiB hard cap; delivered through the
+    # file channel (<skills_dir>/ask-user-default/SKILL.md + lazy pointer).
+    ask-user-default:
+      embed: false
 
   # Situative Rules auf alwaysApply: false — guter Kompromiss.
   # Kernregeln (branch-guard, commit-conventions, language) bleiben immer aktiv.
@@ -88,6 +94,8 @@ presets:
       embed: false
     # never embedded -- Codex hard cap, see the default entry above.
     agent-memory-boundary:
+      embed: false
+    ask-user-default:
       embed: false
     lifecycle-tasks:
       alwaysApply: false
@@ -113,6 +121,8 @@ presets:
       embed: false
     # never embedded -- Codex hard cap, see the default entry above.
     agent-memory-boundary:
+      embed: false
+    ask-user-default:
       embed: false
     lifecycle-tasks:
       alwaysApply: false
@@ -153,6 +163,9 @@ presets:
     # never embedded -- Codex hard cap, see the default entry above.
     agent-memory-boundary:
       embed: false
+    ask-user-default:
+      channel: skill
+      skill-description: "Use when asking the human a question — native ask-user tool first, one-shot plain-text/relay fallback only."
     sync-interface:
       channel: skill
       skill-description: "Use when running sync.py, changing agent templates or rules in agent-meta — covers CLI flags, branch policy for syncs, --check/context-hashes drift detection."

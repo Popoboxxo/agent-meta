@@ -53,7 +53,8 @@ DEFAULT_MATRIX = ["Gemini", "Claude", "Codex"]
 # mcp-influxdb, mcp-reqogniloom, mcp-honcho) = 26. The 20th is
 # doc-index-freshness (#1314), the 21st report-contract (#1278), the 22nd
 # worker-liveness (#681).
-LAZY_TABLE_SKILLS = 27
+# the 23rd is ask-user-default (#1767).
+LAZY_TABLE_SKILLS = 28
 
 
 def _make_lazy_project(root: Path, provider: str) -> Path:
@@ -116,6 +117,10 @@ def _with_source_lazy_table(project: Path, tmp_path: Path, provider: str, mappin
     """
     copy = tmp_path / f"{provider}-source-table"
     shutil.copytree(project, copy)
+    # The default preset now generates the shared ask-user-default skill; drop
+    # the skills tree so the synthetic project reproduces the unfiltered-table
+    # defect shape (no generated skills) again.
+    shutil.rmtree(copy / mappings[provider]["skills_dir"], ignore_errors=True)
     table = (REPO_ROOT / "rules" / "1-generic" / "use-lazy-rules.md").read_text(encoding="utf-8")
     entry = copy / mappings[provider]["context_file"]
     entry.write_text(entry.read_text(encoding="utf-8") + "\n" + table, encoding="utf-8")
@@ -190,7 +195,7 @@ def test_unread_channel_clears_for_gemini_rules_dir(default_projects, mappings):
 def test_dangling_pointer_clears_once_skills_exist(default_projects, mappings, tmp_path):
     project = _with_source_lazy_table(default_projects["Gemini"], tmp_path, "Gemini", mappings)
     table = (project / mappings["Gemini"]["context_file"]).read_text(encoding="utf-8")
-    skills = cb._lazy_table_skills(table)
+    skills = list(dict.fromkeys(cb._lazy_table_skills(table)))
     assert len(skills) == LAZY_TABLE_SKILLS
     for skill in skills:
         target = project / mappings["Gemini"]["skills_dir"] / skill

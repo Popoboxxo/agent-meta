@@ -224,7 +224,7 @@ def test_task_10_thresholds():
     assert f"M (3{_EN_DASH}8 files)" in rendered_architect
 
     # --- versions bumped per conventions (Minor) --------------------------
-    assert _frontmatter_version(_IDEATION) == "1.16.0"
+    assert _frontmatter_version(_IDEATION) == "1.17.0"
     assert _frontmatter_version(_CONCEPT_SPECIFIER) == "1.6.0"
     assert _frontmatter_version(_CONCEPT_ARCHITECT) == "1.5.0"
 

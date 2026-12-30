@@ -1394,7 +1394,7 @@ def test_task_19_contract_completeness(tmp_path):
             "ac337b008b7446edc1e87ea379805436168633583c57abd56f462f8698bbb182"
         ),
         "config/rules-presets.yaml": (
-            "a779dd1a7b566ffe33c28a95de29e5352087e216aef5f343ef6430bf654ea36d"
+            "6ee30326adab0e5906899f0845857171fb71235691ded8d844fd3a40ee1b35a1"
         ),
         "scripts/lib/hermes_plugin.py": (
             "1d1c50943a7c7edb37635d51af3496b2c6338a28cc1ff41bd8d2003a7d951299"
@@ -1559,8 +1559,8 @@ def test_task_19_contract_completeness(tmp_path):
     assert "_wf-orchestrator-reference" not in generated_hashes_text
 
     for template, version in (
-        ("agents/1-generic/orchestrator.md", "8.24.0"),
-        ("agents/1-generic/ideation.md", "1.16.0"),
+        ("agents/1-generic/orchestrator.md", "8.25.0"),
+        ("agents/1-generic/ideation.md", "1.17.0"),
         ("agents/1-generic/concept-specifier.md", "1.6.0"),
         ("agents/1-generic/concept-architect.md", "1.5.0"),
     ):

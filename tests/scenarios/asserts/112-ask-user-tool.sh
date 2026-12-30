@@ -18,7 +18,9 @@
 #       "not supported" WARNING in the sync log;
 #   (d) the capable providers keep their native surface: Claude the token,
 #       Gemini CLI the mapped `ask_user`, Opencode the `question` permission;
-#   (e) the developer role carries no ask-user guide (orchestrator-only).
+#   (e) the shared ask-user default (#1767) reaches the developer role too:
+#       capable providers render the native directive with their surface tool,
+#       incapable providers render fallback-only (plain text, no native tool).
 set -u
 
 REPO_ROOT="${1:-${REPO_ROOT:-}}"
@@ -110,10 +112,35 @@ if ! grep -qE '^[[:space:]]*question:[[:space:]]*allow' "$ORCH_OPENCODE"; then
         || fail "$ORCH_OPENCODE lacks the AskUserQuestion question permission/list surface"
 fi
 
-# --- (e) developer is not an ask-user surface --------------------------------
-if grep -qF '**Frage-Tool:**' ".claude/agents/developer.md" \
-    || grep -qF '**Frage-Guide (Relay/Prosa)' ".claude/agents/developer.md"; then
-    fail ".claude/agents/developer.md must not carry the orchestrator ask-user guide"
+# --- (e) shared ask-user default reaches the developer role (#1767) ---------
+DEV_CLAUDE=".claude/agents/developer.md"
+DEV_OPENCODE=".opencode/agents/developer.md"
+DEV_GEMINI=".gemini/agents/developer.md"
+DEV_KIMI=".kimi-code/agents/developer.md"
+for f in "$DEV_CLAUDE" "$DEV_OPENCODE" "$DEV_GEMINI" "$DEV_KIMI"; do
+    [ -f "$f" ] || fail "missing $f"
+done
+
+# Capable providers: native tool first, named from provider-tools.yaml.
+grep -qF '**User questions — native tool first' "$DEV_CLAUDE" \
+    || fail "$DEV_CLAUDE missing the shared native ask-user directive"
+grep -qF 'native ask-user tool `AskUserQuestion`' "$DEV_CLAUDE" \
+    || fail "$DEV_CLAUDE native directive does not name AskUserQuestion"
+grep -qF 'native ask-user tool `question`' "$DEV_OPENCODE" \
+    || fail "$DEV_OPENCODE native directive does not name question"
+grep -qF 'native ask-user tool `ask_user`' "$DEV_GEMINI" \
+    || fail "$DEV_GEMINI native directive does not name ask_user"
+grep -qF 'Plain text is fallback only' "$DEV_CLAUDE" \
+    || fail "$DEV_CLAUDE does not mark plain text as fallback only"
+
+# Incapable provider: fallback-only directive, no native tool name.
+grep -qF '**User questions — plain-text fallback' "$DEV_KIMI" \
+    || fail "$DEV_KIMI missing the fallback-only ask-user directive"
+if grep -qF '**User questions — native tool first' "$DEV_KIMI"; then
+    fail "$DEV_KIMI must not render the native ask-user directive (ask_user_tool: false)"
+fi
+if grep -qF 'native ask-user tool `' "$DEV_KIMI"; then
+    fail "$DEV_KIMI leaked a native ask-user tool name"
 fi
 
-echo "ASSERT OK (112-ask-user-tool): capability gates, relay everywhere, silent KimiCode strip"
+echo "ASSERT OK (112-ask-user-tool): capability gates, relay everywhere, silent KimiCode strip, shared default"

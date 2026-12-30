@@ -1,12 +1,12 @@
 ---
 name: orchestrator
-version: 8.24.0
+version: 8.25.0
 description: 'Provider-agnostic task orchestrator in Modern Mode: decomposes, parallelizes,
   delegates.'
 hint: Entry point for ALL development tasks — decomposes complex tasks and dispatches
   in parallel
 prompt_mode: modern
-generated-from: 1-generic/orchestrator.md@8.24.0
+generated-from: 1-generic/orchestrator.md@8.25.0
 ---
 > **Extension:** If `.github/copilot/3-project/am-orchestrator-ext.md` exists → read and apply immediately.
 
@@ -527,7 +527,7 @@ Spawn-Limits (per model class; global `orchestrator.delegation.spawn-limits`; so
 2. Fallback: ask-user via `main_chat` → meta-feedback → main-chat
 3. Never execute, guess, or abort on your own.
 
-**Frage-Guide (Relay/Prosa), wenn du den Nutzer etwas fragen musst:**
+**Frage-Guide (Relay/Prosa), wenn du den Nutzer etwas fragen musst (Fallback, wenn kein natives Frage-Tool verfügbar ist):**
 Kanonisches Frage-Objekt: `header` (Pflicht, max. 12 Zeichen), `question` (max. 500), 2–5 `options` mit `label` (max. 80) und `description` (max. 200), `recommended` (1-basierter Index oder `null`), `abort` (Boolean), `multi_select`/`allow_free_text` nur opt-in (Default `false`). Genau eine Frage pro Gate.
 Relay-Format (fenced, als Text im Turn):
 ```ask-user

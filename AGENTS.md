@@ -128,6 +128,7 @@ Kerngrenzen: Indirektion (`eval`, `bash -c`, `xargs`, Interpreter, Variablen-Zie
 | admin-ui | Admin-Server/UI betreiben (Lifecycle, Token, Ports) |
 | architecture | Templates/Overrides/Placeholder ändern |
 | artifact-locations | Artefakt-Ausgabeorte: 23 Klassen, Modi, Variablen (bis #1180 manuell) |
+| ask-user-default | Rückfragen an den Nutzer: natives Frage-Tool zuerst, Plain-Text nur als Fallback |
 | doc-index-freshness | docs/-Index pflegen: neue Seite → Index-Zeile, Politik pro Verzeichnis |
 | report-contract | Berichte: Status, Pflichtsektion, Zitat-Lint |
 | worker-liveness | Langlebige Subagent-Dispatches: Stall erkennen, Recovery |

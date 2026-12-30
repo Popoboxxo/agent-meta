@@ -155,7 +155,7 @@ OVERRIDE_COVERAGE = {
 BASE_VERSIONS = {
     "tester": "2.10.6",
     "e2e-tester": "1.7.3",
-    "developer": "4.10.0",
+    "developer": "4.11.0",
     "docker": "1.10.1",
     "devops-engineer": "1.8.2",
     "test-executor": "1.3.2",
@@ -459,10 +459,10 @@ def test_settings_json_identical_and_no_secrets_file(tmp_path_factory):  # AC-EN
 
 #: Override file -> (own version, based-on pin) after Task 9 (AC-ENV-10).
 OVERRIDES = {
-    "homeassistant-developer.md": ("2.1.4", "1-generic/developer.md@4.10.0"),
-    "sharkord-developer.md": ("3.0.5", "1-generic/developer.md@4.10.0"),
-    "hacs-developer.md": ("2.1.0", "1-generic/developer.md@4.10.0"),
-    "agent-meta-developer.md": ("2.0.5", "1-generic/developer.md@4.10.0"),
+    "homeassistant-developer.md": ("2.1.5", "1-generic/developer.md@4.11.0"),
+    "sharkord-developer.md": ("3.0.6", "1-generic/developer.md@4.11.0"),
+    "hacs-developer.md": ("2.1.1", "1-generic/developer.md@4.11.0"),
+    "agent-meta-developer.md": ("2.0.6", "1-generic/developer.md@4.11.0"),
     "hacs-tester.md": ("1.2.1", "1-generic/tester.md@2.10.6"),
     "hacs-devops-engineer.md": ("1.2.0", "1-generic/devops-engineer.md@1.8.2"),
     "sharkord-docker.md": ("1.2.6", "1-generic/docker.md@1.10.1"),

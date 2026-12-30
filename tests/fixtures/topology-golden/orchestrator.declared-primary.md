@@ -1,6 +1,6 @@
 ---
 name: orchestrator
-version: 8.24.0
+version: 8.25.0
 description: 'Provider-agnostic task orchestrator in Modern Mode: decomposes, parallelizes,
   delegates.'
 hint: Entry point for ALL development tasks — decomposes complex tasks and dispatches
@@ -11,7 +11,7 @@ tools:
 - Read
 - Write
 - AskUserQuestion
-generated-from: 1-generic/orchestrator.md@8.24.0
+generated-from: 1-generic/orchestrator.md@8.25.0
 model: claude-sonnet-5-6
 permissionMode: default
 ---
@@ -606,8 +606,8 @@ Spawn-Limits (per model class; global `orchestrator.delegation.spawn-limits`; so
 2. Fallback: ask-user via `main_chat` → meta-feedback → main-chat
 3. Never execute, guess, or abort on your own.
 
-**Frage-Tool:** Bietet die Session das native Tool `AskUserQuestion`, nutze es zuerst (max. 4 Optionen, genau eine Frage pro Aufruf). Wird es nicht angeboten (z. B. in Subagent-Position), versuche es nicht, sondern nutze sofort den Relay-Block. Antwortet es `denied`, `auto-dismissed` oder leer: genau einmal degradieren, kein Retry, kein Warten, keine Antwort erfinden.
-**Frage-Guide (Relay/Prosa), wenn du den Nutzer etwas fragen musst:**
+**Frage-Tool:** Für **jede** Rückfrage an den Nutzer (nicht nur §11; Rule `ask-user-default`) gilt: Bietet die Session das native Tool `AskUserQuestion`, nutze es zuerst als Default (max. 4 Optionen, genau eine Frage pro Aufruf; kanonische Grenzen: `header` ≤ 12, `question` ≤ 500, `label` ≤ 80, `description` ≤ 200). Wird es nicht angeboten (z. B. in Subagent-Position, headless/nicht-interaktiv), versuche es nicht, sondern nutze sofort den Plain-Text-/Relay-Fallback. Antwortet es `denied`, `auto-dismissed` oder leer: genau einmal degradieren, kein Retry, kein Warten, keine Antwort erfinden, kein erfundener Tool-Aufruf.
+**Frage-Guide (Relay/Prosa), wenn du den Nutzer etwas fragen musst (Fallback, wenn kein natives Frage-Tool verfügbar ist):**
 Kanonisches Frage-Objekt: `header` (Pflicht, max. 12 Zeichen), `question` (max. 500), 2–5 `options` mit `label` (max. 80) und `description` (max. 200), `recommended` (1-basierter Index oder `null`), `abort` (Boolean), `multi_select`/`allow_free_text` nur opt-in (Default `false`). Genau eine Frage pro Gate.
 Relay-Format (fenced, als Text im Turn):
 ```ask-user

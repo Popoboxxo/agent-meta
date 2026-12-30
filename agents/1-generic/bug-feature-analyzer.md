@@ -1,6 +1,6 @@
 ---
 name: template-bug-feature-analyzer
-version: "1.6.1"
+version: "1.7.0"
 description: "Triages bug reports and feature requests: real bug, user error, valid feature, out-of-scope."
 hint: "Issue triage: classify bug vs. user-error vs. feature vs. out-of-scope — before developer/feature-lifecycle delegation"
 prompt_mode: modern
@@ -139,6 +139,8 @@ ARTIFACTS: <persisted triage report path, empty if returned inline>
 - No double escalation — max. one other agent per issue
 - No direct delegation to `git` — issues go through `feedback` or `orchestrator`
 - Never ignore security hints — security bugs are always P0
+
+{{ASK_USER_DEFAULT_BLOCK}}
 
 **User proxy:** `main_chat`.
 

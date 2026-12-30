@@ -3064,6 +3064,16 @@ def _build_managed_block(
         return " bzw. ".join(dict.fromkeys(values))
 
     local_vars = dict(variables)
+    # Ask-user default (#1767): provider-scoped render values + directive block
+    # for embedded rules. A shared physical context file (e.g. the AGENTS.md
+    # group) must stay deterministic across its sharers, so it renders the
+    # neutral fallback-only directive instead of one provider's tool name.
+    from .ask_user_render import ask_user_render_vars, neutral_ask_user_vars
+
+    if len(shared_users) > 1:
+        local_vars.update(neutral_ask_user_vars(agent_meta_root))
+    else:
+        local_vars.update(ask_user_render_vars(agent_meta_root, provider))
     local_vars["AGENTS_DIR"] = _shared("agents_dir", ".{}/agents")
     # IC-15 Nr. 12 (F-16): the header banner lists the ACTIVE providers by
     # context file (same data as the project templates' PROVIDER_ROUTING),
@@ -4066,6 +4076,9 @@ def sync_prompts_for_continue(
         'PENDING_TASKS_FILE': pc.get('pending_tasks_file', '.continue/pending-tasks.md'),
         'SKILLS_DIR': pc.get('skills_dir', '.continue/skills'),
     }
+    from .ask_user_render import ask_user_render_vars
+
+    provider_vars.update(ask_user_render_vars(agent_meta_root, provider))
     merged_vars = {**variables, **provider_vars}
 
     role_map = build_role_map(agent_meta_root)

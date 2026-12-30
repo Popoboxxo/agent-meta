@@ -276,6 +276,42 @@ def _revert_refusal_fallback_wave(text: str) -> str:
     return text.replace(_REFUSED_COMMIT_NOTE, "", 1)
 
 
+_ASK_USER_NATIVE_OLD = (
+    "**Frage-Tool:** Bietet die Session das native Tool `AskUserQuestion`, "
+    "nutze es zuerst (max. 4 Optionen, genau eine Frage pro Aufruf). Wird es "
+    "nicht angeboten (z. B. in Subagent-Position), versuche es nicht, sondern "
+    "nutze sofort den Relay-Block. Antwortet es `denied`, `auto-dismissed` "
+    "oder leer: genau einmal degradieren, kein Retry, kein Warten, keine "
+    "Antwort erfinden."
+)
+_ASK_USER_NATIVE_NEW = (
+    "**Frage-Tool:** Für **jede** Rückfrage an den Nutzer (nicht nur §11; Rule "
+    "`ask-user-default`) gilt: Bietet die Session das native Tool "
+    "`AskUserQuestion`, nutze es zuerst als Default (max. 4 Optionen, genau "
+    "eine Frage pro Aufruf; kanonische Grenzen: `header` ≤ 12, `question` ≤ "
+    "500, `label` ≤ 80, `description` ≤ 200). Wird es nicht angeboten (z. B. "
+    "in Subagent-Position, headless/nicht-interaktiv), versuche es nicht, "
+    "sondern nutze sofort den Plain-Text-/Relay-Fallback. Antwortet es "
+    "`denied`, `auto-dismissed` oder leer: genau einmal degradieren, kein "
+    "Retry, kein Warten, keine Antwort erfinden, kein erfundener Tool-Aufruf."
+)
+_ASK_USER_RELAY_OLD = (
+    "**Frage-Guide (Relay/Prosa), wenn du den Nutzer etwas fragen musst:**"
+)
+_ASK_USER_RELAY_NEW = (
+    "**Frage-Guide (Relay/Prosa), wenn du den Nutzer etwas fragen musst "
+    "(Fallback, wenn kein natives Frage-Tool verfügbar ist):**"
+)
+
+
+def _revert_ask_user_wave(text: str) -> str:
+    """Reverse the #1767 native-ask-user default guide for the AC-1 pin."""
+    assert _ASK_USER_NATIVE_NEW in text, "ask-user native guide line missing"
+    text = text.replace(_ASK_USER_NATIVE_NEW, _ASK_USER_NATIVE_OLD, 1)
+    assert _ASK_USER_RELAY_NEW in text, "ask-user relay guide line missing"
+    return text.replace(_ASK_USER_RELAY_NEW, _ASK_USER_RELAY_OLD, 1)
+
+
 def _revert_local_routing_wave(text: str) -> str:
     """Reverse the post-#960 D9/D10/D11 orchestrator text for the AC-1 pin.
 
@@ -439,8 +475,8 @@ def test_without_model_range_only_the_two_named_ac1_deltas(tmp_path):
     _paragraph_line(golden)
 
     # Exception 2: the template version line and the pin derived from it.
-    assert _pin_value(golden, "version") == "8.24.0"
-    assert _pin_value(golden, "generated-from").endswith("/orchestrator.md@8.24.0")
+    assert _pin_value(golden, "version") == "8.25.0"
+    assert _pin_value(golden, "generated-from").endswith("/orchestrator.md@8.25.0")
 
     # Everything else: byte-identical to the frozen pre-#960 golden once the
     # #960 deltas and the later waves are reversed (paragraph dropped,
@@ -451,6 +487,7 @@ def test_without_model_range_only_the_two_named_ac1_deltas(tmp_path):
     without_deltas = _revert_delegation_first_wave(without_deltas)
     without_deltas = _revert_resume_wave(without_deltas)
     without_deltas = _revert_refusal_fallback_wave(without_deltas)
+    without_deltas = _revert_ask_user_wave(without_deltas)
     digest = hashlib.sha256(without_deltas.encode("utf-8")).hexdigest()
     assert digest == _FROZEN_GOLDEN_SHA256, (
         "the render moved outside the two named AC-1 deltas: "
@@ -491,4 +528,4 @@ def test_orchestrator_version_bumped_to_8_24_0():
     frontmatter = _TEMPLATE.read_text(encoding="utf-8").split("\n---", 1)[0]
     match = re.search(r'^version:\s*"?([^"\n]+)"?', frontmatter, re.MULTILINE)
     assert match, "orchestrator template has no frontmatter version"
-    assert match.group(1) == "8.24.0"
+    assert match.group(1) == "8.25.0"

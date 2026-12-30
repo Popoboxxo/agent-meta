@@ -2656,7 +2656,7 @@ ist Provider/Harness-Verhalten.
 - `agents/0-external/`: `_skill-wrapper.md`.
 
 **Rules und Schemas**
-- `rules/1-generic/` (33 + `.gitkeep`): u. a. a2a-delegation-gates, agent-memory-boundary, artifact-locations, brainstorming-gate, branch-guard, commit-conventions, delivery-contract, doc-index-freshness, dod-criteria, issue-lifecycle, language, lifecycle-tasks, mcp-guardrails, no-worktree-isolation, plan-ledger, pr-template, repo-containment, report-contract, root-cause-gate, se-cascade-{adr-standard,artifact-taxonomy,review-lifecycle}, security-paved-roads, session-conclusion, session-recovery, spec-plan-workflow, submodule-protection, threat-model-4-questions, use-lazy-rules, use-orchestrator, worker-liveness, worker-shell-hygiene, writing-plans.
+- `rules/1-generic/` (34 + `.gitkeep`): u. a. a2a-delegation-gates, agent-memory-boundary, artifact-locations, ask-user-default, brainstorming-gate, branch-guard, commit-conventions, delivery-contract, doc-index-freshness, dod-criteria, issue-lifecycle, language, lifecycle-tasks, mcp-guardrails, no-worktree-isolation, plan-ledger, pr-template, repo-containment, report-contract, root-cause-gate, se-cascade-{adr-standard,artifact-taxonomy,review-lifecycle}, security-paved-roads, session-conclusion, session-recovery, spec-plan-workflow, submodule-protection, threat-model-4-questions, use-lazy-rules, use-orchestrator, worker-liveness, worker-shell-hygiene, writing-plans.
 - `schemas/`: `a2a-handoff.schema.json`, `provider-entry.schema.json`, `review-rules.schema.json`, `se-{adr,critic,decomposition,requirements,review,state}.schema.json`, Unterordner `handoffs/`.
 
 **Konfiguration (`config/`)**

@@ -763,3 +763,19 @@ pin, the other 56 goldens, `_GOLDEN_ROLE_COUNT` (58) and the normalization
 table are unchanged. `compact-golden/orchestrator.md`,
 `compact-golden/agents-managed.md` and the topology orchestrator goldens carry
 the same template delta. `_GOLDEN_CORPUS_SHA256` and the AC-T4 digest follow.
+
+## Diff manifest — #1767 native ask-user default (2026-12-30)
+
+**Reason:** issue #1767 — every user question defaults to the provider-native
+ask-user tool (rule `ask-user-default`, shared snippet
+`snippets/agents/ask-user-default.md`), plain text/relay only as one-shot
+fallback. `developer` (platform `agent-meta-developer` pin only, 2.0.5 ->
+2.0.6 / based-on 4.11.0), `frontend-component-engineer` 0.6.2 -> 0.7.0,
+`ideation` 1.16.0 -> 1.17.0, `bug-feature-analyzer` 1.6.1 -> 1.7.0,
+`agent-meta-manager` 2.4.0 -> 2.5.0 and `orchestrator` 8.24.0 -> 8.25.0 move
+their golden files (version pins + the shared ask-user directive; the
+orchestrator §11 guide is generalized to every user question). The frozen meta
+tokens, the `model:` pin, `_GOLDEN_ROLE_COUNT` (58) and the normalization
+table are unchanged. `compact-golden` and the topology orchestrator goldens
+carry the same template delta. `_GOLDEN_CORPUS_SHA256` and the AC-T4 digest
+follow.

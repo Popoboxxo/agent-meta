@@ -629,6 +629,19 @@ Golden rebaseline log (the frozen set is edited only with a documented reason):
   ``_GOLDEN_CORPUS_SHA256``/AC-T4 digests follow (diff manifest entry in
   ``tests/fixtures/slimming-golden/README.md``).
 
+* #1767 (native ask-user default, 2026-12-30, ``developer.md 4.10.0 -> 4.11.0``,
+  ``agent-meta-developer 2.0.5 -> 2.0.6``, ``frontend-component-engineer
+  0.6.2 -> 0.7.0``, ``ideation 1.16.0 -> 1.17.0``, ``bug-feature-analyzer
+  1.6.1 -> 1.7.0``, ``agent-meta-manager 2.4.0 -> 2.5.0`` and ``orchestrator
+  8.24.0 -> 8.25.0``): the shared rule ``ask-user-default`` + directive snippet
+  reach the listed roles' constraints/workflow and the orchestrator §11 guide
+  generalizes the native-tool-first default to every user question. Only those
+  six goldens changed; the frozen meta tokens, the ``model:`` pin, the other
+  52 goldens, ``_GOLDEN_ROLE_COUNT`` (58) and the normalization table are
+  unchanged. ``compact-golden``/``agents-managed.md``, the topology
+  orchestrator goldens, AC-01 hashes and the AC-T4 digest follow (diff
+  manifest entry in ``tests/fixtures/slimming-golden/README.md``).
+
 * #1773 (no micro-subagent spawns, 2026-12-30, ``orchestrator.md 8.22.0 ->
   8.23.0``): the §1a Direct-Read Policy gains the no-micro-spawn, reuse-known-
   facts, batching/in-session-dedup and delegation-boundary bullets and narrows
