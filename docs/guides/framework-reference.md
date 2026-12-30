@@ -32,7 +32,7 @@ Tier = `model` aus `config/role-defaults.yaml`. Die Provider-Experten `claude-`,
 | Agent | Tier | Version | Beschreibung |
 |-------|------|---------|--------------|
 | **accessibility-specialist** | balanced | 0.6.3 | WCAG 2.1/2.2 Compliance-Audit, ARIA-Checks, Keyboard-Navigation, Screenreader... |
-| **agent-meta-manager** | fast | 2.3.2 | agent-meta verwalten: Upgrade, Sync, Feedback, projektspezifische Agenten anl... |
+| **agent-meta-manager** | fast | 2.4.0 | agent-meta verwalten: Upgrade, Sync, Feedback, projektspezifische Agenten anl... |
 | **agent-meta-scout** | fast | 1.5.2 | Claude-Ökosystem scouten: neue Skills, Rollen, Rules und Patterns entdecken |
 | **ai-governance-engineer** | powerful | 1.0.3 | Modellrisiko-Governance (Risikoklassifikation, Model Card, Bias, EU AI Act/NIST RMF, De... |
 | **ai-observability-engineer** | balanced | 1.0.3 | Agenten-spezifische SLIs (Task Success, Reasoning Quality, Approval Rate, Kosten/Drift) |

@@ -720,3 +720,16 @@ reviewed hand-advance convention (the SG pin class is report-only, no
 `base: HEAD`, `steps: ["digests"]`). No template, production render, golden
 byte, assertion, whitelist or normalization entry changed in this provenance
 completion.
+
+## Diff manifest — #1690 AC3 progressive disclosure (2026-12-30)
+
+**Reason:** issue #1690 AC3 — the `agent-meta-manager` prompt is below the
+documented template soft cap (300 lines / 20 KB; `template-auditor.md` §3.9,
+`templates.size-lines` / `templates.size-bytes`). Full recipes moved into
+`docs/guides/agent-meta-manager-playbook.md`; the prompt keeps decision rules,
+safety gates, the topic index (§19) and verified consulting answers for the
+AC4 re-test (a) `dod-push-check` and (j) `ROUTING_DETAILS_PATH`. Only
+`agent-meta-manager.md` (2.3.2 -> 2.4.0) moved in the golden corpus; the
+frozen meta tokens, the `model:` pin, the other 57 goldens and the
+normalization table are unchanged. `_GOLDEN_CORPUS_SHA256` and the AC-T4
+digest follow.
