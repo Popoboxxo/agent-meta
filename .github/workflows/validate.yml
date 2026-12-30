@@ -116,6 +116,9 @@ jobs:
     runs-on: ubuntu-latest
     # Was 20 min; the job is cheap and serial, 10 min is ample headroom.
     timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: read
     steps:
       - uses: actions/checkout@v7
         with:
@@ -150,6 +153,13 @@ jobs:
           fi
       - name: Validate sync output
         run: python scripts/sync.py --validate
+      # Issue #1749: dogfood the framework issue-label taxonomy. Read-only
+      # drift gate against GitHub labels (color/description/missing taxonomy
+      # labels); needs issues: read for the tracker list call.
+      - name: Check issue labels match the taxonomy
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 scripts/sync.py --labels --check
       # Issue #1562: workflow names follow the declared CI vocabulary, every
       # exception is allowlisted with a reason, and docs/CI_GATES.md matches
       # the workflows (regenerate with --write).

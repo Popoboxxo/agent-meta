@@ -68,16 +68,16 @@ _Status: deaktiviert_ — diese Achse trägt keine Labels bei und ist nicht Teil
 
 Sources (`python scripts/sync.py --labels --explain`):
 
-- `area ← preset:default`
-- `priority/P0 ← preset:default`
-- `priority/P1 ← preset:default`
-- `priority/P2 ← preset:default`
-- `priority/P3 ← preset:default`
-- `type/bug ← preset:default`
-- `type/documentation ← preset:default`
-- `type/feature ← preset:default`
-- `type/improvement ← preset:default`
-- `type/maintenance ← preset:default`
-- `type/question ← preset:default`
-- `type/security ← preset:default`
+- `area ← project:preset:default`
+- `priority/P0 ← project:preset:default`
+- `priority/P1 ← project:preset:default`
+- `priority/P2 ← project:preset:default`
+- `priority/P3 ← project:preset:default`
+- `type/bug ← project:preset:default`
+- `type/documentation ← project:preset:default`
+- `type/feature ← project:preset:default`
+- `type/improvement ← project:preset:default`
+- `type/maintenance ← project:preset:default`
+- `type/question ← project:preset:default`
+- `type/security ← project:preset:default`
 - `separator ← framework:platform:github (overruled: adapter:github)`
