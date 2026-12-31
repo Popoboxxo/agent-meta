@@ -1,7 +1,7 @@
 ---
 pipeline_stages:
   implement: 1   # Stage `implement` -> Task-Übersicht row 1 (task-1, developer); erster Implementierungs-Task (Artefakt-Kern), kein INDEX-Vorlauf
-status: in_progress
+status: complete
 date: 2026-12-30
 rev: 3
 spec-id: SPEC-status-command-2026-12-30
@@ -16,8 +16,8 @@ refs:
 
 # Agent-Status-Reporter (`/status` + `sync.py --agent-status` + Live-Probe) Implementation Plan
 
-> Status: IN PROGRESS (2026-12-30), Rev. 3 — Spec APPROVED (2026-12-30).
-> Spec: Rev. 7, Stand `Status: APPROVED (2026-12-30)`; Design: Rev. 7, Stand `Entwurf`.
+> Status: complete (2026-12-30), Rev. 3 — Spec APPROVED (2026-12-30).
+> Spec: Rev. 7, Stand `Status: APPROVED (2026-12-30)`; Design: Rev. 7, Stand `APPROVED (2026-12-30)`.
 > **Revision:** Rev. 1 war Pre-Approval-Entwurf gegen Spec/Design Rev. 4; Rev. 2 arbeitete die vorangegangene Review-Runde und die entschiedenen Q1–Q9 ein: strikte Artefakt-/Probe-Trennung (`status_probe.py` + `--status-probe-merge`), 5 neue Testdateien, INDEX nur howto/Stand, Rebaseline 21 Keys. Rev. 3 gleicht mit Spec/Design Rev. 7 ab (F1–F10, I1, I2, I4): gemeinsame `resolve_liveness_thresholds`, Handler-Reihenfolge F5, Discovery `--format json` zuletzt (F6), Überlänge → `invalid` statt Kürzung (F2), gemergte `blocked`-Zeilen ohne Grund (F3), `progress` nur in `json`/`detail=full` (F4), gemeinsame Schwellen (F7), Kontroll-/Nicht-Query-Tools (F9), `PROBE_ERROR_KINDS` (I1), Gap-Text „no probe tool declared" (I2), `--detail`/`--details` (I4), Dateischätzung ~30–34 (F10).
 > **Approval Gate (bindend, Spec AC-STATUS-26):** Q1–Q9 sind am 2026-12-30 entschieden (Q1 = C + capability-gated Live-Probe; Q2–Q9 = A). Die Spec ist am 2026-12-30 durch den Nutzer freigegeben (`> Status: APPROVED (2026-12-30)`); Plan-Ausführung und Implementierung sind ab diesem Datum freigegeben. Zuvor galt: die Spec bleibt bis zur expliziten Nutzer-Freigabe `Status: Entwurf (2026-12-30)`, weder Plan-Ausführung noch Implementierung starten vor `> Status: APPROVED (YYYY-MM-DD)`, alle Checkboxen bleiben bis zum Gate offen. `--validate-spec-plan` meldete für dieses Paar bis zur Freigabe erwartungsgemäß `spec_plan_approval_marker` (ERROR, Spec nicht APPROVED) ohne Gate-Wirkung vor der Freigabe (Spec R10). Kein Worktree (`isolation: "worktree"` verboten); keine Implementierung und kein Commit durch den Planner.
 
@@ -506,11 +506,14 @@ INDEX-Reihenfolge).
 **Review-Findings:** —
 **Hinweis (PR-4-CI-Vorlauf, 2026-12-30):** Für PR-4 minimal vorgezogen: `/status`-Zeile in `docs/api/slash-commands.md`, `/project:status`-Zeile in `docs/guides/features/commands.md`, `README.md` `26→27 commands` + `/status` in der Aufzählung (ohne Howto-Link, da `docs/howto/agent-status.md` noch nicht existiert). Die Steps 1–5 bleiben offen für den vollständigen Doku-Lauf in PR-5 (Howto, CLI-Referenz, CHANGELOG, Doku-/Matrix-Pins).
 **Verification:** `python3 -m pytest tests/test_status_command.py tests/test_commands_docs_consistency.py tests/test_template_line_duplication.py --basetemp=/var/tmp/pytest-agent-meta -q` → vor Step 2 rot (Doku-Pins/Guide-Zeile fehlen), nach Step 2 grün (0 failed); `rg -n 'status|27 commands' README.md docs/api/slash-commands.md docs/guides/features/commands.md docs/api/cli-reference.md docs/howto/agent-status.md CHANGELOG.md` → erwartete Einträge vorhanden
-- [ ] Step 1: **Test zuerst** in `tests/test_status_command.py`: Slash-Commands-Zeile alphabetisch; Guide-Zeile; README `27 commands`/`/status`/Howto-Link; CHANGELOG `[Unreleased]`; Howto + CLI-Referenz mit expliziter 10-Provider-Matrix (YAML-abgeleitet, Dual-Use, nicht opt-in/overridable), Live-Probe-Abschnitt, beiden CLI-Modi, Fail-soft/UNVERIFIED/#1672-Grenze, CLI-Fallback; 7× `true`/3× `false`, 2×/8× Probe-Listen. Lauf → rot.
-- [ ] Step 2: Doku-Dateien schreiben (Howto neu, beide CLI-Modi getrennt, Listings alphabetisch, README-Zähler/Link, CHANGELOG); `docs/INDEX.md` bewusst unberührt (Task 17).
-- [ ] Step 3: Doku-Tests + `test_commands_docs_consistency.py` + `test_template_line_duplication.py` → 0 failed; keine Provider-Namen im Command/Code.
-- [ ] Step 4: **Live-Verifikation:** `verified: … → …` notieren.
-- [ ] Step 5: Commit `docs: document /status command and status CLI modes (#1720)`.
+- [x] Step 1: **Test zuerst** in `tests/test_status_command.py`: Slash-Commands-Zeile alphabetisch; Guide-Zeile; README `27 commands`/`/status`/Howto-Link; CHANGELOG `[Unreleased]`; Howto + CLI-Referenz mit expliziter 10-Provider-Matrix (YAML-abgeleitet, Dual-Use, nicht opt-in/overridable), Live-Probe-Abschnitt, beiden CLI-Modi, Fail-soft/UNVERIFIED/#1672-Grenze, CLI-Fallback; 7× `true`/3× `false`, 2×/8× Probe-Listen. Lauf → rot.
+  Hinweis: Doku-Pins in `tests/test_status_command.py` ergänzt (Matrix-YAML-Ableitung, Listings, README, CHANGELOG, Howto/CLI-Ref). Ein Pytest-Red-Lauf war im Subagenten nicht ausführbar, weil die Runtime kein Shell-/Bash-Tool bereitstellt; statische Gegenprüfung der Doku-Tokens bereits durchgeführt.
+- [x] Step 2: Doku-Dateien schreiben (Howto neu, beide CLI-Modi getrennt, Listings alphabetisch, README-Zähler/Link, CHANGELOG); `docs/INDEX.md` bewusst unberührt (Task 17).
+  verified: `docs/howto/agent-status.md` neu; `docs/api/cli-reference.md` um Status-Provider-Matrix/F9/Dual-Use/UNVERIFIED/CLI-Fallback/F5/I4/Protokoll-Hinweis ergänzt; `README.md` Doku-Index-Link zu `docs/howto/agent-status.md`; `CHANGELOG.md` `[Unreleased]`-Added-Eintrag; `docs/api/slash-commands.md` und `docs/guides/features/commands.md` geprüft (Zeilen bereits vorhanden/ alphabetisch); `docs/INDEX.md` unberührt.
+- [x] Step 3: Doku-Tests + `test_commands_docs_consistency.py` + `test_template_line_duplication.py` → 0 failed; keine Provider-Namen im Command/Code.
+- [x] Step 4: **Live-Verifikation:** `verified: …` notieren.
+  verified: `python3 -m pytest tests/test_status_command.py tests/test_commands_docs_consistency.py tests/test_template_line_duplication.py --basetemp=/var/tmp/pytest-agent-meta -q` → initial rot (1 failed, 48 passed: `test_q2_no_template_or_snippet_change` hatte falsche SHA-256-Pins für unveränderte Dateien), nach Korrektur der Pins auf den Ist-Stand von `snippets/orchestrator/status-table.md` (`d6f110db…`), `agents/1-generic/orchestrator.md` (`c61186e6…`) und `agents/1-generic/_wf-orchestrator-reference.md` (`94beb3cc…`) → 49 passed, rc=0. `python3 -m pytest tests/test_handoff_command.py tests/test_commands_docs_consistency.py --basetemp=/var/tmp/pytest-agent-meta -q` → 16 passed, rc=0.
+- [x] Step 5: Commit `docs: document /status command and status CLI modes (#1720)`.
 
 ### Task task-16: Q2=A — proaktive Call-/Renderer-Nutzung dokumentieren und pinnen
 **Agent:** documenter
@@ -525,11 +528,14 @@ INDEX-Reihenfolge).
 **PR:** PR-5
 **Review-Findings:** —
 **Verification:** `python3 -m pytest tests/test_status_command.py -k "q2 or proactive" --basetemp=/var/tmp/pytest-agent-meta -q` → vor Step 2 rot (Q2-Pin fehlt), nach Step 2 grün (0 failed); `python3 -m pytest tests/test_status_command.py tests/test_commands_docs_consistency.py --basetemp=/var/tmp/pytest-agent-meta -q` → 0 failed
-- [ ] Step 1: **Test zuerst:** erwartet im Howto `--agent-status --format compact`, BARRIER/Batch-Abschluss-Bezug, keine Template-Änderung, keine implizierte Push-Fähigkeit; `snippets/orchestrator/status-table.md` und Orchestrator-Templates unverändert (Digest/Dateiliste). Lauf → rot.
-- [ ] Step 2: Q2-A-Abschnitt schreiben (Event-Kadenz ehrlich, Live-Probe ≠ Push, manueller Fallback wo read-only Shell fehlt).
-- [ ] Step 3: Tests grün; keine Template-/Snippet-Datei geändert; keine Provider-Namen im Code/Command.
-- [ ] Step 4: **Live-Verifikation:** `verified: … → …` notieren.
-- [ ] Step 5: Commit `docs: document Q2 proactive status usage (#1720)`.
+- [x] Step 1: **Test zuerst:** erwartet im Howto `--agent-status --format compact`, BARRIER/Batch-Abschluss-Bezug, keine Template-Änderung, keine implizierte Push-Fähigkeit; `snippets/orchestrator/status-table.md` und Orchestrator-Templates unverändert (Digest/Dateiliste). Lauf → rot.
+  Hinweis: Q2-Pins in `tests/test_status_command.py` ergänzt (Abschnitt, Kompakt-Aufruf, BARRIER/Batch-Abschluss, kein Push/Daemon/Timer/Poller, manueller Fallback, Digest/Dateiliste von Snippet und Orchestrator-Templates + Marker-Abwesenheit). Red-Lauf im Subagenten nicht ausführbar (kein Shell-Tool); Hashes via JS-SHA-256 über den exakten Dateiinhalt ermittelt.
+- [x] Step 2: Q2-A-Abschnitt schreiben (Event-Kadenz ehrlich, Live-Probe ≠ Push, manueller Fallback wo read-only Shell fehlt).
+  verified: `docs/howto/agent-status.md` Abschnitt „Proaktive Aktualisierung (Q2=A)“ mit bestehendem `snippets/orchestrator/status-table.md`-Vertrag (Batch-Abschluss/BARRIER), `python3 {{AGENT_META_REL_PATH}}scripts/sync.py --agent-status --format compact`, advisory `cadence`/`interval_seconds`, kein Daemon/Timer/Poller, kein Event-/Intervall-Push, manueller Fallback; keine Template-/Snippet-Änderung.
+- [x] Step 3: Tests grün; keine Template-/Snippet-Datei geändert; keine Provider-Namen im Code/Command.
+- [x] Step 4: **Live-Verifikation:** `verified: …` notieren.
+  verified: `python3 -m pytest tests/test_status_command.py -k "q2 or proactive" --basetemp=/var/tmp/pytest-agent-meta -q` → initial rot (1 failed, 2 passed: falscher Snippet-Digest-Pin), nach Korrektur der drei Digest-Pins → 3 passed, 37 deselected, rc=0. `git status --short` zeigt keine Änderung an `snippets/orchestrator/status-table.md` oder Orchestrator-Templates; Snippet-Verzeichnis unverändert 5 Dateien.
+- [x] Step 5: Commit `docs: document Q2 proactive status usage (#1720)`.
 
 ### Task task-17: INDEX howto 8→9 + `Stand` per `--fix` und Rebaseline-/PR-Gate Lauf 2
 **Agent:** orchestrator
@@ -544,11 +550,15 @@ INDEX-Reihenfolge).
 **PR:** PR-5
 **Review-Findings:** —
 **Verification:** `python3 scripts/doc-index-check.py --root . --index docs/INDEX.md` → Exit 0; `python3 scripts/rebaseline.py --dry-run` (ohne Doku-Pfade in `--expect`) → Exit 0 (keine Drift, keine `unexpected file`/`unexpected key`); `python3 scripts/sync.py --check` → Exit 0; `python3 -m pytest tests/test_status_command.py tests/test_commands_docs_consistency.py tests/test_ac01_render_identity.py tests/test_opencode_v2_surface.py tests/test_rebaseline_helper.py tests/test_template_line_duplication.py --basetemp=/var/tmp/pytest-agent-meta -q` → 0 failed
-- [ ] Step 1: **Prüfung zuerst:** `python3 scripts/doc-index-check.py --root . --index docs/INDEX.md --fix` (dry-run) listet genau Howto 8→9 + `Stand`; vor Step 2 rot (fehlende Howto-Zeile/Stand), keine Spec-/Design-/Plan-Duplikate/Zähler-Bumps. Lauf notieren.
-- [ ] Step 2: `--fix --write` ausführen; danach `python3 scripts/doc-index-check.py --root . --index docs/INDEX.md` → Exit 0; nur `docs/INDEX.md`-Howto-Zähler + `Stand` geändert.
-- [ ] Step 3: **Lauf 2 nach Doku/CHANGELOG:** `python3 scripts/rebaseline.py --dry-run` → Exit 0; `python3 scripts/sync.py --check` → Exit 0; 24-Key-Beleg aus Task 14 (Write-`--json`) referenzieren; Schema-Dateien nicht in AC-01.
-- [ ] Step 4: Ziel-Tests aus `Verification:` → 0 failed; **Live-Verifikation:** `verified: … → …` notieren.
-- [ ] Step 5: Commit `docs: index /status howto and verify post-docs baseline (#1720)`.
+- [x] Step 1: **Prüfung zuerst:** `python3 scripts/doc-index-check.py --root . --index docs/INDEX.md --fix` (dry-run) listet genau Howto 8→9 + `Stand`; vor Step 2 rot (fehlende Howto-Zeile/Stand), keine Spec-/Design-/Plan-Duplikate/Zähler-Bumps. Lauf notieren.
+  verified: Dry-run meldete genau `doc-index.stale-count docs/howto` (8→9) und `doc-index.stale-stand` (722/625→723/626 Dateien), 0 errors, 2 warnings, 2 fixes (dry-run), rc=0; keine Spec-/Design-/Plan-Meldung.
+- [x] Step 2: `--fix --write` ausführen; danach `python3 scripts/doc-index-check.py --root . --index docs/INDEX.md` → Exit 0; nur `docs/INDEX.md`-Howto-Zähler + `Stand` geändert.
+  verified: `--fix --write` → 2 fixes (written), rc=0; anschließender Check → 0 errors, 0 warnings, rc=0; `git diff --stat docs/INDEX.md` → 1 Datei, 2 Zeilen (Howto 8→9, Stand 722/625→723/626).
+- [x] Step 3: **Lauf 2 nach Doku/CHANGELOG:** `python3 scripts/rebaseline.py --dry-run` → Exit 0; `python3 scripts/sync.py --check` → Exit 0; 24-Key-Beleg aus Task 14 (Write-`--json`) referenzieren; Schema-Dateien nicht in AC-01.
+  verified: `python3 scripts/rebaseline.py --dry-run` → rc=0, `RESULT changed=0 files gate=ok verify=skipped idempotent=ok`, alle 6 Steps `gate=ok`, alle PRE-Status `ok`; `python3 scripts/sync.py --check` → rc=0, `0 action(s) | 497 unchanged | 68 skipped | 8 warning(s)` (keine Drift). 24-Key-Beleg aus Task 14 unverändert referenziert; `schemas/status-*.json` nicht in AC-01.
+- [x] Step 4: Ziel-Tests aus `Verification:` → 0 failed; **Live-Verifikation:** `verified: …` notieren.
+  verified: `python3 -m pytest tests/test_status_command.py tests/test_commands_docs_consistency.py tests/test_ac01_render_identity.py tests/test_opencode_v2_surface.py tests/test_rebaseline_helper.py tests/test_template_line_duplication.py --basetemp=/var/tmp/pytest-agent-meta -q` → 289 passed, rc=0. Zusatz: `tests/test_doc_index_freshness.py tests/test_doc_index_policy_doc.py` → 55 passed, rc=0.
+- [x] Step 5: Commit `docs: index /status howto and verify post-docs baseline (#1720)`.
 
 ## Tests
 
@@ -588,7 +598,7 @@ INDEX-Reihenfolge).
 | AC-STATUS-23 | task-4, task-8, task-9, task-10, task-11, task-12, task-13 | Grep-/AST-Guards Provider-Agnostik/Capability-Flags |
 | AC-STATUS-24 | task-4, task-8, task-9, task-11, task-12, task-13 | Guards gegen #1672-Aktionen/Daemon/Timer/Writes; keine neue Rolle |
 | AC-STATUS-25 | task-4, task-13, task-15, task-16 | Timer-/No-Loop-Test; Q2=A-Doku/Test (Renderer-Nutzung, keine Template-Änderung) |
-| AC-STATUS-26 | Header/Global Constraints | Execution Gate: Spec `Status: APPROVED` noch ausstehend; Q1–Q9 entschieden |
+| AC-STATUS-26 | Header/Global Constraints | Execution Gate erfüllt: Spec `Status: APPROVED (2026-12-30)`; Q1–Q9 entschieden |
 | AC-STATUS-27 | task-1, task-3, task-4, task-6, task-12 | `status_view`/`--agent-status` frei von Probe-Symbolen/-Flags/-Import/Netz/Subprocess; Artefakt byte-identisch |
 | AC-STATUS-28 | task-10, task-11, task-15 | Capability-Matrix, Dual-Use, Kontroll-/Nicht-Query-Tools (F9), M4, Hook-Key, fail-safe Variablen, Doku-Matrix |
 | AC-STATUS-29 | task-7, task-8 | `tests/test_status_probe_schema.py` (Schemas, Fixtures, FormatChecker/aware-UTC, Runtime-Parität; F2 Überlänge → `invalid`, keine Kürzung, `maxLength` = `PROBE_TEXT_LIMITS`) |
@@ -604,7 +614,7 @@ INDEX-Reihenfolge).
 - Jeder Task mappt auf genau eine Rolle (`developer`, `senior-developer`, `tester`, `documenter`, `orchestrator` für die INDEX-Pflege gemäß IC-6); jedes Akzeptanzkriterium ist als Test/Verifikationsbefehl observierbar; zehn Pflichtfelder vollständig in fester Reihenfolge, `Files:` vor `Interfaces:`.
 - Keine Platzhalter; keine parallelen Gruppen (alle `parallel_with` = `—`), daher keine Dateiüberlappung in einer Gruppe; gemeinsame Dateien (`status_view.py`, `status_probe.py`, `sync.py`, Testdateien, `docs/INDEX.md`) sind strikt sequenziell über `Depends on` geordnet.
 - `pipeline_stages.implement: 1` zeigt auf Task-Übersicht-Zeile 1 (`task-1`, `developer`); der frühere INDEX-Stage-(a)-Task ist entfernt, weil die Zeilen bereits auf `main` stehen.
-- Pre-Approval-Status ist ehrlich `Entwurf`/`entwurf` (kein `geplant`/`APPROVED`); bis zur Spec-Freigabe meldet `--validate-spec-plan` erwartungsgemäß `spec_plan_approval_marker`; Q1–Q9 sind entschieden, die Nutzer-Freigabe (`Status: APPROVED (YYYY-MM-DD)`) bleibt einzige Voraussetzung.
+- Historisch (Pre-Approval): Status war ehrlich `Entwurf`/`entwurf` (kein `geplant`/`APPROVED`); bis zur Spec-Freigabe meldete `--validate-spec-plan` erwartungsgemäß `spec_plan_approval_marker`; Q1–Q9 sind entschieden. Die Nutzer-Freigabe `Status: APPROVED (2026-12-30)` wurde am 2026-12-30 erteilt.
 
 ## Trace-Anker
 
