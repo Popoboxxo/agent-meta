@@ -26,7 +26,7 @@ done
 for d in docs/specs docs/plans docs/spikes; do
     [ -d "$d" ] || fail "$d not scaffolded via preset coupling"
 done
-grep -q 'classify → spec → approve → plan → execute' .claude/agents/orchestrator.md \
+grep -q 'classify → spec-draft (concept-specifier; XL concept-architect) → concept-reviewer report → user approval → plan (planner, nur gegen Status: APPROVED) → execute' .claude/agents/orchestrator.md \
     || fail "orchestrator phase chain missing via preset coupling"
 [ -f "docs/INDEX.md" ] || fail "file-index fallback missing (KE off)"
 
@@ -54,7 +54,7 @@ for rule in spec-plan-workflow brainstorming-gate writing-plans plan-ledger; do
 done
 [ ! -e "$neg_dir/docs/specs" ] \
     || { rm -rf "$neg_dir"; fail "docs/specs scaffolded without preset coupling"; }
-if grep -q 'classify → spec → approve → plan → execute' "$neg_dir/.claude/agents/orchestrator.md" 2>/dev/null; then
+if grep -q 'classify → spec-draft (concept-specifier; XL concept-architect) → concept-reviewer report → user approval → plan (planner, nur gegen Status: APPROVED) → execute' "$neg_dir/.claude/agents/orchestrator.md" 2>/dev/null; then
     rm -rf "$neg_dir"
     fail "orchestrator phase chain rendered without preset coupling"
 fi

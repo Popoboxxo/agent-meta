@@ -16,7 +16,7 @@
 | Task size | Concept agents | Developer tier |
 |:---------:|----------------|:--------------:|
 | S (≤2 files) | *(skipped — solution obvious)* | `junior-developer` |
-| M (3–8 files) | `concept-specifier` (+ review loop) | `developer` |
+| M (3–8 files) | `concept-specifier` + `concept-reviewer` | `developer` |
 | L (9–20 files) | `concept-specifier` + `concept-reviewer` | `senior-developer` |
 | XL (>20 files) | `concept-architect` + `concept-reviewer` | `principal-developer` |
 

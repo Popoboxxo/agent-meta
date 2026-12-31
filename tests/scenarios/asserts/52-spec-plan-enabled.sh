@@ -31,7 +31,7 @@ done
 
 # (c) effective spec-plan-enabled == true: orchestrator phase chain, the
 #     dod_flag-guarded pipeline approval stage and the use-orchestrator gate.
-grep -q 'classify → spec → approve → plan → execute' .claude/agents/orchestrator.md \
+grep -q 'classify → spec-draft (concept-specifier; XL concept-architect) → concept-reviewer report → user approval → plan (planner, nur gegen Status: APPROVED) → execute' .claude/agents/orchestrator.md \
     || fail "orchestrator phase chain missing while enabled"
 grep -q "Abnahme erforderlich vor Stage 'approve'" .claude/pipeline-details/concept-driven-dev.md \
     || fail "pipeline approval gate missing while enabled"

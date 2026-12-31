@@ -15,7 +15,7 @@
 | Single Feature | Pipeline `feature-lifecycle` (Quelle: `config/role-defaults.yaml`); Stages req/tests/verify/approve sind konditional, kein Review-Stage |
 | Plan vorhanden | planner→feature-lifecycle(plan_ref=<path>) |
 | Multi-Bug Fix | FANOUT(N, developer) → BARRIER → git |
-| Spec/Plan-Workflow (M/L/XL) | classify → spec-draft (Autor schreibt Entwurf) → concept-reviewer report → user approval (`Status: APPROVED`) → planner → execute |
+| Spec/Plan-Workflow (M/L/XL) | classify → spec-draft (Autor schreibt Entwurf) → Review-Report von concept-reviewer → user approval (Status: APPROVED) → Plan via planner → execute |
 | Mixed Tasks | PARALLEL_GROUP(dev, tester) → BARRIER → review → git |
 | Refactoring | explorer→dev→tester→review→git |
 | Analysis + Design | PARALLEL_GROUP(explorer, ideation) → BARRIER |

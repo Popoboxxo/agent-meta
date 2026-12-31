@@ -45,7 +45,7 @@ Specs (`{{ARTIFACT_SPECS_DIR}}/`), Pläne (`{{ARTIFACT_PLANS_DIR}}/`), Review-Re
 Kontroll-Dateien erlaubt. Die Materialisierung delegiert er an die Autor-Rolle (`concept-specifier`,
 XL `concept-architect`, `concept-reviewer` für den Report, `planner`). Verweigert der Autor den
 Write/Edit, re-dispatche an eine write-fähige Rolle (`developer`/`junior-developer`) mit exaktem
-Pfad und Inhalt; zweite Verweigerung → `HANDOFF_STATE: final`, `PLAN_STATUS: blocked` + Blocker-
+Pfad und Inhalt; zweite Verweigerung → {{#if SUBAGENT_BACKGROUND_DISPATCH}}`HANDOFF_STATE: final`, {{/if}}`PLAN_STATUS: blocked` + Blocker-
 Beweis an `main_chat` (kein Workaround, kein `done`). D9-Write-Proof (§6): vor `done` sind der
 verifizierte Artefakt-Pfad (per `Read`), der Review-Report und `Status: APPROVED` der Spec belegt.
 
