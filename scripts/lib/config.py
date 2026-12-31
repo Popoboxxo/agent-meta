@@ -3959,7 +3959,7 @@ def _validate_model_routing(
                 )
             elif (
                 pin in _KNOWN_TIERS or pin in _CLAUDE_ALIASES
-            ) and orch_ignore.get("tiers"):
+            ) and apply_orch and allowed is not None and "tiers" not in allowed:
                 error(
                     "orchestrator-model.ignored-source",
                     f"{provider}: the orchestrator pin {pin!r} selects an "

@@ -1164,19 +1164,17 @@ def _check_provider(
         if isinstance(tier_overrides, dict):
             for role, token in tier_overrides.items():
                 _collect_literal(role, token)
-        loader = globals().get("load_roles_config")
-        if callable(loader):
-            try:
-                roles_cfg = loader(_FRAMEWORK_ROOT)
-            except Exception:  # noqa: BLE001 - consistency stays fail-soft
-                roles_cfg = {}
-            roles_map = (
-                roles_cfg.get("roles") if isinstance(roles_cfg, dict) else None
-            )
-            if isinstance(roles_map, dict):
-                for role, entry in roles_map.items():
-                    if isinstance(entry, dict):
-                        _collect_literal(role, entry.get("model"))
+        try:
+            roles_cfg = load_roles_config(_FRAMEWORK_ROOT)
+        except Exception:  # noqa: BLE001 - consistency stays fail-soft
+            roles_cfg = {}
+        roles_map = (
+            roles_cfg.get("roles") if isinstance(roles_cfg, dict) else None
+        )
+        if isinstance(roles_map, dict):
+            for role, entry in roles_map.items():
+                if isinstance(entry, dict):
+                    _collect_literal(role, entry.get("model"))
         if literal_roles:
             add(
                 CHECK_SOURCE_ALLOWLIST_LITERAL_OVERRIDE,

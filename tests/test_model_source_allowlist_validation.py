@@ -363,7 +363,24 @@ def test_orchestrator_pin_with_allowlist(capsys):
         "orchestrator-model.ignored-source",
     )
 
+    # Explicit ignore-tiers keeps its pre-allowlist pin behavior: the tier pin
+    # still resolves and is not rejected as an ignored source while the free
+    # pool keeps the effective pool non-empty.
+    _expect_ok(
+        capsys,
+        _config(
+            {
+                "model": "powerful",
+                "ignore-tiers": True,
+            }
+        ),
+    )
+
     # Tier pin rejected only when the orchestrator view excludes tiers.
+    _expect_ok(
+        capsys,
+        _config({"model": "powerful", "allowed-sources": ["free"]}),
+    )
     _expect_ok(
         capsys,
         _config(
