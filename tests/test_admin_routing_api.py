@@ -1,12 +1,9 @@
 """Roadmap PR 5.4 / P27 — Block C (Tasks 13-15) tests.
 
-Task 13: read-only routing API (``GET /api/routing/model``,
-``GET /api/routing/preview?provider=<P>``) plus the fail-closed write guard on
-the existing ``PUT /api/config/project/section`` path for ``routing-overrides``
-(AC-R5). Decision 3 (21.11.): no ``routing_lint.py`` / ``RL-*`` codes — the
-guard composes ``lib.doctor_formats.validate_schema_subset`` (schema
-``additionalProperties: false``) with
-``lib.consistency.active_set_refs.check_keyword_overlap`` (IC-29).
+Task 13: routing API (``GET /api/routing/model``, ``GET``/``POST``
+``/api/routing/preview``) plus the fail-closed write check for
+``routing-overrides`` on both project writers: the resolver
+(``lib.routing_manifest``) and then the IC-29 keyword-overlap check.
 Task 14: static wiring/a11y assertions for the ``/project/routing`` Admin UI
 view (AC-R9).
 Task 15: eval generator data source (``routing.triggers``), collision report,
@@ -23,9 +20,13 @@ from pathlib import Path
 
 import pytest
 
+
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _ADMIN_SERVER_PATH = _PROJECT_ROOT / "scripts" / "admin-server.py"
 sys.path.insert(0, str(_PROJECT_ROOT / "scripts"))
+sys.path.insert(0, str(_PROJECT_ROOT))
+
+from tests.active_set_render import _prepare, default_config  # noqa: E402
 
 
 def _load_admin_server():
@@ -73,14 +74,14 @@ def test_routing_overrides_is_writable_section():
 
 
 def test_get_routes_registered_without_post_alias():
-    """Decision 4: use the existing PUT route; no POST alias for routing."""
+    """Writes use the existing PUT route; POST exists only for the draft preview."""
     routes = admin_server.AdminRequestHandler._GET_EXACT_ROUTES
     assert routes.get("/api/routing/model") == "_route_get_routing_model"
     assert routes.get("/api/routing/preview") == "_route_get_routing_preview"
     posts = admin_server.AdminRequestHandler._POST_EXACT_ROUTES
     assert "/api/config/project/section" not in posts
     assert "/api/routing/model" not in posts
-    assert "/api/routing/preview" not in posts
+    assert posts.get("/api/routing/preview") == "_route_post_routing_preview"
     put = admin_server.AdminRequestHandler._PUT_EXACT_ROUTES
     assert put.get("/api/config/project/section") == "_write_project_section"
 
@@ -106,9 +107,14 @@ def test_get_routing_model_reports_effective_fields_and_source(tmp_path: Path):
     # Effective top-level fields mirror the server-resolved override values.
     assert payload["format"] == "compact"
     assert payload["detail-file"] is True
-    assert payload["table-in-orchestrator"] == "auto"
+    assert "table-in-orchestrator" not in payload
     assert source["detail-file"] == "default"
-    assert source["table-in-orchestrator"] == "default"
+    assert payload["sources"]["developer.triggers"] == "override"
+    assert payload["violations"] == []
+    assert isinstance(payload["warnings"], list) and isinstance(payload["notes"], list)
+    assert isinstance(dev["direct_dispatch_available"], bool)
+    assert any(r["direct_dispatch_available"] for r in payload["roles"].values())
+    assert not all(r["direct_dispatch_available"] for r in payload["roles"].values())
 
 
 def test_get_routing_model_returns_effective_default_top_fields(tmp_path: Path):
@@ -119,8 +125,8 @@ def test_get_routing_model_returns_effective_default_top_fields(tmp_path: Path):
     payload = captured["payload"]
     assert payload["format"] == "auto"
     assert payload["detail-file"] is True
-    assert payload["table-in-orchestrator"] == "auto"
-    for field in ("format", "detail-file", "table-in-orchestrator"):
+    assert "table-in-orchestrator" not in payload
+    for field in ("format", "detail-file"):
         assert payload["source"][field] == "default"
     dev = payload["roles"]["developer"]
     assert isinstance(dev["addressability"], str) and dev["addressability"]
@@ -154,11 +160,11 @@ def test_preview_unknown_provider_is_fail_soft(tmp_path: Path):
 
 
 def test_put_routing_overrides_unknown_key_rejected_without_write(tmp_path: Path):
-    """Schema ``additionalProperties: false`` -> HTTP 400, project.yaml unchanged."""
+    """Unknown keys -> HTTP 400, project.yaml unchanged."""
     handler, _ = _make_handler(tmp_path)
     handler.config_manager.write("project", {"version": "1.2.3"})
     before = _project_file(tmp_path).read_bytes()
-    with pytest.raises(ValueError, match=r"unexpected property.*bogus"):
+    with pytest.raises(ValueError, match=r"routing\.field-not-allowed.*bogus"):
         _put_routing(handler, {"bogus": True})
     assert _project_file(tmp_path).read_bytes() == before
 
@@ -168,7 +174,7 @@ def test_put_routing_overrides_unknown_nested_key_rejected_without_write(tmp_pat
     handler, _ = _make_handler(tmp_path)
     handler.config_manager.write("project", {"version": "1.2.3"})
     before = _project_file(tmp_path).read_bytes()
-    with pytest.raises(ValueError, match=r"unexpected property.*typo"):
+    with pytest.raises(ValueError, match=r"routing\.field-not-allowed.*typo"):
         _put_routing(handler, {"roles": {"developer": {"typo": 1}}})
     assert _project_file(tmp_path).read_bytes() == before
 
@@ -201,6 +207,215 @@ def test_put_routing_overrides_valid_section_persists(tmp_path: Path):
     data = {"format": "compact", "roles": {"developer": {"priority": 2}}}
     _put_routing(handler, data)
     assert handler.config_manager.read("project")["routing-overrides"] == data
+
+
+# --------------------------------------------------------------------------- #
+# Intent routing 1a, Task 5 — draft preview and write check                   #
+# --------------------------------------------------------------------------- #
+
+def _post_preview(handler, captured, sections, provider="Claude") -> dict:
+    handler._read_body = lambda: {"provider": provider, "sections": sections}
+    handler._route_post_routing_preview()
+    return captured["payload"]
+
+
+def _write(writer, handler, data) -> None:
+    if writer == "section":
+        _put_routing(handler, data)
+    else:
+        handler._read_body = lambda: {"routing-overrides": data}
+        handler._route_put_config("project")
+
+
+def _do_put(handler, captured, writer, data) -> int:
+    """Send one PUT through ``do_PUT`` and return the HTTP status it produced."""
+    handler._check_token = lambda: None
+    handler._check_origin = lambda: None
+    if writer == "section":
+        handler.path = "/api/config/project/section"
+        handler._read_body = lambda: {"section": "routing-overrides", "data": data}
+    else:
+        handler.path = "/api/config/project"
+        handler._read_body = lambda: {"routing-overrides": data}
+    handler.do_PUT()
+    return captured["status"]
+
+
+def _tree(root: Path) -> dict:
+    return {str(p.relative_to(root)): p.read_bytes()
+            for p in sorted(root.rglob("*")) if p.is_file() and ".git" not in p.parts}
+
+
+def _role(**fields) -> dict:
+    return {"roles": {"developer": fields}}
+
+
+def test_preview_post_matches_block_after_save_and_sync(tmp_path: Path, monkeypatch):
+    """AC-29: draft preview == block in the generated orchestrator, incl. pipelines."""
+    config = default_config()
+    argv = _prepare(tmp_path, config, None)
+    (tmp_path / ".meta-config" / "project.yaml.local").write_text(
+        "dod-preset: full\n", encoding="utf-8")
+    handler, captured = _make_handler(tmp_path)
+    monkeypatch.setattr(admin_server.ServiceContext, "root", property(lambda _s: tmp_path))
+    monkeypatch.setattr(
+        admin_server.ServiceContext, "agent_meta_root", lambda _s: _PROJECT_ROOT)
+    routing = _role(triggers=["Feature zusammenschrauben"], priority=70)
+    pipelines = {"overrides": {"quick-fix": {"signal_keywords": ["Blitzreparatur"]}}}
+    before = _tree(tmp_path)
+
+    preview = _post_preview(handler, captured, {
+        "routing-overrides": routing, "quality-pipelines": pipelines})
+
+    assert _tree(tmp_path) == before
+    assert preview["violations"] == []
+    assert "Feature zusammenschrauben" in preview["block"]
+    assert "Blitzreparatur" in preview["block"]
+
+    _put_routing(handler, routing)
+    stored = handler.config_manager.read("project")
+    stored["quality-pipelines"] = pipelines
+    handler.config_manager.write("project", stored)
+    result = subprocess.run(argv, cwd=tmp_path, capture_output=True, text=True, timeout=900)
+    assert result.returncode == 0, result.stdout[-1500:] + result.stderr[-1500:]
+    generated = (tmp_path / ".claude" / "agents" / "orchestrator.md").read_text(encoding="utf-8")
+    assert preview["block"] in generated
+
+
+def test_preview_reflects_local_overlay(tmp_path: Path, monkeypatch):
+    """The overlay is part of what sync renders, so the preview must merge it."""
+    handler, captured = _make_handler(tmp_path)
+    handler.config_manager.write("project", default_config())
+    seen = []
+    import lib.config
+    real = lib.config.build_variables
+    monkeypatch.setattr(lib.config, "build_variables", lambda config, *a, **kw: (
+        seen.append(config.get("dod-preset")), real(config, *a, **kw))[1])
+    (tmp_path / ".meta-config" / "project.yaml.local").write_text(
+        "dod-preset: full\n", encoding="utf-8")
+    _post_preview(handler, captured, {})
+    assert seen == ["full"]
+
+
+def test_preview_with_rejected_overlay_reports_violation(tmp_path: Path):
+    handler, captured = _make_handler(tmp_path)
+    handler.config_manager.write("project", {})
+    (tmp_path / ".meta-config" / "project.yaml.local").write_text(
+        "hooks: {}\nrepo_containment: false\n", encoding="utf-8")
+    payload = _post_preview(handler, captured, {})
+    assert payload["block"] == "" and payload["violations"]
+
+
+def test_preview_with_violations_returns_empty_block_and_writes_nothing(tmp_path: Path):
+    handler, captured = _make_handler(tmp_path)
+    handler.config_manager.write("project", {})
+    before = _tree(tmp_path)
+    body = _post_preview(handler, captured, {"routing-overrides": {"roles": {"tseter": {}}}})
+    assert body["block"] == "" and body["violations"]
+    assert _tree(tmp_path) == before
+
+
+def test_preview_rejects_foreign_section_and_bad_pipelines(tmp_path: Path):
+    handler, captured = _make_handler(tmp_path)
+    handler.config_manager.write("project", {})
+    with pytest.raises(ValueError, match="hooks"):
+        _post_preview(handler, captured, {"hooks": {}})
+    with pytest.raises(ValueError, match="quality-pipelines"):
+        _post_preview(handler, captured, {"quality-pipelines": {"overrides": {"quick-fix": 1}}})
+
+
+def test_unquoted_format_off_in_preview_and_write(tmp_path: Path):
+    handler, captured = _make_handler(tmp_path)
+    _project_file(tmp_path).write_text(
+        "routing-overrides:\n  format: off\n", encoding="utf-8")
+    payload = _post_preview(handler, captured, {})
+    assert (payload["format"], payload["block"], payload["violations"]) == ("off", "", [])
+    _put_routing(handler, {"format": "off", "detail-file": False})
+    assert handler.config_manager.read("project")["routing-overrides"]["format"] == "off"
+
+
+@pytest.mark.parametrize("writer", ["section", "document"])
+@pytest.mark.parametrize("fields", [{"priority": 200}, {"examples": {"fr": ["Salut"]}},
+                                    {"priority": True}])
+def test_invalid_override_is_400_and_leaves_file_identical(tmp_path: Path, writer, fields):
+    """AC-31: each writer answers HTTP 400 through do_PUT and writes nothing."""
+    handler, captured = _make_handler(tmp_path)
+    handler.config_manager.write("project", {"version": "1.2.3"})
+    before = _project_file(tmp_path).read_bytes()
+    assert _do_put(handler, captured, writer, _role(**fields)) == 400
+    assert captured["payload"]["error"] == "bad_request"
+    assert "routing.invalid-entry" in captured["payload"]["detail"]
+    assert _project_file(tmp_path).read_bytes() == before
+
+
+@pytest.mark.parametrize("writer", ["section", "document"])
+def test_exact_overlap_is_still_rejected(tmp_path: Path, writer):
+    handler, captured = _make_handler(tmp_path)
+    handler.config_manager.write("project", {})
+    before = _project_file(tmp_path).read_bytes()
+    data = {"roles": {role: {"triggers": ["shared-routing-token"]}
+                      for role in ("developer", "tester")}}
+    with pytest.raises(ValueError, match="overlap"):
+        _write(writer, handler, data)
+    assert _project_file(tmp_path).read_bytes() == before
+    assert _do_put(handler, captured, writer, data) == 400
+    assert _project_file(tmp_path).read_bytes() == before
+
+
+def test_get_routing_model_sync_error_is_400(tmp_path: Path):
+    """A hand-edited invalid orchestrator mode is a client-side 400, not a 500."""
+    handler, captured = _make_handler(tmp_path)
+    handler.config_manager.write("project", {"orchestrator": {"mode": "bogus"}})
+    handler._route_get_routing_model()
+    assert captured["status"] == 400
+    assert captured["payload"]["error"] == "bad_request"
+
+
+def test_routing_write_with_sync_error_is_400_and_leaves_file_identical(tmp_path: Path):
+    handler, captured = _make_handler(tmp_path)
+    handler.config_manager.write("project", {"orchestrator": {"mode": "bogus"}})
+    before = _project_file(tmp_path).read_bytes()
+    assert _do_put(handler, captured, "section", _role(priority=5)) == 400
+    assert captured["payload"]["error"] == "bad_request"
+    assert _project_file(tmp_path).read_bytes() == before
+
+
+@pytest.mark.parametrize("draft", [[], 5])
+def test_preview_rejects_non_mapping_routing_overrides(tmp_path: Path, draft):
+    """A draft the save path would reject must not preview as 200."""
+    handler, captured = _make_handler(tmp_path)
+    handler.config_manager.write("project", {})
+    with pytest.raises(ValueError, match="routing-overrides"):
+        _post_preview(handler, captured, {"routing-overrides": draft})
+
+
+@pytest.mark.parametrize("writer", ["section", "document"])
+def test_old_grace_value_stays_saveable_until_it_changes(tmp_path: Path, writer):
+    handler, _ = _make_handler(tmp_path)
+    old = {"priority": 200}
+    handler.config_manager.write("project", {"routing-overrides": _role(**old)})
+    # Unrelated section, and an unrelated routing field.
+    handler._read_body = lambda: {"section": "speech-mode", "data": "short"}
+    handler._write_project_section()
+    _write(writer, handler, {**_role(**old), "detail-file": False})
+    before = _project_file(tmp_path).read_bytes()
+    with pytest.raises(ValueError, match=r"routing\.invalid-entry"):
+        _write(writer, handler, _role(priority=201))
+    assert _project_file(tmp_path).read_bytes() == before
+
+
+def test_true_is_not_mistaken_for_the_stored_one(tmp_path: Path):
+    handler, _ = _make_handler(tmp_path)
+    handler.config_manager.write("project", {"routing-overrides": _role(priority=1)})
+    with pytest.raises(ValueError, match=r"routing\.invalid-entry"):
+        _put_routing(handler, _role(priority=True))
+
+
+def test_stored_unknown_role_and_non_list_triggers_do_not_crash_a_save(tmp_path: Path):
+    handler, _ = _make_handler(tmp_path)
+    old = {"roles": {"developer": {"triggers": "oops"}, "tester": {"triggers": [1]}}}
+    handler.config_manager.write("project", {"routing-overrides": old})
+    _put_routing(handler, {**old, "detail-file": False})
 
 
 # --------------------------------------------------------------------------- #

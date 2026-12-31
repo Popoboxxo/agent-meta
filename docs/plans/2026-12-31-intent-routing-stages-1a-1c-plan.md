@@ -254,7 +254,7 @@ def test_get_active_agents_data_ignores_overrides(): ...                    # AC
 - [x] **Step 7:** In `_handle_validate` prüfen, ob der `SyncError` aus `build_variables` als Fehler mit Exit 1 ankommt; sonst als `Finding(Severity.ERROR, …)` aufnehmen. Keine zweite Prüflogik.
 - [x] **Step 8:** `python3 -m pytest tests/test_routing_lines_compact.py tests/test_routing_compact_default.py tests/test_project_role_active_set.py tests/test_active_role_call_sites.py tests/test_routing_tool_definitions.py tests/test_routing_priority.py tests/test_direct_dispatch_generated.py tests/test_model_range_render.py tests/test_active_set_consumers_identity.py tests/test_developer_tiers_gate.py` → PASS.
 - [x] **Step 9:** `python3 scripts/sync.py --check` → Ergebnis wie in Task 1 (kein Diff durch 1a).
-- [ ] **Step 10:** Commit-Vorschlag: `feat(routing): resolve routing overrides once per sync`
+- [x] **Step 10:** Commit-Vorschlag: `feat(routing): resolve routing overrides once per sync`
 
 ### Task 4: Schema angleichen und Altschlüssel ankündigen
 
@@ -284,7 +284,7 @@ def test_table_in_orchestrator_and_auto_sync_warn_as_ineffective(): ...
 - [x] **Step 3:** Schema ergänzen. In `_validate_config` Schema-Befunde unter `routing-overrides` und `provider-overrides.*.routing-overrides` überspringen: Für sie ist allein der Resolver zuständig.
 - [x] **Step 4:** `auto-sync-on-save` aus `.meta-config/project.yaml` entfernen. Die Kopie in `tests/fixtures/golden-config/project.yaml:354` nur anfassen, wenn ein Golden-Test sonst eine neue WARNING zeigt.
 - [x] **Step 5:** `python3 -m pytest tests/test_routing_manifest.py` und die Tests, die `schema-property-paths.json` lesen (per Suche nach dem Dateinamen) → PASS.
-- [ ] **Step 6:** Commit-Vorschlag: `feat(routing): align override schema and deprecate dead keys`
+- [x] **Step 6:** Commit-Vorschlag: `feat(routing): align override schema and deprecate dead keys`
 
 ### Task 5: Admin-API für Modell, Entwurfsvorschau und Schreibprüfung
 
@@ -301,7 +301,7 @@ def test_table_in_orchestrator_and_auto_sync_warn_as_ineffective(): ...
   - `POST /api/routing/preview` mit `{"provider": str, "sections": {"routing-overrides": …, "quality-pipelines": …}}` → `{"provider", "format", "block", "violations", "warnings"}`. Andere Schlüssel in `sections` ergeben HTTP 400.
   - `GET /api/routing/preview` bleibt und nutzt denselben Code mit leerem Entwurf.
 
-- [ ] **Step 1: Scheiternde Tests schreiben**
+- [x] **Step 1: Scheiternde Tests schreiben**
 
 ```python
 def test_preview_post_matches_block_after_save_and_sync(project): ...      # AC-29, incl. pipelines
@@ -316,11 +316,11 @@ def test_exact_overlap_is_still_rejected(): ...                                 
 def test_unrelated_section_save_works_with_existing_grace_value(project): ...
 ```
 
-- [ ] **Step 2:** `python3 -m pytest tests/test_admin_routing_api.py` → neue Tests FAIL.
-- [ ] **Step 3:** `RoutingService` auf den Resolver umstellen, eigene Merge-Logik löschen. Die Vorschau löst zuerst das Modell auf und gibt bei Verstößen ohne `build_variables` zurück, weil das dann wirft.
-- [ ] **Step 4:** `routing_write_errors` in Abschnitts- und Vollspeicher-Weg aufrufen, danach die heutige Überschneidungsprüfung. Geprüft wird nur, was neu ist: Ein schon gespeicherter Altwert darf das Speichern eines anderen Abschnitts nicht sperren.
-- [ ] **Step 5:** Bestandstests anpassen: Zeile 83 (`/api/routing/preview` jetzt auch POST), 109-123 und 251-273 (`table-in-orchestrator` entfällt).
-- [ ] **Step 6:** `python3 -m pytest tests/test_admin_routing_api.py tests/test_admin_server.py` → PASS.
+- [x] **Step 2:** `python3 -m pytest tests/test_admin_routing_api.py` → neue Tests FAIL.
+- [x] **Step 3:** `RoutingService` auf den Resolver umstellen, eigene Merge-Logik löschen. Die Vorschau löst zuerst das Modell auf und gibt bei Verstößen ohne `build_variables` zurück, weil das dann wirft.
+- [x] **Step 4:** `routing_write_errors` in Abschnitts- und Vollspeicher-Weg aufrufen, danach die heutige Überschneidungsprüfung. Geprüft wird nur, was neu ist: Ein schon gespeicherter Altwert darf das Speichern eines anderen Abschnitts nicht sperren.
+- [x] **Step 5:** Bestandstests anpassen: Zeile 83 (`/api/routing/preview` jetzt auch POST), 109-123 und 251-273 (`table-in-orchestrator` entfällt).
+- [x] **Step 6:** `python3 -m pytest tests/test_admin_routing_api.py tests/test_admin_server.py` → PASS.
 - [ ] **Step 7:** Commit-Vorschlag: `feat(admin): preview routing drafts and validate on every write`
 
 ### Task 6: Sync-Zustand abfragen und Detaildatei prüfbar machen
