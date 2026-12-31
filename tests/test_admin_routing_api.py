@@ -586,7 +586,7 @@ def test_ui_view_has_role_table_badges_reset_and_server_preview():
     assert "Default" in view and "Override" in view
     assert "Reset to default" in view
     assert 'api.get("/api/routing/model")' in view
-    assert "/api/routing/preview?provider=" in view
+    assert 'api.post("/api/routing/preview"' in view
     assert "saveProjectSection(\"routing-overrides\"" in view
 
 
@@ -604,12 +604,9 @@ def test_ui_routing_derives_effective_values_from_server_model():
     view = _routing_view()
     assert 'if (model.format === v)' in view
     assert 'detailCb.checked = !!model["detail-file"]' in view
-    assert 'if (model["table-in-orchestrator"] === v)' in view
-    assert 'if (info.addressability === v)' in view
-    assert 'if (info.size_class === v)' in view
+    assert "(roles[name] || {})[field]" in view
     for guessed in (
         'overrides.format || "auto"',
-        'overrides["table-in-orchestrator"] || "auto"',
         'overrides["detail-file"] !== false',
         'info.addressability || "keyword"',
         'info.size_class || "M"',
@@ -624,9 +621,24 @@ def test_ui_routing_derives_effective_values_from_server_model():
     # Reset/save semantics remain: reset deletes override keys, save persists.
     assert "delete overrides.format" in view
     assert 'delete overrides["detail-file"]' in view
-    assert 'delete overrides["table-in-orchestrator"]' in view
     assert "delete overrides.roles[name]" in view
     assert 'saveProjectSection("routing-overrides", overrides, status)' in view
+
+
+def test_ui_drops_removed_controls():
+    view = _routing_view()
+    assert "Table in orchestrator" not in view
+    assert "table-in-orchestrator" not in view
+    assert '"excluded"' not in view
+    assert "Auto-sync on save" not in HTML
+    assert 'v => admin["auto-sync-on-save"]' not in HTML
+
+
+def test_ui_priority_is_bounded_and_server_text_is_never_html():
+    view = _routing_view()
+    assert 'min: "1", max: "100"' in view
+    assert "innerHTML" not in view
+    assert "async function renderSyncHint(container)" in HTML
 
 
 # --------------------------------------------------------------------------- #

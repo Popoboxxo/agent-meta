@@ -2050,7 +2050,7 @@ def _sync_stage_per_provider(
             detail_rel = resolve_routing_detail_path(pc, provider)
             from .io import write_checked  # noqa: PLC0415 - tracked writer
 
-            if write_checked(project_root / detail_rel, detail_doc, log, "routing-detail",
+            if write_checked(project_root / detail_rel, detail_doc, log, detail_rel,
                              config=config, allow_secrets=allow_committed_secrets,
                              dry_run=args.dry_run):
                 log.action("WRITE", detail_rel, "routing-detail")

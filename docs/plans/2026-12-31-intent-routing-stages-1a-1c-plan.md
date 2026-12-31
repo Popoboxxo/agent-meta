@@ -351,7 +351,7 @@ def test_size_class_only_change_fails_check(tmp_path): ...   # no model_range ->
 - [x] **Step 3:** `check()` nutzt vorhandenes Lock und den vorhandenen Prozessstart, aber nicht `_record_run` (2534). Dafür den Prozessstart aus `_run` (2458) herauslösen, nicht kopieren. Zeitgrenze aus der Messung in Task 1 ableiten.
 - [x] **Step 4:** Detaildatei mit `write_checked(..., dry_run=...)` schreiben und `log.action`/`log.note_unchanged` melden, Muster `sync_pipeline_detail_files` (`pipelines.py:1449-1452`). Den falschen Kommentar in `sync_pipeline.py:2039-2040` berichtigen.
 - [x] **Step 5:** `python3 -m pytest tests/test_admin_routing_api.py tests/test_routing_detail_file.py tests/test_admin_server.py` → PASS.
-- [ ] **Step 6:** Commit-Vorschlag: `feat(admin): report sync state and check routing detail drift`
+- [x] **Step 6:** Commit-Vorschlag: `feat(admin): report sync state and check routing detail drift`
 
 ### Task 7: Routing-Ansicht der Admin-UI umbauen
 
@@ -365,12 +365,12 @@ def test_size_class_only_change_fails_check(tmp_path): ...   # no model_range ->
 - Consumes: Routen aus Task 5 und 6, `api.post`, `a11yField`.
 - Produces: `async function renderSyncHint(container)`, von Task 19 und 20 wiederverwendet.
 
-- [ ] **Step 1: Scheiternde Tests schreiben:** Die Ansicht enthält weder „Table in orchestrator“ noch „Auto-sync on save“ noch die Option `excluded`. Trigger leeren entfernt den Schlüssel aus dem Entwurf. `priority` hat `min=1`, `max=100`. „Direct dispatch“ ist ohne `direct_dispatch_available` deaktiviert und nennt den Grund. Die Vorschau sendet den ungespeicherten Entwurf.
-- [ ] **Step 2:** `python3 -m pytest tests/test_admin_routing_api.py tests/test_ui_batch_4_1593_1594.py` → neue Tests FAIL.
-- [ ] **Step 3:** Ansicht umsetzen. Verstöße und Warnungen stehen als Text neben dem Feld (`aria-describedby`, `role="alert"` nur beim Speichern). Veraltete oder unwirksame Schlüssel bekommen einen Knopf „Remove“. Jedes Feld hat „Reset“.
-- [ ] **Step 4:** `renderSyncHint` zeigt nach dem Speichern: `false` → „Sync required“ mit Knopf zur Sync-Ansicht; `null` → „State unknown“ mit Grund; `true` → nichts.
-- [ ] **Step 5:** `python3 -m pytest tests/test_admin_routing_api.py tests/test_ui_batch_4_1593_1594.py` → PASS.
-- [ ] **Step 6:** Commit-Vorschlag: `feat(admin-ui): preview routing drafts and show sync state`
+- [x] **Step 1: Scheiternde Tests schreiben:** Die Ansicht enthält weder „Table in orchestrator“ noch „Auto-sync on save“ noch die Option `excluded`. Trigger leeren entfernt den Schlüssel aus dem Entwurf. `priority` hat `min=1`, `max=100`. „Direct dispatch“ ist ohne `direct_dispatch_available` deaktiviert und nennt den Grund. Die Vorschau sendet den ungespeicherten Entwurf.
+- [x] **Step 2:** `python3 -m pytest tests/test_admin_routing_api.py tests/test_ui_batch_4_1593_1594.py` → neue Tests FAIL.
+- [x] **Step 3:** Ansicht umsetzen. Verstöße und Warnungen stehen als Text neben dem Feld (`aria-describedby`, `role="alert"` nur beim Speichern). Veraltete oder unwirksame Schlüssel bekommen einen Knopf „Remove“. Jedes Feld hat „Reset“.
+- [x] **Step 4:** `renderSyncHint` zeigt nach dem Speichern: `false` → „Sync required“ mit Knopf zur Sync-Ansicht; `null` → „State unknown“ mit Grund; `true` → nichts.
+- [x] **Step 5:** `python3 -m pytest tests/test_admin_routing_api.py tests/test_ui_batch_4_1593_1594.py` → PASS.
+- [x] **Step 6:** Commit-Vorschlag: `feat(admin-ui): preview routing drafts and show sync state`
 
 ### Task 8: Abnahmetests für 1a
 

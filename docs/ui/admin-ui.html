@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-XUd2xlknyItLLW03L2hZ8A8RHWi+Vi2fIP3V+uob6GI=' 'sha256-AVnipv0f3JUCzK5KKh8jjKCPpcV5oVxl7r85YMRupt4='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'self' http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-O7x6mFNdVN1lDOyq9C8fW1KBQ9NqGcRH3n26puemGJ4=' 'sha256-AVnipv0f3JUCzK5KKh8jjKCPpcV5oVxl7r85YMRupt4='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'self' http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>agent-meta Admin UI</title>
 <link rel="icon" type="image/png" href="/favicon.png">
 <style>
@@ -9717,17 +9717,49 @@ async function viewProjectCommit() {
   return wrap;
 }
 
+/* --------------------------- Sync state hint ----------------------------- */
+const SYNC_STATE_REASONS = {
+  not_generated: "no sync has run yet",
+  config_missing: "project.yaml is missing",
+  timeout: "the check timed out",
+  check_failed: "the check failed",
+};
+
+/** Fill ``container`` with the sync state: nothing when in sync. */
+async function renderSyncHint(container) {
+  const button = el("button", { type: "button", class: "btn",
+    onclick: () => router.navigate("/sync") }, ["Go to sync"]);
+  // The check holds the sync lock, so no sync may be started while it runs.
+  button.disabled = true;
+  container.replaceChildren(el("span", {}, ["Checking sync state… "]), button);
+  let message = "";
+  try {
+    const state = await api.get("/api/sync/state");
+    if (state.in_sync === false) message = "Sync required ";
+    else if (state.in_sync !== true) {
+      message = `State unknown: ${SYNC_STATE_REASONS[state.reason] || state.reason} `;
+    }
+  } catch (err) {
+    message = err.status === 409 ? "A sync is running; check again when it is done. "
+      : `State unknown: ${err.message} `;
+  } finally {
+    button.disabled = false;
+  }
+  if (message) container.replaceChildren(el("span", {}, [message]), button);
+  else container.replaceChildren();
+}
+
 /* --------------------------- Routing (PR 5.4 / P27) ----------------------- */
 /**
  * Routing overrides editor (Roadmap 5.4 / P27, AC-R9).
  *
  * The framework defaults stay read-only (submodule protection); this view
  * edits only `project.yaml → routing-overrides`. Effective values come from
- * the server model (`format`, `detail-file`, `table-in-orchestrator`,
- * `roles.*`) and default-vs-override state from the server's `source` map,
- * never guessed in JavaScript. The preview is rendered server-side by the
- * same pipeline sync.py uses — the browser only displays bytes, the bytes/4
- * token proxy and lint findings.
+ * the server model (`format`, `detail-file`, `roles.*`) and
+ * default-vs-override state from the server's `source` map, never guessed in
+ * JavaScript. The preview renders the unsaved draft server-side with the same
+ * pipeline sync.py uses — the browser only displays bytes, the bytes/4 token
+ * proxy and findings.
  */
 async function viewProjectRouting() {
   const wrap = el("div");
@@ -9758,6 +9790,16 @@ async function viewProjectRouting() {
   };
   const source = model.source || {};
   const roles = model.roles || {};
+  // ``undefined`` removes the field from the draft; no empty values are stored.
+  const setRole = (name, field, value) => {
+    if (value === undefined) {
+      if (overrides.roles && overrides.roles[name]) delete overrides.roles[name][field];
+      pruneRoleOverride(name);
+    } else {
+      if (!overrides.roles) overrides.roles = {};
+      overrides.roles[name] = { ...(overrides.roles[name] || {}), [field]: value };
+    }
+  };
   const sourceBadge = (key) => {
     const kind = source[key];
     const label = kind === "override" ? "Override"
@@ -9776,16 +9818,114 @@ async function viewProjectRouting() {
       const provider = providerSel.value;
       if (!provider) { previewOut.textContent = "(no provider selected)"; return; }
       try {
-        const r = await api.get(
-          `/api/routing/preview?provider=${encodeURIComponent(provider)}`);
-        previewOut.textContent = r.block || "(empty routing block)";
+        const r = await api.post("/api/routing/preview",
+          { provider, sections: { "routing-overrides": overrides } });
+        const violations = r.violations || [];
+        const warnings = r.warnings || [];
+        previewOut.textContent = violations.length
+          ? "(not rendered: fix the violations shown next to the fields)"
+          : r.block || "(empty routing block)";
         previewMeta.textContent =
-          `${r.bytes} bytes · ${r.tokens_est} tokens (${r.token_basis}) · format: ${r.format}`;
+          `${r.bytes} bytes · ${r.tokens_est} tokens (${r.token_basis}) · format: ${r.format}`
+          + ` · ${violations.length} violation(s), ${warnings.length} warning(s)`;
+        // The preview reports no notes; keep the saved ones while their key is drafted.
+        findings = [...violations, ...warnings, ...(model.notes || []).filter(note => {
+          const path = note.split(": ")[2] || "";
+          return !path.startsWith("routing-overrides.") || draftChain(path);
+        })];
+        paintFindings();
         lintOut.textContent = (r.lint || []).length
           ? (r.lint || []).map(f => `${f.severity} ${f.check}: ${f.message}`).join("\n")
           : "No lint findings.";
       } catch (err) { previewOut.textContent = `Preview failed: ${err.message}`; }
     }, 400);
+  };
+
+  // ── Findings: server text, shown next to the field its path names ──────
+  // Message format: "<code>: <source>: <path>: <text>".
+  const AUTO_SYNC = "admin-ui.auto-sync-on-save";
+  let findings = [...(model.violations || []), ...(model.warnings || []), ...(model.notes || [])];
+  const boxes = new Map();
+  const general = el("div", { id: "routing-general-finding", class: "field-help" });
+  const findingBox = (path, id, control) => {
+    const box = el("div", { id: `${id}-finding`, class: "field-help" });
+    boxes.set(path, box);
+    if (control) {
+      control.setAttribute("aria-describedby",
+        [control.getAttribute("aria-describedby"), `${id}-finding`].filter(Boolean).join(" "));
+    }
+    return box;
+  };
+  // [parent, key] pairs down to a drafted routing-overrides path, else null.
+  const draftChain = (path) => {
+    const [top, ...keys] = path.split(".");
+    if (top !== "routing-overrides" || !keys.length) return null;
+    const chain = [];
+    let node = overrides;
+    for (const key of keys) {
+      if (!node || typeof node !== "object" || !(key in node)) return null;
+      chain.push([node, key]);
+      node = node[key];
+    }
+    return chain;
+  };
+  const removeDraftKey = (path) => {
+    const chain = draftChain(path);
+    if (!chain) return;
+    let [parent, key] = chain.pop();
+    delete parent[key];
+    while (chain.length) {
+      [parent, key] = chain.pop();
+      if (Object.keys(parent[key]).length) break;
+      delete parent[key];
+    }
+    renderTable();
+    syncGlobalFields();
+    paintFindings();
+    schedulePreview();
+  };
+  // This key lives outside the draft, so removing it saves project.admin-ui.
+  const removeAutoSync = async () => {
+    try {
+      const admin = { ...((await loadProject())["admin-ui"] || {}) };
+      delete admin["auto-sync-on-save"];
+      await saveProjectSection("admin-ui", admin, status);
+    } catch { return; /* already toasted */ }
+    await reload();
+    showSyncHint();
+  };
+  const paintFindings = (alerting) => {
+    for (const box of [general, ...boxes.values()]) {
+      box.replaceChildren();
+      box.removeAttribute("role");
+    }
+    for (const message of findings) {
+      const path = message.split(": ")[2] || "";
+      const box = boxes.get(path) || general;
+      if (alerting) box.setAttribute("role", "alert");
+      const line = el("div", {}, [message]);
+      if (path === AUTO_SYNC || draftChain(path)) {
+        line.appendChild(el("button", { type: "button", class: "btn btn-ghost",
+          "aria-label": `Remove ${path}`,
+          onclick: () => path === AUTO_SYNC ? removeAutoSync() : removeDraftKey(path),
+        }, ["Remove"]));
+      }
+      box.appendChild(line);
+    }
+  };
+  const hintBox = el("div", { id: "routing-sync-hint", role: "status", "aria-live": "polite" });
+  // Chained: two overlapping checks would answer each other with HTTP 409.
+  let hintRun = Promise.resolve();
+  const showSyncHint = () => { hintRun = hintRun.then(() => renderSyncHint(hintBox)); };
+  const reload = async () => {
+    try { model = await api.get("/api/routing/model"); }
+    catch (err) { status.textContent = `Reload failed: ${err.message}`; return; }
+    Object.assign(source, model.source || {});
+    Object.assign(roles, model.roles || {});
+    findings = [...(model.violations || []), ...(model.warnings || []), ...(model.notes || [])];
+    renderTable();
+    paintFindings();
+    schedulePreview();
   };
 
   const fmtSel = el("select", { id: "routing-format", class: "select" });
@@ -9805,6 +9945,13 @@ async function viewProjectRouting() {
     control: fmtSel,
   });
   fmtField.appendChild(sourceBadge("format"));
+  fmtField.appendChild(el("button", { type: "button", class: "btn btn-ghost",
+    "aria-label": "Reset Format", onclick: () => {
+      delete overrides.format;
+      fmtSel.value = "auto";
+      schedulePreview();
+    } }, ["Reset"]));
+  fmtField.appendChild(findingBox("routing-overrides.format", "routing-format", fmtSel));
   head.appendChild(fmtField);
 
   const detailCb = el("input", { id: "routing-detail-file", type: "checkbox" });
@@ -9820,26 +9967,20 @@ async function viewProjectRouting() {
     control: detailCb,
   });
   detailField.appendChild(sourceBadge("detail-file"));
+  detailField.appendChild(el("button", { type: "button", class: "btn btn-ghost",
+    "aria-label": "Reset Lazy detail file", onclick: () => {
+      delete overrides["detail-file"];
+      detailCb.checked = true;
+      schedulePreview();
+    } }, ["Reset"]));
+  detailField.appendChild(findingBox("routing-overrides.detail-file", "routing-detail-file", detailCb));
   head.appendChild(detailField);
-
-  const tableSel = el("select", { id: "routing-table", class: "select" });
-  for (const v of ["auto", "always", "never"]) {
-    const o = el("option", { value: v }, [v]);
-    if (model["table-in-orchestrator"] === v) o.setAttribute("selected", "");
-    tableSel.appendChild(o);
-  }
-  tableSel.addEventListener("change", () => {
-    if (tableSel.value === "auto") delete overrides["table-in-orchestrator"];
-    else overrides["table-in-orchestrator"] = tableSel.value;
-    schedulePreview();
-  });
-  const tableField = a11yField({
-    id: "routing-table", label: "Table in orchestrator",
-    help: "auto suppresses the agent table when the harness already carries the roster.",
-    control: tableSel,
-  });
-  tableField.appendChild(sourceBadge("table-in-orchestrator"));
-  head.appendChild(tableField);
+  // A removed format / detail-file key falls back to the framework default.
+  const syncGlobalFields = () => {
+    if (!("format" in overrides)) fmtSel.value = "auto";
+    if (!("detail-file" in overrides)) detailCb.checked = true;
+  };
+  head.appendChild(general);
   head.appendChild(el("div", { class: "muted", style: "font-size:11px;" },
     ["Token counts are a bytes/4 proxy, not a real tokenizer."]));
   wrap.appendChild(head);
@@ -9860,85 +10001,148 @@ async function viewProjectRouting() {
   table.appendChild(tbody);
   left.appendChild(table);
 
+  // The draft value wins; an override that was removed from the draft leaves the
+  // framework default unknown (undefined) until the next save.
+  const shown = (name, field) => {
+    const own = ((overrides.roles || {})[name] || {})[field];
+    if (own !== undefined) return own;
+    return source[`roles.${name}.${field}`] === "override"
+      ? undefined : (roles[name] || {})[field];
+  };
+  const fillSelect = (sel, values, current) => {
+    if (!values.includes(current)) {
+      sel.appendChild(el("option", { value: "", selected: true, disabled: true }, ["framework default"]));
+    }
+    for (const v of values) {
+      const o = el("option", { value: v }, [v]);
+      if (current === v) o.setAttribute("selected", "");
+      sel.appendChild(o);
+    }
+  };
+  // Mirrors the server's trigger rules so the editor cannot store a rejected value.
+  const triggerProblem = (values, before) => {
+    const added = values.filter(t => !before.includes(t));
+    if (added.length && values.length > 12) return "At most 12 triggers per role.";
+    const bad = added.find(t => [...t].length < 2 || [...t].length > 60
+      || /[|`<>{};]|[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(t));
+    return bad === undefined ? ""
+      : `Not added: a trigger has 2-60 characters and no forbidden character (| \` < > { } ;).`;
+  };
+  // Every role field gets a badge, a reset button and a slot for its findings.
+  const decorate = (field, control, name, key, label) => {
+    const id = `routing-${name}-${key}`;
+    control.setAttribute("id", id);
+    field.appendChild(sourceBadge(`roles.${name}.${key}`));
+    field.appendChild(el("button", { type: "button", class: "btn btn-ghost",
+      "aria-label": `Reset ${label} — ${name}`, onclick: () => {
+        setRole(name, key, undefined);
+        renderTable();
+        paintFindings();
+        schedulePreview();
+        const again = document.getElementById(id);
+        if (again) again.focus();
+      } }, ["Reset"]));
+    field.appendChild(findingBox(`routing-overrides.roles.${name}.${key}`, id, control));
+    return el("td", {}, [field]);
+  };
+  const cell = (name, key, label, control) => {
+    control.setAttribute("id", `routing-${name}-${key}`);
+    let help = null;
+    if (name === "orchestrator" && key !== "size_class") {
+      control.disabled = true;
+      help = "The orchestrator is never a dispatch target; only its size class applies.";
+    } else if (key === "direct_dispatch" && !roles[name].direct_dispatch_available) {
+      control.disabled = true;
+      help = "Not available: the framework defines no operation and condition text for this role.";
+    }
+    const field = a11yField({
+      id: `routing-${name}-${key}`, label: `${label} — ${name}`, help, control });
+    return decorate(field, control, name, key, label);
+  };
+
   const renderTable = () => {
-    tbody.innerHTML = "";
+    tbody.replaceChildren();
     for (const name of Object.keys(roles).sort()) {
       const info = roles[name];
       const row = el("tr");
-      row.appendChild(el("td", {}, [name]));
+      row.appendChild(el("td", {}, [name, findingBox(`routing-overrides.roles.${name}`, `routing-${name}`)]));
       row.appendChild(el("td", {}, [sourceBadge(`roles.${name}.triggers`)]));
       row.appendChild(el("td", {}, [(info.intents || []).join(", ") || "—"]));
 
-      const trigCell = el("td");
-      trigCell.appendChild(tagEditorField(
-        `Triggers — ${name}`, info.triggers || [], (values) => {
-          if (!overrides.roles) overrides.roles = {};
-          overrides.roles[name] = { ...(overrides.roles[name] || {}), triggers: values };
+      let keywordOption = null;
+      const syncKeywordOption = () => {
+        const triggers = shown(name, "triggers");
+        if (keywordOption) {
+          keywordOption.disabled = Array.isArray(triggers) && !triggers.length
+            && !Object.values(info.examples || {}).flat().length;
+        }
+      };
+      const current = shown(name, "triggers");
+      const trigField = tagEditorField(
+        `Triggers — ${name}`, current || [], (values) => {
+          const problem = triggerProblem(values, shown(name, "triggers") || []);
+          if (problem) {
+            renderTable();
+            paintFindings();
+            boxes.get(`routing-overrides.roles.${name}.triggers`).textContent = problem;
+            return;
+          }
+          setRole(name, "triggers", values.length ? values : undefined);
+          if (!values.length) { renderTable(); paintFindings(); }
+          syncKeywordOption();
           schedulePreview();
-        }, "Keyword triggers; leaving this at the framework default keeps the badge on Default."));
-      row.appendChild(trigCell);
+        }, current === undefined ? "Framework default applies (shown after save)." : "Keyword triggers.");
+      const tags = trigField.children[1];
+      tags.setAttribute("role", "group");
+      tags.setAttribute("aria-label", `Triggers — ${name}`);
+      if (name === "orchestrator") tags.setAttribute("inert", "");
+      row.appendChild(decorate(trigField, tags, name, "triggers", "Triggers"));
 
       const addrSel = el("select", { class: "select", "aria-label": `Addressability — ${name}` });
-      for (const v of ["keyword", "name_only", "excluded"]) {
-        const o = el("option", { value: v }, [v]);
-        if (info.addressability === v) o.setAttribute("selected", "");
-        addrSel.appendChild(o);
-      }
+      fillSelect(addrSel, ["keyword", "name_only"], shown(name, "addressability"));
+      keywordOption = Array.from(addrSel.children).find(o => o.getAttribute("value") === "keyword");
+      syncKeywordOption();
       addrSel.addEventListener("change", () => {
-        if (!overrides.roles) overrides.roles = {};
-        overrides.roles[name] = { ...(overrides.roles[name] || {}), addressability: addrSel.value };
+        setRole(name, "addressability", addrSel.value);
         schedulePreview();
       });
-      const addrCell = el("td");
-      addrCell.appendChild(addrSel);
-      addrCell.appendChild(sourceBadge(`roles.${name}.addressability`));
-      row.appendChild(addrCell);
+      row.appendChild(cell(name, "addressability", "Addressability", addrSel));
 
       const sizeSel = el("select", { class: "select", "aria-label": `Size class — ${name}` });
-      for (const v of ["S", "M", "L", "XL"]) {
-        const o = el("option", { value: v }, [v]);
-        if (info.size_class === v) o.setAttribute("selected", "");
-        sizeSel.appendChild(o);
-      }
+      fillSelect(sizeSel, ["S", "M", "L", "XL"], shown(name, "size_class"));
       sizeSel.addEventListener("change", () => {
-        if (!overrides.roles) overrides.roles = {};
-        overrides.roles[name] = { ...(overrides.roles[name] || {}), size_class: sizeSel.value };
+        setRole(name, "size_class", sizeSel.value);
         schedulePreview();
       });
-      const sizeCell = el("td");
-      sizeCell.appendChild(sizeSel);
-      sizeCell.appendChild(sourceBadge(`roles.${name}.size_class`));
-      row.appendChild(sizeCell);
+      row.appendChild(cell(name, "size_class", "Size class", sizeSel));
 
+      const priority = shown(name, "priority");
       const prio = el("input", { type: "number", class: "input", style: "width:70px;",
-        "aria-label": `Priority — ${name}`,
-        value: info.priority === null || info.priority === undefined ? "" : String(info.priority) });
+        min: "1", max: "100", step: "1", "aria-label": `Priority — ${name}`,
+        value: priority === null || priority === undefined ? "" : String(priority) });
       prio.addEventListener("change", () => {
-        if (!overrides.roles) overrides.roles = {};
-        if (prio.value === "") {
-          delete (overrides.roles[name] || {}).priority;
-          pruneRoleOverride(name);
-        } else {
-          overrides.roles[name] = { ...(overrides.roles[name] || {}), priority: Number(prio.value) };
+        const value = Number(prio.value);
+        const box = boxes.get(`routing-overrides.roles.${name}.priority`);
+        if (prio.value !== "" && !(Number.isInteger(value) && value >= 1 && value <= 100)) {
+          prio.value = String(shown(name, "priority") ?? "");
+          box.textContent = "Not applied: priority is a whole number 1-100.";
+          return;
         }
+        box.textContent = "";
+        setRole(name, "priority", prio.value === "" ? undefined : value);
         schedulePreview();
       });
-      const prioCell = el("td");
-      prioCell.appendChild(prio);
-      prioCell.appendChild(sourceBadge(`roles.${name}.priority`));
-      row.appendChild(prioCell);
+      row.appendChild(cell(name, "priority", "Priority", prio));
 
+      const dispatch = shown(name, "direct_dispatch");
       const ddCb = el("input", { type: "checkbox", "aria-label": `Direct dispatch — ${name}` });
-      ddCb.checked = !!info.direct_dispatch;
+      ddCb.checked = !!dispatch;
+      ddCb.indeterminate = dispatch === undefined;
       ddCb.addEventListener("change", () => {
-        if (!overrides.roles) overrides.roles = {};
-        overrides.roles[name] = { ...(overrides.roles[name] || {}), direct_dispatch: ddCb.checked };
+        setRole(name, "direct_dispatch", ddCb.checked);
         schedulePreview();
       });
-      const ddCell = el("td");
-      ddCell.appendChild(ddCb);
-      ddCell.appendChild(sourceBadge(`roles.${name}.direct_dispatch`));
-      row.appendChild(ddCell);
+      row.appendChild(cell(name, "direct_dispatch", "Direct dispatch", ddCb));
 
       row.appendChild(el("td", {}, [
         el("button", { class: "btn btn-ghost", title: "Reset to default", "aria-label": `Reset ${name} to default`, onclick: () => {
@@ -9948,6 +10152,7 @@ async function viewProjectRouting() {
           }
           status.textContent = `Reset ${name} to default.`;
           renderTable();
+          paintFindings();
           schedulePreview();
         } }, ["Reset to default"]),
       ]));
@@ -9957,10 +10162,20 @@ async function viewProjectRouting() {
   renderTable();
   left.appendChild(el("div", { class: "btn-row" }, [
     el("button", { class: "btn btn-primary", onclick: async () => {
+      clearTimeout(previewTimer);
       try { await saveProjectSection("routing-overrides", overrides, status); }
-      catch { /* toast + inline status are surfaced by saveProjectSection */ }
+      catch (err) {
+        // saveProjectSection already toasts; put each finding next to its field.
+        findings = String(err.message).replace(/^invalid 'routing-overrides': /, "")
+          .split(/; (?=routing\.[a-z-]+: )/);
+        paintFindings(true);
+        return;
+      }
+      await reload();
+      showSyncHint();
     } }, ["Save"]),
   ]));
+  left.appendChild(hintBox);
   grid.appendChild(left);
 
   const right = el("div");
@@ -9987,7 +10202,9 @@ async function viewProjectRouting() {
   right.appendChild(lintOut);
   grid.appendChild(right);
   wrap.appendChild(grid);
+  paintFindings();
   if (availableProviders.length) schedulePreview();
+  showSyncHint();
   return wrap;
 }
 
@@ -10547,7 +10764,6 @@ async function viewProjectVizAdmin() {
   portInp.addEventListener("input", () => { admin.port = portInp.value === "" ? null : Number(portInp.value); });
   portField.appendChild(portInp);
   adminPanel.appendChild(portField);
-  adminPanel.appendChild(checkboxField("Auto-sync on save", admin["auto-sync-on-save"], v => admin["auto-sync-on-save"] = v));
   adminPanel.appendChild(checkboxField("Watch config", admin["watch-config"], v => admin["watch-config"] = v));
   wrap.appendChild(adminPanel);
 
