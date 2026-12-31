@@ -866,3 +866,26 @@ the `se-*` templates are inactive here, so they have no golden. The frozen
 meta tokens, the `model:` pins, the other 51 goldens, `_GOLDEN_ROLE_COUNT`
 (58) and the normalization table are unchanged. `_GOLDEN_CORPUS_SHA256` and
 the AC-T4 digest follow.
+
+## Diff manifest — Intent routing stage 1b: routing text and first example (2026-12-31)
+
+**Reason:** intent routing stage 1b (`docs/plans/2026-12-31-intent-routing-stages-1a-1c-plan.md`,
+Task 12/13) — the orchestrator explains the routing lines and states one match
+order in §3. `orchestrator` 8.26.0 -> 8.27.0 (version and `generated-from` pins).
+Changed text in the slimming golden `orchestrator.md`: the §3 intro (flags
+`req`/`rec`/`orch-only`/`name-only`/`prio:<N>` explained, default 50, higher
+wins; no `route_intent`-Routing-Regeln paragraph), the match order in §3 (pipeline
+signal, role hit with `not_for`, priority, tie -> `effort-estimator` between
+developer tiers, otherwise one question), the routing-policy pointer
+(`match order in §3`), the `effort-estimator` tie-breaker pointer (`§3, step 4`),
+and the three routing-line examples that keep only their first example
+(`developer`, `junior-developer`, `senior-developer`). Everything else is
+unchanged: the frozen meta tokens, the `model:` pin, the other 57 goldens,
+`_GOLDEN_ROLE_COUNT` (58) and the normalization table. `compact-golden/orchestrator.md`
+took the identical change, the topology orchestrator goldens (`declared-primary`,
+`declared-subagent`, `derived-primary.opencode`, and the `unset-derived-subagent.*`
+set, re-pinned to the current render) and `developer-tiers/orchestrator-section4-tiers-on.md`
+(routing-policy block) follow. The rebaseline gate measured the change as
+`ac01` (10 keys), `standalone` (1 file), `sync` (`orchestrator` hash entries) and
+the AC-T4 digest of this tree (`_FIXTURE_TREES`) re-pinned with the same reason.
+`_GOLDEN_CORPUS_SHA256` follows the README row.

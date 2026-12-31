@@ -195,6 +195,10 @@ _ALLOWED_KEYS = frozenset({
 #:   delegation to the §7 step-4 partial line and the refused-commit note to
 #:   the direct-dispatch partial; the v1 render moves with the pin; the
 #:   v2-strip-map independence guard stays green (no map leakage).
+#: - 8.27.0: intent routing stage 1b (routing text, §3 match order, first
+#:   examples only); the v1 render moves with the template, the v2-strip-map
+#:   independence guard stays green (the v1 strip fields are identical with and
+#:   without the v2 map).
 #: - 8.25.0: #1767 native ask-user default generalizes the §11 question guide
 #:   to every user question (Rule `ask-user-default`, canonical limits,
 #:   one-shot fallback); the v1 render moves with the pin; the v2-strip-map
@@ -210,7 +214,7 @@ _ALLOWED_KEYS = frozenset({
 #: `test_ac1464_6_v1_render_is_independent_of_the_v2_strip_map` — that test is
 #: the AC-6/R3 guard, so a red digest here is not evidence of a leak.
 _V1_ORCHESTRATOR_SHA256 = (
-    "b0f81d57c0c98436400b1212be47423ec007f5bf6bbfbb5ddc2c6d268f3658d4"
+    "da84c5a66a4253a6bbd28a28f4f2ca2c54960263620198a7cd5b40be9c7aa484"
 )
 
 
@@ -368,7 +372,7 @@ def test_ac1464_5_prompt_mode_appears_exactly_where_the_template_has_it(tmp_path
 
 
 def test_ac1464_6_v1_render_is_byte_frozen(tmp_path):
-    """AC-6: the v1 render is pinned for the CURRENT template state (8.24.0).
+    """AC-6: the v1 render is pinned for the CURRENT template state (8.27.0).
 
     Read the failure message as two questions, in this order:
 

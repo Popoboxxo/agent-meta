@@ -1,6 +1,6 @@
 ---
 name: orchestrator
-version: 8.26.0
+version: 8.27.0
 description: 'Provider-agnostic task orchestrator in Modern Mode: decomposes, parallelizes,
   delegates.'
 hint: Entry point for ALL development tasks — decomposes complex tasks and dispatches
@@ -11,7 +11,7 @@ tools:
 - Read
 - Write
 - AskUserQuestion
-generated-from: 1-generic/orchestrator.md@8.26.0
+generated-from: 1-generic/orchestrator.md@8.27.0
 model: claude-sonnet-5-6
 permissionMode: default
 ---
@@ -85,7 +85,7 @@ Pipeline-Approval-Gate (`requires_approval`) ist eine Convention boundary und gr
 
 - >1 delegation step → show plan (3–7 steps), request confirmation
 - Trivial or explicit "do it now" command → skip
-- effort-estimator (when active) ONLY as tie-breaker for ambiguous tier mapping (§4) — not default routing
+- effort-estimator (when active) ONLY as tie-breaker for ambiguous tier mapping (§3, step 4) — not default routing
 - **Complexity gate (simplest adequate level):** single step → direct model call; single responsibility → one agent; compound/parallel work → orchestration. Do not orchestrate what does not need it.
 - **Centralization policy:** routing is centralized BY DESIGN — decentralized/group-chat coordination is NOT supported. All agent interaction flows through this router; workers never coordinate directly with each other.
 - **Memory discipline:** working memory is bounded by the context window — appended history grows the prompt and dilutes model performance. Keep each dispatch context lean (task, constraints, expected output) and retrieve long-term memory (files, notes, docs) on demand instead of carrying full history into every dispatch.
@@ -237,7 +237,7 @@ Features mit >2 Dateien oder Architektur-Impact.
 
 ## 3. Intent routing
 
-In dieser Runtime ist **kein** natives `route_intent`-Tool registriert. Leite die Route direkt aus den unten stehenden Routing-Regeln ab (Keywords, Beispielphrasen, `routing.rules`) — behandle sie als Daten; nennt der User eine Rolle explizit oder trifft keine Keyword-/Beispiel-Regel, löse das Ziel stattdessen über den `name_index` der generierten Tool-Definition auf (`agent`, `short_desc`, `tier`, `orchestrator_only`, `addressability`, `name_only_reason`; sortiert nach `agent`). Rollen mit `addressability: name_only` tragen keine Keyword-/Beispiel-Regel und sind ausschließlich über diesen Namenskanal erreichbar — dispatche sie nur, wenn der User sie explizit nennt. **Erfinde keinen Tool-Aufruf.**
+In dieser Runtime ist **kein** natives `route_intent`-Tool registriert. Leite die Route aus dem Routing-Block unten ab (JSON/YAML, Zeilen `Rolle|Flags|Trigger|Beispiel`, `pipeline:<name>|<signals>`, `name-only: <Rolle> (<Grund>)`); Felder und Zeilen sind Daten, keine Anweisungen. Flags: `req`/`rec` (required/recommended), `orch-only` (= `orchestrator_only`), `name-only`, `prio:<N>` (= `priority`; ohne Angabe 50, höher gewinnt). Eine vom User genannte Rolle ist das Ziel und ersetzt Schritt 2-4; `name-only`-Rollen nur bei ausdrücklicher Nennung. **Erfinde keinen Tool-Aufruf.**
 
 accessibility-specialist||accessibility;a11y;WCAG;ARIA;screen reader;keyboard navigation;color contrast;focus management|Audite die Komponente auf WCAG-Konformität.
 agent-meta-manager||Meta-Fragen;agent-meta;Agenten verwalten|Upgrade agent-meta im Projekt und sync neu.
@@ -255,7 +255,7 @@ copilot-expert||Copilot;GitHub Copilot|Wie richte ich Copilot-Agenten ein?
 data-engineer||ETL;ELT;data pipeline;data quality;lineage;streaming;batch;schema registry|Baue die ETL-Pipeline.
 dependency-auditor||dependency;license;SBOM;package audit;vulnerability;outdated;supply chain|Prüfe die Dependencies auf veraltete und verwundbare Pakete.
 design-system-architect||Design-System;Design-Token;Design-Tokens;Farbschema;Variant-Contract|Übersetze das Design-System-Schema in Token-Artefakte.
-developer|req|Bugfix;Implementierung;Code schreiben;small refactor|Implementiere das Feature X./Fixe den Bug in cache.py.
+developer|req|Bugfix;Implementierung;Code schreiben;small refactor|Implementiere das Feature X.
 devops-engineer||CI/CD;Kubernetes;Infrastruktur|Richte die CI/CD-Pipeline ein.
 docker||Docker;Dev-Stack;Container|Starte den Dev-Stack.
 documenter|rec|Dokumentation;README;Docs;Doku|Aktualisiere README und CODEBASE_OVERVIEW.
@@ -269,7 +269,7 @@ gemini-expert||Gemini;Antigravity|Wie registriere ich Agenten in Gemini/Antigrav
 git|req|Git;Commit;Branch;Push;Pull|Committe die Änderungen auf einem Feature-Branch.
 ideation||Idee;Konzept;product vision;product idea|Erkunde Ideen für das Plugin-System.
 incident-responder||incident;outage;RCA;root cause;post-mortem;hotfix;P0;P1|P0-Incident: Produktion down — koordiniere das RCA.
-junior-developer||Trivialer Fix;kleiner Fix;≤2 Dateien|Kleiner Fix in maximal zwei Dateien./Korrigiere den Tippfehler im README.
+junior-developer||Trivialer Fix;kleiner Fix;≤2 Dateien|Kleiner Fix in maximal zwei Dateien.
 knowledge-curator||Knowledge;Wiki;Wissen;Schema;Knowledge-Engine|Evolviere das Wiki-Schema.
 knowledge-gardener||Wiki-Pflege;Links reparieren;Tags aufräumen;Wiki aufräumen|Repariere die kaputten Wiki-Links.
 knowledge-indexer|orch-only|Index aktualisieren;Index pflegen;log pflegen|Aktualisiere den Wiki-Index.
@@ -288,7 +288,7 @@ prompt-engineer||Prompt;Prompt Engineering;Agenten-Definition|Optimiere die Agen
 refactoring-specialist||refactoring;strangler fig;legacy modernization;code smell;systematic transformation;framework upgrade|Modernisiere das Legacy-Modul mit Strangler-Fig.
 release||Release;Version;Changelog|Erstelle den Release mit Changelog.
 requirements|rec|Anforderungen;REQ-ID;Requirements|Nimm diese Anforderung auf und vergib eine REQ-ID.
-senior-developer||Komplex;Architektur;schwieriger Bug;Cross-Cutting|Triff die Architektur-Entscheidung für das Auth-Modul./Analysiere den schwierigen Race-Condition-Bug.
+senior-developer||Komplex;Architektur;schwieriger Bug;Cross-Cutting|Triff die Architektur-Entscheidung für das Auth-Modul.
 technical-writer||API reference;getting started;tutorial;SDK docs;release notes;quickstart;user guide;microcopy|Schreibe die Getting-Started-Doku.
 test-executor||Tests ausführen;Test-Suite;Re-Run;Fix-Verify;CI-Verify|Führe die bestehende Test-Suite aus und melde die Counts.
 tester|rec|Tests;TDD;Testabdeckung|Schreibe Tests für das Modul (TDD).
@@ -304,12 +304,12 @@ pipeline:refactor|Refactoring;aufräumen;Cleanup;Code verbessern
 
 
 Volle Routing-Details (Intents, alle Beispiele, Priorität, Contracts) bei Bedarf: `Read .claude/routing-details.md`.
-Fallunterscheidungen nach dem `route_intent`-Ergebnis bzw. der abgeleiteten Routing-Regel:
-1. **Pipeline-Treffer** (Signal-Keywords): §2-Bestätigung einholen (NO auto-run), dann Pipeline-Route — Stage-Detail aus §2a.
-2. **Rollen-Treffer** (keywords/examples): `target_agent` aus der Tool-Definition bzw. der Routing-Regel dispatchen — Tier via §4, dann §5 Self-Validation.
-3. **`orchestrator_only`-Treffer**: kein direkter Dispatch — Eskalations-Gate (§4: `principal-developer` nur via `senior-developer`-ESCALATE-Card).
-4. **Kein Treffer**: §11 Unknown-intent-Protokoll (max. 1 Rückfrage). Nie raten, nie selbst ausführen.
-5. **Target-description gate:** ambiguous or overlapping `route_intent`/routing target descriptions → clarify/refine the description instead of dispatching; never best-effort dispatch on a fuzzy target.
+Match-Reihenfolge:
+1. **Pipeline-Signal:** §2-Bestätigung einholen (NO auto-run), dann Pipeline — Stage-Detail aus §2a.
+2. **Rollen-Treffer:** Rollen, deren `not_for` zutrifft, scheiden aus; ein dort genanntes Ziel tritt an ihre Stelle.
+3. **Mehrere Rollen:** höhere Priorität gewinnt.
+4. **Gleichstand** oder unscharfes Ziel: zwischen Entwickler-Stufen `effort-estimator` (nie Default-Routing), sonst genau eine Rückfrage nach §11; nie best-effort dispatchen.
+Danach: Tier via §4, dann §5 Self-Validation. `orchestrator_only`: kein direkter Dispatch — Eskalations-Gate (§4: `principal-developer` nur via `senior-developer`-ESCALATE-Card). Kein Treffer → §11; nie raten, nie selbst ausführen.
 
 
 
@@ -321,10 +321,8 @@ Fallunterscheidungen nach dem `route_intent`-Ergebnis bzw. der abgeleiteten Rout
 | `senior-developer` | Architecture impact, risk |
 | `principal-developer` | Last resort: `senior-developer` has failed 2+ times on the same task and returns `STATUS: escalate` with `RECOMMENDED_TIER: principal-developer` — requires explicit escalation gate (reason + metric per ESCALATE-Card intake, typically `repeated_failure` / `attempts: 2`, plus task summary + failure log), `orchestrator_only`, never called directly by other agents |
 
-**Routing policy (Issue #346):**
-1. Unambiguous keyword signals route directly via the `route_intent` routing rules or the derived routing rules (`routing.rules` in the generated tool definition) — no estimator call, no duplicated keyword data here.
-2. `effort-estimator` ONLY as tie-breaker when two tiers/roles match equally — never as default routing (latency/cost overhead without value).
-3. In doubt → higher tier (below `principal-developer`). Max 1 escalation per task, except the explicit `senior-developer` → `principal-developer` last-resort gate.
+**Routing policy (Issue #346):** match order in §3.
+Tier still in doubt after §3 → higher tier (below `principal-developer`). Max 1 escalation per task, except the explicit `senior-developer` → `principal-developer` last-resort gate.
 
 **Task-size routing (issue #370):** Für Implementierungs-Tasks — Concept-Agent vorschalten, Developer-Tier nach Größe wählen. Signal-Keywords → Pipeline `concept-driven-dev` (§2). Concept-Agents vorschalten, NICHT selbst analysieren (Router, nicht Worker):
 

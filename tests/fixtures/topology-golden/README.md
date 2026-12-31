@@ -341,3 +341,25 @@ Stufe 1a ändert genau einen Pfad in `schema-property-paths.json`:
 schema“). Grund: Das Schema soll dieselben Overrides-Schlüssel führen wie der
 Resolver, der `schema` als Versionsschlüssel liest. Die übrigen Pfade und alle
 Renderfixtures in diesem Verzeichnis bleiben unverändert.
+
+## Änderungen durch Intent-Routing Stufe 1b (2026-12-31)
+
+**Reason:** Stufe 1b erklärt die Routing-Zeilen und setzt eine einheitliche
+Match-Reihenfolge in §3 (`orchestrator` 8.26.0 -> 8.27.0; Pfad-Pins
+`version:` und `generated-from:`). Die geänderten Bytes sind genau: der §3-Intro
+mit den Flags und `prio:<N>`, die Match-Reihenfolge, die Routing-policy- und
+`effort-estimator`-Verweise (`§3, step 4`), die Verweise der Opencode-Zeilen
+„die abgeleitete Routing-Regel (§3)“ und „Resolve every dispatch target from the
+§3 routing data“ (nur Opencode) sowie je Rolle nur noch das erste Beispiel.
+
+- Equality-Goldens, neu gerendert mit `render_orchestrator`:
+  `orchestrator.declared-primary.md`, `orchestrator.declared-subagent.md`,
+  `orchestrator.derived-primary.opencode.md`.
+- `orchestrator.unset-derived-subagent.*` (neun Provider) wurden auf den aktuellen
+  Render neu gepinnt. Grund: `test_frozen_baseline_fixture_replays_the_baseline_template`
+  verlangt Byte-Gleichheit des Claude-Renders mit dem Fixture; die Body-Masken
+  (`_strip_unconditional_after_baseline`) bleiben unverändert. Die frozen
+  Baseline `baseline-aaed14c2-orchestrator.md` ist NICHT geändert, sie ist der
+  Replay-Vertrag und wird nicht neu erzeugt.
+- `schema-property-paths.json` und die `a2a-delegation-gates.*`-Fixtures sind
+  unverändert.
