@@ -3379,6 +3379,10 @@ class RoutingService:
             routing = info.get("routing") or {}
             patterns = info.get("routing_patterns") or {}
             base = framework.get(name, {}).get("routing") or {}
+            base_patterns = framework.get(name, {}).get("routing_patterns") or {}
+            base_examples = base_patterns.get("examples") or base.get("examples")
+            if isinstance(base_examples, dict):
+                base_examples = any(base_examples.values())
             roles[name] = {
                 "addressability": routing.get("addressability") or (
                     "keyword" if patterns.get("keywords") else "name_only"),
@@ -3393,6 +3397,10 @@ class RoutingService:
                 "examples": copy.deepcopy(
                     patterns.get("examples") or routing.get("examples") or []),
                 "description": str(info.get("description") or ""),
+                # The effective lists are empty for name_only roles; the UI
+                # still has to offer the way back to "keyword".
+                "framework_patterns": bool(base_patterns.get("keywords")
+                                           or base.get("triggers") or base_examples),
                 "direct_dispatch_available": bool(
                     base.get("direct_dispatch_operation")
                     and base.get("direct_dispatch_condition")),

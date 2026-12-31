@@ -135,6 +135,18 @@ def test_get_routing_model_returns_effective_default_top_fields(tmp_path: Path):
     assert payload["source"]["roles.developer.size_class"] == "default"
 
 
+def test_get_routing_model_reports_framework_patterns_despite_name_only(tmp_path: Path):
+    handler, captured = _make_handler(tmp_path)
+    handler.config_manager.write("project", {
+        "routing-overrides": {"roles": {"developer": {"addressability": "name_only"}}},
+    })
+    handler._route_get_routing_model()
+    roles = captured["payload"]["roles"]
+    assert roles["developer"]["triggers"] == []
+    assert roles["developer"]["framework_patterns"] is True
+    assert any(role["framework_patterns"] is False for role in roles.values())
+
+
 def test_get_routing_preview_has_bytes_token_proxy_and_lint(tmp_path: Path):
     handler, captured = _make_handler(tmp_path)
     handler.path = "/api/routing/preview?provider=Claude"
