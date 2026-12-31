@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from .roles import load_roles_config, resolve_active_roles
 
@@ -17,6 +17,7 @@ def _table_cell(value: object) -> str:
 
 if TYPE_CHECKING:
     from .active_set import ActiveSet
+    from .routing_manifest import RoutingModel
 
 # List separators used by role descriptions. Most short_desc values already
 # enumerate capabilities as comma-separated noun phrases, so splitting on
@@ -314,7 +315,7 @@ def get_routing_rules(
     language: str = "en",
     info_sink: list[str] | None = None,
     active_set: ActiveSet | None = None,
-    role_defs: Mapping[str, Mapping[str, Any]] | None = None,
+    model: RoutingModel | None = None,
 ) -> dict:
     """Build structured routing rules for the native intent-routing tool (issue #264).
 
@@ -339,11 +340,9 @@ def get_routing_rules(
       are a no-op passthrough. ``keywords`` stay canonical/language-neutral
       regardless. Callers thread the project's ``COMMUNICATION_LANGUAGE`` here.
 
-    ``role_defs`` (#958, IC-6): the merged role definition
-    (``merge_project_role_defaults``, IC-4) from the sync; ``None`` keeps the
-    historic framework-only ``load_roles_config(agent_meta_root)["roles"]``.
-    Without it, a project role that is present in ``target_agents`` would have
-    no rule and no ``name_index`` entry.
+    ``model``: the per-sync ``RoutingModel`` with ``routing-overrides`` merged
+    in; ``None`` reads the plain framework roles. A target without an entry in
+    ``model.roles`` (project role) gets a ``name_index`` entry but no rule.
 
     Returns:
         ``{"target_agents": [...], "rules": [...], "pipelines": [...],
@@ -359,10 +358,7 @@ def get_routing_rules(
         addressability/name_only_reason`` for every target role (sorted by
         ``agent``, including ``name_only`` roles).
     """
-    if role_defs is None:
-        roles = load_roles_config(agent_meta_root).get("roles", {})
-    else:
-        roles = role_defs
+    roles = load_roles_config(agent_meta_root).get("roles", {}) if model is None else model.roles
     active_names = _active_role_names(
         agent_meta_root,
         config,

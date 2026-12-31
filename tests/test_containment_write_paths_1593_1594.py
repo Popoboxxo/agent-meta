@@ -331,7 +331,7 @@ def test_1593_s11_interrupted_write_keeps_the_old_file(tmp_path, monkeypatch):
     monkeypatch.setattr(lib_io.os, "replace", failing_replace)
 
     with pytest.raises(OSError):
-        sp._write_generated_file(target, "new content\n")
+        lib_io.write_checked(target, "new content\n", SyncLog(), "docs/routing-details.md")
 
     assert target.read_text(encoding="utf-8") == "old content\n"
     assert sorted(p.name for p in target.parent.iterdir()) == [target.name], (
@@ -344,7 +344,7 @@ def test_1593_s11_atomic_write_replaces_content_and_keeps_mode(tmp_path):
     target.write_text("old\n", encoding="utf-8")
     os.chmod(target, 0o755)
 
-    sp._write_generated_file(target, "new\n")
+    assert lib_io.write_checked(target, "new\n", SyncLog(), "routing-details.md") is True
 
     assert target.read_text(encoding="utf-8") == "new\n"
     assert stat.S_IMODE(target.stat().st_mode) == 0o755

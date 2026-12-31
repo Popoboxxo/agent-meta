@@ -174,6 +174,19 @@ def test_model_range_bracket_project_size_class_beats_role_defaults() -> None:
     assert _model_range_bracket("git", config, REPO_ROOT) == ("powerful", "max")
 
 
+@pytest.mark.parametrize("invalid", ["XXL", "s", ["S"], 1])
+def test_invalid_size_class_override_keeps_the_framework_clamp(invalid: object) -> None:
+    base = {"model_range": MODEL_RANGE_DEFAULT}
+    override = _size_config("git", invalid, model_range=MODEL_RANGE_DEFAULT)
+    assert _model_range_bracket("git", override, REPO_ROOT) == ("nano", "balanced")
+    assert _resolve("git", override) == _resolve("git", base)
+
+
+def test_size_class_override_of_a_non_framework_role_has_no_effect() -> None:
+    config = _size_config("billing-expert", "S", model_range=MODEL_RANGE_DEFAULT)
+    assert _model_range_bracket("billing-expert", config, REPO_ROOT) is None
+
+
 def test_model_range_bracket_unknown_size_returns_none() -> None:
     config = {"model_range": {"S": {"min": "nano", "max": "balanced"}}}
     assert _model_range_bracket("senior-developer", config, REPO_ROOT) is None

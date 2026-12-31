@@ -564,21 +564,6 @@ def verify_migrated_artifact(path: Path) -> bool:
     return True
 
 
-def _write_generated_file(path: Path, content: str) -> None:
-    """Write one generated (non-managed) file atomically (#1593 S11).
-
-    A plain ``Path.write_text()`` truncates the target in place, so a crash or
-    kill during the sync leaves a half-written artifact behind that the next
-    ``--check`` reports as drift. :func:`lib.io.write_atomic` uses a temp file
-    in the same directory plus ``os.replace``, preserving the mode of an
-    existing file (e.g. an executable hook) and cleaning the temp file up on
-    failure.
-    """
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    write_atomic(path, content)
-
-
 def resolve_discovery_paths(provider_cfg: dict) -> dict:
     """Overlay the provider-neutral ``discovery`` path surface onto a provider.
 
@@ -2036,27 +2021,26 @@ def _sync_stage_per_provider(
         # PR 4.1 / P26 (E-23): lazy routing detail file. One provider-agnostic
         # companion holding every deferred routing field (intents, all examples,
         # priority, size_class, contracts). The orchestrator prompt references
-        # it with exactly one pointer line (ROUTING_DETAILS_PATH). Registered in
-        # generated-file-hashes.json so --check detects drift.
+        # it with exactly one pointer line (ROUTING_DETAILS_PATH). --check detects
+        # drift only through log.action (it counts nothing else).
         if str(variables.get("ROUTING_DETAILS_ENABLED", "true")).lower() == "true":
             from .intent_routing import (
                 render_routing_detail,
                 resolve_routing_detail_path,
             )
+            from .routing_manifest import ROUTING_MODEL_KEY
             routing_rules = variables.get("_ROUTING_MODEL_RULES") or []
-            detail_doc = render_routing_detail(routing_rules, root=agent_meta_root)
+            detail_doc = render_routing_detail(
+                routing_rules, root=agent_meta_root, model=variables[ROUTING_MODEL_KEY])
             detail_rel = resolve_routing_detail_path(pc, provider)
-            detail_path = project_root / detail_rel
-            if args.dry_run:
-                # #1475/B2: a direct writer bypassing ``write_checked`` has to
-                # record its would-be content itself, or a routing detail file
-                # the run would create stays invisible to the measurement.
-                from .io import record_pending  # noqa: PLC0415 - avoids a cycle
+            from .io import write_checked  # noqa: PLC0415 - tracked writer
 
-                record_pending(detail_path, detail_doc)
+            if write_checked(project_root / detail_rel, detail_doc, log, detail_rel,
+                             config=config, allow_secrets=allow_committed_secrets,
+                             dry_run=args.dry_run):
+                log.action("WRITE", detail_rel, "routing-detail")
             else:
-                _write_generated_file(detail_path, detail_doc)
-            log.note("routing-detail", f"wrote {detail_rel}")
+                log.note_unchanged(detail_rel)
 
         sync_agents_for_provider(agent_meta_root, project_root, config, provider_variables,
                                  log, args.dry_run, provider, provider_config,

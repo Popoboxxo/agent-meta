@@ -19,10 +19,12 @@ from .frontmatter import (
     target_filename,
 )
 from .io import SyncError
+from .routing_text import text_problem
 
 if TYPE_CHECKING:
     from .active_set import ActiveSet
     from .delegation_syntax import DelegationSyntaxEngine
+    from .routing_manifest import RoutingModel
 
 try:
     import yaml as _yaml  # only used by the yaml_text_block serializer
@@ -323,6 +325,7 @@ def build_routing_tool_definition(
     warn_sink: list[str] | None = None,
     info_sink: list[str] | None = None,
     active_set: "ActiveSet | None" = None,
+    model: "RoutingModel | None" = None,
 ) -> dict:
     """Build the provider-neutral intent-routing tool definition (issue #264).
 
@@ -334,6 +337,8 @@ def build_routing_tool_definition(
         pipelines: effective quality-pipelines dict (same object the
             INTENT_ROUTING_TABLE builder receives) — pipelines with
             signal_keywords become structured pipeline routes.
+        model: per-sync routing model with the project overrides merged in;
+            without it the framework routing is used.
 
     Returns:
         A JSON-serializable dict with two members:
@@ -367,6 +372,7 @@ def build_routing_tool_definition(
         # stay canonical/language-neutral.
         language=variables.get("COMMUNICATION_LANGUAGE", "en"),
         info_sink=info_sink,
+        model=model,
     )
     return {
         "tool": {
@@ -420,9 +426,6 @@ def build_routing_tool_definition(
 # under ``compact``. The IC-04 "single-source" clause is revisable only after the
 # 2f eval, so it is intentionally not implemented here.
 
-# Field separators the line grammar reserves: keywords use ";", fields use "|".
-_ROUTING_LINE_FIELD_SEPARATORS = (";", "|")
-
 
 def select_routing_examples(rule: dict) -> list[str]:
     """IC-04: the first example plus every later example without an own keyword.
@@ -446,7 +449,7 @@ def select_routing_examples(rule: dict) -> list[str]:
 
 def _routing_line_flags(rule: dict, name_only_agents: set[str]) -> str:
     """Flags only when non-default, fixed order: ``req``, ``rec``, ``orch-only``,
-    ``name-only``; empty renders as the empty field (``||``)."""
+    ``name-only``, ``prio:<N>``; empty renders as the empty field (``||``)."""
     flags = []
     tier = rule.get("tier", "optional")
     if tier == "required":
@@ -457,6 +460,8 @@ def _routing_line_flags(rule: dict, name_only_agents: set[str]) -> str:
         flags.append("orch-only")
     if rule.get("agent") in name_only_agents or rule.get("addressability") == "name_only":
         flags.append("name-only")
+    if rule.get("priority") is not None:
+        flags.append(f"prio:{rule['priority']}")
     return ",".join(flags)
 
 
@@ -469,14 +474,11 @@ def _routing_name_only_entries(name_index: list[dict]) -> list[dict]:
     ]
 
 
-def _guard_routing_keyword(target: str, keyword: str, kind: str = "keyword") -> None:
-    """Fail closed on a field the compact line format cannot represent."""
-    for separator in _ROUTING_LINE_FIELD_SEPARATORS:
-        if separator in keyword:
-            raise SyncError(
-                f"compact routing line: {target} {kind} {keyword!r} contains "
-                "a line separator (';' or '|')"
-            )
+def _guard_routing_text(target: str, text: str, kind: str = "keyword") -> None:
+    """Fail closed on text that must not reach a routing line (IC-7)."""
+    problem = text_problem(text)
+    if problem:
+        raise SyncError(f"compact routing line: {target} {kind}: {problem}")
 
 
 def render_routing_lines(
@@ -498,8 +500,9 @@ def render_routing_lines(
     Returns "" when there is nothing to render.
 
     Raises:
-        SyncError: when a keyword or selected example contains ``;`` or ``|``
-            (the message names the role / pipeline and the offending value — AC-31).
+        SyncError: when a keyword or selected example breaks the text rules of
+            IC-7, e.g. contains ``;`` or ``|`` (the message names the role /
+            pipeline and the offending value).
     """
     from .intent_routing import render_routing_name_index_line
 
@@ -509,10 +512,10 @@ def render_routing_lines(
         agent = str(rule.get("agent", ""))
         keywords = [str(keyword) for keyword in (rule.get("keywords") or [])]
         for keyword in keywords:
-            _guard_routing_keyword(f"role '{agent}'", keyword)
+            _guard_routing_text(f"role '{agent}'", keyword)
         examples = select_routing_examples(rule)
         for example in examples:
-            _guard_routing_keyword(f"role '{agent}'", example, kind="example")
+            _guard_routing_text(f"role '{agent}'", example, kind="example")
         lines.append(
             "|".join([
                 agent,
@@ -525,7 +528,7 @@ def render_routing_lines(
         name = str(pipeline.get("pipeline", ""))
         keywords = [str(keyword) for keyword in (pipeline.get("keywords") or [])]
         for keyword in keywords:
-            _guard_routing_keyword(f"pipeline '{name}'", keyword)
+            _guard_routing_text(f"pipeline '{name}'", keyword)
         lines.append(f"pipeline:{name}|{';'.join(keywords)}")
     # Reduced name_index (E2): agent + reason only, and gone entirely when the
     # harness already carries the roster (AC-R3). `name_only` arrives as
@@ -542,29 +545,6 @@ def render_routing_lines(
     if reduced_line:
         lines.append(reduced_line)
     return "\n".join(lines) + "\n" if lines else ""
-
-
-def _render_compact_routing(
-    config: dict, provider: str, engine: "DelegationSyntaxEngine"
-) -> bool:
-    """PR 4.1 activation gate: compact routing is the DEFAULT (E-23).
-
-    The gate is config/capability driven through ``routing-overrides.format``
-    (``auto`` → compact unless a callable ``route_intent`` tool exists). It is
-    deliberately decoupled from the global ``context-profile`` (W1/E-29): no
-    global compact profile is activated here. An invalid format fails closed in
-    :func:`resolve_routing_format`; here it degrades to the legacy render so the
-    routing render never raises earlier than the config validation gate.
-    """
-    from .intent_routing import resolve_routing_format
-
-    try:
-        fmt = resolve_routing_format(
-            config, provider, route_intent_tool=engine.has_route_intent_tool(provider)
-        )
-    except Exception:  # fail-soft here; validation reports the real error
-        return False
-    return fmt == "compact"
 
 
 def _render_json_tool_definition(payload: dict) -> str:
@@ -653,6 +633,7 @@ def build_routing_tool_definitions_for_providers(
     warn_sink: list[str] | None = None,
     info_sink: list[str] | None = None,
     active_set: "ActiveSet | None" = None,
+    model: "RoutingModel | None" = None,
 ) -> dict[str, str]:
     """Render the routing tool definition once per provider, in its format.
 
@@ -665,16 +646,20 @@ def build_routing_tool_definitions_for_providers(
     consistency-check step's job).
 
     Args:
-        agent_meta_root, config, variables, pipelines: as in
+        agent_meta_root, config, variables, pipelines, model: as in
             :func:`build_routing_tool_definition` (built exactly once).
         providers: provider registry keys to render for.
         syntax_engine: optional pre-built engine (reused to avoid re-parsing
             the capability registry per caller).
 
     Returns:
-        ``{provider: rendered artifact or ""}``.
+        ``{provider: rendered artifact or ""}``; ``""`` also for ``format: off``.
+
+    Raises:
+        SyncError: on an invalid ``routing-overrides.format``.
     """
     from .delegation_syntax import DelegationSyntaxEngine  # lazy import
+    from .intent_routing import resolve_routing_format
 
     engine = syntax_engine or DelegationSyntaxEngine()
     definition = build_routing_tool_definition(
@@ -686,6 +671,7 @@ def build_routing_tool_definitions_for_providers(
         warn_sink=warn_sink,
         info_sink=info_sink,
         active_set=active_set,
+        model=model,
     )
     rendered: dict[str, str] = {}
     name_only = _routing_name_only_entries(definition["routing"]["name_index"])
@@ -696,11 +682,15 @@ def build_routing_tool_definitions_for_providers(
         # name branch). With the roster already in the harness, the name_index
         # is dropped from both render forms.
         roster_in_harness = bool(caps.get("roster_in_harness", False))
-        if not tool_format:
+        # PR 4.1 / E-23: the compact line block is the DEFAULT for providers
+        # without a callable route_intent tool (capability-gated), independent
+        # of the global context-profile (W1/E-29).
+        fmt = resolve_routing_format(
+            config, provider, route_intent_tool=engine.has_route_intent_tool(provider)
+        )
+        if not tool_format or fmt == "off":
             rendered[provider] = ""
-        elif _render_compact_routing(config, provider, engine):
-            # PR 4.1: the compact line block is the DEFAULT for providers
-            # without a callable route_intent tool (capability-gated).
+        elif fmt == "compact":
             rendered[provider] = render_routing_lines(
                 definition["routing"]["rules"],
                 definition["routing"]["pipelines"],

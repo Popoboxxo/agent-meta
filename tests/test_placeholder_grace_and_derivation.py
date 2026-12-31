@@ -20,6 +20,7 @@ Three contracts are pinned here:
 """
 from __future__ import annotations
 
+import shutil
 from pathlib import Path
 
 import pytest
@@ -344,6 +345,15 @@ def test_parse_repo_slug(url, expected):
     assert parse_repo_slug(url) == expected
 
 
+def _add_routing_config(agent_meta_root: Path) -> Path:
+    """Copy the framework files every build needs for its routing model."""
+    for name in ("role-defaults.yaml", "routing/intents.yaml"):
+        target = agent_meta_root / "config" / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(ROOT / "config" / name, target)
+    return agent_meta_root
+
+
 def _embedded_project(tmp_path: Path, url: str) -> tuple[Path, Path]:
     """project_root with an embedded agent_meta checkout + .gitmodules."""
     project_root = tmp_path / "project"
@@ -355,7 +365,7 @@ def _embedded_project(tmp_path: Path, url: str) -> tuple[Path, Path]:
         f"\turl = {url}\n",
         encoding="utf-8",
     )
-    return project_root, agent_meta_root
+    return project_root, _add_routing_config(agent_meta_root)
 
 
 def test_agent_meta_repo_is_derived_from_the_submodule_url(tmp_path):
@@ -378,7 +388,7 @@ def test_agent_meta_repo_is_derived_from_the_checkout_git_remote(tmp_path):
     assert derive_agent_meta_repo(tmp_path) == "acme/agent-meta"
     variables, _ = build_variables(
         {"project": {"name": "demo", "prefix": "dm", "short": "demo"}},
-        tmp_path, tmp_path)
+        _add_routing_config(tmp_path), tmp_path)
     assert variables["AGENT_META_REPO"] == "acme/agent-meta"
 
 
@@ -410,7 +420,7 @@ def test_underivable_agent_meta_repo_is_reported_not_guessed(tmp_path):
     """D2: a missing key is a WARN — never a hardcoded "assume upstream"."""
     variables, warnings = build_variables(
         {"project": {"name": "demo", "prefix": "dm", "short": "demo"}},
-        tmp_path, tmp_path)
+        _add_routing_config(tmp_path), tmp_path)
     assert "AGENT_META_REPO" not in variables
     assert any(w.startswith("variables.agent-meta-repo-unresolved")
                for w in warnings)

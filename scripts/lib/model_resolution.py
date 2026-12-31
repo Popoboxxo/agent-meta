@@ -1238,11 +1238,11 @@ def resolve_model(
 
 
 def _size_class_of(entry: object) -> str | None:
-    """Return a non-empty string ``size_class`` from a mapping, else None."""
+    """Return a valid ``size_class`` (S, M, L, XL) from a mapping, else None."""
     if not isinstance(entry, dict):
         return None
     size_class = entry.get("size_class")
-    if isinstance(size_class, str) and size_class:
+    if size_class in ("S", "M", "L", "XL"):
         return size_class
     return None
 
@@ -1264,17 +1264,17 @@ def _role_size_class(
 
     Project overrides are read from ``routing.roles.<role>.size_class`` (plan
     contract) and from the schema location
-    ``routing-overrides.roles.<role>.size_class``; the framework fallback is
-    ``config/role-defaults.yaml`` -> ``roles.<role>.routing.size_class``.
+    ``routing-overrides.roles.<role>.size_class`` (framework roles only); the
+    framework fallback is ``config/role-defaults.yaml`` ->
+    ``roles.<role>.routing.size_class``.
     """
     if not isinstance(project_config, dict):
         project_config = {}
-    for section in ("routing", "routing-overrides"):
+    entry = (load_roles_config(agent_meta_root).get("roles") or {}).get(role)
+    for section in ("routing", "routing-overrides") if entry else ("routing",):
         size_class = _size_class_from_routing(project_config.get(section), role)
         if size_class:
             return size_class
-    roles_cfg = load_roles_config(agent_meta_root)
-    entry = (roles_cfg.get("roles") or {}).get(role)
     routing = entry.get("routing") if isinstance(entry, dict) else None
     return _size_class_of(routing)
 

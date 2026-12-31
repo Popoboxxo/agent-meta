@@ -76,6 +76,7 @@ from lib.plugin_test import run_plugin_test
 from lib.plugins import load_plugin_catalog
 from lib.providers import load_providers_config, resolve_providers
 from lib.roles import build_role_map
+from lib.routing_manifest import ROUTING_MODEL_KEY
 from lib.rules import create_rule
 from lib.schema import update_providers_enum, update_roles_enum
 from lib.skill_admin import add_skill
@@ -1052,6 +1053,12 @@ def _build_context(args, agent_meta_root: Path, log: "SyncLog", *,
 
     for w in pre_warnings:
         log.warn(w)
+    routing_model = variables[ROUTING_MODEL_KEY]
+    for n in routing_model.notes:
+        log.note("routing", n)
+    overridden = sorted(key for key, source in routing_model.sources.items() if source == "override")
+    if overridden:
+        log.note("routing-overrides", f"in effect: {', '.join(overridden)}")
 
     ctx = _SyncContext(
         args=args, log=log, agent_meta_root=agent_meta_root,

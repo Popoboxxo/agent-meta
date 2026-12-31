@@ -34,6 +34,7 @@ import scripts.lib.sync_pipeline as sync_pipeline  # noqa: E402
 from lib import isolation  # noqa: E402
 from lib.deactivation import remove_provider_dir  # noqa: E402
 from lib.log import SyncLog  # noqa: E402
+from lib.routing_manifest import ROUTING_MODEL_KEY  # noqa: E402
 
 PROVIDER = "Opencode"
 _SETTINGS = Path("opencode.json")
@@ -137,7 +138,8 @@ def _run_per_provider(project_root: Path, framework: Path, monkeypatch,
     )
 
     sync_pipeline._sync_stage_per_provider(
-        framework, project_root, config, provider_config, [PROVIDER], {},
+        framework, project_root, config, provider_config, [PROVIDER],
+        {ROUTING_MODEL_KEY: None},
         None, False, False, [], argparse.Namespace(dry_run=False), log, None,
     )
 

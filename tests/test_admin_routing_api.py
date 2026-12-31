@@ -1,12 +1,9 @@
 """Roadmap PR 5.4 / P27 — Block C (Tasks 13-15) tests.
 
-Task 13: read-only routing API (``GET /api/routing/model``,
-``GET /api/routing/preview?provider=<P>``) plus the fail-closed write guard on
-the existing ``PUT /api/config/project/section`` path for ``routing-overrides``
-(AC-R5). Decision 3 (21.11.): no ``routing_lint.py`` / ``RL-*`` codes — the
-guard composes ``lib.doctor_formats.validate_schema_subset`` (schema
-``additionalProperties: false``) with
-``lib.consistency.active_set_refs.check_keyword_overlap`` (IC-29).
+Task 13: routing API (``GET /api/routing/model``, ``GET``/``POST``
+``/api/routing/preview``) plus the fail-closed write check for
+``routing-overrides`` on both project writers: the resolver
+(``lib.routing_manifest``) and then the IC-29 keyword-overlap check.
 Task 14: static wiring/a11y assertions for the ``/project/routing`` Admin UI
 view (AC-R9).
 Task 15: eval generator data source (``routing.triggers``), collision report,
@@ -17,15 +14,22 @@ No LLM call and no network access happens in this module.
 from __future__ import annotations
 
 import importlib.util
+import json
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+import yaml
+
 
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _ADMIN_SERVER_PATH = _PROJECT_ROOT / "scripts" / "admin-server.py"
 sys.path.insert(0, str(_PROJECT_ROOT / "scripts"))
+sys.path.insert(0, str(_PROJECT_ROOT))
+
+from tests.active_set_render import _prepare, default_config  # noqa: E402
 
 
 def _load_admin_server():
@@ -73,14 +77,14 @@ def test_routing_overrides_is_writable_section():
 
 
 def test_get_routes_registered_without_post_alias():
-    """Decision 4: use the existing PUT route; no POST alias for routing."""
+    """Writes use the existing PUT route; POST exists only for the draft preview."""
     routes = admin_server.AdminRequestHandler._GET_EXACT_ROUTES
     assert routes.get("/api/routing/model") == "_route_get_routing_model"
     assert routes.get("/api/routing/preview") == "_route_get_routing_preview"
     posts = admin_server.AdminRequestHandler._POST_EXACT_ROUTES
     assert "/api/config/project/section" not in posts
     assert "/api/routing/model" not in posts
-    assert "/api/routing/preview" not in posts
+    assert posts.get("/api/routing/preview") == "_route_post_routing_preview"
     put = admin_server.AdminRequestHandler._PUT_EXACT_ROUTES
     assert put.get("/api/config/project/section") == "_write_project_section"
 
@@ -106,9 +110,14 @@ def test_get_routing_model_reports_effective_fields_and_source(tmp_path: Path):
     # Effective top-level fields mirror the server-resolved override values.
     assert payload["format"] == "compact"
     assert payload["detail-file"] is True
-    assert payload["table-in-orchestrator"] == "auto"
+    assert "table-in-orchestrator" not in payload
     assert source["detail-file"] == "default"
-    assert source["table-in-orchestrator"] == "default"
+    assert payload["sources"]["developer.triggers"] == "override"
+    assert payload["violations"] == []
+    assert isinstance(payload["warnings"], list) and isinstance(payload["notes"], list)
+    assert isinstance(dev["direct_dispatch_available"], bool)
+    assert any(r["direct_dispatch_available"] for r in payload["roles"].values())
+    assert not all(r["direct_dispatch_available"] for r in payload["roles"].values())
 
 
 def test_get_routing_model_returns_effective_default_top_fields(tmp_path: Path):
@@ -119,14 +128,26 @@ def test_get_routing_model_returns_effective_default_top_fields(tmp_path: Path):
     payload = captured["payload"]
     assert payload["format"] == "auto"
     assert payload["detail-file"] is True
-    assert payload["table-in-orchestrator"] == "auto"
-    for field in ("format", "detail-file", "table-in-orchestrator"):
+    assert "table-in-orchestrator" not in payload
+    for field in ("format", "detail-file"):
         assert payload["source"][field] == "default"
     dev = payload["roles"]["developer"]
     assert isinstance(dev["addressability"], str) and dev["addressability"]
     assert isinstance(dev["size_class"], str) and dev["size_class"]
     assert payload["source"]["roles.developer.addressability"] == "default"
     assert payload["source"]["roles.developer.size_class"] == "default"
+
+
+def test_get_routing_model_reports_framework_patterns_despite_name_only(tmp_path: Path):
+    handler, captured = _make_handler(tmp_path)
+    handler.config_manager.write("project", {
+        "routing-overrides": {"roles": {"developer": {"addressability": "name_only"}}},
+    })
+    handler._route_get_routing_model()
+    roles = captured["payload"]["roles"]
+    assert roles["developer"]["triggers"] == []
+    assert roles["developer"]["framework_patterns"] is True
+    assert any(role["framework_patterns"] is False for role in roles.values())
 
 
 def test_get_routing_preview_has_bytes_token_proxy_and_lint(tmp_path: Path):
@@ -154,11 +175,11 @@ def test_preview_unknown_provider_is_fail_soft(tmp_path: Path):
 
 
 def test_put_routing_overrides_unknown_key_rejected_without_write(tmp_path: Path):
-    """Schema ``additionalProperties: false`` -> HTTP 400, project.yaml unchanged."""
+    """Unknown keys -> HTTP 400, project.yaml unchanged."""
     handler, _ = _make_handler(tmp_path)
     handler.config_manager.write("project", {"version": "1.2.3"})
     before = _project_file(tmp_path).read_bytes()
-    with pytest.raises(ValueError, match=r"unexpected property.*bogus"):
+    with pytest.raises(ValueError, match=r"routing\.field-not-allowed.*bogus"):
         _put_routing(handler, {"bogus": True})
     assert _project_file(tmp_path).read_bytes() == before
 
@@ -168,7 +189,7 @@ def test_put_routing_overrides_unknown_nested_key_rejected_without_write(tmp_pat
     handler, _ = _make_handler(tmp_path)
     handler.config_manager.write("project", {"version": "1.2.3"})
     before = _project_file(tmp_path).read_bytes()
-    with pytest.raises(ValueError, match=r"unexpected property.*typo"):
+    with pytest.raises(ValueError, match=r"routing\.field-not-allowed.*typo"):
         _put_routing(handler, {"roles": {"developer": {"typo": 1}}})
     assert _project_file(tmp_path).read_bytes() == before
 
@@ -204,6 +225,456 @@ def test_put_routing_overrides_valid_section_persists(tmp_path: Path):
 
 
 # --------------------------------------------------------------------------- #
+# Intent routing 1a, Task 5 — draft preview and write check                   #
+# --------------------------------------------------------------------------- #
+
+def _post_preview(handler, captured, sections, provider="Claude") -> dict:
+    handler._read_body = lambda: {"provider": provider, "sections": sections}
+    handler._route_post_routing_preview()
+    return captured["payload"]
+
+
+def _write(writer, handler, data) -> None:
+    if writer == "section":
+        _put_routing(handler, data)
+    else:
+        handler._read_body = lambda: {"routing-overrides": data}
+        handler._route_put_config("project")
+
+
+def _do_put(handler, captured, writer, data) -> int:
+    """Send one PUT through ``do_PUT`` and return the HTTP status it produced."""
+    handler._check_token = lambda: None
+    handler._check_origin = lambda: None
+    if writer == "section":
+        handler.path = "/api/config/project/section"
+        handler._read_body = lambda: {"section": "routing-overrides", "data": data}
+    else:
+        handler.path = "/api/config/project"
+        handler._read_body = lambda: {"routing-overrides": data}
+    handler.do_PUT()
+    return captured["status"]
+
+
+def _tree(root: Path) -> dict:
+    return {str(p.relative_to(root)): p.read_bytes()
+            for p in sorted(root.rglob("*")) if p.is_file() and ".git" not in p.parts}
+
+
+def _role(**fields) -> dict:
+    return {"roles": {"developer": fields}}
+
+
+def test_preview_post_matches_block_after_save_and_sync(tmp_path: Path, monkeypatch):
+    """AC-29: draft preview == block in the generated orchestrator, incl. pipelines."""
+    config = default_config()
+    argv = _prepare(tmp_path, config, None)
+    (tmp_path / ".meta-config" / "project.yaml.local").write_text(
+        "dod-preset: full\n", encoding="utf-8")
+    handler, captured = _make_handler(tmp_path)
+    monkeypatch.setattr(admin_server.ServiceContext, "root", property(lambda _s: tmp_path))
+    monkeypatch.setattr(
+        admin_server.ServiceContext, "agent_meta_root", lambda _s: _PROJECT_ROOT)
+    routing = _role(triggers=["Feature zusammenschrauben"], priority=70)
+    pipelines = {"overrides": {"quick-fix": {"signal_keywords": ["Blitzreparatur"]}}}
+    before = _tree(tmp_path)
+
+    preview = _post_preview(handler, captured, {
+        "routing-overrides": routing, "quality-pipelines": pipelines})
+
+    assert _tree(tmp_path) == before
+    assert preview["violations"] == []
+    assert "Feature zusammenschrauben" in preview["block"]
+    assert "Blitzreparatur" in preview["block"]
+
+    _put_routing(handler, routing)
+    stored = handler.config_manager.read("project")
+    stored["quality-pipelines"] = pipelines
+    handler.config_manager.write("project", stored)
+    result = subprocess.run(argv, cwd=tmp_path, capture_output=True, text=True, timeout=900)
+    assert result.returncode == 0, result.stdout[-1500:] + result.stderr[-1500:]
+    generated = (tmp_path / ".claude" / "agents" / "orchestrator.md").read_text(encoding="utf-8")
+    assert preview["block"] in generated
+
+
+def test_preview_reflects_local_overlay(tmp_path: Path, monkeypatch):
+    """The overlay is part of what sync renders, so the preview must merge it."""
+    handler, captured = _make_handler(tmp_path)
+    handler.config_manager.write("project", default_config())
+    seen = []
+    import lib.config
+    real = lib.config.build_variables
+    monkeypatch.setattr(lib.config, "build_variables", lambda config, *a, **kw: (
+        seen.append(config.get("dod-preset")), real(config, *a, **kw))[1])
+    (tmp_path / ".meta-config" / "project.yaml.local").write_text(
+        "dod-preset: full\n", encoding="utf-8")
+    _post_preview(handler, captured, {})
+    assert seen == ["full"]
+
+
+def test_preview_with_rejected_overlay_reports_violation(tmp_path: Path):
+    handler, captured = _make_handler(tmp_path)
+    handler.config_manager.write("project", {})
+    (tmp_path / ".meta-config" / "project.yaml.local").write_text(
+        "hooks: {}\nrepo_containment: false\n", encoding="utf-8")
+    payload = _post_preview(handler, captured, {})
+    assert payload["block"] == "" and payload["violations"]
+
+
+def test_preview_with_violations_returns_empty_block_and_writes_nothing(tmp_path: Path):
+    handler, captured = _make_handler(tmp_path)
+    handler.config_manager.write("project", {})
+    before = _tree(tmp_path)
+    body = _post_preview(handler, captured, {"routing-overrides": {"roles": {"tseter": {}}}})
+    assert body["block"] == "" and body["violations"]
+    assert _tree(tmp_path) == before
+
+
+def test_preview_rejects_foreign_section_and_bad_pipelines(tmp_path: Path):
+    handler, captured = _make_handler(tmp_path)
+    handler.config_manager.write("project", {})
+    with pytest.raises(ValueError, match="hooks"):
+        _post_preview(handler, captured, {"hooks": {}})
+    with pytest.raises(ValueError, match="quality-pipelines"):
+        _post_preview(handler, captured, {"quality-pipelines": {"overrides": {"quick-fix": 1}}})
+
+
+def test_unquoted_format_off_in_preview_and_write(tmp_path: Path):
+    handler, captured = _make_handler(tmp_path)
+    _project_file(tmp_path).write_text(
+        "routing-overrides:\n  format: off\n", encoding="utf-8")
+    payload = _post_preview(handler, captured, {})
+    assert (payload["format"], payload["block"], payload["violations"]) == ("off", "", [])
+    _put_routing(handler, {"format": "off", "detail-file": False})
+    assert handler.config_manager.read("project")["routing-overrides"]["format"] == "off"
+
+
+@pytest.mark.parametrize("writer", ["section", "document"])
+@pytest.mark.parametrize("fields", [{"priority": 200}, {"examples": {"fr": ["Salut"]}},
+                                    {"priority": True}])
+def test_invalid_override_is_400_and_leaves_file_identical(tmp_path: Path, writer, fields):
+    """AC-31: each writer answers HTTP 400 through do_PUT and writes nothing."""
+    handler, captured = _make_handler(tmp_path)
+    handler.config_manager.write("project", {"version": "1.2.3"})
+    before = _project_file(tmp_path).read_bytes()
+    assert _do_put(handler, captured, writer, _role(**fields)) == 400
+    assert captured["payload"]["error"] == "bad_request"
+    assert "routing.invalid-entry" in captured["payload"]["detail"]
+    assert _project_file(tmp_path).read_bytes() == before
+
+
+@pytest.mark.parametrize("writer", ["section", "document"])
+def test_exact_overlap_is_still_rejected(tmp_path: Path, writer):
+    handler, captured = _make_handler(tmp_path)
+    handler.config_manager.write("project", {})
+    before = _project_file(tmp_path).read_bytes()
+    data = {"roles": {role: {"triggers": ["shared-routing-token"]}
+                      for role in ("developer", "tester")}}
+    with pytest.raises(ValueError, match="overlap"):
+        _write(writer, handler, data)
+    assert _project_file(tmp_path).read_bytes() == before
+    assert _do_put(handler, captured, writer, data) == 400
+    assert _project_file(tmp_path).read_bytes() == before
+
+
+def test_get_routing_model_sync_error_is_400(tmp_path: Path):
+    """A hand-edited invalid orchestrator mode is a client-side 400, not a 500."""
+    handler, captured = _make_handler(tmp_path)
+    handler.config_manager.write("project", {"orchestrator": {"mode": "bogus"}})
+    handler._route_get_routing_model()
+    assert captured["status"] == 400
+    assert captured["payload"]["error"] == "bad_request"
+
+
+def test_routing_write_with_sync_error_is_400_and_leaves_file_identical(tmp_path: Path):
+    handler, captured = _make_handler(tmp_path)
+    handler.config_manager.write("project", {"orchestrator": {"mode": "bogus"}})
+    before = _project_file(tmp_path).read_bytes()
+    assert _do_put(handler, captured, "section", _role(priority=5)) == 400
+    assert captured["payload"]["error"] == "bad_request"
+    assert _project_file(tmp_path).read_bytes() == before
+
+
+@pytest.mark.parametrize("draft", [[], 5])
+def test_preview_rejects_non_mapping_routing_overrides(tmp_path: Path, draft):
+    """A draft the save path would reject must not preview as 200."""
+    handler, captured = _make_handler(tmp_path)
+    handler.config_manager.write("project", {})
+    with pytest.raises(ValueError, match="routing-overrides"):
+        _post_preview(handler, captured, {"routing-overrides": draft})
+
+
+@pytest.mark.parametrize("writer", ["section", "document"])
+def test_old_grace_value_stays_saveable_until_it_changes(tmp_path: Path, writer):
+    handler, _ = _make_handler(tmp_path)
+    old = {"priority": 200}
+    handler.config_manager.write("project", {"routing-overrides": _role(**old)})
+    # Unrelated section, and an unrelated routing field.
+    handler._read_body = lambda: {"section": "speech-mode", "data": "short"}
+    handler._write_project_section()
+    _write(writer, handler, {**_role(**old), "detail-file": False})
+    before = _project_file(tmp_path).read_bytes()
+    with pytest.raises(ValueError, match=r"routing\.invalid-entry"):
+        _write(writer, handler, _role(priority=201))
+    assert _project_file(tmp_path).read_bytes() == before
+
+
+def test_true_is_not_mistaken_for_the_stored_one(tmp_path: Path):
+    handler, _ = _make_handler(tmp_path)
+    handler.config_manager.write("project", {"routing-overrides": _role(priority=1)})
+    with pytest.raises(ValueError, match=r"routing\.invalid-entry"):
+        _put_routing(handler, _role(priority=True))
+
+
+def test_stored_unknown_role_and_non_list_triggers_do_not_crash_a_save(tmp_path: Path):
+    handler, _ = _make_handler(tmp_path)
+    old = {"roles": {"developer": {"triggers": "oops"}, "tester": {"triggers": [1]}}}
+    handler.config_manager.write("project", {"routing-overrides": old})
+    _put_routing(handler, {**old, "detail-file": False})
+
+
+# --------------------------------------------------------------------------- #
+# Intent routing 1a, Task 6 — sync state                                      #
+# --------------------------------------------------------------------------- #
+
+def _executor(root: Path):
+    """Executor on *root* that runs (and reads assets from) this checkout."""
+    executor = admin_server.SyncExecutor(root)
+    executor.sync_script = _PROJECT_ROOT / "scripts" / "sync.py"
+    return executor
+
+
+@pytest.fixture
+def generated(tmp_path: Path):
+    """A project that looks synced to the pre-check: orchestrator file present."""
+    _prepare(tmp_path, default_config(), None)
+    orchestrator = tmp_path / ".claude" / "agents" / "orchestrator.md"
+    orchestrator.parent.mkdir(parents=True)
+    orchestrator.write_text("x", encoding="utf-8")
+    return tmp_path
+
+
+def _fake_run(monkeypatch, code=0, out="", error=None):
+    calls = []
+
+    def run(cmd, **kwargs):
+        calls.append((cmd, kwargs))
+        if error is not None:
+            raise error
+        return subprocess.CompletedProcess(cmd, code, stdout="", stderr=out)
+
+    monkeypatch.setattr(admin_server.subprocess, "run", run)
+    return calls
+
+
+@pytest.mark.parametrize("code,out,expected,reason", [
+    (0, "", True, None),
+    (1, "  X  3 file(s) out of sync — run it", False, None),
+    (1, "SyncError: boom", None, "check_failed"),
+    (2, "", None, "check_failed"),
+])
+def test_check_maps_exit_code(generated, monkeypatch, code, out, expected, reason):
+    calls = _fake_run(monkeypatch, code, out)
+    result = _executor(generated).check()
+    assert (result["in_sync"], result["reason"]) == (expected, reason)
+    assert out in result["output"]
+    (cmd, kwargs), = calls
+    assert cmd[-1] == "--check"
+    assert kwargs["timeout"] == admin_server.SyncExecutor.CHECK_TIMEOUT_SECONDS
+
+
+def test_check_timeout_is_null_with_reason_and_releases_lock(generated, monkeypatch):
+    _fake_run(monkeypatch, error=subprocess.TimeoutExpired("sync.py", 1))
+    executor = _executor(generated)
+    result = executor.check()
+    assert (result["in_sync"], result["reason"]) == (None, "timeout")
+    assert not executor.sync_in_progress
+
+
+def test_check_releases_lock_on_unexpected_failure(generated, monkeypatch):
+    executor = _executor(generated)
+
+    def boom(*_args, **_kwargs):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(executor, "_run_locked", boom)
+    with pytest.raises(RuntimeError):
+        executor.check()
+    assert not executor.sync_in_progress
+
+
+def test_missing_orchestrator_file_is_null_not_generated(tmp_path: Path, monkeypatch):
+    _prepare(tmp_path, default_config(), None)
+    calls = _fake_run(monkeypatch, 1, "3 file(s) out of sync")
+    before = _tree(tmp_path)
+    result = _executor(tmp_path).check()
+    assert (result["in_sync"], result["reason"]) == (None, "not_generated")
+    assert calls == [] and _tree(tmp_path) == before
+
+
+def test_main_chat_project_needs_no_orchestrator_file(tmp_path: Path, monkeypatch):
+    _prepare(tmp_path, {**default_config(), "orchestrator": {"mode": "main-chat"}}, None)
+    _fake_run(monkeypatch)
+    assert _executor(tmp_path).check()["in_sync"] is True
+
+
+def test_check_without_project_config_is_null(tmp_path: Path):
+    result = _executor(tmp_path).check()
+    assert (result["in_sync"], result["reason"]) == (None, "config_missing")
+
+
+def test_check_keeps_last_real_sync_status(generated, monkeypatch):   # Review Focus 3
+    _fake_run(monkeypatch, 1, "3 file(s) out of sync")
+    executor = _executor(generated)
+    executor._record_run({"returncode": 0, "output": "1 action(s) | 0 skipped"})
+    status_file = generated / executor.STATUS_FILE
+    before = status_file.read_bytes()
+    executor.check()
+    assert status_file.read_bytes() == before
+
+
+def test_check_returns_409_while_sync_runs(generated):                # Review Focus 3
+    handler, captured = _make_handler(generated)
+    executor = _executor(generated)
+    admin_server.AdminRequestHandler.sync_executor = executor
+    handler._check_token = lambda: None
+    handler.path = "/api/sync/state"
+    assert executor._acquire_sync_lock()
+    handler.do_GET()
+    assert captured["status"] == 409
+    assert captured["payload"]["error"] == "sync_in_progress"
+
+
+def test_sync_state_route_is_token_gated_get(generated):
+    handler, captured = _make_handler(generated)
+    assert "/api/sync/state" not in admin_server.AdminRequestHandler._POST_EXACT_ROUTES
+
+    def deny():
+        raise admin_server.AuthError("no token")
+
+    handler._check_token = deny
+    handler._send_json = lambda payload, status=200, **_kw: captured.update(status=status)
+    handler.path = "/api/sync/state"
+    handler.do_GET()
+    assert captured["status"] == 401
+
+
+def test_check_against_real_sync(tmp_path: Path):
+    """AC-30 flavour: true after a sync, false after a change, null before."""
+    executor = _executor(tmp_path)
+    argv = _prepare(tmp_path, default_config(), None)
+    assert executor.check()["reason"] == "not_generated"
+    assert subprocess.run(argv, cwd=tmp_path, capture_output=True, timeout=900).returncode == 0
+    result = executor.check()
+    assert result["in_sync"] is True, result["output"][-1500:]
+    detail = tmp_path / ".claude" / "routing-details.md"
+    detail.write_text("stale\n", encoding="utf-8")
+    result = executor.check()
+    assert result["in_sync"] is False, result["output"][-1500:]
+    assert detail.read_text(encoding="utf-8") == "stale\n"
+
+
+# --------------------------------------------------------------------------- #
+# Intent routing 1a, Task 8 — AC-30: in_sync through save and sync           #
+# --------------------------------------------------------------------------- #
+
+@pytest.fixture(scope="module")
+def synced_baseline(tmp_path_factory):
+    """One real sync of the default project; every AC-30 case clones it."""
+    root = tmp_path_factory.mktemp("ac30") / "baseline"
+    root.mkdir()
+    result = subprocess.run(_prepare(root, default_config(), None), cwd=root,
+                            capture_output=True, text=True, timeout=900)
+    assert result.returncode == 0, result.stdout[-1500:] + result.stderr[-1500:]
+    return root
+
+
+def _resync(root: Path) -> subprocess.CompletedProcess:
+    # Plain sync against the clone's own project.yaml (argv from _prepare points at the baseline).
+    return subprocess.run(
+        [sys.executable, str(_PROJECT_ROOT / "scripts" / "sync.py"),
+         "--config", str(root / ".meta-config" / "project.yaml")],
+        cwd=root, capture_output=True, text=True, timeout=900)
+
+
+def _provider_with_roster(roster_in_harness: bool) -> str:
+    """First provider (sorted) whose capability flag ``roster_in_harness`` equals *roster_in_harness*."""
+    capabilities = yaml.safe_load(
+        (_PROJECT_ROOT / "config" / "provider-capabilities.yaml")
+        .read_text(encoding="utf-8"))["capabilities"]
+    return next(name for name in sorted(capabilities)
+                if bool((capabilities[name] or {}).get("roster_in_harness")) is roster_in_harness)
+
+
+# name_only_reason is only rendered for providers without the in-harness roster (the roster
+# drops the "name-only" lines), so the reason case runs on such a provider; the roster
+# provider case proves the same save is a no-op there.
+_NAME_ONLY_PRE = {"routing-overrides": {"roles": {"tester": {"addressability": "name_only"}}}}
+_NAME_ONLY_REASON_DATA = {"roles": {"tester": {
+    "addressability": "name_only", "name_only_reason": "Nur ueber das Team"}}}
+
+# (id, pre-config merged before the first sync, routing-section data, in_sync after save)
+# False after save: the value changes the generated output (sync needed); True: no effect.
+_AC30_CASES = [
+    ("priority", {}, {"roles": {"developer": {"priority": 70}}}, False),
+    ("addressability", {}, {"roles": {"tester": {"addressability": "name_only"}}}, False),
+    ("name_only_reason", {**_NAME_ONLY_PRE, "ai-providers": [_provider_with_roster(False)]},
+     _NAME_ONLY_REASON_DATA, False),
+    ("orchestrator_only", {}, {"roles": {"tester": {"orchestrator_only": True}}}, False),
+    ("intents", {}, {"roles": {"developer": {"intents": ["test", "docs"]}}}, False),
+    ("size_class", {}, {"roles": {"tester": {"size_class": "XL"}}}, False),
+    ("triggers", {}, {"roles": {"developer": {"triggers": ["Feature zusammenschrauben"]}}}, False),
+    ("examples", {}, {"roles": {"developer": {"examples": ["Teste das Feature."]}}}, False),
+    ("direct_dispatch", {}, {"roles": {"git": {"direct_dispatch": False}}}, False),
+    ("format-json", {}, {"format": "json"}, False),
+    ("detail-file", {}, {"detail-file": False}, False),
+    ("name_only_reason-roster-provider",
+     {**_NAME_ONLY_PRE, "ai-providers": [_provider_with_roster(True)]},
+     _NAME_ONLY_REASON_DATA, True),
+    ("format-auto-to-compact", {}, {"format": "compact"}, True),
+    ("direct_dispatch-while-disabled", {"orchestrator": {"direct-dispatch-enabled": False}},
+     {"roles": {"git": {"direct_dispatch": False}}}, True),
+]
+
+
+@pytest.mark.parametrize("case_id,pre,data,expected_after_save", _AC30_CASES,
+                         ids=[case[0] for case in _AC30_CASES])
+def test_in_sync_follows_each_editable_field(
+        synced_baseline, tmp_path: Path, case_id, pre, data, expected_after_save):
+    root = tmp_path / "project"
+    shutil.copytree(synced_baseline, root, symlinks=True)
+    executor = _executor(root)
+    if pre:
+        path = root / ".meta-config" / "project.yaml"
+        config = yaml.safe_load(path.read_text(encoding="utf-8"))
+        config.update(pre)
+        path.write_text(yaml.safe_dump(config, sort_keys=False, allow_unicode=True),
+                        encoding="utf-8")
+        assert _resync(root).returncode == 0
+    assert executor.check()["in_sync"] is True, case_id
+
+    handler, _ = _make_handler(root)
+    _put_routing(handler, data)
+    after_save = executor.check()
+    assert after_save["in_sync"] is expected_after_save, (case_id, after_save["output"][-800:])
+
+    assert _resync(root).returncode == 0, case_id
+    assert executor.check()["in_sync"] is True, case_id
+
+
+def test_ac30_cases_cover_every_role_override_key():
+    schema = json.loads((_PROJECT_ROOT / "config" / "project-config.schema.json")
+                        .read_text(encoding="utf-8"))
+    role_keys = schema["properties"]["routing-overrides"]["properties"]["roles"][
+        "additionalProperties"]["properties"]
+    covered = set()
+    for _, _, data, _ in _AC30_CASES:
+        for fields in data.get("roles", {}).values():
+            covered |= set(fields)
+    assert covered == set(role_keys)
+
+
+# --------------------------------------------------------------------------- #
 # Task 14 — UI wiring + WCAG 2.1 AA static assertions                        #
 # --------------------------------------------------------------------------- #
 
@@ -230,7 +701,7 @@ def test_ui_view_has_role_table_badges_reset_and_server_preview():
     assert "Default" in view and "Override" in view
     assert "Reset to default" in view
     assert 'api.get("/api/routing/model")' in view
-    assert "/api/routing/preview?provider=" in view
+    assert 'api.post("/api/routing/preview"' in view
     assert "saveProjectSection(\"routing-overrides\"" in view
 
 
@@ -248,12 +719,9 @@ def test_ui_routing_derives_effective_values_from_server_model():
     view = _routing_view()
     assert 'if (model.format === v)' in view
     assert 'detailCb.checked = !!model["detail-file"]' in view
-    assert 'if (model["table-in-orchestrator"] === v)' in view
-    assert 'if (info.addressability === v)' in view
-    assert 'if (info.size_class === v)' in view
+    assert "(roles[name] || {})[field]" in view
     for guessed in (
         'overrides.format || "auto"',
-        'overrides["table-in-orchestrator"] || "auto"',
         'overrides["detail-file"] !== false',
         'info.addressability || "keyword"',
         'info.size_class || "M"',
@@ -268,9 +736,24 @@ def test_ui_routing_derives_effective_values_from_server_model():
     # Reset/save semantics remain: reset deletes override keys, save persists.
     assert "delete overrides.format" in view
     assert 'delete overrides["detail-file"]' in view
-    assert 'delete overrides["table-in-orchestrator"]' in view
     assert "delete overrides.roles[name]" in view
     assert 'saveProjectSection("routing-overrides", overrides, status)' in view
+
+
+def test_ui_drops_removed_controls():
+    view = _routing_view()
+    assert "Table in orchestrator" not in view
+    assert "table-in-orchestrator" not in view
+    assert '"excluded"' not in view
+    assert "Auto-sync on save" not in HTML
+    assert 'v => admin["auto-sync-on-save"]' not in HTML
+
+
+def test_ui_priority_is_bounded_and_server_text_is_never_html():
+    view = _routing_view()
+    assert 'min: "1", max: "100"' in view
+    assert "innerHTML" not in view
+    assert "async function renderSyncHint(container)" in HTML
 
 
 # --------------------------------------------------------------------------- #

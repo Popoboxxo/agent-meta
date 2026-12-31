@@ -333,3 +333,11 @@ additive orchestrator properties `allowed-sources` and `apply-to-orchestrator`;
 `schema-property-paths.json` records `orchestrator.allowed-sources` and
 `orchestrator.apply-to-orchestrator`. No template/render bytes change; the
 orchestrator goldens are unchanged.
+
+## Änderungen durch Intent-Routing Stufe 1a
+
+Stufe 1a ändert genau einen Pfad in `schema-property-paths.json`:
+`routing-overrides.schema` kommt hinzu (Commit `593e12a4`, „align override
+schema“). Grund: Das Schema soll dieselben Overrides-Schlüssel führen wie der
+Resolver, der `schema` als Versionsschlüssel liest. Die übrigen Pfade und alle
+Renderfixtures in diesem Verzeichnis bleiben unverändert.

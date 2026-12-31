@@ -7,6 +7,7 @@ the whole chain ``get_active_agents_data`` → ``get_intent_routing_table`` →
 """
 from __future__ import annotations
 
+import ast
 from pathlib import Path
 
 from scripts.lib.agents import (
@@ -75,3 +76,36 @@ def test_provider_builder_passes_sink_through():
     )
     assert f"active role without template: {dropped}" in sink
     assert "Claude" in rendered
+
+
+_MODEL_CONSUMERS = {
+    "get_routing_rules",
+    "build_routing_tool_definition",
+    "build_routing_tool_definitions_for_providers",
+    "build_direct_dispatch_section",
+    "render_routing_detail",
+}
+
+
+def test_every_scripts_call_passes_the_model():
+    """AC-7: a call without ``model`` would silently drop the project overrides."""
+    seen, missing = set(), []
+    for path in sorted((_AGENT_META_ROOT / "scripts").rglob("*.py")):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if not isinstance(node, ast.Call):
+                continue
+            name = getattr(node.func, "id", getattr(node.func, "attr", None))
+            if name in _MODEL_CONSUMERS:
+                seen.add(name)
+                if "model" not in {keyword.arg for keyword in node.keywords}:
+                    missing.append(f"{path}:{node.lineno} {name}")
+    assert seen == _MODEL_CONSUMERS
+    assert missing == []
+
+
+def test_get_active_agents_data_ignores_overrides():
+    """AC-9: the agent table of the entry files stays independent of overrides."""
+    config = {"routing-overrides": {"roles": {
+        "tester": {"addressability": "name_only", "name_only_reason": "by name"}}}}
+    assert (get_active_agents_data(_AGENT_META_ROOT, config, {}, include_name_only=False)
+            == get_active_agents_data(_AGENT_META_ROOT, {}, {}, include_name_only=False))

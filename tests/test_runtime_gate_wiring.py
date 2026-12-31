@@ -29,6 +29,7 @@ sys.path.insert(0, str(_REPO_ROOT / "scripts"))
 import scripts.lib.sync_pipeline as sync_pipeline  # noqa: E402
 from lib.consistency import placeholders  # noqa: E402
 from lib.log import SyncLog  # noqa: E402
+from lib.routing_manifest import ROUTING_MODEL_KEY  # noqa: E402
 
 PROVIDER = "GateProbe"
 _STATE_FILE = Path(".opencode") / "agent-meta-state.json"
@@ -144,7 +145,8 @@ def _run_per_provider(
         )
 
     sync_pipeline._sync_stage_per_provider(
-        root, project_root, config, provider_config, [PROVIDER], {},
+        root, project_root, config, provider_config, [PROVIDER],
+        {ROUTING_MODEL_KEY: None},
         None, False, False, [], argparse.Namespace(dry_run=False),
         log if log is not None else SyncLog(),
         active_set,

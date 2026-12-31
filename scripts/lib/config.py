@@ -124,6 +124,11 @@ from .repo_containment import (
     tmp_sink_location_error,
     tmp_sink_path_error,
 )
+from .routing_manifest import (
+    ROUTING_MODEL_KEY,
+    RoutingModel,
+    resolve_routing_model,
+)
 from .roles import (
     build_role_map,
     load_roles_config,
@@ -1124,12 +1129,14 @@ def _finalize_config(config: dict, config_path: Path) -> dict:
 
     Order is part of the contract: ``_normalize_null_blocks``,
     ``_normalize_auto_commit_mode``, ``_normalize_subagent_permissions_mode``,
-    ``normalize_release_checklist_mode``, ``_validate_config`` and finally
-    ``_normalize_non_mapping_blocks``. Mutates and returns *config*.
+    ``_normalize_routing_format``, ``normalize_release_checklist_mode``,
+    ``_validate_config`` and finally ``_normalize_non_mapping_blocks``. Mutates
+    and returns *config*.
     """
     _normalize_null_blocks(config)
     _normalize_auto_commit_mode(config)
     _normalize_subagent_permissions_mode(config)
+    _normalize_routing_format(config)
     from .release_checklist import normalize_release_checklist_mode
     normalize_release_checklist_mode(config)
     _validate_config(config, config_path)
@@ -1529,6 +1536,19 @@ def _normalize_auto_commit_mode(config: dict) -> None:
         ac_cfg["mode"] = "off"
 
 
+def _normalize_routing_format(config: dict) -> None:
+    """Read an unquoted ``format: off`` (YAML ``False``) as ``"off"``.
+
+    Covers ``routing-overrides`` and ``provider-overrides.<P>.routing-overrides``.
+    ``True`` stays as it is: no format is called "on", so it must be reported.
+    """
+    overrides = config.get("provider-overrides")
+    for scope in (config, *(overrides.values() if isinstance(overrides, dict) else ())):
+        block = scope.get("routing-overrides") if isinstance(scope, dict) else None
+        if isinstance(block, dict) and block.get("format") is False:
+            block["format"] = "off"
+
+
 def _normalize_subagent_permissions_mode(config: dict) -> None:
     """Canonicalize YAML-1.1 booleans in ``subagent_permissions`` to ``"off"``.
 
@@ -1839,6 +1859,13 @@ def _emit_provider_option_warnings(config: dict, config_path: Path) -> None:
         print(f"  !  WARNING: {config_path}: {message}", file=sys.stderr)
 
 
+def _is_routing_path(path) -> bool:
+    """Whether a schema error path lies in (provider-scoped) routing-overrides."""
+    parts = list(path)
+    return parts[:1] == ["routing-overrides"] or (
+        parts[:1] == ["provider-overrides"] and parts[2:3] == ["routing-overrides"])
+
+
 def _validate_config(config: dict, config_path: Path) -> None:
     """Validate config before sync.
 
@@ -1949,7 +1976,11 @@ def _validate_config(config: dict, config_path: Path) -> None:
         with schema_path.open(encoding="utf-8") as f:
             schema = json.load(f)
         validator = _jsonschema.Draft7Validator(schema)
-        errors = sorted(validator.iter_errors(config), key=lambda e: list(e.path))
+        errors = sorted(
+            # The routing resolver alone judges routing-overrides, so the result
+            # is the same with and without jsonschema (grace period, IC-6).
+            (e for e in validator.iter_errors(config) if not _is_routing_path(e.path)),
+            key=lambda e: list(e.path))
         if errors:
             additional = [e for e in errors if e.validator == "additionalProperties"]
             # #1700: unknown provider-options.<Provider>.* keys are warned by
@@ -5173,6 +5204,7 @@ def _build_provider_variables(
 def _build_orch_variables(
     variables: dict, unmapped: list[str], config: dict, agent_meta_root: Path,
     active_set: ActiveSet | None = None, project_root: Path | None = None,
+    model: RoutingModel | None = None,
 ) -> None:
     """Populate orchestrator/A2A/native-extensions/analysis flag variables.
 
@@ -5195,6 +5227,8 @@ def _build_orch_variables(
         project_root: the consuming project's root (where ``.meta-config/``
             lives); needed to resolve the tmp-sink paths. Falls back to
             ``agent_meta_root`` for self-hosting/test callers.
+        model: the per-sync RoutingModel (DIRECT_DISPATCH_SECTION,
+            ROUTING_DETAILS_ENABLED); framework defaults when omitted.
     """
     active_set = _resolve_active_set(active_set, config, agent_meta_root)
     orch_config = config.get("orchestrator", {})
@@ -5338,17 +5372,13 @@ def _build_orch_variables(
     if _dd_enabled:
         _active_role_names = set(active_set.roles) if active_set is not None else set()
         variables["DIRECT_DISPATCH_SECTION"] = build_direct_dispatch_section(
-            agent_meta_root, _active_role_names
+            agent_meta_root, _active_role_names, model=model
         )
     else:
         variables["DIRECT_DISPATCH_SECTION"] = ""
     # PR 4.1: lazy routing detail file switch (routing-overrides.detail-file).
-    _routing_overrides = config.get("routing-overrides") or {}
     variables["ROUTING_DETAILS_ENABLED"] = (
-        "true" if (
-            _routing_overrides.get("detail-file", True)
-            if isinstance(_routing_overrides, dict) else True
-        ) else "false"
+        "true" if model is None or model.detail_file else "false"
     )
     # ORCHESTRATOR_OUTCOME_CACHING: auto-inject from outcome-caching block in project.yaml
     oc_config = config.get("outcome-caching", {})
@@ -6487,9 +6517,15 @@ def build_variables(
     emit_deprecation_warnings = active_set is not None
     # IC-17/IC-18: one ActiveSet per build; the sync pipeline passes its own.
     active_set = _resolve_active_set(active_set, config, agent_meta_root, project_root)
-    variables: dict = {}
+    # One routing model per build; findings abort before anything is written.
+    routing_model = resolve_routing_model(
+        agent_meta_root, project_root or agent_meta_root, config, active_set)
+    if routing_model.violations:
+        raise SyncError("\n".join(routing_model.violations))
+    variables: dict = {ROUTING_MODEL_KEY: routing_model}
     unmapped = _build_core_variables(
         variables, config, agent_meta_root, project_root, active_set=active_set)
+    unmapped.extend(routing_model.warnings)
     # IC-17/IC-18: ACTIVE_ROLES and ROLE_<ROLE>_ACTIVE come from the ActiveSet.
     variables.update(active_set_variables(active_set))
     _build_merge_policy_variables(variables, config, agent_meta_root)
@@ -6497,7 +6533,7 @@ def build_variables(
         variables, config, agent_meta_root, warn_sink=unmapped, active_set=active_set)
     _build_orch_variables(
         variables, unmapped, config, agent_meta_root,
-        active_set=active_set, project_root=project_root,
+        active_set=active_set, project_root=project_root, model=routing_model,
     )
     _build_subagent_permission_variables(variables, config)
     _build_platform_variables(
@@ -6552,6 +6588,7 @@ def build_variables(
         warn_sink=unmapped,
         info_sink=routing_info,
         active_set=active_set,
+        model=routing_model,
     )
     # PR 4.1: the routing model rules are the single source for the lazy detail
     # file (rendered per provider in sync_pipeline). Same resolver call, same
@@ -6565,6 +6602,7 @@ def build_variables(
         warn_sink=unmapped,
         info_sink=routing_info,
         active_set=active_set,
+        model=routing_model,
     )["routing"]["rules"]
     # IC-29: INFO lines (e.g. routing.examples-language-fallback) collected during
     # the build; drained into sync.log by _sync_stage_context_checks (no render effect).

@@ -120,9 +120,86 @@ The Orchestrator is the apex agent (`orchestrator.md`) responsible for interpret
 
 ### Routing
 <!-- help-id: project_instance-routing -->
-<!-- last-updated: 2026-11-21 -->
+<!-- last-updated: 2026-12-31 -->
 <!-- author: Agent Meta Admin -->
-The Routing view edits `routing-overrides` in `project.yaml` (Roadmap PR 5.4 / P27). It shows every active role with its effective intents, triggers, addressability, size class, priority and direct-dispatch flag, and marks each field as **Default** (framework value from `config/role-defaults.yaml`) or **Override** (set in the project). **Reset to default** removes only the override key — the framework default is never written to `project.yaml`. The preview panel calls `GET /api/routing/preview?provider=<name>` for each active provider and renders the server-side routing block together with its byte count, a `bytes/4` token proxy and the lint findings from the existing consistency validators. Saves go through `PUT /api/config/project/section` and fail closed on schema violations or newly introduced keyword overlaps; a sync is required afterwards for the change to reach generated prompts.
+The Routing view edits `routing-overrides` in `project.yaml` (Roadmap PR 5.4 / P27). It lists every active role with its effective intents, triggers, addressability, size class, priority, examples and direct-dispatch flag, and marks each field as **Default** (framework value from `config/role-defaults.yaml`) or **Override** (set in the project). Edits stay in the browser until **Save**; the framework defaults are never written to `project.yaml`. **Save** sends `PUT /api/config/project/section`; the server runs the same resolver as `sync.py` and answers HTTP 400 without writing when a value is rejected. A saved change reaches generated files only after a sync (see "Sync required"). Rules and limits are defined in `scripts/lib/routing_manifest.py`; the HTTP routes are defined in `scripts/admin-server.py` (`RoutingService`).
+
+**Source of each statement:** the field limits, codes and grace period below come from `scripts/lib/routing_manifest.py` and `scripts/lib/routing_text.py`; the routes and status codes come from `scripts/admin-server.py`; the controls and messages come from `docs/ui/admin-ui.html` (`viewProjectRouting`, `renderSyncHint`).
+
+#### Keys of `routing-overrides`
+
+| Key | Value | Limit | Notes |
+|---|---|---|---|
+| `format` | `auto` (default), `compact`, `json`, `off` | one of these four | YAML reads an unquoted `off` as `false`, which is rejected; write `"off"`. `off` renders no routing block. |
+| `detail-file` | `true` (default), `false` | boolean | A non-boolean is ignored with a WARNING and the save is rejected (HTTP 400). |
+| `schema` | `1` | integer, must be `1` | Any other value is the immediate error `routing.unsupported-schema`. |
+| `roles.<role>` | mapping of framework role ids | role must exist in `config/role-defaults.yaml` | Unknown role: immediate error `routing.unknown-role` with a "did you mean" hint. Project or skill role: WARNING `routing.no-effect`, the entry is ignored. |
+
+#### Fields of `routing-overrides.roles.<role>`
+
+| Field | Value | Limit | Notes |
+|---|---|---|---|
+| `triggers` | list of keyword strings | 1–12 entries, each 2–60 characters | No leading or trailing whitespace. Forbidden: `\|`, `` ` ``, `<`, `>`, `{`, `}`, `;`, control and format characters, U+2028, U+2029. Ignored for `name_only` roles (NOTE `routing.no-effect`). |
+| `examples` | list, or mapping with keys `de` and `en` that each hold a list | at most 3 per language, each 1–160 characters | Same character rules as `triggers`. Any other mapping key is invalid. |
+| `priority` | whole number | 1–100 | Rendered as `prio:<N>` in the role's routing line. |
+| `addressability` | `keyword`, `name_only` | one of these two | `excluded` is valid only for framework roles and is not accepted here. A `keyword` role needs at least one trigger or example. |
+| `name_only_reason` | text | 1–250 characters; `;` allowed | Checked for framework entries only: a `name_only` framework role must have it. Overrides are not checked for it. |
+| `size_class` | `S`, `M`, `L`, `XL` | one of these four | Read by the model bracket (`model_range`). For `orchestrator` this is the only field with effect. |
+| `orchestrator_only` | boolean | `true` or `false` | |
+| `intents` | list of intent names | each name must exist in `config/routing/intents.yaml` | Unknown name: WARNING `routing.unknown-intent`. |
+| `direct_dispatch` | boolean | `true` only if the framework role defines both operation and condition text | Otherwise WARNING `routing.invalid-entry`; the field is ignored. |
+
+Fields that exist only in `config/role-defaults.yaml` (`parallel`, `direct_dispatch_order`, `direct_dispatch_operation`, `direct_dispatch_condition`) are rejected in overrides with the immediate error `routing.field-not-allowed`. For `orchestrator`, every field except `size_class` is ignored with a WARNING.
+
+#### Immediate errors and grace period
+
+Each finding is one line `<code>: <source>: <path>: <text>`.
+
+- **Immediate errors** (`violations`): the sync aborts and the save fails with HTTP 400, nothing is written. Codes: `routing.unknown-role`, `routing.field-not-allowed`, `routing.unsupported-schema`, `routing.invalid-entry` for an invalid `format` (also under `provider-overrides.<P>.routing-overrides`), for a non-mapping `routing-overrides` or `roles` value, and for forbidden characters in `quality-pipelines.*.signal_keywords`; `routing.missing-entry` when the framework role or intent file cannot be read. Keyword overlaps that an override introduces are also refused with HTTP 400 (`routing-overrides: keyword overlap introduced by routing.triggers: ...`).
+- **Grace period** (WARNING, value ignored for now): codes `routing.invalid-entry` (role field values), `routing.unknown-intent`, `routing.deprecated-key`, `routing.no-effect`. A save is rejected with HTTP 400 when it introduces such a finding or changes its value; a stored, unchanged value does not block a save. The message ends with "will become an error".
+- **Not blocking:** other WARNINGs (`routing.inactive-role`, `routing.no-surface`, `routing.protected-trigger`, `config.deprecated-key`) and NOTEs (`routing.no-effect` for pattern fields of `name_only` roles).
+
+#### Deprecated keys (grace period)
+
+| Old key | Status | Replacement |
+|---|---|---|
+| `routing-overrides.pipelines.<name>.signal_keywords` | WARNING `routing.deprecated-key`, no effect | `quality-pipelines.overrides.<name>.signal_keywords`; the warning prints the exact list to copy. |
+| `routing-overrides.table-in-orchestrator` | WARNING `routing.deprecated-key`, no effect | Remove the key. |
+| `admin-ui.auto-sync-on-save` | WARNING `config.deprecated-key`, no effect; does not block saves | Remove the key. The **Remove** button in the Routing view deletes it. |
+| `routing-overrides.roles.<role>.size_class` for a project or skill role | WARNING `routing.no-effect`, no effect | `routing.roles.<role>.size_class` (top-level key, read by `_role_size_class` in `scripts/lib/model_resolution.py`). |
+
+#### Sync required hint
+
+After a successful **Save**, after **Remove** of `admin-ui.auto-sync-on-save`, and when the view opens, the hint below the form calls `GET /api/sync/state` (`SyncExecutor.check()`, which runs `sync.py --check`) and shows:
+
+- **Sync required** (`in_sync: false`), with a **Go to sync** button.
+- **State unknown: …** (`in_sync: null`) with the reason: `not_generated` ("no sync has run yet"), `config_missing` ("project.yaml is missing"), `timeout` ("the check timed out"), `check_failed` ("the check failed").
+- **A sync or check is running; try again shortly.** when the route answers HTTP 409 (sync lock held).
+- Nothing when `in_sync: true`.
+
+`GET /api/sync/state` answers HTTP 200 with `in_sync` `true`, `false` or `null`, `reason` and `output`; HTTP 409 with `error: sync_in_progress` when another sync or check holds the lock.
+
+#### Preview
+
+The preview panel renders the routing block of one provider, selected in the **Provider** field. It shows the bytes, lines and `tokens_est` (`bytes/4 (proxy)`), the violations and warnings, and the lint findings of the IC-29 overlap check.
+
+- **Draft preview** (what the view uses while editing): `POST /api/routing/preview` with `{"provider": "<name>", "sections": {"routing-overrides": {...}}}`. Only `routing-overrides` and `quality-pipelines` are accepted in `sections`; any other section, a non-object `sections` or a non-object `routing-overrides` answers HTTP 400. Nothing is written. The view refreshes it 400 ms after each edit.
+- **Stored preview**: `GET /api/routing/preview?provider=<name>` renders the saved config. A missing `provider` answers HTTP 400.
+- Response (both): `provider`, `format`, `block`, `violations`, `warnings`, `bytes`, `lines`, `tokens_est`, `token_basis`, `lint[]` (`severity`, `check`, `message`). When `violations` is not empty the view shows no block.
+
+#### Model
+
+`GET /api/routing/model` returns the effective model (HTTP 400 `bad_request` on a `SyncError`): `format`, `detail-file`, `roles` (per role: `addressability`, `intents`, `triggers`, `size_class`, `priority`, `direct_dispatch`, `orchestrator_only`, `parallel`, `examples`, `description`, `framework_patterns`, `direct_dispatch_available`), `pipelines`, `source` (per field `default` or `override`, keys `format`, `detail-file`, `roles.<role>.<field>`, `pipelines.<name>.signal_keywords`), `sources` (resolver origin, `framework` or `override`), `overrides`, `violations`, `warnings`, `notes`. `framework_patterns` is true when the framework role has its own triggers or examples; `direct_dispatch_available` is true when the framework defines operation and condition text.
+
+#### Reset and Remove
+
+- **Reset** next to `format`, `detail-file` and each role field removes that one key from the draft; the framework default applies after the next save.
+- **Reset to default** in a role row removes the whole `routing-overrides.roles.<role>` entry from the draft.
+- **Remove** appears next to a finding only for dead or rejected keys (codes `routing.deprecated-key`, `config.deprecated-key`, `routing.no-effect`, `routing.inactive-role`, `routing.field-not-allowed`, `routing.unknown-role`, `routing.invalid-entry`, `routing.unknown-intent`, `routing.unsupported-schema`). It removes the key from the draft; for `admin-ui.auto-sync-on-save` it saves `admin-ui` without that key instead.
+
+#### Removed controls
+
+The Routing view has no **Auto-sync on save** switch and no **Table in orchestrator** switch. Their keys are only reported (see the table above).
 
 #### Field: Routing mode
 <!-- help-id: field-routing_mode -->

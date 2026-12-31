@@ -160,20 +160,20 @@ def test_stage_drains_info_messages():
 
 
 def test_fallback_line_reaches_real_sync_log(tmp_path, monkeypatch):
-    import lib.delegation_table as dt
+    import lib.routing_manifest as rm
 
-    real = dt.load_roles_config
+    real = rm.load_roles_config
 
     def fake(root):
         cfg = dict(real(root))
         roles = dict(cfg["roles"])
         dev = dict(roles["developer"])
-        dev["routing_patterns"] = {"keywords": ["k"], "examples": {"Klingon": ["a"]}}
+        dev["routing_patterns"] = {"keywords": ["kw"], "examples": {"English": ["a"]}}
         roles["developer"] = dev
         cfg["roles"] = roles
         return cfg
 
-    monkeypatch.setattr(dt, "load_roles_config", fake)
+    monkeypatch.setattr(rm, "load_roles_config", fake)
     project = _project(tmp_path)
     code = _sync_in_process(project, monkeypatch)
     assert code == 0

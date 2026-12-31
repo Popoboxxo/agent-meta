@@ -212,9 +212,514 @@ def test_prune_role_override_removes_only_empty_entries(overrides, name, expecte
 
 
 def test_priority_handler_prunes_after_clearing():
-    block = _slice(_html(), "      prio.addEventListener(\"change\", () => {", "      const prioCell")
-    assert "delete (overrides.roles[name] || {}).priority;" in block
-    assert "pruneRoleOverride(name);" in block
+    out = _run_view("""
+    await fire(byLabel(view, "Remove ship"), "click");
+    const prio = byId(view, "routing-developer-priority");
+    prio.value = ""; await fire(prio, "change");
+    out.draft = await draft();
+    """)
+    assert "roles" not in out["draft"]
+
+
+# ---------------------------------------------------------------------------
+# Intent routing 1a, Task 7 — routing view round trip and sync hint
+# ---------------------------------------------------------------------------
+
+_JS_ROUTING_DOM = """
+class N {
+  constructor(tag) {
+    Object.assign(this, { tag, attrs: {}, children: [], listeners: {}, style: {},
+      className: "", disabled: false, checked: false, indeterminate: false, _value: null,
+      validity: { badInput: false }, parent: null });
+  }
+  get id() { return this.attrs.id || ""; }
+  get value() {
+    if (this._value !== null) return this._value;
+    if (this.tag === "select") {
+      const o = this.children.find(c => "selected" in c.attrs) || this.children[0];
+      return o ? o.attrs.value : "";
+    }
+    return this.attrs.value || "";
+  }
+  set value(v) { this._value = String(v); }
+  get textContent() { return this.text !== undefined ? this.text : this.children.map(c => c.textContent).join(""); }
+  set textContent(t) { this.children = [{ text: String(t), textContent: String(t), children: [], attrs: {} }]; }
+  appendChild(c) { c.parent = this; this.children.push(c); return c; }
+  replaceChildren(...c) {
+    this.children.forEach(x => { x.parent = null; });
+    this.children = [];
+    c.forEach(x => this.appendChild(typeof x === "string" ? document.createTextNode(x) : x));
+  }
+  hasAttribute(k) { return k in this.attrs; }
+  querySelector(tag) { return all(this, n => n !== this && n.tag === tag)[0] || null; }
+  setAttribute(k, v) { this.attrs[k] = String(v); }
+  getAttribute(k) { return this.attrs[k]; }
+  removeAttribute(k) { delete this.attrs[k]; }
+  addEventListener(type, fn) { (this.listeners[type] = this.listeners[type] || []).push(fn); }
+  // Like a browser: detached, disabled or inert nodes cannot take focus.
+  focus() {
+    let n = this;
+    for (; n && n !== document.root; n = n.parent) {
+      if (n.disabled || "inert" in n.attrs) return;
+    }
+    if (n && !this.disabled) document.activeElement = this;
+  }
+}
+const document = {
+  root: null,
+  activeElement: null,
+  createElement: (t) => new N(t),
+  createTextNode: (t) => ({ text: t, textContent: t, children: [], attrs: {} }),
+  getElementById: (id) => (document.root && byId(document.root, id)) || null,
+};
+const all = (node, pred, out = []) => {
+  if (pred(node)) out.push(node);
+  (node.children || []).forEach(c => all(c, pred, out));
+  return out;
+};
+const byId = (root, id) => all(root, n => n.attrs && n.attrs.id === id)[0];
+const byLabel = (root, label) => all(root, n => n.attrs && n.attrs["aria-label"] === label)[0];
+const button = (root, text) => all(root, n => n.tag === "button" && n.textContent === text)[0];
+const fire = async (node, type, ev = {}) => {
+  for (const fn of node.listeners[type] || []) await fn({ preventDefault() {}, ...ev });
+};
+const tick = () => new Promise(r => setImmediate(r));
+let timer = null;
+const setTimeout = (fn) => { timer = fn; return 1; };
+const clearTimeout = () => { timer = null; };
+const flush = async () => { const fn = timer; timer = null; if (fn) await fn(); await tick(); };
+"""
+
+
+def _routing_js() -> str:
+    html = _html()
+    return "\n".join([
+        _JS_EL,
+        _slice(html, "function clone(obj)", "/* ====="),
+        _slice(html, "function a11yField(", "/** Shared JSON editor"),
+        _slice(html, "function tagEditorField(", "/* ----------------------------------- General"),
+        _slice(html, "const SYNC_STATE_REASONS", "/* --------------------------- Release Checklist"),
+    ])
+
+
+_ROUTING_STUBS = """
+const calls = { post: [], saved: [], dirty: [] };
+let postHook = null;
+let saveGate = null;
+const role = (extra) => Object.assign({ addressability: "keyword", intents: [],
+  triggers: ["build"], size_class: "M", priority: 5, direct_dispatch: false,
+  examples: [], direct_dispatch_available: false }, extra);
+const MODEL = {
+  format: "auto", "detail-file": true,
+  overrides: { "table-in-orchestrator": "always",
+    roles: { developer: { triggers: ["ship"], priority: 3 } } },
+  source: { "roles.developer.triggers": "override", "roles.developer.priority": "override" },
+  roles: { developer: role({ triggers: ["ship"], priority: 3 }),
+           git: role({ direct_dispatch_available: true }), orchestrator: role({}) },
+  violations: [], notes: [],
+  warnings: ["routing.deprecated-key: override: routing-overrides.table-in-orchestrator: <b>gone</b>",
+             "config.deprecated-key: project: admin-ui.auto-sync-on-save: has no effect"],
+};
+let preview = { block: "B", bytes: 1, tokens_est: 1, token_basis: "x", format: "auto",
+  lint: [], violations: [], warnings: MODEL.warnings };
+let syncState = { in_sync: true };
+let saveError = null;
+const api = {
+  get: async (p) => p === "/api/routing/model" ? clone(MODEL)
+    : p === "/api/sync/state" ? syncState : ["Claude"],
+  post: async (p, body) => { calls.post.push([p, clone(body)]); return postHook ? postHook() : preview; },
+};
+const saveProjectSection = async (key, value) => {
+  if (saveGate) await saveGate;
+  if (saveError) throw new Error(saveError);
+  calls.saved.push([key, clone(value)]);
+};
+const loadProject = async () => ({ "admin-ui": { port: 1, "auto-sync-on-save": true } });
+const renderError = (e) => { throw e; };
+const router = { navigate: () => {}, setDirty: (v) => { calls.dirty.push(v); } };
+"""
+
+
+def _run_view(body: str, setup: str = "") -> dict:
+    script = "\n".join([
+        _JS_ROUTING_DOM, _routing_js(), _ROUTING_STUBS, setup,
+        "(async () => {",
+        "const view = await viewProjectRouting(); document.root = view; await flush();",
+        "const out = {};",
+        "const draft = async () => { await flush(); return calls.post.at(-1)[1].sections['routing-overrides']; };",
+        body,
+        "console.log(JSON.stringify(out));",
+        "})();",
+    ])
+    return json.loads(_run_node(script))
+
+
+def test_routing_view_previews_the_unsaved_draft_and_drops_cleared_triggers():
+    out = _run_view("""
+    out.url = calls.post[0][0];
+    const size = byId(view, "routing-developer-size_class");
+    size.value = "L"; await fire(size, "change");
+    out.edited = await draft();
+    await fire(byLabel(view, "Remove ship"), "click");
+    out.cleared = await draft();
+    out.saved = calls.saved.length;
+    """)
+    assert out["url"] == "/api/routing/preview"
+    assert out["edited"]["roles"]["developer"]["size_class"] == "L"
+    assert out["cleared"]["roles"]["developer"] == {"priority": 3, "size_class": "L"}
+    assert out["saved"] == 0
+
+
+def test_routing_view_controls_cannot_produce_rejected_values():
+    out = _run_view("""
+    const prio = byId(view, "routing-developer-priority");
+    out.bounds = [prio.attrs.min, prio.attrs.max];
+    prio.value = "101"; await fire(prio, "change");
+    out.afterPrio = prio.value;
+    out.prioNote = byId(view, "routing-developer-priority-finding").textContent;
+    const add = byLabel(byId(view, "routing-developer-triggers"), "Add entry");
+    add.value = "a|b"; await fire(add, "keydown", { key: "Enter" });
+    out.draft = await draft();
+    out.trigNote = byId(view, "routing-developer-triggers-finding").textContent;
+    const off = byId(view, "routing-developer-direct_dispatch");
+    out.dd = [off.disabled, byId(view, off.attrs["aria-describedby"].split(" ")[0]).textContent,
+              byId(view, "routing-git-direct_dispatch").disabled];
+    out.orch = ["priority", "addressability", "direct_dispatch", "size_class"].map(
+      f => byId(view, `routing-orchestrator-${f}`).disabled);
+    """)
+    assert out["bounds"] == ["1", "100"]
+    assert out["afterPrio"] == "3" and "1-100" in out["prioNote"]
+    assert out["draft"]["roles"]["developer"] == {"triggers": ["ship"], "priority": 3}
+    assert "character" in out["trigNote"]
+    assert out["dd"][0] is True and "no operation and condition" in out["dd"][1]
+    assert out["dd"][2] is False
+    assert out["orch"] == [True, True, True, False]
+
+
+def test_routing_view_findings_sit_next_to_fields_and_offer_remove_and_reset():
+    out = _run_view("""
+    preview = Object.assign({}, preview, { violations: [
+      "routing.invalid-entry: override: routing-overrides.roles.developer.priority: bad: value"],
+      warnings: MODEL.warnings });
+    await fire(byId(view, "routing-preview-provider"), "change"); await flush();
+    const box = byId(view, "routing-developer-priority-finding");
+    out.box = box.textContent;
+    out.role = box.attrs.role || null;
+    out.described = byId(view, "routing-developer-priority").attrs["aria-describedby"];
+    out.general = byId(view, "routing-general-finding").textContent;
+    await fire(button(box, "Remove"), "click");
+    out.removed = await draft();
+    const general = byId(view, "routing-general-finding");
+    await fire(all(general, n => n.tag === "button")[0], "click");
+    out.table = await draft();
+    await fire(all(byId(view, "routing-general-finding"), n => n.tag === "button")[0], "click");
+    out.admin = calls.saved.at(-1);
+    await fire(byLabel(view, "Reset Triggers — developer"), "click");
+    out.reset = await draft();
+    const fmt = byId(view, "routing-format");
+    fmt.value = "off"; await fire(fmt, "change");
+    await fire(byLabel(view, "Reset Format"), "click");
+    out.fmt = [byId(view, "routing-format").value, (await draft()).format || null];
+    """)
+    assert "bad: value" in out["box"] and out["role"] is None
+    assert "routing-developer-priority-finding" in out["described"]
+    # Server text stays text, markup and all.
+    assert "<b>gone</b>" in out["general"]
+    assert "priority" not in out["removed"]["roles"]["developer"]
+    assert "table-in-orchestrator" not in out["table"]
+    assert out["admin"] == ["admin-ui", {"port": 1}]
+    assert "roles" not in out["reset"]
+    assert out["fmt"] == ["auto", None]
+
+
+def test_routing_view_save_shows_alert_on_error_and_sync_hint_on_success():
+    out = _run_view("""
+    saveError = "invalid 'routing-overrides': routing.invalid-value: override: "
+      + "routing-overrides.roles.developer.priority: first; known: x; routing.invalid-value: "
+      + "override: routing-overrides.format: second";
+    await fire(button(view, "Save"), "click"); await tick();
+    const box = byId(view, "routing-developer-priority-finding");
+    out.alert = [box.attrs.role, box.textContent, byId(view, "routing-format-finding").textContent];
+    saveError = null; syncState = { in_sync: false };
+    await fire(button(view, "Save"), "click"); await tick();
+    out.saved = calls.saved.map(c => c[0]);
+    out.hint = byId(view, "routing-sync-hint").textContent;
+    """)
+    assert out["alert"][0] == "alert"
+    assert "first; known: x" in out["alert"][1] and "second" in out["alert"][2]
+    assert out["saved"] == ["routing-overrides"]
+    assert "Sync required" in out["hint"]
+
+
+_DEFERRED_PREVIEWS = """
+const gates = [];
+postHook = () => new Promise((resolve, reject) => gates.push({ resolve, reject }));
+const sel = byId(view, "routing-preview-provider");
+// Fire the debounce timer without waiting for the (deferred) response.
+const start = async () => {
+  await fire(sel, "change"); const fn = timer; timer = null; return { done: fn() };
+};
+const block = () => all(view, n => n.tag === "pre")[0].textContent;
+"""
+
+
+@pytest.mark.parametrize("late", ['gates[0].resolve({ ...preview, block: "OLD" })',
+                                  'gates[0].reject(new Error("late boom"))'],
+                         ids=["response", "error"])
+def test_routing_view_ignores_a_stale_preview_arriving_out_of_order(late):
+    out = _run_view(_DEFERRED_PREVIEWS + f"""
+    const a = await start(); const b = await start();
+    gates[1].resolve({{ ...preview, block: "NEW" }}); await b.done;
+    {late}; await a.done;
+    out.block = block();
+    """)
+    assert out["block"] == "NEW"
+
+
+def test_routing_view_ignores_a_preview_superseded_by_a_pending_edit():
+    out = _run_view(_DEFERRED_PREVIEWS + """
+    const a = await start();
+    await fire(sel, "change");
+    gates[0].resolve({ ...preview, block: "OLD" }); await a.done;
+    out.block = block();
+    """)
+    assert out["block"] == "B"
+
+
+def test_routing_view_late_preview_does_not_erase_save_errors():
+    out = _run_view(_DEFERRED_PREVIEWS + """
+    const a = await start();
+    saveError = "invalid 'routing-overrides': routing.invalid-entry: override: "
+      + "routing-overrides.roles.developer.priority: nope";
+    await fire(button(view, "Save"), "click");
+    gates[0].resolve(preview); await a.done;
+    out.box = byId(view, "routing-developer-priority-finding").textContent;
+    """)
+    assert "nope" in out["box"]
+
+
+def test_routing_view_save_failure_refreshes_the_preview_and_keeps_the_errors():
+    out = _run_view("""
+    const before = calls.post.length;
+    saveError = "invalid 'routing-overrides': routing.invalid-entry: override: "
+      + "routing-overrides.roles.developer.priority: nope";
+    await fire(button(view, "Save"), "click"); await tick();
+    preview = { ...preview, block: "AFTER" };
+    await flush();
+    out.posted = calls.post.length - before;
+    out.block = all(view, n => n.tag === "pre")[0].textContent;
+    const box = byId(view, "routing-developer-priority-finding");
+    out.alert = [box.attrs.role, box.textContent];
+    """)
+    assert out["posted"] == 1
+    assert out["block"] == "AFTER"
+    assert out["alert"][0] == "alert" and "nope" in out["alert"][1]
+
+
+def test_routing_view_reset_buttons_remove_their_draft_keys():
+    out = _run_view("""
+    const git = byId(view, "routing-git-direct_dispatch");
+    git.checked = true; await fire(git, "change");
+    out.gitOn = (await draft()).roles.git.direct_dispatch;
+    await fire(byLabel(view, "Reset Direct dispatch — git"), "click");
+    out.gitReset = (await draft()).roles?.git?.direct_dispatch ?? null;
+    const addr = byId(view, "routing-developer-addressability");
+    addr.value = "name_only"; await fire(addr, "change");
+    out.addr = (await draft()).roles.developer.addressability;
+    await fire(byLabel(view, "Reset Addressability — developer"), "click");
+    out.addrReset = (await draft()).roles.developer.addressability ?? null;
+    const det = byId(view, "routing-detail-file");
+    det.checked = false; await fire(det, "change");
+    out.det = (await draft())["detail-file"] ?? null;
+    await fire(byLabel(view, "Reset Lazy detail file"), "click");
+    out.detReset = (await draft())["detail-file"] ?? "absent";
+    const size = byId(view, "routing-developer-size_class");
+    size.value = "L"; await fire(size, "change");
+    out.size = (await draft()).roles.developer.size_class;
+    await fire(byLabel(view, "Reset Size class — developer"), "click");
+    const afterSize = await draft();
+    out.sizeReset = afterSize.roles.developer.size_class ?? null;
+    out.devTriggers = afterSize.roles.developer.triggers;
+    await fire(byLabel(view, "Reset developer to default"), "click");
+    out.devReset = (await draft()).roles ?? null;
+    """)
+    assert out["gitOn"] is True and out["gitReset"] is None
+    assert out["addr"] == "name_only" and out["addrReset"] is None
+    assert out["det"] is False and out["detReset"] == "absent"
+    assert out["size"] == "L" and out["sizeReset"] is None
+    assert out["devTriggers"] == ["ship"]
+    assert out["devReset"] is None
+
+
+def test_routing_view_remove_is_only_offered_for_removable_keys():
+    out = _run_view("""
+    const at = (code, path) => `${code}: override: routing-overrides.${path}: text`;
+    preview = { ...preview, warnings: [], violations: [
+      at("routing.protected-trigger", "roles.developer.triggers"),
+      at("routing.protected-trigger", "roles.developer"),
+      at("routing.no-surface", "roles"),
+      at("routing.invalid-entry", "roles.developer"),
+      at("routing.no-effect", "roles.developer.priority")] };
+    await fire(byId(view, "routing-preview-provider"), "change"); await flush();
+    out.buttons = all(view, n => n.tag === "button" && n.textContent === "Remove")
+      .map(n => n.attrs["aria-label"]);
+    """)
+    assert out["buttons"] == ["Remove routing-overrides.roles.developer.priority"]
+
+
+def test_routing_view_bad_number_input_keeps_the_stored_priority():
+    out = _run_view("""
+    const prio = byId(view, "routing-developer-priority");
+    prio.value = ""; prio.validity.badInput = true; await fire(prio, "change");
+    out.value = prio.value;
+    out.note = byId(view, "routing-developer-priority-finding").textContent;
+    await fire(byId(view, "routing-preview-provider"), "change");
+    out.priority = (await draft()).roles.developer.priority;
+    """)
+    assert out["priority"] == 3 and out["value"] == "3"
+    assert "Not applied" in out["note"]
+
+
+def test_routing_view_keeps_keyboard_focus_after_rerender():
+    out = _run_view("""
+    const entry = (name) => byLabel(byId(view, `routing-${name}-triggers`), "Add entry");
+    const onEntry = () => document.activeElement === entry("developer");
+    const at = () => document.activeElement && document.activeElement.attrs.id;
+    const press = async (node) => { document.activeElement = null; await fire(node, "click"); };
+    const add = entry("developer");
+    add.value = "a|b"; await fire(add, "keydown", { key: "Enter" });
+    out.rejected = onEntry();
+    out.status = all(view, n => n.attrs && n.attrs.role === "status")[0].textContent;
+    document.activeElement = null;
+    await fire(byLabel(view, "Remove ship"), "click");
+    out.emptied = onEntry();
+    await press(byLabel(view, "Reset Triggers — developer"));
+    out.resetTriggers = onEntry();
+    await press(byLabel(view, "Reset Triggers — orchestrator"));
+    out.resetOrchTriggers = at();
+    await press(byLabel(view, "Reset Priority — developer"));
+    out.resetPriority = at();
+    await press(byLabel(view, "Reset developer to default"));
+    out.resetRole = onEntry();
+    await press(byLabel(view, "Reset orchestrator to default"));
+    out.resetOrch = at();
+    await press(byLabel(view, "Remove routing-overrides.table-in-orchestrator"));
+    out.removedGlobal = at();
+    """)
+    assert out["rejected"] and out["emptied"] and out["resetTriggers"] and out["resetRole"]
+    assert "character" in out["status"]
+    assert out["resetOrchTriggers"] == "routing-orchestrator-triggers-reset"
+    assert out["resetPriority"] == "routing-developer-priority"
+    assert out["resetOrch"] == "routing-orchestrator-size_class"
+    assert out["removedGlobal"] == "routing-format"
+
+
+def test_routing_view_remove_focuses_the_related_control():
+    out = _run_view("""
+    preview = { ...preview, violations: [
+      "routing.invalid-entry: override: routing-overrides.roles.developer.priority: bad"] };
+    await fire(byId(view, "routing-preview-provider"), "change"); await flush();
+    await fire(button(byId(view, "routing-developer-priority-finding"), "Remove"), "click");
+    out.id = document.activeElement && document.activeElement.attrs.id;
+    """)
+    assert out["id"] == "routing-developer-priority"
+
+
+def test_routing_view_marks_the_router_dirty_until_the_draft_is_saved():
+    out = _run_view("""
+    const add = byLabel(byId(view, "routing-developer-triggers"), "Add entry");
+    add.value = "a|b"; await fire(add, "keydown", { key: "Enter" });
+    out.clean = calls.dirty.slice();
+    const size = () => byId(view, "routing-developer-size_class");
+    size().value = "L"; await fire(size(), "change");
+    out.edited = calls.dirty.at(-1);
+    saveError = "boom"; await fire(button(view, "Save"), "click");
+    out.failed = calls.dirty.at(-1);
+    saveError = null; await fire(button(view, "Save"), "click"); await tick();
+    out.saved = calls.dirty.at(-1);
+    let release; saveGate = new Promise(r => { release = r; });
+    size().value = "S"; await fire(size(), "change");
+    const saving = fire(button(view, "Save"), "click");
+    size().value = "XL"; await fire(size(), "change");
+    release(); await saving; await tick();
+    out.editedMeanwhile = calls.dirty.at(-1);
+    """)
+    assert out["clean"] == []
+    assert out["edited"] is True and out["failed"] is True
+    assert out["saved"] is False
+    assert out["editedMeanwhile"] is True
+
+
+@pytest.mark.parametrize(("patterns", "disabled"), [("true", False), ("false", True)])
+def test_routing_view_name_only_role_can_return_to_keyword(patterns, disabled):
+    out = _run_view("""
+    const sel = byId(view, "routing-developer-addressability");
+    out.disabled = !!sel.children.find(o => o.attrs.value === "keyword").disabled;
+    """, setup=f"""
+    Object.assign(MODEL.roles.developer, {{ addressability: "name_only", triggers: [],
+      examples: [], framework_patterns: {patterns} }});
+    MODEL.overrides = {{ roles: {{ developer: {{ addressability: "name_only" }} }} }};
+    MODEL.source = {{ "roles.developer.addressability": "override" }};
+    """)
+    assert out["disabled"] is disabled
+
+
+def test_routing_view_adds_a_trigger_over_a_stored_scalar():
+    out = _run_view("""
+    const add = byLabel(byId(view, "routing-developer-triggers"), "Add entry");
+    add.value = "new one"; await fire(add, "keydown", { key: "Enter" });
+    out.draft = await draft();
+    """, setup="MODEL.overrides.roles.developer.triggers = 5;")
+    assert out["draft"]["roles"]["developer"]["triggers"] == ["new one"]
+
+
+def test_routing_view_explains_the_inert_orchestrator_trigger_editor():
+    out = _run_view("""
+    const ids = byId(view, "routing-orchestrator-triggers").attrs["aria-describedby"].split(" ");
+    out.text = ids.map(id => byId(view, id).textContent).join(" ");
+    """)
+    assert "never a dispatch target" in out["text"]
+
+
+@pytest.mark.parametrize(
+    ("state", "expected"),
+    [
+        ('{ in_sync: true }', ""),
+        ('{ in_sync: false }', "Sync required"),
+        ('{ in_sync: null, reason: "not_generated" }', "State unknown: no sync has run yet"),
+        ('{ in_sync: null, reason: "config_missing" }', "State unknown: project.yaml is missing"),
+        ('{ in_sync: null, reason: "timeout" }', "State unknown: the check timed out"),
+        ('{ in_sync: null, reason: "check_failed" }', "State unknown: the check failed"),
+        ('Object.assign(new Error("sync_in_progress"), { status: 409 })', "A sync or check is running; try again shortly."),
+        ('new Error("boom")', "State unknown: boom"),
+    ],
+    ids=["in-sync", "stale", "not-generated", "config-missing", "timeout",
+         "check-failed", "busy-409", "error"],
+)
+def test_render_sync_hint_states_and_button_is_reenabled(state, expected):
+    script = "\n".join([
+        _JS_ROUTING_DOM, _routing_js(),
+        "const router = { navigate: (p) => { out.went = p; } };",
+        "const out = {};",
+        "let release; const gate = new Promise(r => { release = r; });",
+        f"const api = {{ get: async () => {{ await gate; const s = {state};",
+        "  if (s instanceof Error) throw s; return s; } };",
+        "(async () => {",
+        "const box = new N('div'); const done = renderSyncHint(box);",
+        "const btn = all(box, n => n.tag === 'button')[0]; out.during = btn.disabled;",
+        "release(); await done;",
+        "out.after = btn.disabled; out.text = box.textContent;",
+        "if (all(box, n => n.tag === 'button').length) await fire(btn, 'click');",
+        "console.log(JSON.stringify(out));",
+        "})();",
+    ])
+    out = json.loads(_run_node(script))
+    assert out["during"] is True and out["after"] is False
+    if expected:
+        assert expected in out["text"]
+        assert out["went"] == "/sync"
+    else:
+        assert out["text"] == ""
 
 
 # ---------------------------------------------------------------------------
