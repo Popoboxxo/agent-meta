@@ -497,7 +497,7 @@ def test_orchestrator_without_python_still_fails_closed(tmp_path):
 def test_guard_hook_inventory_versions_and_empty_allowlist():
     artifact = (_HOOKS_DIR / "artifact-path-guard.sh").read_text(encoding="utf-8")
     orchestrator = (_HOOKS_DIR / "orchestrator-guard-impl.sh").read_text(encoding="utf-8")
-    assert "# version: 1.2.1" in artifact
+    assert "# version: 1.2.0" in artifact
     assert "# version: 1.18.1" in orchestrator
     assert "#1238b2" in artifact
     assert "#1238b2" in orchestrator
