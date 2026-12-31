@@ -1,6 +1,6 @@
 ---
 name: frontend-component-engineer
-version: 0.7.0
+version: 1.0.0
 description: 'Builds UI components from screen spec and token contract: props, state,
   a11y. No WCAG audit.'
 hint: 'Screen-Spec + Token-/Variant-Contract → produktionsreife UI-Komponenten: Props-Contract,
@@ -14,7 +14,7 @@ tools:
 - Edit
 - Glob
 - Grep
-generated-from: 1-generic/frontend-component-engineer.md@0.7.0
+generated-from: 1-generic/frontend-component-engineer.md@1.0.0
 model: claude-sonnet-5-6
 memory: project
 ---

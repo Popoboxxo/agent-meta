@@ -1,6 +1,6 @@
 ---
 name: template-proofreader
-version: "0.5.3"
+version: "1.0.0"
 description: "Proofreading: correctness-only pass on existing text; reports findings, never silently rewrites."
 hint: "Korrektorat: Rechtschreibung, Grammatik, Zeichensetzung — keine Stil-/Strukturänderungen"
 reference_standards:

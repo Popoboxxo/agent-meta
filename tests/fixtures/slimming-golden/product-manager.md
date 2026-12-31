@@ -1,6 +1,6 @@
 ---
 name: product-manager
-version: 0.4.3
+version: 1.0.0
 description: 'Backlog and roadmap: user stories, sprint planning, RICE/MoSCoW, KPIs.
   Not REQ traceability.'
 hint: 'Produkt-Management: Backlog, User-Stories, Sprint-Planung, Priorisierung (RICE/MoSCoW),
@@ -12,7 +12,7 @@ tools:
 - Edit
 - Glob
 - Grep
-generated-from: 1-generic/product-manager.md@0.4.3
+generated-from: 1-generic/product-manager.md@1.0.0
 model: claude-sonnet-5-6
 memory: project
 ---

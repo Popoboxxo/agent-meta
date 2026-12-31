@@ -740,6 +740,19 @@ Golden rebaseline log (the frozen set is edited only with a documented reason):
   (58) and the normalization table are unchanged. `_GOLDEN_CORPUS_SHA256` and
   the AC-T4 digest follow (diff manifest entry in
   `tests/fixtures/slimming-golden/README.md`).
+* #1696 (audit template version stabilization, 2026-12-31, ten legacy
+  pre-1.0 templates to 1.0.0): `accessibility-specialist` 0.6.3 -> 1.0.0,
+  `copyeditor` 0.5.3 -> 1.0.0, `data-engineer` 0.7.4 -> 1.0.0,
+  `design-system-architect` 0.6.2 -> 1.0.0, `frontend-component-engineer`
+  0.7.0 -> 1.0.0, `product-manager` 0.4.3 -> 1.0.0, `proofreader` 0.5.3 ->
+  1.0.0, `refactoring-specialist` 0.5.3 -> 1.0.0, `sre-engineer` 0.7.2 ->
+  1.0.0, `technical-writer` 0.4.2 -> 1.0.0 (L0-005..L0-009, L0-018..L0-020,
+  L0-035..L0-036). Seven goldens moved (frontmatter `version:` and
+  `generated-from:` pins only); `copyeditor`, `proofreader` and `sre-engineer`
+  are inactive here (no golden). The frozen meta tokens, the `model:` pins,
+  the other 51 goldens, `_GOLDEN_ROLE_COUNT` (58) and the normalization table
+  are unchanged. `_GOLDEN_CORPUS_SHA256` and the AC-T4 digest follow (diff
+  manifest entry in `tests/fixtures/slimming-golden/README.md`).
 
 The gate is network-free, writes nothing into the repository (the render target
 is a pytest ``tmp_path``) and renders the corpus once per module (~5s).

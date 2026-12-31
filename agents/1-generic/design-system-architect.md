@@ -1,6 +1,6 @@
 ---
 name: template-design-system-architect
-version: "0.6.2"
+version: "1.0.0"
 description: "Design-system schema to tokens (CSS/Tailwind): color harmony, contrast, spacing, variants."
 hint: "Design-System-Schema → echte Token-Artefakte: Primitive/Semantic/Component-Ebenen, Farbharmonie + Kontrast-Gate (Design-time, kein WCAG-Audit), Spacing/Breakpoint-Methodik, Variant-Contracts, Motion-Tokens."
 reference_standards:

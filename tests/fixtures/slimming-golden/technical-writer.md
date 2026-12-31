@@ -1,6 +1,6 @@
 ---
 name: technical-writer
-version: 0.4.2
+version: 1.0.0
 description: 'External docs: API references, getting-started guides, SDK docs, tutorials,
   CLI help.'
 hint: 'Externe Doku: API-Referenz, Getting-Started, SDK-Docs, Tutorials, CLI-Help,
@@ -12,7 +12,7 @@ tools:
 - Edit
 - Glob
 - Grep
-generated-from: 1-generic/technical-writer.md@0.4.2
+generated-from: 1-generic/technical-writer.md@1.0.0
 model: claude-haiku-5-5
 memory: project
 ---
