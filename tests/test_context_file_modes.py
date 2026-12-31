@@ -62,6 +62,22 @@ def _per_provider_vars(config: dict, pc: dict, caps: dict) -> dict:
 # --- AC-01: weakest-tier vocabulary and fail-safe -------------------------
 
 
+def test_project_config_for_init_fail_soft_on_oserror(tmp_path, monkeypatch):
+    """Unreadable project config yields {} instead of aborting the init stage."""
+    from lib import config as config_mod
+    from lib.context import _project_config_for_init
+
+    config_dir = tmp_path / ".meta-config"
+    config_dir.mkdir()
+    (config_dir / "project.yaml").write_text("name: demo\n", encoding="utf-8")
+
+    def raising_load_config(path):
+        raise OSError("disk unreadable")
+
+    monkeypatch.setattr(config_mod, "load_config", raising_load_config)
+    assert _project_config_for_init(tmp_path) == {}
+
+
 def test_rank_orders_advisory_permission_plugin_hook():
     """AC-01: RUNTIME_GATE_TIER_RANK is weak -> strong."""
     assert (

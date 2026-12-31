@@ -1514,9 +1514,9 @@ def sync_runtime_gate(
         return
 
     existing = _read_json_safe(settings_path, log)
+    if existing is None and settings_path.exists():
+        return  # parse error — warning already emitted, skip to avoid data loss
     if existing is None:
-        if settings_path.exists():
-            return  # parse error — warning already emitted, skip to avoid data loss
         existing = {}
     elif not isinstance(existing, dict):
         return  # non-object document — not ours to rewrite (data-loss guard)

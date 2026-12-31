@@ -31,15 +31,15 @@ from .frontmatter import split_frontmatter
 from .io import strip_jsonc_comments, yaml_safe_load
 from .path_guard import resolve_contained
 
+# tomllib (3.11+) -> tomli -> builtin subset parser; tomli is a tests-only dep (#1154).
+_toml_loads, _TomlDecodeError = toml_loads_and_error()
+
 try:
     import yaml as _yaml
 
     _YAML_AVAILABLE = True
 except ImportError:  # pragma: no cover - optional dependency
     _YAML_AVAILABLE = False
-
-# tomllib (3.11+) -> tomli -> builtin subset parser; tomli is a tests-only dep (#1154).
-_toml_loads, _TomlDecodeError = toml_loads_and_error()
 
 #: Finding check name. Matches the sync-log line ``artifact-contract: <message>``
 #: (spec §5) and the AC-13 ``artifact-contract`` error label.

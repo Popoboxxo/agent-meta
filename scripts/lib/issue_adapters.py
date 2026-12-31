@@ -483,16 +483,16 @@ def load_issue_adapters(agent_meta_root: Path, config: Optional[dict] = None) ->
             f"{ISSUE_ADAPTERS_CONFIG_YAML}: 'adapters' must be a mapping."
         )
     overrides = _project_overrides(config or {})
-    unknown = sorted(set(overrides) - set(raw))
+    visible = sorted(adapter_id for adapter_id in raw
+                     if not str(adapter_id).startswith("_"))
+    unknown = sorted(set(overrides) - set(visible))
     if unknown:
         raise IssueConfigError(
             "issue-conventions.platform-overrides names the unknown adapter(s) "
-            f"{', '.join(unknown)}. Known: {', '.join(sorted(raw))}."
+            f"{', '.join(unknown)}. Known: {', '.join(visible)}."
         )
     adapters = {}
-    for adapter_id in sorted(raw):
-        if str(adapter_id).startswith("_"):
-            continue
+    for adapter_id in visible:
         adapters[adapter_id] = _build_adapter(
             adapter_id, raw[adapter_id] or {}, overrides.get(adapter_id) or {}
         )

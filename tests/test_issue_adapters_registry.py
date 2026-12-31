@@ -104,6 +104,29 @@ def test_explicit_adapter_wins_over_platform():
     assert select_adapter(adapters, "github", {"git": {"platform": "GitLab"}}).id == "github"
 
 
+def test_underscore_adapter_override_rejected(tmp_path):
+    """A ``_``-prefixed internal key is not a visible adapter override target."""
+    root = _fixture(tmp_path, extra="  _internal:\n    kind: http\n")
+    with pytest.raises(IssueConfigError) as excinfo:
+        load_issue_adapters(
+            root,
+            {"issue-conventions": {"platform-overrides": {"_internal": {}}}},
+        )
+    assert "_internal" in str(excinfo.value)
+    assert "Known: acme." in str(excinfo.value)
+
+
+def test_unknown_override_error_lists_only_visible_adapters(tmp_path):
+    root = _fixture(tmp_path, extra="  _internal:\n    kind: http\n")
+    with pytest.raises(IssueConfigError) as excinfo:
+        load_issue_adapters(
+            root,
+            {"issue-conventions": {"platform-overrides": {"nosuch": {}}}},
+        )
+    assert "Known: acme." in str(excinfo.value)
+    assert "_internal" not in str(excinfo.value)
+
+
 def test_unknown_adapter_raises():
     adapters = load_issue_adapters(REPO_ROOT, {})
     with pytest.raises(IssueConfigError):
