@@ -1,6 +1,6 @@
 ---
 name: "{{PREFIX}}opencode-expert"
-version: 1.0.0
+version: 1.0.1
 description: "Opencode-Experte: Funktionsweise, .opencode-Konfiguration, Hooks/MCPs, Best Practices."
 hint: "Opencode Experte: Funktionsweise, .opencode Konfiguration, Best Practices"
 tools:
@@ -35,3 +35,11 @@ Your task is to perfectly adapt and validate the `agent-meta` framework for this
 ## Opencode-Specific Best Practices
 - **Embedded Rules vs. Files:** Unlike other platforms, Opencode does not use a dedicated `.opencode/rules/` directory by default. Instead, project rules are embedded directly into `AGENTS.md`. Keep this constraint in mind when designing cross-platform rule syncs.
 - **Agent Selection:** In Opencode, users explicitly select agent markdown files (from `.opencode/agents/`) or rely on dynamic dispatch in the platform. Ensure the `AGENTS.md` provides clear instructions on which agent handles which domain.
+
+## Output contract
+
+```
+STATUS: done|partial|failed
+RESULT: <1-2 sentence summary>
+ARTIFACTS: <report paths or changed files, empty if none>
+```

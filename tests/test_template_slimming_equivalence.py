@@ -694,6 +694,16 @@ Golden rebaseline log (the frozen set is edited only with a documented reason):
   the same fix round; no gate, assertion or ignore-*/D10/D11 contract was
   weakened.
 
+* #1696 (audit P1 template fixes, 2026-12-31, five provider-expert templates
+  ``1.0.0 -> 1.0.1``): seven full-replacement `2-platform` templates gain the
+  missing `STATUS:`/`RESULT:`/`ARTIFACTS:` output-contract block and four
+  over-long descriptions are shortened; only the five expert goldens changed
+  (frontmatter pins + appended `## Output contract` section). The frozen meta
+  tokens, the `model:` pins, the other 53 goldens, `_GOLDEN_ROLE_COUNT` (58)
+  and the normalization table are unchanged. `_GOLDEN_CORPUS_SHA256` and the
+  AC-T4 digest follow (diff manifest entry in
+  `tests/fixtures/slimming-golden/README.md`).
+
 The gate is network-free, writes nothing into the repository (the render target
 is a pytest ``tmp_path``) and renders the corpus once per module (~5s).
 """

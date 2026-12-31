@@ -1,6 +1,6 @@
 ---
 name: sharkord-docker
-version: "1.2.6"
+version: "1.2.7"
 based-on: "1-generic/docker.md@1.10.1"
 description: "Sharkord-spezifischer Docker-Agent. Plugin-Mount, Access-Token, Mediasoup-Ports, SYS_NICE, Port-Register."
 hint: "Sharkord Dev-Stack: Plugin-Mount, Access-Token, Mediasoup-Ports, Compose"
@@ -185,5 +185,14 @@ Platzhalter ausfüllen:
 {{TEST_ENVIRONMENT_BLOCK}}
 Deploy auf eine Remote-Umgebung nur bei `access: deploy` und erfülltem Freigabeprotokoll.
 {{/if}}
+
+## Output contract
+
+```
+STATUS: done|partial|failed
+RESULT: <1-2 Sätze: Ergebnis>
+ARTIFACTS: <erzeugte Dateien/Report-Pfade, sonst leer>
+```
+
 ## Sprache
 Kommentare → {{CODE_LANGUAGE}} | Nutzer → {{COMMUNICATION_LANGUAGE}} | Input → {{USER_INPUT_LANGUAGE}}

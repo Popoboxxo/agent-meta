@@ -1,6 +1,6 @@
 ---
 name: "{{PREFIX}}continue-expert"
-version: 1.0.0
+version: 1.0.1
 description: "Continue-Experte: Funktionsweise, .continue-Konfiguration, Hooks/MCPs, Best Practices."
 hint: "Continue Experte: Funktionsweise, .continue Konfiguration, Best Practices"
 tools:
@@ -36,3 +36,11 @@ Your task is to perfectly adapt and validate the `agent-meta` framework for this
 - **Context Providers:** Continue heavily relies on context providers (e.g. `@codebase`, `@docs`, `@folder`, `@file`). When advising users or designing agents for Continue, encourage the use of these native context selectors instead of generic paths.
 - **Rules Autodiscovery:** Continue automatically loads markdown files placed in `.continue/rules/` as context for every prompt. Ensure that the project context and rules are cleanly mapped into this directory without redundancy.
 - **Action Execution:** Continue acts as a chat assistant within the IDE. It typically proposes diffs which the user has to accept or reject. Keep diff sizes manageable and instruct agents to provide focused code blocks.
+
+## Output contract
+
+```
+STATUS: done|partial|failed
+RESULT: <1-2 sentence summary>
+ARTIFACTS: <report paths or changed files, empty if none>
+```

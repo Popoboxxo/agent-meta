@@ -6064,7 +6064,7 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # stay under the session-budget ratchet).
 _FIXTURE_TREES = {
     "ac01-baseline": "b0f68580c3008e8b0dd8d511775e0f078ebc564b4558be7bc2fbb35f6de98339",
-    "slimming-golden": "eb0a914b65b05337c74894a0738d557f82ea74b157c3b5a17a1b0ea88ad273c2",
+    "slimming-golden": "4ae2dfefac871c0ffac808393a5e54a910c44e381d11f577b113e2cbd6769dc1",
     "compact-golden": "896882150544fa337c6b339c63f678ae40555c5b0fb84000c70fa997a5fe4994",
 }
 
