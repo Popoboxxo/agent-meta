@@ -763,3 +763,44 @@ pin, the other 56 goldens, `_GOLDEN_ROLE_COUNT` (58) and the normalization
 table are unchanged. `compact-golden/orchestrator.md`,
 `compact-golden/agents-managed.md` and the topology orchestrator goldens carry
 the same template delta. `_GOLDEN_CORPUS_SHA256` and the AC-T4 digest follow.
+
+## Diff manifest — #1767 native ask-user default (2026-12-30)
+
+**Reason:** issue #1767 — every user question defaults to the provider-native
+ask-user tool (rule `ask-user-default`, shared snippet
+`snippets/agents/ask-user-default.md`), plain text/relay only as one-shot
+fallback. `developer` (platform `agent-meta-developer` pin only, 2.0.5 ->
+2.0.6 / based-on 4.11.0), `frontend-component-engineer` 0.6.2 -> 0.7.0,
+`ideation` 1.16.0 -> 1.17.0, `bug-feature-analyzer` 1.6.1 -> 1.7.0,
+`agent-meta-manager` 2.4.0 -> 2.5.0 and `orchestrator` 8.24.0 -> 8.25.0 move
+their golden files (version pins + the shared ask-user directive; the
+orchestrator §11 guide is generalized to every user question). The frozen meta
+tokens, the `model:` pin, `_GOLDEN_ROLE_COUNT` (58) and the normalization
+table are unchanged. `compact-golden` and the topology orchestrator goldens
+carry the same template delta. `_GOLDEN_CORPUS_SHA256` and the AC-T4 digest
+follow.
+
+## Diff manifest — #1722 tag-push denial handback (2026-12-31)
+
+**Reason:** issue #1722 / ADR 0026 — `release.md` `1.15.0 -> 1.16.0` and
+`git.md` `2.3.1 -> 2.3.2` gain the message-only `Tag-push denial fallback
+(ADR 0026)` paragraph (`STATUS: partial` + exact
+`git push origin refs/tags/<tag>` command for the user, no retry, no other
+role) plus their version pins. Only the `release.md` and `git.md` goldens
+changed; the frozen meta tokens, the `model:` pin, the other 56 goldens,
+`_GOLDEN_ROLE_COUNT` (58) and the normalization table are unchanged.
+`_GOLDEN_CORPUS_SHA256` and the AC-T4 digest follow.
+
+## Diff manifest — #1794 spec/plan pipeline guard (2026-12-31)
+
+**Reason:** issue #1794 — the spec/plan pipeline contracts are made explicit:
+`orchestrator` 8.25.0 -> 8.26.0 (§0 6-step chain with review report, repo-write
+ban + author materialization + write-denial fallback/blocker, Write-tool
+precision, `ARTIFACT_PATHS`/`REVIEW_STATUS`/`APPROVAL_STATUS`), `concept-specifier`
+1.6.0 -> 1.7.0 (draft before review, `Status: APPROVED` only after user approval),
+`planner` 1.10.0 -> 1.11.0 (APPROVED-only precondition, materialization fallback)
+and `concept-reviewer` 1.10.3 -> 1.11.0 (report before approval, verdict !=
+document status). Only these four goldens changed; the frozen meta tokens, the
+`model:` pin, the other 54 goldens, `_GOLDEN_ROLE_COUNT` (58) and the
+normalization table are unchanged. `compact-golden`, the topology orchestrator
+goldens, AC-01 hashes and the AC-T4 digest follow.

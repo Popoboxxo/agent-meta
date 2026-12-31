@@ -629,6 +629,19 @@ Golden rebaseline log (the frozen set is edited only with a documented reason):
   ``_GOLDEN_CORPUS_SHA256``/AC-T4 digests follow (diff manifest entry in
   ``tests/fixtures/slimming-golden/README.md``).
 
+* #1767 (native ask-user default, 2026-12-30, ``developer.md 4.10.0 -> 4.11.0``,
+  ``agent-meta-developer 2.0.5 -> 2.0.6``, ``frontend-component-engineer
+  0.6.2 -> 0.7.0``, ``ideation 1.16.0 -> 1.17.0``, ``bug-feature-analyzer
+  1.6.1 -> 1.7.0``, ``agent-meta-manager 2.4.0 -> 2.5.0`` and ``orchestrator
+  8.24.0 -> 8.25.0``): the shared rule ``ask-user-default`` + directive snippet
+  reach the listed roles' constraints/workflow and the orchestrator §11 guide
+  generalizes the native-tool-first default to every user question. Only those
+  six goldens changed; the frozen meta tokens, the ``model:`` pin, the other
+  52 goldens, ``_GOLDEN_ROLE_COUNT`` (58) and the normalization table are
+  unchanged. ``compact-golden``/``agents-managed.md``, the topology
+  orchestrator goldens, AC-01 hashes and the AC-T4 digest follow (diff
+  manifest entry in ``tests/fixtures/slimming-golden/README.md``).
+
 * #1773 (no micro-subagent spawns, 2026-12-30, ``orchestrator.md 8.22.0 ->
   8.23.0``): the §1a Direct-Read Policy gains the no-micro-spawn, reuse-known-
   facts, batching/in-session-dedup and delegation-boundary bullets and narrows
@@ -638,6 +651,31 @@ Golden rebaseline log (the frozen set is edited only with a documented reason):
   the normalization table are unchanged. ``_GOLDEN_CORPUS_SHA256`` and the
   AC-T4 digest follow (diff manifest entry in
   ``tests/fixtures/slimming-golden/README.md``).
+
+* #1722 (tag-push denial handback, 2026-12-31, ``release.md 1.15.0 -> 1.16.0``,
+  ``git.md 2.3.1 -> 2.3.2``): the release workflow and the git operation table
+  gain the message-only ``Tag-push denial fallback (ADR 0026)`` paragraph
+  (``STATUS: partial`` + exact ``git push origin refs/tags/<tag>`` command for
+  the user, no retry, no other role) plus their version pins. Only the
+  ``release``/``git`` goldens changed; the frozen meta tokens, the ``model:``
+  pin, the other 56 goldens, ``_GOLDEN_ROLE_COUNT`` (58) and the normalization
+  table are unchanged. ``_GOLDEN_CORPUS_SHA256`` and the AC-T4 digest follow
+  (diff manifest entry in ``tests/fixtures/slimming-golden/README.md``).
+
+* #1794 (spec/plan pipeline guard, 2026-12-31, ``orchestrator.md 8.25.0 ->
+  8.26.0``, ``concept-specifier.md 1.6.0 -> 1.7.0``, ``planner.md 1.10.0 ->
+  1.11.0``, ``concept-reviewer.md 1.10.3 -> 1.11.0``): orchestrator §0 gains the
+  6-step chain (spec-draft -> review report -> user approval -> plan only
+  against `Status: APPROVED`), the repo-write ban with author materialization
+  and write-denial recovery/blocker, the Write-tool precision and the
+  `ARTIFACT_PATHS`/`REVIEW_STATUS`/`APPROVAL_STATUS` completion fields;
+  concept-specifier writes the draft before review; planner plans only against
+  an approved spec and materializes with write-denial fallback; concept-reviewer
+  requires the report before approval and separates verdict from document
+  status. Four goldens changed; the other 54 goldens, `_GOLDEN_ROLE_COUNT`
+  (58) and the normalization table are unchanged. `compact-golden`, the
+  topology orchestrator goldens, AC-01 hashes and the AC-T4 digest follow
+  (diff manifest entry in `tests/fixtures/slimming-golden/README.md`).
 
 * D11 spawn-row namespace fix (2026-12-27, ``feat/local-model-routing``
   follow-up; scenario 109 false-fail under ``ignore-preferred``): the nine

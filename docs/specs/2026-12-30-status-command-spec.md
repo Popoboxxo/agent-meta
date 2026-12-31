@@ -813,7 +813,7 @@ Top-Level-Property `agent_status`, Objekt mit `additionalProperties: false`; **k
 | `docs/api/cli-reference.md` | Abschnitte für **zwei** Status-Modi: `--agent-status` (Rev. 4 pur: Flags `--session`, `--all`, `--format`, `--detail`, **keine** Probe-Flags) und separater `--status-probe-merge` (Flags `--probe-response PATH|-`, `--probe-state {unavailable,empty}` plus `--session`/`--all`/`--format`/`--detail`), Exit-Codes, Read-only-Zusage (kein Messaging/Netz/Subprozess/Probe-Ausführung/Writes in `status_view.py`, `status_probe.py`, beiden Modi), kompletter Capability-Matrix mit `commands` **und** `worker_status_probe_tools`/`/status`-Verhalten (10 Provider: 7× `commands: true` / 3× `false`; 2× nicht-leere Probe-Liste / 8× leer; Dual-Use-Hinweis: `SendMessage`/`send_message` auch in `worker_control_tools`, Vertrag nur Query; `worker_status_probe_tools` nicht opt-in/overridable), `surface_verified_state.commands: UNVERIFIED`-Vorbehalt und CLI-Fallback | Doku-Review |
 | `docs/howto/agent-status.md` (neu) | Kurzanleitung: Aufruf `/status` und CLI-Fallback, Formate, Detailgrade, Config, Liveness-Grenzen (inkl. `dead`-Regel), `blocked_reason`, `unknown`-Bedeutung, explizite Provider-Matrix (alle 10 Provider: `commands`, `worker_control_tools`, `worker_status_probe_tools`, `/status`-Verhalten; Daten aus `config/provider-capabilities.yaml:486-1790`), **Rev. 6 Abschnitt „Optionale Live-Probe":** getrenntes read-only Modul `status_probe.py` + separater Modus `--status-probe-merge` (`--agent-status` ohne Probe-Flags), Capability-Gate (Dual-Use-Messaging-Tools erlaubt, nur Query-Vertrag, keine Kontroll-/Nicht-Query-Tools; nicht in `opt_in_capabilities`, nicht über `provider-options` überschreibbar), Query-/Response-Protokoll (`status-query-v1`/`status-response-v1`, `response_contract`, 60 s Gesamtbudget, kein Retry, Fail-soft-Gaps; Worker ohne Handler → best-effort/`invalid`), Merge-Präzedenz (Probe vor Artefakten, `role` optional aus Probe), Sanitization-Grenzen (Windows-Laufwerk, UNC, `~`, `file://`, absolute Unix-Pfade; best-effort), Hinweis `surface_verified_state.commands: UNVERIFIED` (Probe ist best-effort), #1672-Grenze (nur Query, keine Kontrolle), CLI-Fallback ohne Probe | README-Link; `howto` ist `aggregate:task recipes` (`rules/1-generic/doc-index-freshness.md:22`); INDEX-Pflege **nur in der Implementierungs-Stage** (siehe unten) |
 | `CHANGELOG.md` | Eintrag unter `[Unreleased]` | `crossrefs.changelog-missing-entry` (`scripts/consistency-check.py`) |
-| `docs/INDEX.md` | **Ist-Stand dieses Branches bereits erledigt (m1, verifiziert 2026-12-30):** Die drei Zeilen sind vorhanden: `specs/2026-12-30-status-command-design.md` und `-spec.md` im 2026-12-Block (`docs/INDEX.md:328-329`), `plans/2026-12-30-status-command-plan.md` (`:145`); Zähler stehen auf `## plans (154)` (`INDEX.md:89`) und `## specs (165)` (`INDEX.md:270`), `Stand`-Zeile `INDEX.md:5` („720 Dateien … 623 Markdown-Dateien“). **Keine** Duplikat-Zeilen/kein erneuter Zähler-Bump. **Einzige Änderung im Implementierungs-PR:** sobald `docs/howto/agent-status.md` in diesem PR existiert, Howto-Aggregat `\| [howto/](howto/) \| 8 \|` → `9` (`INDEX.md:681`) und `Stand`-Zeile per `python3 scripts/doc-index-check.py --fix` auf den tatsächlichen Baumstand (nicht per Hand); Bearbeitung durch den Orchestrator nach dem Doku-Lauf (nicht Developer), danach `doc-index-check.py` Exit 0 | `python3 scripts/doc-index-check.py` Exit 0 |
+| `docs/INDEX.md` | **Ist-Stand dieses Branches bereits erledigt (m1, verifiziert 2026-12-30):** Die drei Zeilen sind vorhanden: `specs/2026-12-30-status-command-design.md` und `-spec.md` im 2026-12-Block (`docs/INDEX.md:328-329`), `plans/archive/2026-12-30-status-command-plan.md` (`:145`); Zähler stehen auf `## plans (154)` (`INDEX.md:89`) und `## specs (165)` (`INDEX.md:270`), `Stand`-Zeile `INDEX.md:5` („720 Dateien … 623 Markdown-Dateien“). **Keine** Duplikat-Zeilen/kein erneuter Zähler-Bump. **Einzige Änderung im Implementierungs-PR:** sobald `docs/howto/agent-status.md` in diesem PR existiert, Howto-Aggregat `\| [howto/](howto/) \| 8 \|` → `9` (`INDEX.md:681`) und `Stand`-Zeile per `python3 scripts/doc-index-check.py --fix` auf den tatsächlichen Baumstand (nicht per Hand); Bearbeitung durch den Orchestrator nach dem Doku-Lauf (nicht Developer), danach `doc-index-check.py` Exit 0 | `python3 scripts/doc-index-check.py` Exit 0 |
 
 ### IC-7 — Tests und Rebaseline
 
@@ -1812,9 +1812,10 @@ kein Push/Daemon/Timer.
     optional/on-demand im `/status`-Command und kein Event-/Intervall-Push.
 26. **AC-STATUS-26 (Gate):** Diese Spec bleibt bis zur Nutzer-Freigabe im Status
     `Entwurf (2026-12-30)`; kein Plan und keine Implementierung entstehen vor
-    `Status: APPROVED` (Datum). **Q1–Q9 sind am 2026-12-30 entschieden** (Q1 = C + capability-
-    gated Live-Probe-Schicht; Q2–Q9 = A; Protokoll in `## Offene Fragen`); es gibt keine offene
-    Q-Bedingung mehr, insbesondere keine Q2-Bedingung für AC-STATUS-25. Die Spec enthält alle
+    `Status: APPROVED` (Datum). Die Nutzer-Freigabe wurde am 2026-12-30 erteilt
+    (`Status: APPROVED (2026-12-30)`), Gate erfüllt. **Q1–Q9 sind am 2026-12-30 entschieden**
+    (Q1 = C + capability-gated Live-Probe-Schicht; Q2–Q9 = A; Protokoll in `## Offene Fragen`);
+    es gibt keine offene Q-Bedingung mehr, insbesondere keine Q2-Bedingung für AC-STATUS-25. Die Spec enthält alle
     Pflichtsektionen, einen gültigen `spec-id`-Anker und keine unaufgelösten Platzhalter.
 27. **AC-STATUS-27 (IC-1/IC-3/IC-9, Trennung/Read-only):** Beweis, dass
     `scripts/lib/status_view.py` und der `--agent-status`-Handler **strikt read-only
@@ -2105,11 +2106,11 @@ die explizite Nutzer-Freigabe `Status: APPROVED` (Datum).
 - **R9 — Config-/`fill-defaults`-Regression:** verschachtelte `default`-Keywords oder falsche
   Enums brechen Byte-Identität bzw. Validierung. Minderung: kein `default` im Block,
   Schema-/Fill-Defaults-Test.
-- **R10 — Approval-Gate:** Q1–Q9 sind am 2026-12-30 entschieden, aber die Nutzer-Freigabe
-  `Status: APPROVED` steht noch aus; ein vorschneller Plan/Code würde die Konvention
-  (`spec-plan-workflow.md:54-66`) verletzen. Minderung: Statuszeile `Entwurf (2026-12-30)`
-  unverändert lassen, bis der Nutzer freigibt (AC-STATUS-26); AC-STATUS-25 ist mit Q2=A
-  finalisiert und nicht mehr bedingt.
+- **R10 — Approval-Gate (erfüllt 2026-12-30):** Q1–Q9 sind am 2026-12-30 entschieden; die
+  Nutzer-Freigabe `Status: APPROVED (2026-12-30)` wurde am 2026-12-30 erteilt. Ein vorschneller
+  Plan/Code hätte die Konvention (`spec-plan-workflow.md:54-66`) verletzt; Minderung: Statuszeile
+  `Entwurf (2026-12-30)` blieb bis zur Freigabe unverändert (AC-STATUS-26); AC-STATUS-25 ist mit
+  Q2=A finalisiert und nicht mehr bedingt.
 - **R12 — Capability-False-Positives/Commands-UNVERIFIED/Dual-Use:** `worker_status_probe_tools`
   deklariert Tool-Namen (bei Claude/Gemini auch Messaging-Tools, die zugleich in
   `worker_control_tools` stehen), garantiert aber nicht, dass das Command sie zur Laufzeit für
@@ -2170,8 +2171,8 @@ die explizite Nutzer-Freigabe `Status: APPROVED` (Datum).
 - Plan muss diese Spec als `**Spec:** docs/specs/2026-12-30-status-command-spec.md` und
   `SPEC-status-command-2026-12-30` referenzieren.
 - Ablage: `docs/specs/` (matcht `_SPEC_RE` in `scripts/lib/consistency/spec_plan.py:83`).
-- Freigabe: Q1–Q9 sind am 2026-12-30 entschieden; Freigabe erfolgt ausschliesslich durch
-  Nutzer-`Status: APPROVED (<Datum>)`; bis dahin `Status: Entwurf (2026-12-30)`.
+- Freigabe: Q1–Q9 sind am 2026-12-30 entschieden; Freigabe erfolgte am 2026-12-30
+  ausschliesslich durch Nutzer-`Status: APPROVED (2026-12-30)`.
 
 ## Quellen (am Stand 2026-12-30 gelesen)
 

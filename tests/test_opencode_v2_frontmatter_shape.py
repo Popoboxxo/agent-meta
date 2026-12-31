@@ -195,12 +195,22 @@ _ALLOWED_KEYS = frozenset({
 #:   delegation to the §7 step-4 partial line and the refused-commit note to
 #:   the direct-dispatch partial; the v1 render moves with the pin; the
 #:   v2-strip-map independence guard stays green (no map leakage).
+#: - 8.25.0: #1767 native ask-user default generalizes the §11 question guide
+#:   to every user question (Rule `ask-user-default`, canonical limits,
+#:   one-shot fallback); the v1 render moves with the pin; the v2-strip-map
+#:   independence guard stays green (no map leakage).
+#: - 8.26.0: #1794 spec/plan pipeline guard adds the 6-step chain, review
+#:   mandatory for M/L/XL, write-ban/materialization and the output-contract
+#:   status fields to the orchestrator template (the write-denial HANDOFF_STATE
+#:   literal is gated on SUBAGENT_BACKGROUND_DISPATCH so the foreground render
+#:   contract holds); the v1 render moves with the pin; the v2-strip-map
+#:   independence guard stays green (no map leakage).
 #:
 #: The leak question is answered separately and mechanically by
 #: `test_ac1464_6_v1_render_is_independent_of_the_v2_strip_map` — that test is
 #: the AC-6/R3 guard, so a red digest here is not evidence of a leak.
 _V1_ORCHESTRATOR_SHA256 = (
-    "72b756983edd2006bcb0403369e98ce2cb9107578362dfb19972849789946acb"
+    "b0f81d57c0c98436400b1212be47423ec007f5bf6bbfbb5ddc2c6d268f3658d4"
 )
 
 

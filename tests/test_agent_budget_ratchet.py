@@ -78,6 +78,8 @@ _ALWAYS_ON_IST_BYTES = 24_317
 # ``agent_report.measure_session_budget``:
 #   entry-file 2,573 + rules 11,522 + descriptions 6,622 (72 roles)
 #   + skill-index 1,580 = 22,297 B
+# Re-measured 2026-12-30 for #1767 (native ask-user default): entry-file 2,625
+# + rules 11,637 + descriptions 6,726 + skill-index 1,705 = 22,693 B.
 # (was 21,248 B; raised deliberately with the change that earned it. Earlier:
 # 24,647 B with descriptions 10,021 -> 6,622 B, -33.9 %, no role removed, #1546.)
 # (the always-on parts of a session: context file, rule text, the injected agent
@@ -92,7 +94,7 @@ _ALWAYS_ON_IST_BYTES = 24_317
 # absorbs that while staying below three added agent descriptions (~92 B
 # average now), so a real growth of the roster's description index still trips
 # the ceiling.
-SESSION_MEASURED_BYTES = 22_297
+SESSION_MEASURED_BYTES = 22_693
 SESSION_HEADROOM_BYTES = 256
 SESSION_TOTAL_CEILING_BYTES = SESSION_MEASURED_BYTES + SESSION_HEADROOM_BYTES
 

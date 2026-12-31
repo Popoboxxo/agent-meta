@@ -93,6 +93,15 @@ def test_run_step_missing_config_raises(rb, tmp_path):
         rb.run_step(["some.py"], root, runner=lambda *args, **kwargs: None)
 
 
+def test_is_failure_fails_closed_on_unknown_or_malformed_result(rb):
+    assert rb._is_failure(None) is True
+    assert rb._is_failure(SimpleNamespace()) is True
+    assert rb._is_failure(object()) is True
+    assert rb._is_failure("not-a-code") is True
+    assert rb._is_failure(SimpleNamespace(returncode=0)) is False
+    assert rb._is_failure(SimpleNamespace(returncode=1)) is True
+
+
 # --- Task 2: snapshot and rollback ------------------------------------------
 
 

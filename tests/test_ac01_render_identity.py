@@ -2106,6 +2106,17 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
   ``surface-version: v1`` stays byte-identical and is covered by the v1
   scenario/tests.
 
+- Issue #1794 (spec/plan pipeline guard, orchestrator 8.26.0,
+  concept-specifier 1.7.0, planner 1.11.0, concept-reviewer 1.11.0):
+  ac01-baseline re-pinned via the rebaseline helper -- **40 of 1415 hashes
+  moved; 0 added/removed** (the four role artifacts per provider:
+  orchestrator with the 6-step chain, write ban, recovery and completion
+  fields; concept-specifier draft-before-review; planner APPROVED-only plus
+  materialization fallback; concept-reviewer report-before-approval and
+  verdict/status separation). The three skill-channel `spec-plan-workflow`
+  renders per provider also moved. AC-T4 digest follows in
+  `tests/test_opencode_v2_surface.py`; goldens and context budgets re-pinned.
+
 Run: python -m pytest tests/test_ac01_render_identity.py -q
 """
 

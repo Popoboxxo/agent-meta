@@ -96,13 +96,16 @@ def test_lazy_table_lists_only_existing_skills(projects, preset, provider):
 
 
 @pytest.mark.parametrize("provider", _PROVIDERS)
-def test_empty_lazy_table_is_not_rendered(projects, provider):
-    """Default preset: no lazy skill exists, so no artifact carries the table."""
+def test_default_preset_lazy_table_lists_only_existing_skills(projects, provider):
+    """Lazy tables list only generated skills (default: ask-user-default, #1767)."""
     project = projects[f"default-{provider}"]
     for artifact in cb._pointer_artifacts(project, _MAPPINGS[provider]):
         text = artifact.read_text(encoding="utf-8")
-        assert not cb._lazy_table_skills(text), f"{provider}: {artifact.name} lists lazy skills"
-        assert "# Lazy-Loaded Rules" not in text, f"{provider}: {artifact.name}"
+        listed = cb._lazy_table_skills(text)
+        if not listed:
+            continue
+        assert listed == ["ask-user-default"], f"{provider}: {artifact.name} lists {listed}"
+        assert "# Lazy-Loaded Rules" in text, f"{provider}: {artifact.name} table without heading"
 
 
 def test_filter_skill_tables_unit():

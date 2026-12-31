@@ -227,6 +227,12 @@ def secret_scan_warnings(
             "pre-commit hook; agent-meta does not overwrite it, so the scan gate "
             f"is not wired -- fix: add `{command}` to that hook (or set "
             "auto_commit.secret_scan_mode: off)")
+    elif state == "unreadable":
+        warnings.append(
+            "auto_commit.secret_scan_mode 'commit' but the pre-commit hook cannot "
+            "be read; agent-meta does not overwrite it, so the scan gate is not "
+            f"wired -- fix: make the hook readable and add `{command}` to it (or "
+            "set auto_commit.secret_scan_mode: off)")
     return warnings
 
 
@@ -314,7 +320,7 @@ def hook_target(project_root: Optional[Path]) -> Optional[Path]:
 
 
 def hook_state(project_root: Optional[Path]) -> str:
-    """Return ``ours`` | ``foreign`` | ``missing`` | ``no-repo``."""
+    """Return ``ours`` | ``foreign`` | ``unreadable`` | ``missing`` | ``no-repo``."""
     target = hook_target(project_root)
     if target is None:
         return "no-repo"
@@ -327,7 +333,7 @@ def hook_state(project_root: Optional[Path]) -> str:
     try:
         text = target.read_text(encoding="utf-8", errors="replace")
     except OSError:
-        return "foreign"
+        return "unreadable"
     return "ours" if HOOK_MARKER in text else "foreign"
 
 
@@ -413,9 +419,9 @@ def install_commit_hook(
     """Install, refresh or remove the managed ``pre-commit`` hook.
 
     Returns ``installed`` | ``unchanged`` | ``removed`` | ``foreign-kept`` |
-    ``skipped`` | ``skipped-symlink`` | ``skipped-shared-worktree``. A foreign
-    or symlinked hook is never overwritten or removed. A linked worktree never
-    removes the shared hook (issue #1746).
+    ``skipped`` | ``skipped-symlink`` | ``skipped-shared-worktree``. A foreign,
+    unreadable or symlinked hook is never overwritten or removed. A linked
+    worktree never removes the shared hook (issue #1746).
     """
     normalized = normalized_mode(mode)
     target = hook_target(project_root)
@@ -428,7 +434,7 @@ def install_commit_hook(
     state = hook_state(project_root)
 
     if normalized == "commit":
-        if state == "foreign":
+        if state in ("foreign", "unreadable"):
             return "foreign-kept"
         body = _hook_body(
             Path(agent_meta_root), python_executable, Path(project_root)

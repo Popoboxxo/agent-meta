@@ -8,19 +8,34 @@ diese Rule gar nicht ausgeliefert.
 ## Phasen
 
 ```
-classify → spec → approve → plan → execute
+classify → spec → review → approve → plan → execute
 ```
 
 Specs heißen `YYYY-MM-DD-<topic>-design.md` oder `YYYY-MM-DD-<topic>-spec.md`.
 
 1. **classify** — jede Anfrage VOR jeder Implementierung klassifizieren (siehe unten).
-2. **spec** — bei Bounded/Architectural eine Spec nach dem Pflicht-Template schreiben,
-   Self-Review, danach `concept-reviewer` (bei L/XL verbindlich).
-3. **approve** — explizite Freigabe abwarten; ohne `Status: APPROVED` kein Plan und
-   kein Code.
-4. **plan** — nach der Freigabe MUSS ein Plan entstehen (`writing-plans`); kein
-   Direkteinstieg in Code.
-5. **execute** — taskweise Ausführung nach `plan-ledger`.
+2. **spec** — bei Bounded/Architectural eine Spec nach dem Pflicht-Template schreiben
+   (`concept-specifier`; XL vorgelagert `concept-architect`), Self-Review, Ablage als
+   **Entwurf** (`Status: Entwurf` / DRAFT) unter `{{SPEC_PLAN_SPECS_DIR}}/`.
+3. **review** — `concept-reviewer` reviewt die geschriebene Spec bei **M/L/XL** und
+   schreibt einen Review-Report (`{{ARTIFACT_REVIEWS_DIR}}/...`, `REPORT_FILE`);
+   Verdict `APPROVED` ist kein Dokument-Status. L/XL mit Review-Loop.
+4. **approve** — explizite Nutzerfreigabe abwarten; erst sie setzt `Status: APPROVED`
+   (delegiert nur mit Provenienz-Zeile). Ohne `Status: APPROVED` kein Plan und kein Code;
+   ohne Review-Report keine Approve-Stage.
+5. **plan** — nur gegen eine Spec mit `Status: APPROVED` (`planner`, `writing-plans`);
+   kein Direkteinstieg in Code.
+6. **execute** — taskweise Ausführung nach `plan-ledger`.
+
+## Materialisierung
+
+Spec/Design/Plan/Review-Report schreiben ihre Autor-Rollen (`concept-architect`/
+`concept-specifier`, `planner`, `concept-reviewer`) — nie der `orchestrator` (`Write` nur
+für Checkpoint-/Status-Dateien). Verweigert der Autor Write/Edit, re-dispatcht der
+Orchestrator eine write-fähige Rolle (`developer`/`junior-developer`) mit exaktem Pfad +
+Inhalt; zweite Verweigerung → `HANDOFF_STATE: final`, `PLAN_STATUS: blocked` mit
+Blocker-Beweis an `main_chat` (kein Workaround). Kein Abschluss (`done`) ohne existierende
+Artefakte, Review-Report und `Status: APPROVED`.
 
 ## Klassifikation (S/M/L/XL ↔ Klasse)
 
@@ -29,9 +44,9 @@ Angekoppelt an das bestehende S/M/L/XL-Routing des Orchestrators:
 | Task-Size | Klasse | Pipeline-Stage | Artefakt |
 |---|---|---|---|
 | **S** (≤{{TASK_SIZE_S_MAX}} Dateien) | *(Workflow übersprungen)* | — (bestehende Pipeline, Tier via `plan-driven.allowed_agents`) | keines |
-| **M** ({{TASK_SIZE_M_MIN}}–{{TASK_SIZE_M_MAX}} Dateien) | **Bounded** | specify → approve → plan | Spec + Plan |
-| **L** ({{TASK_SIZE_L_MIN}}–{{TASK_SIZE_L_MAX}} Dateien) | **Bounded** (mit Review-Loop) | specify → review (Loop) → approve → plan | Spec + Plan |
-| **XL** ({{TASK_SIZE_XL_RANGE}} Dateien) | **Architectural** | specify (vorgelagertes Systemdesign) → approve → plan | Design + Spec + Plan |
+| **M** ({{TASK_SIZE_M_MIN}}–{{TASK_SIZE_M_MAX}} Dateien) | **Bounded** | specify → review → approve → plan | Spec + Review-Report + Plan |
+| **L** ({{TASK_SIZE_L_MIN}}–{{TASK_SIZE_L_MAX}} Dateien) | **Bounded** (mit Review-Loop) | specify → review (Loop) → approve → plan | Spec + Review-Report + Plan |
+| **XL** ({{TASK_SIZE_XL_RANGE}} Dateien) | **Architectural** | specify (vorgelagertes Systemdesign) → review → approve → plan | Design + Spec + Review-Report + Plan |
 | Recherche ohne Produktionsänderung | **Spike** | explore | Spike-Doc |
 
 **Routing:** Ich dispatche nicht selbst.
@@ -79,6 +94,8 @@ keine Security boundary (Convention boundary = fail-closed nur gegen akzidentell
 ```
 
 - Ablage: Specs liegen unter `{{SPEC_PLAN_SPECS_DIR}}`.
+- Entwurf zuerst: `Status: Entwurf` (DRAFT) bis zur expliziten Nutzerfreigabe; der
+  Review-Report entsteht vor der Approve-Stage, `Status: APPROVED` erst nach der Freigabe.
 - Approval-Marker: `Status: APPROVED` (maschinenlesbar, Datum ergänzen).
 {{#if SPEC_PLAN_APPROVAL_DELEGATED}}
   Bei Agenten-Setzung gilt: die Provenienz-Zeile ist Pflicht; ein Review-Verdict `APPROVED` ist kein Dokument-Status.
@@ -87,6 +104,8 @@ keine Security boundary (Convention boundary = fail-closed nur gegen akzidentell
 - Plan-Umsetzungsstand: im selben PR wie die dokumentierte Phase committen und nur getrackte Pfade zitieren (nie `.meta-viz/`-Checkpoints).
 - Fragen werden einzeln gestellt (nicht als Fragenkatalog), Lösungen als 2–3 Ansätze
   mit Trade-offs; das Design wird abschnittsweise abgenommen.
+- Fragen an den Nutzer folgen `ask-user-default`: natives Frage-Tool zuerst, Plain
+  Text/Relay nur als einmaliger Fallback.
 
 ## SE-Abgrenzung
 
@@ -99,4 +118,5 @@ unabhängig.
 ## Rollen
 
 Keine neue Rolle: `ideation`, `concept-architect`, `concept-specifier`,
-`concept-reviewer`, `planner` und `orchestrator` tragen den Ablauf.
+`concept-reviewer`, `planner` und `orchestrator` tragen den Ablauf; `developer`/
+`junior-developer` sind der Write-Fallback bei verweigerter Materialisierung.

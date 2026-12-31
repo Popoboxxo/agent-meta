@@ -362,9 +362,10 @@ it aggregates checkpoint, progress, plan-ledger, handoff/recovery and viz
 artifacts into one snapshot and prints it. It never writes files, never calls a
 provider or messaging API, never opens a network connection, never starts a
 subprocess and never executes a live probe. The mode is exclusive with every
-other mode, early/global/modifier flag; only `--config`, `--no-local-config`
-and `--harness` are allowed alongside it (inert companion flags are accepted
-but ignored). The four scope/format flags below are valid only with
+other mode and every early/global/modifier flag. Allowed alongside it are the
+global flags `--config`, `--no-local-config` and `--harness`; inert companion
+flags (e.g. `--write`, `--task`, `--summary`, `--profile`, `--details`) are
+accepted and ignored. The four scope/format flags below are valid only with
 `--agent-status` or `--status-probe-merge`; using any of them without a status
 mode is a usage error (exit 2). `--session` and `--all` are mutually exclusive.
 No probe flags belong to this mode (`--probe-response`/`--probe-state` with
@@ -384,7 +385,7 @@ Exit codes for `--agent-status`:
 | Exit | Meaning |
 |------|---------|
 | 0 | Run completed, including empty/missing/corrupt sources and config findings (fail-soft). Also `agent_status.enabled: false`. |
-| 1 | Runtime error: unsafe `--session` value or a config load error. |
+| 1 | Runtime error: unsafe `--session` value, a config load error, or an invalid harness. |
 | 2 | Usage error: mode/flag conflict, stray scope flag without a status mode, stray probe flag without `--status-probe-merge`, `--session` together with `--all`, or an invalid `--format`/`--detail` choice. |
 | 3 | Framework checkout missing or not a git checkout (`git submodule update --init .agent-meta`). |
 
@@ -402,9 +403,10 @@ and merges both with `status_probe.merge_probe_results` before rendering with
 `render_merged_status`. It never executes a probe, never calls a provider or
 messaging API, never opens a network connection, never starts a subprocess and
 never writes files. The mode is exclusive with `--agent-status` and with every
-other mode, early/global/modifier flag; only `--config`, `--no-local-config`
-and `--harness` plus the probe input flags below are allowed alongside it
-(inert companion flags are accepted but ignored). Handler order (F5): resolve
+other mode and every early/global/modifier flag. Allowed alongside it are the
+global flags `--config`, `--no-local-config` and `--harness` plus the probe
+input flags below; inert companion flags (e.g. `--write`, `--task`, `--summary`,
+`--profile`, `--details`) are accepted and ignored. Handler order (F5): resolve
 config (with `agent_status.enabled: false` stdout stays empty and exit is 0
 **without** any probe file/stdin I/O) → read/validate probe input (unreadable
 file or invalid UTF-8 → exit 1 on stderr, no traceback, before
@@ -434,7 +436,63 @@ The probe layer (`scripts/lib/status_probe.py` and its internal
 imports `status_view` one way, uses no messaging/network/subprocess/write APIs
 and has no provider-specific branches. Probe responses are untrusted data; they
 are validated, sanitized best-effort for host paths/secrets and rendered as
-`SourceGap` entries, never executed as actions.
+`SourceGap` entries, never executed as actions. Validation rejects overlong text
+fields (`invalid`, no truncation, F2); merged `blocked` rows without a non-empty
+reason produce `SourceGap(probe, missing)` (F3); `progress` appears only in
+`json` and `detail=full` (F4). Neither status mode stops, interrupts, closes,
+injects input, wakes, restarts, rescues or reconciles workers/sessions — only the
+query-only/read-only path (#1672). The prompt-side live-probe protocol is
+`status-query-v1` / `status-response-v1` with `response_contract` and
+`reply_within_seconds: 60`, one query per running target, a 60 s total budget
+and no retry; merge precedence is
+`probe > checkpoint > ledger > progress > handoff > viz` and `role` may be
+supplied by a probe response.
+
+## Status Provider Matrix (`/status`)
+
+The `/status` command is rendered per provider purely from the capability flags
+`commands` and `worker_status_probe_tools` in
+`config/provider-capabilities.yaml` — capability-driven, no provider-name
+branching (`provider == ...`) in the library, CLI or command. All ten providers:
+
+| Provider | `commands` | `worker_control_tools` | `worker_status_probe_tools` | `/status` behavior |
+|---|---|---|---|---|
+| Claude | `true` | `["SendMessage", "TaskStop"]` | `["SendMessage"]` | Artifact + optional live probe (Dual-Use: `SendMessage` is also in `worker_control_tools`; contract: exactly one query, no control; `allowed-tools` gains `SendMessage`; `TaskStop` stays forbidden) |
+| Opencode | `true` | `[]` | `[]` | Artifact view + hint via `--status-probe-merge --probe-state unavailable`; no probe tool |
+| Gemini | `true` | `["send_message"]` | `["send_message"]` | Artifact + optional live probe (Dual-Use: `send_message`; TOML command without `allowed-tools` field; `surface_verified_state.commands: UNVERIFIED`) |
+| Continue | `true` | `[]` | `[]` | Artifact view + hint via `--status-probe-merge --probe-state unavailable`; no probe tool |
+| Copilot | `true` | `[]` | `[]` | Artifact view + hint via `--status-probe-merge --probe-state unavailable`; no probe tool |
+| Mammouth | `true` | `[]` | `[]` | Artifact view + hint via `--status-probe-merge --probe-state unavailable`; no probe tool |
+| ZCode | `true` | `[]` | `[]` | Artifact view + hint via `--status-probe-merge --probe-state unavailable`; no probe tool |
+| Codex | `false` | `["send_input", "close_agent", "wait_agent"]` | `[]` | No `/status` command (`commands: false`); CLI fallback `--agent-status`; `send_input`/`close_agent`/`wait_agent` are control/non-query tools (intentionally `[]`) |
+| KimiCode | `false` | `[]` | `[]` | No `/status` command; CLI fallback `--agent-status` |
+| Hermes | `false` | `[]` | `[]` | No `/status` command; CLI fallback `--agent-status` |
+
+Counts: 7 providers with `commands: true` (command rendered), 3 with
+`commands: false` (no command, CLI fallback only); 2 with a non-empty
+`worker_status_probe_tools` list (Claude, Gemini), 8 empty.
+
+- **Dual-Use:** `SendMessage` (Claude) and `send_message` (Gemini) also live in
+  `worker_control_tools` because no separate read-only query tool exists. The
+  command contract restricts use to exactly one query per running worker and
+  forbids any control; there is no exclusivity guarantee over the lists — the
+  command contract and the invariant test enforce the semantic split.
+- **Control/non-query tools (F9):** Forbidden in `worker_status_probe_tools`;
+  verified names: `TaskStop`, `send_input`, `close_agent`, `wait_agent`;
+  generic guard-name patterns: `interrupt`, `stop`, `kill` (not in the YAML).
+- **Not opt-in, not overridable:** `worker_status_probe_tools` is not in
+  `opt_in_capabilities` and cannot be overridden via
+  `provider-options.<Provider>.capabilities`; it is loaded unchanged by
+  `load_provider_capabilities`/`merge_capability_sources`. Missing/non-list/empty
+  resolves fail-safe to `[]` (live probe off, artifact-only view).
+- **UNVERIFIED caveat:** Declared tool names are not a runtime-verified query
+  guarantee; the command surface carries
+  `surface_verified_state.commands: UNVERIFIED` (notably Gemini TOML). The live
+  probe is best-effort and optional.
+- **CLI fallback (no command surface):** Providers with `commands: false` and
+  environments without a command surface use
+  `python3 {{AGENT_META_REL_PATH}}scripts/sync.py --agent-status` — without live
+  probe. The same fallback is documented in `docs/howto/agent-status.md`.
 
 ## Progress Reporting
 

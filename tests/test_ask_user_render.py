@@ -23,6 +23,7 @@ _ASK_USER_KEYS = (
     "ASK_USER_TOOL_NAME",
     "ASK_USER_MAX_OPTIONS",
     "ASK_USER_RELAY_ENABLED",
+    "ASK_USER_DEFAULT_BLOCK",
 )
 
 
@@ -41,6 +42,11 @@ def test_provider_vars_for_ask_user_capable_provider():
     assert merged["ASK_USER_TOOL_NAME"] == "AskUserQuestion"
     assert merged["ASK_USER_MAX_OPTIONS"] == "4"
     assert merged["ASK_USER_RELAY_ENABLED"] == "true"
+    block = merged["ASK_USER_DEFAULT_BLOCK"]
+    assert "native ask-user tool `AskUserQuestion`" in block
+    assert "Plain text is fallback only." in block
+    assert "Fallback (one-shot)" in block
+    assert "no retry" in block
 
 
 def test_provider_vars_for_incapable_provider():
@@ -50,6 +56,10 @@ def test_provider_vars_for_incapable_provider():
     assert merged["ASK_USER_TOOL_NAME"] == ""
     assert merged["ASK_USER_MAX_OPTIONS"] == "4"
     assert merged["ASK_USER_RELAY_ENABLED"] == "true"
+    block = merged["ASK_USER_DEFAULT_BLOCK"]
+    assert "plain-text fallback" in block
+    assert "native ask-user tool `" not in block
+    assert "AskUserQuestion" not in block
 
 
 def test_provider_vars_for_unknown_provider_are_fail_safe():
@@ -99,9 +109,24 @@ def test_standalone_ask_user_flags_all_inactive():
     assert variables["ASK_USER_TOOL_NAME"] == ""
     assert variables["ASK_USER_MAX_OPTIONS"] == "4"
     assert variables["ASK_USER_RELAY_ENABLED"] == "false"
+    assert variables["ASK_USER_DEFAULT_BLOCK"] == ""
 
     rendered = render_standalone_agent("orchestrator", REPO_ROOT)
     assert "```ask-user" not in rendered
     assert "AskUserQuestion" not in rendered
     for key in _ASK_USER_KEYS:
         assert "{{" + key + "}}" not in rendered
+
+
+@pytest.mark.parametrize("provider", _PROVIDERS)
+def test_default_block_matches_capability(provider):
+    """Capable providers get the native directive, others fallback-only."""
+    merged = _provider_vars(provider)
+    block = merged["ASK_USER_DEFAULT_BLOCK"]
+    if provider in _CAPABLE:
+        assert "native ask-user tool" in block
+        assert merged["ASK_USER_TOOL_NAME"] in block
+        assert "plain-text fallback" not in block
+    else:
+        assert "plain-text fallback" in block
+        assert "native ask-user tool `" not in block

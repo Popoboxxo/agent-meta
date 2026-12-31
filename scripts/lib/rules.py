@@ -1388,6 +1388,11 @@ def _merged_rule_vars(
         'SKILLS_DIR': pc.get('skills_dir', '.claude/skills'),
         'ORCHESTRATOR_INVOCATION_HINT': pc.get('orchestrator_hint', '- Bitte wählt den Orchestrator-Agenten aus.'),
     }
+    # Ask-user default (#1767): provider-scoped render values + directive block
+    # for rules (the new rule itself and any rule referencing it).
+    from .ask_user_render import ask_user_render_vars
+
+    provider_vars.update(ask_user_render_vars(agent_meta_root, provider))
     # #1682: provider-scoped lazy-detail paths must be supplied here too;
     # use-orchestrator.md (main-chat mode) references both placeholders.
     provider_vars.update(provider_detail_path_vars(pc, provider, variables))
@@ -1897,6 +1902,13 @@ def _apply_shared_skills_gate_overlay(
             "GATE_PARTIAL": "false",
             "GATE_ADVISORY": "false",
         })
+        # Shared physical SKILL.md target: a provider-specific native ask-user
+        # tool name must not leak into a file another provider reads. Force the
+        # deterministic fallback-only directive (same determinism contract as
+        # the gate bundle above).
+        from .ask_user_render import neutral_ask_user_vars
+
+        merged_vars.update(neutral_ask_user_vars(agent_meta_root))
 
 
 def _render_one_skill_body(

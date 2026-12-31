@@ -631,6 +631,25 @@ absichern:
 - **Immutable Releases:** nach dem Publish sind Tag und Assets fest. Assets daher zuerst an einen
   Draft hängen, dann veröffentlichen. Workflows, die Assets nachträglich hochladen, vorher umstellen.
 
+## Tag-Push nach Harness-/Guard-Ablehnung (#1722, ADR 0026)
+
+Der `release`-Agent orchestriert das Release; Tag und Push führt die `git`-Rolle aus
+(`git tag -a <tag> -m "<tag>"`, dann `git push origin refs/tags/<tag>` — ein Tag pro Push, nie alle
+Tags auf einmal). Lehnt ein Harness, Guard oder Classifier den Tag-Push der `git`-Rolle ab
+(z. B. im `strict`-Main-Chat, in dem direkte Bash-Aufrufe blockiert sind, #683), gilt:
+
+- **Kein Retry, keine andere Rolle, keine Selbstfreigabe:** der Agent wiederholt den Aufruf nicht
+  und leitet ihn nicht an eine andere Rolle um. Es gibt keine Modell-Selbstfreigabe: weder
+  Sentinel-Text noch Kommandoinhalt noch `agent_id` lösen eine Freigabe aus; der `#1217`-`ask`-Pfad
+  bleibt auf reine Destruktiv-Befehle beschränkt und standardmäßig deaktiviert.
+- **Benannter manueller Schritt:** `release` liefert `STATUS: partial` mit dem Tag und der exakten
+  Befehlszeile `git push origin refs/tags/<tag>`; der Nutzer führt diesen Befehl in seinem eigenen
+  Terminal aus. Die `git`-Rolle dokumentiert denselben Fallback.
+- **Hinweis in der Blockmeldung:** im `strict`-Main-Chat nennt der `orchestrator-guard` in der
+  Bash- und der Git-Mutations-Blockmeldung diesen Weg (exakten Befehl an den Nutzer übergeben,
+  nicht wiederholen). Das ist ein reiner Hinweis: beide Gates bleiben bei Exit 2, der Sentinel wird
+  im Main-Thread weiterhin ignoriert (#1151), und der Subagenten-Pfad ist unverändert.
+
 ## Checklist-Modus
 
 Der Block `release-checklist:` in `.meta-config/project.yaml` steuert, **wie** der `release`-Agent

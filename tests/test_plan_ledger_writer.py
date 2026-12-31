@@ -480,6 +480,30 @@ def test_writer_cleanup_on_non_approved_status_keeps_fenced_example(tmp_path):
     assert "> approved-by: user-instruction 2026-12-01" in text
 
 
+def test_provenance_line_numbers_mixed_fence_markers():
+    """A fence opened with ~~~ is not closed by a ``` line inside it."""
+    text = (
+        "~~~\n"
+        "```\n"
+        "> approved-by: user-instruction 2026-12-01\n"
+        "~~~\n"
+        "> approved-by: user-instruction 2026-12-02\n"
+    )
+    assert provenance_line_numbers(text) == [4]
+
+
+def test_provenance_line_numbers_backtick_fence_ignores_tilde_line():
+    """A fence opened with ``` is not closed by a ~~~ line inside it."""
+    text = (
+        "```\n"
+        "~~~\n"
+        "> approved-by: user-instruction 2026-12-01\n"
+        "```\n"
+        "> approved-by: user-instruction 2026-12-02\n"
+    )
+    assert provenance_line_numbers(text) == [4]
+
+
 def test_writer_checkbox_only_update_keeps_header_and_provenance(tmp_path):
     """AC-1337-21 (second half) / IC-5 #11: status=None changes no header."""
     path = _plan(

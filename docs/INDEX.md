@@ -2,7 +2,7 @@
 
 Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-plan-workflow` (`.meta-config/project.yaml`, Schlüssel `fallback-index`).
 
-- Stand: 2026-12-30 — 722 Dateien unter `docs/`, davon 625 Markdown-Dateien.
+- Stand: 2026-12-31 — 724 Dateien unter `docs/`, davon 627 Markdown-Dateien.
 - Pflege: neue Datei unter `docs/` -> hier eintragen. Titel, Status und Datum nur aus dem Dateikopf übernehmen; fehlender Status = „—“.
 - Weitere Übersichten: [plans/README.md](plans/README.md), [concepts/archive/README.md](concepts/archive/README.md).
 - `knowledge/wiki/index.md` ist ein separater (Wiki-)Index und hier nicht enthalten.
@@ -142,7 +142,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [plans/2026-12-28-hermes-plugin-hardening-demo-plan.md](plans/2026-12-28-hermes-plugin-hardening-demo-plan.md) | Umsetzungsplan — Hermes-Plugin-Härtung & repo-gebundene agent-meta-Abarbeitung (v0.1 draft) | DRAFT (Review) | 2026-12-28 |
 | [plans/2026-12-29-hermes-repo-scoped-activation-plan.md](plans/2026-12-29-hermes-repo-scoped-activation-plan.md) | Hermes repo-scoped agent-meta activation — Umsetzungsplan / implementation plan | Draft for review (docs-only) | 2026-12-29 |
 | [plans/2026-12-29-model-inherit-scope-plan.md](plans/2026-12-29-model-inherit-scope-plan.md) | model-inherit-main-chat Scope (off\|all\|orchestrator) Implementation Plan | geplant | 2026-12-29 |
-| [plans/2026-12-30-status-command-plan.md](plans/2026-12-30-status-command-plan.md) | Agent-Status-Reporter (`/status` + `sync.py --agent-status`) Implementation Plan | Entwurf (2026-12-30) — Pre-Approval-Entwurf, nicht ausführbar | 2026-12-30 |
+| [plans/archive/2026-12-30-status-command-plan.md](plans/archive/2026-12-30-status-command-plan.md) | Agent-Status-Reporter (`/status` + `sync.py --agent-status`) Implementation Plan | complete (2026-12-30) | 2026-12-30 |
 
 ### 2026-09
 
@@ -325,8 +325,8 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [specs/2026-12-27-model-catalog-deprecated-commandcode-plan.md](specs/2026-12-27-model-catalog-deprecated-commandcode-plan.md) | Spec + Umsetzungsplan: models.dev `deprecated` filtern + Modellquellen vereinheitlichen (Admin-UI, Fleet-Server-UI, Discovery) | Implemented on branch (local, unpushed) | 2026-12-27 |
 | [specs/2026-12-29-hermes-repo-scoped-activation-spec.md](specs/2026-12-29-hermes-repo-scoped-activation-spec.md) | Hermes repo-scoped agent-meta activation — trust boundaries, three-layer runtime model, and repo-aware operation | Draft for review (docs-only) | 2026-12-29 |
 | [specs/2026-12-29-model-inherit-scope-spec.md](specs/2026-12-29-model-inherit-scope-spec.md) | model-inherit-main-chat Scope (off\|all\|orchestrator) — Spec | APPROVED (2026-12-29) | 2026-12-29 |
-| [specs/2026-12-30-status-command-design.md](specs/2026-12-30-status-command-design.md) | Agent-Status-Reporter (`/status`, `sync.py --agent-status`) — Design | Entwurf (2026-12-30) | 2026-12-30 |
-| [specs/2026-12-30-status-command-spec.md](specs/2026-12-30-status-command-spec.md) | Agent-Status-Reporter (`/status` + `sync.py --agent-status`) — Spec | Entwurf (2026-12-30) | 2026-12-30 |
+| [specs/2026-12-30-status-command-design.md](specs/2026-12-30-status-command-design.md) | Agent-Status-Reporter (`/status`, `sync.py --agent-status`) — Design | APPROVED (2026-12-30) | 2026-12-30 |
+| [specs/2026-12-30-status-command-spec.md](specs/2026-12-30-status-command-spec.md) | Agent-Status-Reporter (`/status` + `sync.py --agent-status`) — Spec | APPROVED (2026-12-30) | 2026-12-30 |
 
 ### 2026-09
 
@@ -459,7 +459,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 |---|---|---|---|
 | [specs/767-auto-commit-permission-authority.md](specs/767-auto-commit-permission-authority.md) | auto_commit Commit-Authority vs. tatsächliche Permissions — Spec | Entwurf \| Issue: #767 \| verwandt: #694, #706 | — |
 
-## adr (24)
+## adr (25)
 
 | Datei | Titel | Status | Datum |
 |---|---|---|---|
@@ -487,6 +487,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [adr/0023-fleet-host-connector.md](adr/0023-fleet-host-connector.md) | ADR-0023: Fleet Host-Connector — multi-host hub-and-spoke instead of per-repo sidecars | Proposed (draft) | 2026-12-28 |
 | [adr/0024-opencode-default-surface-version-v2.md](adr/0024-opencode-default-surface-version-v2.md) | ADR 0024: OpenCode-Default `surface-version` v2 — v1 bleibt expliziter Opt-in | Accepted | 2026-12-30 |
 | [adr/0025-commit-sentinel-refusal-fallback.md](adr/0025-commit-sentinel-refusal-fallback.md) | ADR 0025: Abgelehnter Sentinel-Commit — dokumentierter Fallback über die `git`-Rolle | Accepted | 2026-12-30 |
+| [adr/0026-user-approved-release-command-main-chat.md](adr/0026-user-approved-release-command-main-chat.md) | ADR 0026: Nutzer-freigegebener Release-Befehl im strict Main Chat — dokumentierter Fallback statt Guard-Lockerung | Accepted | 2026-12-31 |
 
 ## reviews (31)
 
@@ -680,7 +681,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 |---|---|---|
 | [architecture/](architecture/) | 10 | Architektur-Dokumente |
 | [conclusions/](conclusions/) | 9 | Abschlussberichte |
-| [howto/](howto/) | 8 | Anleitungen |
+| [howto/](howto/) | 9 | Anleitungen |
 | [issues/](issues/) | 5 | Issue-Notizen |
 | [providers/](providers/) | 6 | Provider-Dokumentation |
 | [se-cascade/](se-cascade/) | 9 | SE-Kaskaden-Artefakte |

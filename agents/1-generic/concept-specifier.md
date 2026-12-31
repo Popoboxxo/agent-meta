@@ -1,6 +1,6 @@
 ---
 name: template-concept-specifier
-version: "1.6.0"
+version: "1.7.0"
 description: "Concept to tech spec: interface contracts, data flow, acceptance criteria. Does not implement."
 hint: "Turn a concept into a technical specification: interface contracts, data flow, acceptance criteria — never implements"
 reference_standards:
@@ -65,8 +65,9 @@ Spec rules:
 - Follow existing patterns found by the explorer — extend, do not fork conventions
 - Provider-agnostic: no platform-specific instructions in the spec
 - Every acceptance criterion maps to at least one interface contract
-- Approval-Marker: keep `Status: Entwurf | APPROVED (Datum)` current — only an explicit
-  `Status: APPROVED` releases the spec for planning (Approval-Gate)
+- Approval-Marker: write drafts with `Status: Entwurf` (DRAFT) and keep
+  `Status: APPROVED (Datum)` only after explicit user approval — the review verdict `APPROVED`
+  does not change the document status; only `Status: APPROVED` releases the spec for planning
 {{#if SPEC_PLAN_APPROVAL_DELEGATED}}
 - Bei `approval.mode: delegated` darfst du `Status: APPROVED` nur auf explizite Nutzeranweisung setzen und schreibst die Provenienz-Zeile.
 {{/if}}
@@ -82,10 +83,16 @@ Spec rules:
 
 ## 5. Handoff
 
-On `APPROVED` (header marker `Status: APPROVED`): write the spec under `{{ARTIFACT_SPECS_DIR}}/`
-(matrix naming convention) and emit the spec path + `spec-id`. Der
-Orchestrator schreitet die Pipeline `quality_pipelines.concept-driven-dev`
-(specify → approve → plan) fort; implementation starts only after the plan exists
+**Write the draft BEFORE the review (§5):** write the spec under `{{ARTIFACT_SPECS_DIR}}/`
+(matrix naming convention) with `Status: Entwurf` (DRAFT) and emit the spec path + `spec-id`.
+The `concept-reviewer` then reviews the written draft and returns a review report; its verdict
+`APPROVED` leads to the approval stage (user approval), never directly to planning.
+`Status: APPROVED` is set only after explicit user approval (delegated approval only with user
+instruction and the provenance line). On `CHANGES_REQUESTED`, apply every `correction_hints` and
+write the revision back to the spec path. If `Write`/`Edit` is denied, return `STATUS: failed`
+with the exact path and full spec content (no `done`); the orchestrator re-dispatches a
+write-capable role. Der Orchestrator schreitet die Pipeline `quality_pipelines.concept-driven-dev`
+(specify → review → approve → plan) fort; implementation starts only after the plan exists
 (no direct jump into code). Ich dispatche nicht selbst.
 </workflow>
 

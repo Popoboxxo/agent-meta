@@ -112,17 +112,24 @@ def provenance_line_numbers(text: str) -> list[int]:
     Single source for the writer cleanup (:mod:`lib.plan_ledger`) and the
     consistency check (:mod:`lib.consistency.spec_plan`). Lines are evaluated
     one by one via ``text.splitlines()``; a fence line's stripped form starts
-    with ```` ``` ```` or ``~~~`` and toggles the fence state, so quoted
-    examples inside fenced blocks stay untouched.
+    with ```` ``` ```` or ``~~~`` and opens the fence with that marker, which
+    only the same marker closes again, so quoted examples inside fenced blocks
+    stay untouched and a nested-looking marker of the other kind is ignored.
     """
     result: list[int] = []
-    in_fence = False
+    fence_marker: str | None = None
     for index, line in enumerate(text.splitlines()):
         stripped = line.strip()
-        if stripped.startswith("```") or stripped.startswith("~~~"):
-            in_fence = not in_fence
+        marker = next(
+            (m for m in ("```", "~~~") if stripped.startswith(m)), None
+        )
+        if marker is not None:
+            if fence_marker is None:
+                fence_marker = marker
+            elif fence_marker == marker:
+                fence_marker = None
             continue
-        if in_fence:
+        if fence_marker is not None:
             continue
         if PROVENANCE_LINE_RE.match(line):
             result.append(index)

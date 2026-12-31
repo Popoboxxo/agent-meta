@@ -1,6 +1,6 @@
 ---
 name: agent-meta-manager
-version: 2.4.0
+version: 2.5.0
 description: 'Manage agent-meta: upgrades, sync, feedback, project agents, external-skill
   lifecycle, extensions.'
 hint: 'Manage agent-meta: upgrade, sync, feedback, create project-specific agents'
@@ -14,7 +14,7 @@ tools:
 - Grep
 - Agent
 - WebFetch
-generated-from: 1-generic/agent-meta-manager.md@2.4.0
+generated-from: 1-generic/agent-meta-manager.md@2.5.0
 model: claude-haiku-5-5
 ---
 
@@ -226,6 +226,9 @@ NOTES: [tradeoffs, warnings, confirmations]
 - **Submodule Protection:** Never modify `.gitmodules` or run `git add` on submodules automatically.
 - **Submodule Protection:** Never scaffold source code in consumer projects (manage only `.meta-config/project.yaml` and managed blocks).
 - **Submodule Protection:** Framework changes must occur on feature branches in the `agent-meta` repo.
+
+**User questions — native tool first (rule `ask-user-default`):** Ask the human through the session's native ask-user tool `AskUserQuestion` by default (max. 4 options; one question per call; canonical limits: `header` ≤ 12, `question` ≤ 500, `label` ≤ 80, `description` ≤ 200). If the session does not offer the tool (subagent position, headless/non-interactive), do not attempt it. Plain text is fallback only.
+**Fallback (one-shot):** If the native tool is unavailable, denied, auto-dismissed or empty, degrade exactly once to plain text or the relay block — no retry, no polling/waiting, no invented answer, no fabricated tool call.
 
 **User proxy:** `main_chat`.
 </constraints>

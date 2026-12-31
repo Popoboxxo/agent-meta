@@ -327,3 +327,9 @@ def test_resolve_runtime_model_capability_unknown_profile_raises():
     config = {"provider-options": {"X": {"surface-profile": "bogus"}}}
     with pytest.raises(UnknownSurfaceProfile):
         resolve_runtime_model_capability("X", config, _runtime_pcfg(), caps)
+
+
+def test_missing_provider_registry_entry_names_the_missing_entry():
+    config = {"provider-options": {"Missing": {"surface-profile": "x"}}}
+    with pytest.raises(UnknownSurfaceProfile, match="has no entry"):
+        resolve_runtime_gate("Missing", config, {}, CAPS)

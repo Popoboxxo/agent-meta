@@ -639,17 +639,29 @@ _PROVIDERS = ALL_PROVIDERS
 # bullets (~1.1 KB); only the two providers that exceed tolerance are
 # re-pinned: Continue/orchestrator 66,243 -> 68,692 and Gemini/orchestrator
 # 67,794 -> 70,243. All other providers stay inside tolerance.
+# RE-PIN (#1767, native ask-user default, 2026-12-30):
+# measured fresh with `scripts/measure_context_repin.py --profile full`.
+# New rule `ask-user-default` + references grow the rules artifacts and the
+# Hermes entry-file (no skills channel, rule embedded); only over-tolerance
+# pins are re-pinned (Claude/rules, Continue/always-loaded+rules,
+# Copilot/always-loaded+rules, Hermes/always-loaded+entry-file).
 _IST_FULL: Dict[str, Dict[str, int]] = {
-    "Claude": {"always-loaded": 713527, "entry-file": 2573, "harness-roster": 684709, "orchestrator": 63997, "rules": 26867},
+    "Claude": {"always-loaded": 713527, "entry-file": 2573, "harness-roster": 684709, "orchestrator": 63997, "rules": 28417},
     "Codex": {"always-loaded": 710016, "entry-file": 32683, "harness-roster": 678097, "orchestrator": 62891},
-    "Continue": {"always-loaded": 31043, "entry-file": 443, "orchestrator": 68692, "rules": 29955},
-    "Copilot": {"always-loaded": 41000, "entry-file": 10887, "orchestrator": 69045, "rules": 29674},
-    "Gemini": {"always-loaded": 41325, "entry-file": 41325, "orchestrator": 70243},
+    "Continue": {"always-loaded": 32038, "entry-file": 443, "orchestrator": 68692, "rules": 31595},
+    "Copilot": {"always-loaded": 42303, "entry-file": 10887, "orchestrator": 69045, "rules": 31322},
+    "Gemini": {"always-loaded": 41325, "entry-file": 41325, "orchestrator": 71707},
+    # RE-PIN (#1794, spec/plan gate prompt wave, orchestrator 8.26.0): measured
+    # fresh with `scripts/measure_context_repin.py --profile full`. The
+    # orchestrator gains the 6-step chain, write-ban/delegation/recovery block
+    # and completion contract fields (+~1.0-1.5 KB). Only the over-tolerance
+    # entry is re-pinned: Gemini/orchestrator 70,243 -> 71,707. Compact stays
+    # inside tolerance at 65,057 vs pin 64,052.
     # RE-PIN (W0b Hermes provider target, 2026-12-21, updated Batch 6): Hermes
     # gained context_file AGENTS.md + skills capability (#1701/#1702), so it now
     # renders an entry-file/always-loaded context in addition to the orchestrator.
     # Measured with the fixture's own seams, never extrapolated.
-    "Hermes": {"always-loaded": 33008, "entry-file": 33008, "orchestrator": 69954},
+    "Hermes": {"always-loaded": 34579, "entry-file": 34579, "orchestrator": 69954},
     "KimiCode": {"always-loaded": 717496, "entry-file": 32696, "harness-roster": 685561, "orchestrator": 63540},
     "Mammouth": {"always-loaded": 711627, "entry-file": 32693, "harness-roster": 679696, "orchestrator": 61887},
     "Opencode": {"always-loaded": 717236, "entry-file": 33615, "harness-roster": 684355, "orchestrator": 65973},
@@ -1126,11 +1138,15 @@ def test_ac07_missing_ceiling_is_a_violation():
 #     662,456 -> 682,331, Codex 655,745 -> 675,620, KimiCode 663,269 ->
 #     683,144, Mammouth 657,445 -> 677,320, Opencode 662,132 -> 682,007,
 #     ZCode 660,182 -> 680,057.
+# RE-PIN (#1767, native ask-user default, 2026-12-30):
+# measured fresh with `scripts/measure_context_repin.py --profile compact`;
+# only over-tolerance pins are re-pinned (Claude/rules,
+# Continue/always-loaded+rules, Copilot/always-loaded+rules).
 _IST_COMPACT: Dict[str, Dict[str, int]] = {
-    "Claude": {"always-loaded": 711099, "entry-file": 2523, "harness-roster": 682331, "orchestrator": 61607, "rules": 26867},
+    "Claude": {"always-loaded": 711099, "entry-file": 2523, "harness-roster": 682331, "orchestrator": 61607, "rules": 28417},
     "Codex": {"always-loaded": 680086, "entry-file": 5025, "harness-roster": 675620, "orchestrator": 60402},
-    "Continue": {"always-loaded": 31043, "entry-file": 443, "orchestrator": 62773, "rules": 29955},
-    "Copilot": {"always-loaded": 41000, "entry-file": 10887, "orchestrator": 62665, "rules": 29674},
+    "Continue": {"always-loaded": 32038, "entry-file": 443, "orchestrator": 62773, "rules": 31595},
+    "Copilot": {"always-loaded": 42303, "entry-file": 10887, "orchestrator": 62665, "rules": 31322},
     "Gemini": {"always-loaded": 12654, "entry-file": 12654, "orchestrator": 64052},
     # RE-PIN (Batch 6, #1701/#1702): Hermes now renders AGENTS.md + skills.
     # Measured with the fixture's own compact seam, never extrapolated.
@@ -1387,7 +1403,13 @@ def test_compact_multi_provider_entry_file_below_hard_cap(measured_compact_multi
 #: Codex/Gemini render stays below the 32,768 B cap; re-measured Codex entry
 #: file 32,065 B of 32,768 B = 97.9 %, 703 B headroom; the ack follows the
 #: measured Ist so the near-cap guard stays load-bearing.
-NEAR_CAP_CODEX_ENTRY_BYTES = 32065
+# Re-measured 2026-12-30 for #1767 (native ask-user default): the Codex entry
+# file is 32,481 B (was 32,065 B when #1514 first acknowledged it); the same
+# 32 B render slack below stays in place.
+# Re-measured 2026-12-31 (#1767 hard-cap repair): condensed shared rule prose
+# lowers the Codex entry file to 31,581 B (well below the 32,768 B hard cap);
+# the 32 B render slack stays in place.
+NEAR_CAP_CODEX_ENTRY_BYTES = 31581
 #: Jitter allowance for the render (scratch root path + date stamp). Measured
 #: drift between two --basetemp roots of different lengths
 #: (/var/tmp/pytest-1514g vs /var/tmp/pytest-1514g-longer-basetemp-name): 0 B --

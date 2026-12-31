@@ -1,16 +1,22 @@
-"""Structure, render matrix and guard tests for the ``/status`` slash command.
+"""Structure, render matrix, guard and documentation tests for the ``/status`` command.
 
-SPEC-status-command (Rev. 7), IC-4/IC-8/IC-9, AC-STATUS-17/18/19/23/24/30/31/32/34.
+SPEC-status-command (Rev. 7), IC-4/IC-6/IC-8/IC-9,
+AC-STATUS-17/18/19/20/23/24/25/28/30/31/32/34.
 
 The command is prompt-only: the deterministic contract is the file itself
 (frontmatter, capability gate, exact CLI calls, read-only and provider-neutral
 prohibitions) plus the per-provider render matrix over
-``sync_commands_for_provider``. Documentation pins follow in Task 15.
+``sync_commands_for_provider``. The documentation pins cover the howto, the
+two-mode CLI reference, the slash-command/guide listings, README, CHANGELOG and
+the Q2=A no-template-change contract.
 """
 from __future__ import annotations
 
 import ast
+import hashlib
 import inspect
+import json
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -500,3 +506,333 @@ def test_command_source_body_has_no_probe_tools_or_control_names(body: str) -> N
     assert "dispatch" not in body.lower()
     for provider in PROVIDER_NAMES:
         assert provider.lower() not in body.lower(), provider
+
+
+
+# ===========================================================================
+# Documentation pins (Task 15: howto, CLI reference, listings, README, CHANGELOG)
+# ===========================================================================
+
+HOWTO = REPO_ROOT / "docs" / "howto" / "agent-status.md"
+CLI_REF = REPO_ROOT / "docs" / "api" / "cli-reference.md"
+SLASH_COMMANDS_DOC = REPO_ROOT / "docs" / "api" / "slash-commands.md"
+COMMANDS_GUIDE = REPO_ROOT / "docs" / "guides" / "features" / "commands.md"
+README = REPO_ROOT / "README.md"
+CHANGELOG = REPO_ROOT / "CHANGELOG.md"
+STATUS_TABLE_SNIPPET = REPO_ROOT / "snippets" / "orchestrator" / "status-table.md"
+ORCHESTRATOR_TEMPLATES = (
+    REPO_ROOT / "agents" / "1-generic" / "orchestrator.md",
+    REPO_ROOT / "agents" / "1-generic" / "_wf-orchestrator-reference.md",
+)
+DOC_MATRIX_PROVIDERS = (
+    "Claude", "Opencode", "Gemini", "Continue", "Copilot",
+    "Mammouth", "ZCode", "Codex", "KimiCode", "Hermes",
+)
+# Intentional must-update-on-template-change snapshots (issue #1720, Q2=A):
+# these hashes pin the untouched status-table snippet and orchestrator templates.
+# If a legitimate template/snippet change lands, update these digests together
+# with the scope/rebaseline decision documented in the Q2 section of the howto.
+EXPECTED_STATUS_TABLE_DIGEST = (
+    "d6f110dbbf630f4005520a4215c071433c0c4f07d1836ae7cc849bfa75e526b2"
+)
+EXPECTED_ORCHESTRATOR_DIGESTS = {
+    # #1794 (orchestrator 8.26.0): spec/plan pipeline guard (6-step chain,
+    # write-ban/materialization, output-contract status fields). The template
+    # bytes changed legitimately; Q2's no-template-change guard is re-pinned
+    # together with this documented scope/rebaseline decision.
+    "agents/1-generic/orchestrator.md": (
+        "1d6584f079712f31f7dfce221925dbfcd08c10c66770a30151d223e0878e3120"
+    ),
+    "agents/1-generic/_wf-orchestrator-reference.md": (
+        "0c99cf08b9a21e98e3e081f7ae916484be898a773bb22a814fe51100587343e1"
+    ),
+}
+EXPECTED_ORCHESTRATOR_SNIPPET_FILES = sorted(
+    [
+        "a2a-protocol.md",
+        "checkpointing.md",
+        "quality-pipelines.md",
+        "se-mode.md",
+        "status-table.md",
+    ]
+)
+
+
+def _parse_provider_matrix_rows(text: str) -> dict:
+    matches = []
+    for line in text.splitlines():
+        if not line.startswith("|"):
+            continue
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        if len(cells) < 5:
+            continue
+        provider = cells[0].strip("`")
+        if provider not in DOC_MATRIX_PROVIDERS:
+            continue
+        command_cell = cells[1].strip("`")
+        if command_cell not in ("true", "false"):
+            continue
+        control = json.loads(cells[2].strip("`"))
+        probe = json.loads(cells[3].strip("`"))
+        behavior = " | ".join(cells[4:])
+        matches.append((provider, command_cell, control, probe, behavior))
+    assert len(matches) == len(DOC_MATRIX_PROVIDERS), [m[0] for m in matches]
+    rows = {m[0]: m[1:] for m in matches}
+    assert sorted(rows) == sorted(DOC_MATRIX_PROVIDERS)
+    return rows
+
+
+def _assert_provider_matrix_matches_yaml(text: str) -> None:
+    caps = _capabilities()
+    assert set(caps) == set(DOC_MATRIX_PROVIDERS)
+    rows = _parse_provider_matrix_rows(text)
+    for provider, conf in caps.items():
+        command_cell, control, probe, behavior = rows[provider]
+        expected_command = "true" if conf.get("commands") is True else "false"
+        assert command_cell == expected_command, provider
+        assert control == conf.get("worker_control_tools"), provider
+        assert probe == conf.get("worker_status_probe_tools"), provider
+        assert behavior.strip(), provider
+        if probe:
+            assert "probe" in behavior.lower(), provider
+        elif conf.get("commands") is True:
+            assert "--probe-state unavailable" in behavior, provider
+        else:
+            assert "--agent-status" in behavior, provider
+    assert sum(1 for c in caps.values() if c.get("commands") is True) == 7
+    assert sum(1 for c in caps.values() if c.get("commands") is False) == 3
+    assert sum(1 for c in caps.values() if c.get("worker_status_probe_tools")) == 2
+    assert sum(1 for c in caps.values() if not c.get("worker_status_probe_tools")) == 8
+
+
+def test_slash_commands_status_row_alphabetical() -> None:
+    lines = SLASH_COMMANDS_DOC.read_text(encoding="utf-8").splitlines()
+    rows = [
+        line for line in lines
+        if re.match(r"^\|\s*`/[A-Za-z0-9-]+`\s*\|", line)
+    ]
+    names = [
+        re.match(r"^\|\s*`/([A-Za-z0-9-]+)`", line).group(1) for line in rows
+    ]
+    assert names == sorted(names), names
+    status_index = names.index("status")
+    assert names[status_index - 1] == "set-release-checklist"
+    assert names[status_index + 1] == "test-orchestration"
+    status_row = rows[status_index]
+    assert "read-only" in status_row.lower()
+    assert "live probe" in status_row.lower()
+
+
+def test_commands_guide_lists_project_status_row() -> None:
+    text = COMMANDS_GUIDE.read_text(encoding="utf-8")
+    heading = "## Verfügbare Framework-Commands"
+    assert heading in text
+    section = text.split(heading, 1)[1].split("\n---\n", 1)[0]
+    rows = [
+        line for line in section.splitlines()
+        if line.startswith("| `/project:status` |")
+    ]
+    assert len(rows) == 1, rows
+    assert "read-only" in rows[0]
+    assert "Live-Probe" in rows[0]
+
+
+def test_readme_lists_27_commands_status_and_howto_link() -> None:
+    text = README.read_text(encoding="utf-8")
+    actual_commands = sorted(p.stem for p in GENERIC_COMMANDS.glob("*.md"))
+    assert len(actual_commands) == 27
+    assert "27 commands" in text
+    assert "`/status`" in text
+    assert "docs/howto/agent-status.md" in text
+    assert "(docs/howto/agent-status.md)" in text
+
+
+def test_changelog_unreleased_mentions_status_and_1720() -> None:
+    text = CHANGELOG.read_text(encoding="utf-8")
+    match = re.search(r"## \[Unreleased\](.*?)(?=\n## \[|\Z)", text, re.S)
+    assert match is not None, "missing [Unreleased] section"
+    unreleased = match.group(1)
+    assert "/status" in unreleased
+    assert "#1720" in unreleased
+    assert "worker_status_probe_tools" in unreleased
+
+
+@pytest.mark.parametrize(
+    "doc", [HOWTO, CLI_REF], ids=["howto", "cli-reference"]
+)
+def test_docs_have_yaml_derived_ten_provider_matrix(doc: Path) -> None:
+    text = doc.read_text(encoding="utf-8")
+    _assert_provider_matrix_matches_yaml(text)
+    lower = text.lower()
+    assert "worker_status_probe_tools" in text
+    assert "worker_control_tools" in text
+    assert "dual-use" in lower
+    assert "SendMessage" in text and "send_message" in text
+    assert "opt_in_capabilities" in text
+    assert "provider-options" in text
+    assert re.search(r"(?is)(not|nicht).{0,80}opt_in_capabilities", text)
+    assert (
+        "overridable" in lower or "overridden" in lower or "überschreibbar" in lower
+    )
+    assert "surface_verified_state.commands" in text
+    assert "UNVERIFIED" in text
+    assert "TaskStop" in text
+    assert "send_input" in text and "close_agent" in text and "wait_agent" in text
+    assert "interrupt" in lower and "stop" in lower and "kill" in lower
+    assert "kontroll-/nicht-query-tools" in lower or "control/non-query tools" in lower
+
+
+def test_howto_header_liveness_config_and_status_semantics() -> None:
+    text = HOWTO.read_text(encoding="utf-8")
+    for token in ("Zweck:", "Scope:", "Quelle", "2026-12-30"):
+        assert token in text, token
+    for token in (
+        "agent_status", "enabled", "cadence", "interval_seconds", "format", "detail",
+        "liveness", "stall_after_minutes", "resolve_liveness_thresholds",
+        "dead", "Terminal-Signal", "blocked_reason", "unknown", "not_applicable",
+        "suspect_stalled", "alive", "Q5=A", "Q6=A",
+    ):
+        assert token in text, token
+    for threshold in (
+        "10 min", "15 min", "20 min", "30 min", "60 min", "90 min",
+    ):
+        assert threshold in text, threshold
+    assert "table" in text and "list" in text and "compact" in text and "json" in text
+    assert "summary" in text and "normal" in text and "full" in text
+    assert "--detail" in text and "--details" in text
+    assert "mehrdeutige" in text.lower()
+
+
+def test_howto_live_probe_protocol_and_boundaries() -> None:
+    text = HOWTO.read_text(encoding="utf-8")
+    lower = text.lower()
+    for token in (
+        "status_probe.py", "--status-probe-merge", "--agent-status",
+        "--probe-response", "--probe-state", "worker_status_probe_tools",
+        "status-query-v1", "status-response-v1", "response_contract",
+        "source=\"probe\"", "PROBE_TEXT_LIMITS", "role",
+    ):
+        assert token in text, token
+    assert I2_HINT in text
+    assert "keine Probe-Flags" in text or "keine\n  Probe-Flags" in text
+    assert "kein Retry" in text.lower() or "kein retry" in lower
+    assert "kein polling" in lower and "keine schleife" in lower
+    assert "reply_within_seconds" in text
+    assert "reply_within_seconds: 60" in text
+    assert "60 Sekunden" in text
+    assert "PROBE_TIME_BUDGET_SECONDS = 60" in text
+    assert "Worker ohne Handler" in text
+    assert "best-effort" in lower
+    assert "timeout" in lower and "invalid" in lower and "unavailable" in lower
+    assert "fail-soft" in lower
+    assert "probe > checkpoint > ledger > progress > handoff > viz" in text
+    assert "role" in lower and "optional" in lower
+    assert "detail=full" in text and "progress" in lower
+    assert "SourceGap(probe, missing" in text
+    assert "Überlänge" in text and "keine Kürzung" in text
+    assert "Host-Pfad" in text and "Secret" in text
+    assert "#1672" in text
+    assert "query-only" in lower
+    assert "keine Kontrolle" in text
+    assert "CLI-Fallback ohne Probe" in text
+    assert "python3 {{AGENT_META_REL_PATH}}scripts/sync.py --agent-status" in text
+    discovery = (
+        "python3 {{AGENT_META_REL_PATH}}scripts/sync.py "
+        "--agent-status $ARGUMENTS --format json"
+    )
+    assert discovery in text
+    discovery_lines = [
+        line for line in text.splitlines() if discovery in line
+    ]
+    for line in discovery_lines:
+        trailing = line.split("--format json", 1)[1]
+        assert trailing.strip("` ").strip() == "", line
+    assert "--status-probe-merge $ARGUMENTS --probe-response -" in text
+    assert "--status-probe-merge $ARGUMENTS --probe-state unavailable" in text
+
+
+def test_cli_reference_documents_both_status_modes() -> None:
+    text = CLI_REF.read_text(encoding="utf-8")
+    assert "## Agent Status (`--agent-status`)" in text
+    assert "## Status Probe Merge (`--status-probe-merge`)" in text
+    for flag in (
+        "--agent-status", "--session", "--all", "--format", "--detail",
+        "--status-probe-merge", "--probe-response", "--probe-state",
+    ):
+        assert flag in text, flag
+    assert "--details" in text
+    assert "ambiguous" in text.lower()
+    assert "Handler order (F5)" in text
+    assert "enabled: false" in text
+    assert "probe file/stdin I/O" in text
+    assert "before" in text.lower() and "collect_status" in text
+    assert re.search(r"no provider-name\s+branching", text.lower())
+    assert "provider ==" in text
+    assert "status-query-v1" in text and "status-response-v1" in text
+    assert "response_contract" in text
+    assert "reply_within_seconds" in text
+    assert "60 s total budget" in text
+    assert "no retry" in text.lower()
+    assert "probe > checkpoint > ledger > progress > handoff > viz" in text
+    assert "SourceGap(probe, missing" in text
+    assert "no truncation" in text
+    assert "progress" in text.lower() and "detail=full" in text
+    assert "#1672" in text
+    assert "fail-soft" in text.lower()
+    assert (
+        "python3 {{AGENT_META_REL_PATH}}scripts/sync.py --agent-status" in text
+    )
+    assert "CLI fallback" in text
+
+
+# ===========================================================================
+# Q2=A proactive usage pins and no-template-change guard (Task 16)
+# ===========================================================================
+
+
+def test_q2_proactive_section_and_compact_renderer_call() -> None:
+    text = HOWTO.read_text(encoding="utf-8")
+    assert "## Proaktive Aktualisierung (Q2=A)" in text
+    assert (
+        "python3 {{AGENT_META_REL_PATH}}scripts/sync.py "
+        "--agent-status --format compact"
+    ) in text
+    assert "BARRIER" in text
+    assert "Batch-Abschluss" in text
+    assert "Batch-Mitglied" in text
+    assert "snippets/orchestrator/status-table.md" in text
+    assert "Call-/Renderer-Nutzung" in text
+    assert "advisory" in text
+    assert "cadence" in text and "interval_seconds" in text
+
+
+def test_q2_proactive_howto_no_push_no_daemon_and_manual_fallback() -> None:
+    text = HOWTO.read_text(encoding="utf-8")
+    lower = text.lower()
+    assert "event-/intervall-push" in lower
+    assert "kein proaktiver push" in lower
+    assert "daemon" in lower and "timer" in lower and "poller" in lower
+    assert "on-demand" in lower
+    assert "manueller fallback" in lower
+    assert "keine Änderung an" in text
+    assert "orchestrator-templates" in lower
+    assert "kein neues agent-rendering" in lower
+
+
+def test_q2_no_template_or_snippet_change() -> None:
+    # Intentional must-update-on-template-change snapshots: the hashes above
+    # pin snippet/template bytes; update them only with a documented scope
+    # and rebaseline decision (see Q2 section of docs/howto/agent-status.md).
+    snippet_dir = REPO_ROOT / "snippets" / "orchestrator"
+    assert sorted(p.name for p in snippet_dir.glob("*")) == (
+        EXPECTED_ORCHESTRATOR_SNIPPET_FILES
+    )
+    digest = hashlib.sha256(STATUS_TABLE_SNIPPET.read_bytes()).hexdigest()
+    assert digest == EXPECTED_STATUS_TABLE_DIGEST
+    for rel, expected in EXPECTED_ORCHESTRATOR_DIGESTS.items():
+        template = REPO_ROOT / rel
+        assert hashlib.sha256(template.read_bytes()).hexdigest() == expected, rel
+    for path in (STATUS_TABLE_SNIPPET,) + ORCHESTRATOR_TEMPLATES:
+        text = path.read_text(encoding="utf-8")
+        for marker in ("--agent-status", "--format compact", "status_probe", "agent_status"):
+            assert marker not in text, (path, marker)

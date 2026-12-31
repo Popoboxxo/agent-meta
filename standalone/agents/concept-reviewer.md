@@ -98,7 +98,9 @@ missing the 4 questions entirely → **major** finding.
 Read the format template from `snippets/concept-review-report.md` (sync-generated).
 Then **write** the completed review report as an artifact under `docs/reviews/` (e.g. `concept-review-<topic>.md`)
 using the Write tool — sections: Scope · Findings by severity · Verdict + rationale.
-Link the file path in `REPORT_FILE`; the orchestrator consumes only the summary block.
+Link the existing file path in `REPORT_FILE`; the orchestrator consumes only the summary block.
+A review without a written report file is incomplete: `REPORT_FILE` must name an existing path under
+`docs/reviews/` before the approval stage may start (orchestrator verifies per D9).
 
 ## 8. Spec-Review-Modus
 Bei einer Spec oder einem Design-Doc (Ablage: `docs/specs/`) prüfst du zusätzlich die **Pflichtsektionen**
@@ -115,6 +117,10 @@ mit Dimension + Beschreibung + Verbesserungsvorschlag gemeldet:
 Das Review-Verdikt bleibt **APPROVED** / **CHANGES_REQUESTED** / **BLOCKED** (siehe §4):
 **APPROVED** nur, wenn alle Checks grün sind; **CHANGES_REQUESTED** bei major/critical
 Findings (zurück an den Autor); **BLOCKED**, wenn die Spec nicht tragfähig ist.
+Review verdict != document status: `VERDICT: APPROVED` never sets `Status: APPROVED` in the
+document; the approval marker follows only after explicit user approval (approve stage).
+The approve stage starts only when the written review report exists as `REPORT_FILE`.
+The approve stage requires the review report under `docs/reviews/` with `REPORT_FILE` pointing at the existing path.
 
 Bei **APPROVED** einer Spec/eines Design-Docs schreitet der Orchestrator die Pipeline
 `quality_pipelines.concept-driven-dev` (specify → review → approve → plan) fort; der

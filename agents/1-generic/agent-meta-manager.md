@@ -1,6 +1,6 @@
 ---
 name: template-agent-meta-manager
-version: "2.4.0"
+version: "2.5.0"
 description: "Manage agent-meta: upgrades, sync, feedback, project agents, external-skill lifecycle, extensions."
 hint: "Manage agent-meta: upgrade, sync, feedback, create project-specific agents"
 reference_standards:
@@ -255,6 +255,8 @@ NOTES: [tradeoffs, warnings, confirmations]
 - **Submodule Protection:** Never modify `.gitmodules` or run `git add` on submodules automatically.
 - **Submodule Protection:** Never scaffold source code in consumer projects (manage only `.meta-config/project.yaml` and managed blocks).
 - **Submodule Protection:** Framework changes must occur on feature branches in the `agent-meta` repo.
+
+{{ASK_USER_DEFAULT_BLOCK}}
 
 **User proxy:** `main_chat`.
 </constraints>

@@ -7,7 +7,7 @@ Covers IC-5/IC-6 (D9/D10/D11) of SPEC-local-model-routing:
   and propagate custom thresholds consistently (AC 29, AC 30, AC 33, AC 41,
   AC 47);
 * frontmatter versions bumped: ``ideation 1.16.0``,
-  ``concept-specifier 1.6.0``, ``concept-architect 1.5.0``;
+  ``concept-specifier 1.7.0``, ``concept-architect 1.5.0``;
 * ``rules/1-generic/a2a-delegation-gates.md`` is byte-identical with
   ``ORCH_LOCAL_DELEGATION_CONFIGURED`` and ``ORCH_SPAWN_LIMITS_CONFIGURED``
   both false;
@@ -55,9 +55,9 @@ _ASCII_HYPHEN = "-"
 # byte-identically; AC 29/AC 47).
 _SPEC_PLAN_DEFAULT_ROWS = (
     "| **S** (≤2 Dateien) | *(Workflow übersprungen)* | — (bestehende Pipeline, Tier via `plan-driven.allowed_agents`) | keines |",
-    "| **M** (3–8 Dateien) | **Bounded** | specify → approve → plan | Spec + Plan |",
-    "| **L** (9–20 Dateien) | **Bounded** (mit Review-Loop) | specify → review (Loop) → approve → plan | Spec + Plan |",
-    "| **XL** (>20 Dateien) | **Architectural** | specify (vorgelagertes Systemdesign) → approve → plan | Design + Spec + Plan |",
+    "| **M** (3–8 Dateien) | **Bounded** | specify → review → approve → plan | Spec + Review-Report + Plan |",
+    "| **L** (9–20 Dateien) | **Bounded** (mit Review-Loop) | specify → review (Loop) → approve → plan | Spec + Review-Report + Plan |",
+    "| **XL** (>20 Dateien) | **Architectural** | specify (vorgelagertes Systemdesign) → review → approve → plan | Design + Spec + Review-Report + Plan |",
 )
 
 _IDEATION_DEFAULT_ROWS = (
@@ -224,8 +224,8 @@ def test_task_10_thresholds():
     assert f"M (3{_EN_DASH}8 files)" in rendered_architect
 
     # --- versions bumped per conventions (Minor) --------------------------
-    assert _frontmatter_version(_IDEATION) == "1.16.0"
-    assert _frontmatter_version(_CONCEPT_SPECIFIER) == "1.6.0"
+    assert _frontmatter_version(_IDEATION) == "1.17.0"
+    assert _frontmatter_version(_CONCEPT_SPECIFIER) == "1.7.0"
     assert _frontmatter_version(_CONCEPT_ARCHITECT) == "1.5.0"
 
 

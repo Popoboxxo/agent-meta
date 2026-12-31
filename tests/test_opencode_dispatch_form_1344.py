@@ -701,23 +701,124 @@ def _neutralize_barrier_body(rendered: str) -> str:
     return rendered.replace(_BARRIER_BODY_BATCH4, "## 7. BARRIER protocol\n\n")
 
 
+#: #1794 spec/plan pipeline guard: bounded prompt/rule refresh of the orchestrator
+#: §0 chain (classify -> spec-draft -> review report -> approval -> plan -> execute),
+#: the write-ban/materialization paragraph, the M/L/XL review rows, the Write tool
+#: precision, the output-contract status fields and the Spec/Plan-Abschluss rule.
+#: The baseline (41dd69ac) predates the whole wave; reverse exactly these blocks on
+#: the current render so the dispatch-vocabulary byte contract stays intact.
+_SPEC_PLAN_BANNER_1794_OLD = (
+    "> **Spec/Plan-Workflow aktiv** — Phasen `classify → spec → approve → plan → execute` (Details unten)."
+)
+_SPEC_PLAN_BANNER_1794_NEW = (
+    "> **Spec/Plan-Workflow aktiv** — Phasen `classify → spec-draft (concept-specifier; XL "
+    "concept-architect) → concept-reviewer report → user approval → plan (planner, nur gegen "
+    "Status: APPROVED) → execute` (Details unten)."
+)
+_SPEC_PLAN_INTRO_1794_OLD = (
+    "Nur bei aktivem Workflow (`spec-plan-enabled`): jede Feature-Anfrage durchläuft die Kette\n"
+    "`classify → spec → approve → plan → execute`. Ist er deaktiviert (`spec-plan-enabled: false`),\n"
+    "gilt das Bestandsverhalten — kein Gate, keine Classify-Pflicht. Master-Rule\n"
+    "`rules/1-generic/spec-plan-workflow.md`, Ausführung `rules/1-generic/plan-ledger.md`."
+)
+_SPEC_PLAN_INTRO_1794_NEW = (
+    "Nur bei aktivem Workflow (`spec-plan-enabled`): jede Feature-Anfrage durchläuft die 6-stufige\n"
+    "Kette `classify → spec-draft (concept-specifier; XL concept-architect) → concept-reviewer report\n"
+    "→ user approval → plan (planner, nur gegen Status: APPROVED) → execute`. Ist er deaktiviert\n"
+    "(`spec-plan-enabled: false`), gilt das Bestandsverhalten — kein Gate, keine Classify-Pflicht.\n"
+    "Master-Rule `rules/1-generic/spec-plan-workflow.md`, Ausführung `rules/1-generic/plan-ledger.md`."
+)
+_SPEC_PLAN_WRITE_BAN_1794 = re.compile(
+    r"\n\n\*\*Schreibverbot & Materialisierung:\*\*.*?"
+    r"verifizierte Artefakt-Pfad \(per `Read`\), der Review-Report und "
+    r"`Status: APPROVED` der Spec belegt\.",
+    re.S,
+)
+_SPEC_PLAN_CLASSIFY_1794_OLD = (
+    "- **M** (3–8 Dateien) → Bounded: Stages specify → approve → plan (Spec + Plan).\n"
+    "- **L** (9–20 Dateien) → Bounded mit Review-Loop: Stages specify → review (Loop) → approve → plan.\n"
+    "- **XL** (>20 Dateien ODER qualitatives Zusatzkriterium F7) → Architectural: Stage specify mit vorgelagertem Systemdesign, dann approve → plan (Design + Spec + Plan)."
+)
+_SPEC_PLAN_CLASSIFY_1794_NEW = (
+    "- **M** (3–8 Dateien) → Bounded: Stages specify → review → approve → plan (Spec + Review-Report + Plan).\n"
+    "- **L** (9–20 Dateien) → Bounded mit Review-Loop: Stages specify → review (Loop) → approve → plan (Spec + Review-Report + Plan).\n"
+    "- **XL** (>20 Dateien ODER qualitatives Zusatzkriterium F7) → Architectural: Systemdesign + specify, dann review → approve → plan (Design + Spec + Review-Report + Plan)."
+)
+_SPEC_PLAN_STAGE_BLOCK_1794_OLD = (
+    "**spec:** M/L/XL erzeugen eine Spec nach Pflicht-Template (Master-Rule `spec-plan-workflow`, Abschnitt »Spec-Template«) inkl. Self-Review und `concept-reviewer` bei L/XL; keine Platzhalter.\n\n"
+    "**approve (Gate vor Implementierung):** Ohne explizite Freigabe (`Status: APPROVED`) entstehen weder Plan noch Code. Der Pipeline-Approval-Gate (`requires_approval`) ist eine Convention boundary und greift nur für Pipeline-Stages.\n\n"
+    "**plan (Planungspflicht nach Approval):** Nach freigegebener Spec MUSS ein Plan entstehen (`writing-plans`), kein Direkteinstieg in Code: Stage `plan` erzeugt `plan-*.md` mit `pipeline_stages` und `**Spec:**`-Referenz."
+)
+_SPEC_PLAN_STAGE_BLOCK_1794_NEW = (
+    "**spec-draft:** M/L/XL lassen den Spec-Entwurf VOR dem Review durch die Autor-Rolle schreiben\n"
+    "(`concept-specifier`, bei XL vorgelagert `concept-architect`), nach Pflicht-Template (Master-Rule\n"
+    "`spec-plan-workflow`) mit `Status: Entwurf` (DRAFT) unter `docs/specs/`; keine Platzhalter.\n"
+    "Danach läuft `concept-reviewer` für M/L/XL (L/XL mit Review-Loop) und schreibt seinen Review-Report\n"
+    "unter `docs/reviews/` (`REPORT_FILE`). Ohne Review-Report keine Approve-Stage.\n\n"
+    "**approve (Gate vor Implementierung):** Ohne explizite Nutzerfreigabe (`Status: APPROVED` im Dokument)\n"
+    "entstehen weder Plan noch Code; ein Review-Verdict `APPROVED` ist kein Dokument-Status. Der\n"
+    "Pipeline-Approval-Gate (`requires_approval`) ist eine Convention boundary und greift nur für Pipeline-Stages.\n\n"
+    "**plan (Planungspflicht nach Approval):** Nach freigegebener Spec MUSS ein Plan entstehen (`writing-plans`), kein Direkteinstieg in Code: `planner` plant nur gegen eine Spec mit `Status: APPROVED` und materialisiert `docs/plans/plan-*.md` mit `pipeline_stages` und `**Spec:**`-Referenz."
+)
+_SPEC_PLAN_TABLE_M_1794_OLD = (
+    "| M (3–8 files) | `concept-specifier` (+ review loop) | `developer` |"
+)
+_SPEC_PLAN_TABLE_M_1794_NEW = (
+    "| M (3–8 files) | `concept-specifier` + `concept-reviewer` | `developer` |"
+)
+_SPEC_PLAN_WRITE_TOOL_1794_OLD = "- **Write** — checkpoints/artifacts"
+_SPEC_PLAN_WRITE_TOOL_1794_NEW = (
+    "- **Write** — ONLY own checkpoint/status control files (e.g. `.meta-viz/checkpoints/...`, tracker/status); NEVER repo files (specs, plans, reviews, code)"
+)
+_SPEC_PLAN_CONTRACT_1794_NEW = (
+    "ARTIFACT_PATHS: <verified paths | none>   # per D9 (Read-confirmed)\n"
+    "REVIEW_STATUS: <APPROVED|CHANGES_REQUESTED|BLOCKED|not-required>\n"
+    "APPROVAL_STATUS: <approved|pending|not-required>\n"
+    "```\n"
+    "**Spec/Plan-Abschluss (when the spec/plan workflow is active):** `done` / `PLAN_STATUS: done` only\n"
+    "after D9 write proof (§6) confirmed the artifact paths (`ARTIFACT_PATHS`), the review report exists\n"
+    "(`REVIEW_STATUS`, `REPORT_FILE`) and the spec carries `Status: APPROVED` (`APPROVAL_STATUS: approved`);\n"
+    "otherwise report `partial` or `blocked` — never `done` on a self-claim."
+)
+
+
+def _neutralize_spec_plan_guard_1794(rendered: str) -> str:
+    """Reverse the #1794 spec/plan pipeline-guard wave to the baseline shape."""
+    pairs = (
+        (_SPEC_PLAN_BANNER_1794_NEW, _SPEC_PLAN_BANNER_1794_OLD),
+        (_SPEC_PLAN_INTRO_1794_NEW, _SPEC_PLAN_INTRO_1794_OLD),
+        (_SPEC_PLAN_CLASSIFY_1794_NEW, _SPEC_PLAN_CLASSIFY_1794_OLD),
+        (_SPEC_PLAN_STAGE_BLOCK_1794_NEW, _SPEC_PLAN_STAGE_BLOCK_1794_OLD),
+        (_SPEC_PLAN_TABLE_M_1794_NEW, _SPEC_PLAN_TABLE_M_1794_OLD),
+        (_SPEC_PLAN_WRITE_TOOL_1794_NEW, _SPEC_PLAN_WRITE_TOOL_1794_OLD),
+    )
+    for new, old in pairs:
+        if new in rendered:
+            rendered = rendered.replace(new, old, 1)
+    rendered = _SPEC_PLAN_WRITE_BAN_1794.sub("", rendered)
+    if _SPEC_PLAN_CONTRACT_1794_NEW in rendered:
+        rendered = rendered.replace(_SPEC_PLAN_CONTRACT_1794_NEW, "```", 1)
+    return rendered
+
+
 def _normalize(rendered: str) -> str:
     """Apply the release-volatile normalizations used by the byte contract."""
     return _neutralize_barrier_body(
         _neutralize_batch4_orchestrator_wave(
-            _neutralize_local_model_routing_wave(
-                _neutralize_keyword_table(
-                    _neutralize_delegation_first(
-                        _neutralize_resume_section(
-                            _neutralize_ask_user_surface(
-                                _neutralize_todowrite_tool_line(
-                                    _neutralize_dispatch_verification(
-                                        _neutralize_model_range_paragraph(
-                                            _neutralize_extension_hook_lines(
-                                                _neutralize_delivery_contract_pointer(
-                                                    _neutralize_version_metadata(
-                                                        _neutralize_model_value(
-                                                            _neutralize_refusal_fallback_wave(rendered)))))))))))))))
+            _neutralize_spec_plan_guard_1794(
+                _neutralize_local_model_routing_wave(
+                    _neutralize_keyword_table(
+                        _neutralize_delegation_first(
+                            _neutralize_resume_section(
+                                _neutralize_ask_user_surface(
+                                    _neutralize_todowrite_tool_line(
+                                        _neutralize_dispatch_verification(
+                                            _neutralize_model_range_paragraph(
+                                                _neutralize_extension_hook_lines(
+                                                    _neutralize_delivery_contract_pointer(
+                                                        _neutralize_version_metadata(
+                                                            _neutralize_model_value(
+                                                                _neutralize_refusal_fallback_wave(rendered))))))))))))))))
 
 #: #1418 (440a5cbe, ``frontmatter_strip_fields``): for Gemini the bookkeeping
 #: frontmatter keys moved into the ``<!-- agent-meta-provenance ... -->``

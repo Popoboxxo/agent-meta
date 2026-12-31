@@ -1,6 +1,6 @@
 ---
 name: bug-feature-analyzer
-version: 1.6.1
+version: 1.7.0
 description: 'Triages bug reports and feature requests: real bug, user error, valid
   feature, out-of-scope.'
 hint: 'Issue triage: classify bug vs. user-error vs. feature vs. out-of-scope — before
@@ -11,7 +11,7 @@ tools:
 - Glob
 - Grep
 - Bash
-generated-from: 1-generic/bug-feature-analyzer.md@1.6.1
+generated-from: 1-generic/bug-feature-analyzer.md@1.7.0
 model: claude-haiku-5-5
 ---
 
@@ -143,6 +143,9 @@ ARTIFACTS: <persisted triage report path, empty if returned inline>
 - No double escalation — max. one other agent per issue
 - No direct delegation to `git` — issues go through `feedback` or `orchestrator`
 - Never ignore security hints — security bugs are always P0
+
+**User questions — native tool first (rule `ask-user-default`):** Ask the human through the session's native ask-user tool `AskUserQuestion` by default (max. 4 options; one question per call; canonical limits: `header` ≤ 12, `question` ≤ 500, `label` ≤ 80, `description` ≤ 200). If the session does not offer the tool (subagent position, headless/non-interactive), do not attempt it. Plain text is fallback only.
+**Fallback (one-shot):** If the native tool is unavailable, denied, auto-dismissed or empty, degrade exactly once to plain text or the relay block — no retry, no polling/waiting, no invented answer, no fabricated tool call.
 
 **User proxy:** `main_chat`.
 

@@ -25,8 +25,14 @@ NATIVE_RULE_CHANNELS = (CHANNEL_NATIVE, CHANNEL_PATH_SCOPED)
 
 
 def _channels(caps: Mapping) -> Optional[list]:
+    if "rules_read_channels" not in caps:
+        return None
     value = caps.get("rules_read_channels")
-    return list(value) if isinstance(value, (list, tuple)) else None
+    if isinstance(value, (list, tuple)):
+        return list(value)
+    raise ValueError(
+        "provider capability 'rules_read_channels' must be a list, got "
+        f"{type(value).__name__}")
 
 
 def reads_native_rules(caps: Mapping) -> bool:
@@ -39,9 +45,9 @@ def reads_native_rules(caps: Mapping) -> bool:
 
 def reads_rule_skills(caps: Mapping) -> bool:
     """True when rules can reach the provider as ``<skills_dir>/<rule>/SKILL.md``."""
+    channels = _channels(caps)
     if not caps.get("skills_dir"):
         return False
-    channels = _channels(caps)
     if channels is None:
         return not caps.get("has_rules")
     return CHANNEL_SKILLS in channels
