@@ -601,14 +601,14 @@ def test_custom_pipeline_with_framework_name_is_notice_not_error(): ...
 
 **Interfaces:** Consumes: Antworten aus Task 18, `renderSyncHint` aus Task 7. Produces: `confirmPipelineSave(target, payload)` (Diff zeigen, Kommentare bestätigen, speichern).
 
-- [ ] **Step 1:** Zuerst nachsehen, was der gemergte Fix `633285ea` abdeckt. In einem gelesenen Zwischenstand erzeugte das Rendern für `mode: loop` ohne `loop` und `loop_ref` noch `stage.loop = {}`. Ist das im Merge-Stand so, hier beheben: Rendern ändert nie Daten.
-- [ ] **Step 2: Scheiternde Tests schreiben:** Der vorhandene Node-Rundlauf läuft über alle Pipelines aus `role-defaults.yaml`, dazu je ein Fall mit unbekanntem Schlüssel, unbekanntem Modus und `loop` ohne Inhalt. Wechsel `loop` → `loop_ref` entfernt das andere Feld und umgekehrt. Ungültiges JSON sperrt das Speichern und behält den Text. Der Test liest die Modi aus der Seite statt aus einem eigenen Stub.
-- [ ] **Step 3:** `python3 -m pytest tests/test_ui_batch_4_1593_1594.py tests/test_pipeline_editing.py` → neue Tests FAIL.
-- [ ] **Step 4:** Formular um `signal_keywords`, `requires_approval`, `optional` und die Wahl `loop`/`loop_ref` ergänzen (Paar mit Rollen und Runden anzeigen). `agent_decision` aus der Liste nehmen, `plan-driven` und `run_pipeline` aufnehmen; ein unbekannter Modus steht als „unknown: <mode>“ in der Auswahl.
-- [ ] **Step 5:** Bereich „All fields (JSON)“ je Pipeline; Hinweis an jeder Stage mit den Feldern, die nur dort stehen. Formular und JSON arbeiten auf demselben Objekt.
-- [ ] **Step 6:** `review-req` und `review-quality`: Rundenzahl gesperrt, mit dem Text aus IC-16 (Verweis auf `reflection-pairs.overrides.<paar>.max_iterations` und `task-review.max-rounds`, Standard 4).
-- [ ] **Step 7:** Speichern: `dry_run`, Diff zeigen, Bestätigung bei `lost_comments` oder Hinweis, dann PUT mit `base_hash`. Bei 409 `stale` neu laden anbieten, Entwurf behalten. Bei `in_use` die Nutzer nennen. Danach `renderSyncHint`.
-- [ ] **Step 8:** Beschriftungen über `a11yField`, alles per Tastatur bedienbar. `python3 -m pytest tests/test_ui_batch_4_1593_1594.py tests/test_pipeline_editing.py` → PASS.
+- [x] **Step 1:** Zuerst nachsehen, was der gemergte Fix `633285ea` abdeckt. In einem gelesenen Zwischenstand erzeugte das Rendern für `mode: loop` ohne `loop` und `loop_ref` noch `stage.loop = {}`. Ist das im Merge-Stand so, hier beheben: Rendern ändert nie Daten.
+- [x] **Step 2: Scheiternde Tests schreiben:** Der vorhandene Node-Rundlauf läuft über alle Pipelines aus `role-defaults.yaml`, dazu je ein Fall mit unbekanntem Schlüssel, unbekanntem Modus und `loop` ohne Inhalt. Wechsel `loop` → `loop_ref` entfernt das andere Feld und umgekehrt. Ungültiges JSON sperrt das Speichern und behält den Text. Der Test liest die Modi aus der Seite statt aus einem eigenen Stub.
+- [x] **Step 3:** `python3 -m pytest tests/test_ui_batch_4_1593_1594.py tests/test_pipeline_editing.py` → neue Tests FAIL.
+- [x] **Step 4:** Formular um `signal_keywords`, `requires_approval`, `optional` und die Wahl `loop`/`loop_ref` ergänzen (Paar mit Rollen und Runden anzeigen). `agent_decision` aus der Liste nehmen, `plan-driven` und `run_pipeline` aufnehmen; ein unbekannter Modus steht als „unknown: <mode>“ in der Auswahl.
+- [x] **Step 5:** Bereich „All fields (JSON)“ je Pipeline; Hinweis an jeder Stage mit den Feldern, die nur dort stehen. Formular und JSON arbeiten auf demselben Objekt.
+- [x] **Step 6:** `review-req` und `review-quality`: Rundenzahl gesperrt, mit dem Text aus IC-16 (Verweis auf `reflection-pairs.overrides.<paar>.max_iterations` und `task-review.max-rounds`, Standard 4).
+- [x] **Step 7:** Speichern: `dry_run`, Diff zeigen, Bestätigung bei `lost_comments` oder Hinweis, dann PUT mit `base_hash`. Bei 409 `stale` neu laden anbieten, Entwurf behalten. Bei `in_use` die Nutzer nennen. Danach `renderSyncHint`.
+- [x] **Step 8:** Beschriftungen über `a11yField`, alles per Tastatur bedienbar. `python3 -m pytest tests/test_ui_batch_4_1593_1594.py tests/test_pipeline_editing.py` → PASS.
 - [ ] **Step 9:** Commit-Vorschlag: `feat(admin-ui): make every pipeline field editable`
 
 ### Task 20: Pipelines im Projekt bearbeiten

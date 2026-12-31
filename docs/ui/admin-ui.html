@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-XeatxODG1KPMyKiE7DQDJ2UCkx431Qjc6YYPccUeW7I=' 'sha256-AVnipv0f3JUCzK5KKh8jjKCPpcV5oVxl7r85YMRupt4='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'self' http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-w8fR50VvCaqTCd0ym5Y6CNW6fwPv2/kNfI6MrbPq1DI=' 'sha256-AVnipv0f3JUCzK5KKh8jjKCPpcV5oVxl7r85YMRupt4='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'self' http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>agent-meta Admin UI</title>
 <link rel="icon" type="image/png" href="/favicon.png">
 <style>
@@ -5405,14 +5405,93 @@ async function viewExport() {
 /* =========================================================================
  * Views — Pipelines (Phase 4)
  * ========================================================================= */
+// Same list as PIPELINE_MODES in scripts/lib/pipelines.py (pinned by a test).
 const STAGE_MODES = [
   "sequential",
   "parallel_group",
   "fanout",
   "loop",
   "conditional",
-  "agent_decision",
+  "plan-driven",
+  "run_pipeline",
 ];
+// Stage fields the form shows; every other one is only in "All fields (JSON)".
+const FORM_STAGE_KEYS = ["id", "mode", "agent", "task", "loop", "loop_ref", "requires_approval", "optional"];
+const FORM_LOOP_KEYS = ["generator", "critic", "max_iterations"];
+const TASK_REVIEW_STAGE_IDS = ["review-req", "review-quality"];
+
+const isMapping = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+
+/** A select that shows a value outside ``options`` as unknown instead of hiding it. */
+function choiceSelect(options, current, onChange) {
+  const sel = el("select", {});
+  const all = options.some(([v]) => v === current) ? options : [[current, `unknown: ${current}`], ...options];
+  for (const [value, label, disabled] of all) {
+    sel.appendChild(el("option", { value, disabled: !!disabled, selected: value === current }, [label]));
+  }
+  sel.addEventListener("change", () => onChange(sel.value));
+  return sel;
+}
+
+/**
+ * Save a framework config document (IC-16): dry run, show the diff, write only
+ * after confirmation. ``allow_lossy`` is sent only for the button that names
+ * the comment loss. target: { url, baseHash, reload(), saved(result), failed(message) }.
+ */
+async function confirmPipelineSave(target, payload) {
+  const body = clone(payload);  // what the diff shows is what gets written
+  const url = (params) => `${target.url}?${new URLSearchParams(params)}`;
+  const base = target.baseHash ? { base_hash: target.baseHash } : {};
+  const dismiss = (label) => el("button", { type: "button", class: "btn", onclick: hideModal }, [label]);
+  const report = (title, lines, actions = []) => showModal(title,
+    el("div", { role: "alert" }, lines.map((line) => el("p", {}, [String(line)]))),
+    [...actions, dismiss("Close")]);
+  const fail = (err) => {
+    const data = err.body || {};
+    if (data.error === "stale") {
+      report("Changed since it was loaded",
+        ["role-defaults.yaml changed on disk, nothing was saved. Your draft is still here; reloading discards it."],
+        [el("button", { type: "button", class: "btn btn-danger",
+          onclick: () => { hideModal(); target.reload(); } }, ["Reload"])]);
+    } else if (data.error === "in_use") {
+      report("Still in use", [err.message, ...(data.used_by || [])]);
+    } else {
+      report("Save rejected", data.errors || [err.message]);
+    }
+    target.failed(err.message);
+  };
+
+  let preview;
+  try {
+    preview = await api.put(url({ ...base, dry_run: 1 }), body);
+  } catch (err) {
+    fail(err);
+    return;
+  }
+  if ((preview.errors || []).length) {
+    report("Save rejected", preview.errors);
+    target.failed(preview.errors.join("; "));
+    return;
+  }
+  const lossy = preview.lost_comments === true;
+  const write = el("button", { type: "button", class: lossy ? "btn btn-danger" : "btn btn-primary",
+    onclick: async () => {
+      hideModal();
+      try {
+        const params = { base_hash: target.baseHash || preview.base_hash };
+        if (lossy) params.allow_lossy = 1;
+        target.saved(await api.put(url(params), body));
+      } catch (err) {
+        fail(err);
+      }
+    } }, [lossy ? "Save and drop comments" : "Save"]);
+  const notes = [...(preview.notices || [])];
+  if (lossy) notes.unshift("YAML comments in role-defaults.yaml will be lost by this save.");
+  showModal("Review changes", el("div", {}, [
+    ...notes.map((note) => el("p", {}, [String(note)])),
+    el("pre", { style: "max-height:50vh; overflow:auto;" }, [preview.diff || "(no changes)"]),
+  ]), [write, dismiss("Cancel")]);
+}
 
 async function viewPipelines() {
   const wrap = el("div");
@@ -5422,11 +5501,13 @@ async function viewPipelines() {
   // /api/pipelines) and the agent hierarchy (used to populate agent dropdowns).
   let envelope;
   let hierarchy;
+  let pairs = [];
   try {
     [envelope, hierarchy] = await Promise.all([
       api.get("/api/pipelines"),
       api.get("/api/agents/hierarchy"),
     ]);
+    pairs = (await api.get("/api/reflection-pairs")).reflection_pairs || [];
   } catch (err) {
     wrap.appendChild(renderError(err));
     return wrap;
@@ -5447,22 +5528,45 @@ async function viewPipelines() {
       : "Write target: framework config config/role-defaults.yaml — read-only in project_admin mode.",
   ]));
   wrap.appendChild(status);
+  const syncHint = el("div", { id: "pipeline-sync-hint", role: "status" });
+  wrap.appendChild(syncHint);
+
+  // Pipelines whose JSON text does not parse: name -> { text, message }.
+  const drafts = new Map();
+  let baseHash = envelope && envelope.base_hash && envelope.base_hash.framework;
 
   const savePipelines = async () => {
     if (!isSuperAdmin) {
       toast("Pipelines are read-only in project_admin mode", "error");
       return;
     }
-    try {
-      await api.put("/api/pipelines", { pipelines });
-      toast("Pipelines saved to config/role-defaults.yaml", "success");
-      status.textContent = `${Object.keys(pipelines).length} pipelines (saved).`;
-      status.style.color = "var(--accent-green)";
-    } catch (err) {
-      toast(`Save failed: ${err.message}`, "error");
-      status.textContent = `Save failed: ${err.message}`;
-      status.style.color = "var(--accent-red)";
+    if (drafts.size) {
+      toast(`Fix the invalid JSON first: ${[...drafts.keys()].join(", ")}`, "error");
+      return;
     }
+    const payload = clone(pipelines);
+    // An empty `loop` next to `loop_ref` carries nothing and is rejected (IC-16).
+    for (const pipeline of Object.values(payload)) {
+      for (const stage of (pipeline && Array.isArray(pipeline.stages) ? pipeline.stages : [])) {
+        if (stage && stage.loop_ref && isMapping(stage.loop) && !Object.keys(stage.loop).length) delete stage.loop;
+      }
+    }
+    await confirmPipelineSave({
+      url: "/api/pipelines",
+      baseHash,
+      reload: () => router.navigate("/pipelines"),
+      saved: (result) => {
+        baseHash = result.base_hash;
+        toast("Pipelines saved to config/role-defaults.yaml", "success");
+        status.textContent = `${Object.keys(pipelines).length} pipelines (saved).`;
+        status.style.color = "var(--accent-green)";
+        renderSyncHint(syncHint);
+      },
+      failed: (message) => {
+        status.textContent = `Save failed: ${message}`;
+        status.style.color = "var(--accent-red)";
+      },
+    }, { pipelines: payload });
   };
   const addPipelinePrompt = () => {
     if (!isSuperAdmin) return;
@@ -5480,8 +5584,9 @@ async function viewPipelines() {
     render();
   };
 
+  const saveBtn = el("button", { class: "btn btn-primary", disabled: !isSuperAdmin, onclick: savePipelines }, ["Save pipelines"]);
   const toolbar = el("div", { class: "btn-row" }, [
-    el("button", { class: "btn btn-primary", disabled: !isSuperAdmin, onclick: savePipelines }, ["Save pipelines"]),
+    saveBtn,
     el("button", { class: "btn", disabled: !isSuperAdmin, onclick: addPipelinePrompt }, ["Add pipeline"]),
     el("button", { class: "btn", onclick: () => runDryRun() }, ["Dry-run"]),
     el("button", { class: "btn btn-ghost", title: "Pipelines help", onclick: () => showPipelineHelp() }, ["?"]),
@@ -5498,25 +5603,27 @@ async function viewPipelines() {
       container.appendChild(el("div", { class: "empty" }, ['No pipelines defined yet — click "Add pipeline".']));
       return;
     }
-    for (const name of names) {
-      container.appendChild(pipelineBlock(name));
-    }
+    names.forEach((name, index) => {
+      container.appendChild(pipelineBlock(name, `pl-${index}`));
+    });
     status.textContent = `${names.length} pipelines.`;
     status.style.color = "";
   }
 
-  function pipelineBlock(name) {
-    const pipeline = pipelines[name];
-    if (!pipeline || typeof pipeline !== "object") return el("div");
+  function pipelineBlock(name, uid) {
+    if (!isMapping(pipelines[name])) return el("div");
     const block = el("div", { class: "pipeline-block panel" });
-    const enabled = pipeline.enabled !== false;  // default: true
-    const enabledLabel = el("span", { style: "font-size:10px; color: var(--text-muted); font-family: var(--font-mono);" }, [enabled ? "ENABLED" : "DISABLED"]);
+    const enabledLabel = el("span", { style: "font-size:10px; color: var(--text-muted); font-family: var(--font-mono);" }, [""]);
     const toggleWrap = el("label", { class: "toggle", style: "margin-right:var(--space-2);" });
     const toggleCb = el("input", { type: "checkbox", "aria-label": `Enable pipeline ${name}` });
-    toggleCb.checked = enabled;
-    toggleCb.addEventListener("change", () => {
-      pipeline.enabled = toggleCb.checked;
+    const showEnabled = () => {
+      toggleCb.checked = pipelines[name].enabled !== false;  // default: true
       enabledLabel.textContent = toggleCb.checked ? "ENABLED" : "DISABLED";
+    };
+    showEnabled();
+    toggleCb.addEventListener("change", () => {
+      pipelines[name].enabled = toggleCb.checked;
+      showEnabled();
     });
     toggleWrap.appendChild(toggleCb);
     toggleWrap.appendChild(el("span", { class: "slider" }));
@@ -5533,6 +5640,8 @@ async function viewPipelines() {
           if (!isSuperAdmin) return;
           confirmDestructive(`Delete pipeline "${name}"?`, () => {
             delete pipelines[name];
+            drafts.delete(name);
+            saveBtn.disabled = !isSuperAdmin || drafts.size > 0;
             render();
           });
         },
@@ -5540,65 +5649,121 @@ async function viewPipelines() {
     ]);
     block.appendChild(header);
 
-    // Description field
-    const pipelineSlug = name.replace(/[^A-Za-z0-9_-]+/g, "-");
-    const descField = el("div", { class: "field" });
-    descField.appendChild(el("label", { class: "field-label", for: `pipeline-desc-${pipelineSlug}` }, ["Description"]));
-    const descInp = el("input", { type: "text", id: `pipeline-desc-${pipelineSlug}`, value: pipeline.description || "" });
-    descInp.addEventListener("input", () => { pipeline.description = descInp.value; });
-    descField.appendChild(descInp);
-    block.appendChild(descField);
+    // Form and JSON part edit the same object, pipelines[name].
+    const form = el("div", { id: `${uid}-form` });
+    const json = el("textarea", { id: `${uid}-json`, rows: 16, spellcheck: "false",
+      style: "width:100%; font-family: var(--font-mono);" });
+    const jsonError = el("p", { id: `${uid}-json-error`, role: "alert", style: "color:var(--accent-red);" });
+    const syncJson = () => {
+      if (!drafts.has(name)) json.value = JSON.stringify(pipelines[name], null, 2);
+    };
+    // While the text is invalid the form is locked, so the text stays as typed.
+    const showJsonState = () => {
+      const draft = drafts.get(name);
+      form.inert = !!draft;
+      toggleCb.disabled = !!draft;
+      json.setAttribute("aria-invalid", String(!!draft));
+      jsonError.textContent = draft ? `Invalid JSON, saving is blocked: ${draft.message}` : "";
+      saveBtn.disabled = !isSuperAdmin || drafts.size > 0;
+    };
 
-    // on_error select
-    const oeField = el("div", { class: "field" });
-    oeField.appendChild(el("label", { class: "field-label", for: `pipeline-on-error-${pipelineSlug}` }, ["On error"]));
-    const oeSel = el("select", { id: `pipeline-on-error-${pipelineSlug}` });
-    for (const opt of ["escalate_to_orchestrator", "skip", "abort", "retry"]) {
-      const o = el("option", { value: opt }, [opt]);
-      if ((pipeline.on_error || "escalate_to_orchestrator") === opt) o.selected = true;
-      oeSel.appendChild(o);
-    }
-    oeSel.addEventListener("change", () => { pipeline.on_error = oeSel.value; });
-    oeField.appendChild(oeSel);
-    block.appendChild(oeField);
-
-    // Stages swimlane
-    const stages = Array.isArray(pipeline.stages) ? pipeline.stages : [];
-    pipeline.stages = stages;
-    const swim = el("div", { class: "swimlane" });
-    stages.forEach((stage, idx) => {
-      swim.appendChild(stageCard(stage, idx, stages, () => render()));
-    });
-    swim.appendChild(el("button", {
-      type: "button",
-      class: "stage-add",
-      style: "background: transparent; font: inherit;",
-      onclick: () => {
-        stages.push({
-          id: `stage-${stages.length + 1}`,
-          agent: agentNames[0] || "developer",
-          task: "describe the work",
-          mode: "sequential",
+    function renderForm() {
+      const pipeline = pipelines[name];
+      const focused = document.activeElement && document.activeElement.id;
+      const desc = el("input", { type: "text", id: `${uid}-desc`, value: pipeline.description || "" });
+      desc.addEventListener("input", () => { pipeline.description = desc.value; });
+      const keywords = tagEditorField("Signal keywords",
+        Array.isArray(pipeline.signal_keywords) ? pipeline.signal_keywords : [],
+        (values) => {
+          if (values.length) pipeline.signal_keywords = values;
+          else delete pipeline.signal_keywords;
+          syncJson();
         });
-        render();
-      },
-    }, ["+ Add stage"]));
-    block.appendChild(swim);
+      keywords.setAttribute("id", `${uid}-keywords`);
+      const onError = choiceSelect(
+        ["escalate_to_orchestrator", "skip", "abort", "retry"].map((v) => [v, v]),
+        pipeline.on_error || "escalate_to_orchestrator",
+        (v) => { pipeline.on_error = v; });
+      onError.setAttribute("id", `${uid}-on-error`);
 
+      // Stages swimlane; reading never adds `stages` to the pipeline.
+      const stages = Array.isArray(pipeline.stages) ? pipeline.stages : [];
+      const refresh = () => { renderForm(); syncJson(); };
+      const swim = el("div", { class: "swimlane" });
+      stages.forEach((stage, idx) => {
+        swim.appendChild(stageCard(stage, idx, stages, refresh, `${uid}-${idx}`));
+      });
+      swim.appendChild(el("button", {
+        type: "button",
+        class: "stage-add",
+        "aria-label": `Add stage to ${name}`,
+        style: "background: transparent; font: inherit;",
+        onclick: () => {
+          stages.push({
+            id: `stage-${stages.length + 1}`,
+            agent: agentNames[0] || "developer",
+            task: "describe the work",
+            mode: "sequential",
+          });
+          pipeline.stages = stages;
+          refresh();
+        },
+      }, ["+ Add stage"]));
+
+      form.replaceChildren(
+        a11yField({ id: `${uid}-desc`, label: "Description", control: desc }),
+        a11yField({ id: `${uid}-on-error`, label: "On error", control: onError }),
+        keywords,
+        swim);
+      if (focused) document.getElementById(focused)?.focus();
+    }
+
+    json.addEventListener("input", () => {
+      try {
+        const value = JSON.parse(json.value);
+        const stages = isMapping(value) ? value.stages : null;
+        if (!isMapping(value) || (stages !== undefined && !(Array.isArray(stages) && stages.every(isMapping)))) {
+          throw new Error("expected a mapping whose stages are a list of mappings");
+        }
+        pipelines[name] = value;
+        drafts.delete(name);
+        showEnabled();
+        renderForm();
+      } catch (err) {
+        drafts.set(name, { text: json.value, message: err.message });
+      }
+      showJsonState();
+    });
+
+    // Delegated: control handlers run first, then the JSON text follows.
+    header.addEventListener("change", syncJson);
+    form.addEventListener("input", syncJson);
+    form.addEventListener("change", syncJson);
+
+    renderForm();
+    if (drafts.has(name)) json.value = drafts.get(name).text;
+    else syncJson();
+    showJsonState();
+    block.appendChild(form);
+    block.appendChild(el("details", {}, [
+      el("summary", { style: "cursor:pointer;" }, ["All fields (JSON)"]),
+      a11yField({ id: `${uid}-json`, label: `All fields of ${name} (JSON)`, control: json }),
+      jsonError,
+    ]));
     return block;
   }
 
   function isReqArchPair(a, b) {
-    const aId = (a.id || "").toLowerCase();
-    const bId = (b.id || "").toLowerCase();
+    const aId = String(a.id || "").toLowerCase();
+    const bId = String(b.id || "").toLowerCase();
     const isReq = (id) => id.includes("requirements") || id.includes("-req");
     const isArch = (id) => id.includes("architecture") || id.includes("-arch");
     return (isReq(aId) && isArch(bId)) || (isArch(aId) && isReq(bId));
   }
 
-  function stageCard(stage, idx, list, refresh) {
+  function stageCard(stage, idx, list, refresh, uid) {
     // Detect SE level from stage id for visual indicators
-    const stageId = (stage.id || "").toLowerCase();
+    const stageId = String(stage.id || "").toLowerCase();
     let levelClass = "";
     let levelText = "";
     let zigzagClass = "";
@@ -5625,94 +5790,54 @@ async function viewPipelines() {
       node.appendChild(el("span", { class: `level-label ${levelClass}` }, [levelText]));
     }
 
-    // id input
+    const field = (key, label, control) => {
+      control.setAttribute("id", `${uid}-${key}`);
+      node.appendChild(a11yField({ id: `${uid}-${key}`, label, control }));
+    };
+    const note = (key, text) => node.appendChild(el("div", { id: `${uid}-${key}`, class: "muted",
+      style: "font-size:11px; margin-top:var(--space-2);" }, [text]));
+
     const idInp = el("input", { type: "text", placeholder: "stage id", value: stage.id || stage.name || "" });
     idInp.addEventListener("input", () => {
+      // Keep the legacy "name" mirror only where the stage already has one.
+      if ("name" in stage) stage.name = idInp.value;
       stage.id = idInp.value;
-      // Mirror to "name" for backward-compat with older project.yaml entries.
-      stage.name = idInp.value;
     });
-    node.appendChild(idInp);
+    field("id", "Stage ID", idInp);
 
-    // mode dropdown
-    const modeSel = el("select", { title: "Stage mode" });
-    for (const opt of STAGE_MODES) {
-      const o = el("option", { value: opt }, [opt]);
-      if ((stage.mode || "sequential") === opt) o.selected = true;
-      modeSel.appendChild(o);
-    }
-    modeSel.addEventListener("change", () => {
-      stage.mode = modeSel.value;
-      refresh();
-    });
-    node.appendChild(modeSel);
+    field("mode", "Mode", choiceSelect(STAGE_MODES.map((m) => [m, m]), stage.mode || "sequential",
+      (v) => { stage.mode = v; refresh(); }));
+    field("agent", "Agent", agentDropdown(stage.agent, (v) => {
+      if (v) stage.agent = v; else delete stage.agent;
+    }));
 
-    // agent dropdown (from hierarchy). Fall back to a free-text input if the
-    // hierarchy is empty so the form stays usable in degraded modes.
-    if (agentNames.length) {
-      const ag = el("select", { title: "Agent" });
-      // Allow the currently configured agent even if it is not (yet) in the
-      // hierarchy list — avoids silently losing the value.
-      const known = new Set(agentNames);
-      const current = stage.agent || "";
-      if (current && !known.has(current)) {
-        ag.appendChild(el("option", { value: current }, [current + " (unknown)"]));
-      }
-      for (const name of agentNames) {
-        const o = el("option", { value: name }, [name]);
-        if (name === current) o.selected = true;
-        ag.appendChild(o);
-      }
-      ag.addEventListener("change", () => { stage.agent = ag.value; });
-      node.appendChild(ag);
-    } else {
-      const ag = el("input", { type: "text", placeholder: "agent", value: stage.agent || "" });
-      ag.addEventListener("input", () => { stage.agent = ag.value; });
-      node.appendChild(ag);
-    }
-
-    // task textarea
     const taskTa = el("textarea", { rows: 2, placeholder: "task" });
     taskTa.value = stage.task || "";
     taskTa.addEventListener("input", () => { stage.task = taskTa.value; });
-    node.appendChild(taskTa);
+    field("task", "Task", taskTa);
 
-    // loop-specific controls
-    if (stage.mode === "loop" && stage.loop_ref) {
-      // loop_ref stages resolve via reflection_pairs; never add an inline `loop` (XOR rule)
-      node.appendChild(el("div", { class: "muted", style: "font-size:11px; margin-top:var(--space-2);" }, ["Loop: " + stage.loop_ref + " (loop_ref)"]));
-    } else if (stage.mode === "loop") {
-      stage.loop = stage.loop || {};
-      const loop = stage.loop;
-      node.appendChild(el("div", { class: "muted", style: "font-size:11px; margin-top:var(--space-2);" }, ["Loop config"]));
-
-      const genWrap = el("div", { class: "field" });
-      genWrap.appendChild(el("label", { class: "field-label" }, ["Generator"]));
-      genWrap.appendChild(agentDropdown(loop.generator, v => loop.generator = v));
-      node.appendChild(genWrap);
-
-      const critWrap = el("div", { class: "field" });
-      critWrap.appendChild(el("label", { class: "field-label" }, ["Critic"]));
-      critWrap.appendChild(agentDropdown(loop.critic, v => loop.critic = v));
-      node.appendChild(critWrap);
-
-      const maxField = el("div", { class: "field" });
-      maxField.appendChild(el("label", { class: "field-label" }, ["Max iterations"]));
-      const mi = el("input", { type: "number", min: "1", max: "20" });
-      mi.value = loop.max_iterations ?? 3;
-      mi.addEventListener("input", () => {
-        const v = Number(mi.value);
-        loop.max_iterations = Number.isFinite(v) && v > 0 ? v : 1;
-      });
-      maxField.appendChild(mi);
-      node.appendChild(maxField);
+    for (const [key, label] of [["requires_approval", "Requires approval"], ["optional", "Optional"]]) {
+      field(key, label, choiceSelect([["", "— not set —"], ["true", "yes"], ["false", "no"]],
+        stage[key] === undefined ? "" : String(stage[key]),
+        (v) => { if (v === "") delete stage[key]; else stage[key] = v === "true"; }));
     }
+
+    if (stage.mode === "loop") loopControls(stage, field, note, refresh, uid);
+
+    const formKeys = stage.mode === "loop" ? FORM_STAGE_KEYS
+      : FORM_STAGE_KEYS.filter((k) => k !== "loop" && k !== "loop_ref");
+    const jsonOnly = Object.keys(stage).filter((k) => !formKeys.includes(k) && !(k === "name" && stage.name === stage.id));
+    if (stage.mode === "loop" && isMapping(stage.loop)) {
+      jsonOnly.push(...Object.keys(stage.loop).filter((k) => !FORM_LOOP_KEYS.includes(k)).map((k) => `loop.${k}`));
+    }
+    if (jsonOnly.length) note("json-only", `Only in All fields (JSON): ${jsonOnly.join(", ")}`);
 
     // Move/delete row
     node.appendChild(el("div", { class: "btn-row" }, [
       el("button", {
         class: "btn btn-ghost",
         title: "Move left",
+        "aria-label": `Move stage ${idx + 1} left`,
         onclick: () => {
           if (idx > 0) { [list[idx-1], list[idx]] = [list[idx], list[idx-1]]; refresh(); }
         },
@@ -5720,6 +5845,7 @@ async function viewPipelines() {
       el("button", {
         class: "btn btn-ghost",
         title: "Move right",
+        "aria-label": `Move stage ${idx + 1} right`,
         onclick: () => {
           if (idx < list.length-1) { [list[idx+1], list[idx]] = [list[idx], list[idx+1]]; refresh(); }
         },
@@ -5732,6 +5858,55 @@ async function viewPipelines() {
       }, ["×"]),
     ]));
     return node;
+  }
+
+  // Choice between an inline `loop` and a `loop_ref`; the two exclude each other.
+  function loopControls(stage, field, note, refresh, uid) {
+    const loop = isMapping(stage.loop) ? stage.loop : null;
+    const source = stage.loop_ref ? (loop && Object.keys(loop).length ? "both" : "ref")
+      : (loop ? "inline" : "");
+    const locked = TASK_REVIEW_STAGE_IDS.includes(stage.id);
+    const options = [["inline", "inline loop", locked], ["ref", "reflection pair (loop_ref)"]];
+    if (source === "") options.unshift(["", "— choose —"]);
+    if (source === "both") options.unshift(["both", "both set (invalid)"]);
+    const pairOf = (id) => pairs.find((p) => p && p.id === id);
+    field("loop-source", "Loop source", choiceSelect(options, source, (v) => {
+      if (v === "ref") {
+        stage.loop_ref = stage.loop_ref || (pairs[0] && pairs[0].id) || "";
+        delete stage.loop;
+      } else if (v === "inline") {
+        const pair = pairOf(stage.loop_ref);
+        if (!isMapping(stage.loop)) {
+          stage.loop = pair ? { generator: pair.generator, critic: pair.critic, max_iterations: pair.max_iterations } : {};
+        }
+        delete stage.loop_ref;
+      }
+      refresh();
+    }));
+    if (locked) {
+      note("rounds-locked", "The round count comes from the reflection pair. Change it in .meta-config/project.yaml "
+        + `under reflection-pairs.overrides.${stage.loop_ref || "<pair>"}.max_iterations; `
+        + "the sum of both stages is limited by task-review.max-rounds (default 4).");
+    }
+    const rounds = (value, onInput) => {
+      const inp = el("input", { type: "number", min: "1", max: "20", disabled: locked });
+      inp.value = value;
+      if (onInput) inp.addEventListener("input", () => onInput(Number(inp.value)));
+      field("max", "Max iterations", inp);
+    };
+    if (stage.loop_ref) {
+      const pair = pairOf(stage.loop_ref);
+      field("pair", "Reflection pair", choiceSelect(pairs.map((p) => [p.id, p.id]), stage.loop_ref,
+        (v) => { stage.loop_ref = v; refresh(); }));
+      note("pair-info", pair
+        ? `${pair.generator} → ${pair.critic}, ${pair.max_iterations ?? 3} rounds`
+        : "Unknown reflection pair.");
+      if (locked) rounds(pair ? pair.max_iterations ?? 3 : "");
+    } else if (loop) {
+      field("generator", "Generator", agentDropdown(loop.generator, (v) => { loop.generator = v; }));
+      field("critic", "Critic", agentDropdown(loop.critic, (v) => { loop.critic = v; }));
+      rounds(loop.max_iterations ?? 3, (v) => { loop.max_iterations = Number.isFinite(v) && v > 0 ? v : 1; });
+    }
   }
 
   function agentDropdown(value, onChange) {
@@ -5747,9 +5922,7 @@ async function viewPipelines() {
     }
     sel.appendChild(el("option", { value: "" }, ["— select —"]));
     for (const name of agentNames) {
-      const o = el("option", { value: name }, [name]);
-      if (name === value) o.selected = true;
-      sel.appendChild(o);
+      sel.appendChild(el("option", { value: name, selected: name === value }, [name]));
     }
     sel.addEventListener("change", () => onChange(sel.value));
     return sel;
@@ -6116,7 +6289,10 @@ async function viewReflectionPairs() {
 
   let envelope;
   let hierarchy;
+  let baseHash;
   try {
+    // Hash of role-defaults.yaml before the data: a write in between makes it stale.
+    baseHash = (await api.get("/api/pipelines")).base_hash?.framework;
     [envelope, hierarchy] = await Promise.all([
       api.get("/api/reflection-pairs"),
       api.get("/api/agents/hierarchy"),
@@ -6141,20 +6317,30 @@ async function viewReflectionPairs() {
 
   const status = el("div", { class: "muted" }, [`${pairs.length} reflection pair(s).`]);
   wrap.appendChild(status);
+  const syncHint = el("div", { id: "pair-sync-hint", role: "status" });
+  wrap.appendChild(syncHint);
 
   const savePairs = async () => {
     if (!isSuperAdmin) {
       toast("Reflection pairs are read-only in project_admin mode", "error");
       return;
     }
-    try {
-      await api.put("/api/reflection-pairs", { reflection_pairs: pairs });
-      toast("Reflection pairs saved to config/role-defaults.yaml", "success");
-      status.textContent = `${pairs.length} reflection pair(s) (saved).`;
-      status.style.color = "var(--accent-green)";
-    } catch (err) {
-      toast(err.message, "error");
-    }
+    await confirmPipelineSave({
+      url: "/api/reflection-pairs",
+      baseHash,
+      reload: () => router.navigate("/reflection-pairs"),
+      saved: (result) => {
+        baseHash = result.base_hash;
+        toast("Reflection pairs saved to config/role-defaults.yaml", "success");
+        status.textContent = `${pairs.length} reflection pair(s) (saved).`;
+        status.style.color = "var(--accent-green)";
+        renderSyncHint(syncHint);
+      },
+      failed: (message) => {
+        status.textContent = `Save failed: ${message}`;
+        status.style.color = "var(--accent-red)";
+      },
+    }, { reflection_pairs: pairs });
   };
 
   const addPair = () => {
@@ -6209,7 +6395,7 @@ async function viewReflectionPairs() {
 
       const idField = el("div", { class: "field" });
       idField.appendChild(el("label", { class: "field-label" }, ["ID"]));
-      const idInp = el("input", { type: "text", value: pair.id || "", disabled: !isSuperAdmin });
+      const idInp = el("input", { type: "text", id: `pair-${idx}-id`, value: pair.id || "", disabled: !isSuperAdmin });
       idInp.addEventListener("input", () => { pair.id = idInp.value; });
       idField.appendChild(idInp);
       block.appendChild(idField);
