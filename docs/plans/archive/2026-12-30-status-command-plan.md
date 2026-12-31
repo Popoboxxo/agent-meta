@@ -1,7 +1,7 @@
 ---
 pipeline_stages:
   implement: 1   # Stage `implement` -> Task-Übersicht row 1 (task-1, developer); erster Implementierungs-Task (Artefakt-Kern), kein INDEX-Vorlauf
-status: in_progress
+status: complete
 date: 2026-12-30
 rev: 3
 spec-id: SPEC-status-command-2026-12-30
@@ -16,8 +16,8 @@ refs:
 
 # Agent-Status-Reporter (`/status` + `sync.py --agent-status` + Live-Probe) Implementation Plan
 
-> Status: IN PROGRESS (2026-12-30), Rev. 3 — Spec APPROVED (2026-12-30).
-> Spec: Rev. 7, Stand `Status: APPROVED (2026-12-30)`; Design: Rev. 7, Stand `Entwurf`.
+> Status: complete (2026-12-30), Rev. 3 — Spec APPROVED (2026-12-30).
+> Spec: Rev. 7, Stand `Status: APPROVED (2026-12-30)`; Design: Rev. 7, Stand `APPROVED (2026-12-30)`.
 > **Revision:** Rev. 1 war Pre-Approval-Entwurf gegen Spec/Design Rev. 4; Rev. 2 arbeitete die vorangegangene Review-Runde und die entschiedenen Q1–Q9 ein: strikte Artefakt-/Probe-Trennung (`status_probe.py` + `--status-probe-merge`), 5 neue Testdateien, INDEX nur howto/Stand, Rebaseline 21 Keys. Rev. 3 gleicht mit Spec/Design Rev. 7 ab (F1–F10, I1, I2, I4): gemeinsame `resolve_liveness_thresholds`, Handler-Reihenfolge F5, Discovery `--format json` zuletzt (F6), Überlänge → `invalid` statt Kürzung (F2), gemergte `blocked`-Zeilen ohne Grund (F3), `progress` nur in `json`/`detail=full` (F4), gemeinsame Schwellen (F7), Kontroll-/Nicht-Query-Tools (F9), `PROBE_ERROR_KINDS` (I1), Gap-Text „no probe tool declared" (I2), `--detail`/`--details` (I4), Dateischätzung ~30–34 (F10).
 > **Approval Gate (bindend, Spec AC-STATUS-26):** Q1–Q9 sind am 2026-12-30 entschieden (Q1 = C + capability-gated Live-Probe; Q2–Q9 = A). Die Spec ist am 2026-12-30 durch den Nutzer freigegeben (`> Status: APPROVED (2026-12-30)`); Plan-Ausführung und Implementierung sind ab diesem Datum freigegeben. Zuvor galt: die Spec bleibt bis zur expliziten Nutzer-Freigabe `Status: Entwurf (2026-12-30)`, weder Plan-Ausführung noch Implementierung starten vor `> Status: APPROVED (YYYY-MM-DD)`, alle Checkboxen bleiben bis zum Gate offen. `--validate-spec-plan` meldete für dieses Paar bis zur Freigabe erwartungsgemäß `spec_plan_approval_marker` (ERROR, Spec nicht APPROVED) ohne Gate-Wirkung vor der Freigabe (Spec R10). Kein Worktree (`isolation: "worktree"` verboten); keine Implementierung und kein Commit durch den Planner.
 
@@ -598,7 +598,7 @@ INDEX-Reihenfolge).
 | AC-STATUS-23 | task-4, task-8, task-9, task-10, task-11, task-12, task-13 | Grep-/AST-Guards Provider-Agnostik/Capability-Flags |
 | AC-STATUS-24 | task-4, task-8, task-9, task-11, task-12, task-13 | Guards gegen #1672-Aktionen/Daemon/Timer/Writes; keine neue Rolle |
 | AC-STATUS-25 | task-4, task-13, task-15, task-16 | Timer-/No-Loop-Test; Q2=A-Doku/Test (Renderer-Nutzung, keine Template-Änderung) |
-| AC-STATUS-26 | Header/Global Constraints | Execution Gate: Spec `Status: APPROVED` noch ausstehend; Q1–Q9 entschieden |
+| AC-STATUS-26 | Header/Global Constraints | Execution Gate erfüllt: Spec `Status: APPROVED (2026-12-30)`; Q1–Q9 entschieden |
 | AC-STATUS-27 | task-1, task-3, task-4, task-6, task-12 | `status_view`/`--agent-status` frei von Probe-Symbolen/-Flags/-Import/Netz/Subprocess; Artefakt byte-identisch |
 | AC-STATUS-28 | task-10, task-11, task-15 | Capability-Matrix, Dual-Use, Kontroll-/Nicht-Query-Tools (F9), M4, Hook-Key, fail-safe Variablen, Doku-Matrix |
 | AC-STATUS-29 | task-7, task-8 | `tests/test_status_probe_schema.py` (Schemas, Fixtures, FormatChecker/aware-UTC, Runtime-Parität; F2 Überlänge → `invalid`, keine Kürzung, `maxLength` = `PROBE_TEXT_LIMITS`) |
@@ -614,7 +614,7 @@ INDEX-Reihenfolge).
 - Jeder Task mappt auf genau eine Rolle (`developer`, `senior-developer`, `tester`, `documenter`, `orchestrator` für die INDEX-Pflege gemäß IC-6); jedes Akzeptanzkriterium ist als Test/Verifikationsbefehl observierbar; zehn Pflichtfelder vollständig in fester Reihenfolge, `Files:` vor `Interfaces:`.
 - Keine Platzhalter; keine parallelen Gruppen (alle `parallel_with` = `—`), daher keine Dateiüberlappung in einer Gruppe; gemeinsame Dateien (`status_view.py`, `status_probe.py`, `sync.py`, Testdateien, `docs/INDEX.md`) sind strikt sequenziell über `Depends on` geordnet.
 - `pipeline_stages.implement: 1` zeigt auf Task-Übersicht-Zeile 1 (`task-1`, `developer`); der frühere INDEX-Stage-(a)-Task ist entfernt, weil die Zeilen bereits auf `main` stehen.
-- Pre-Approval-Status ist ehrlich `Entwurf`/`entwurf` (kein `geplant`/`APPROVED`); bis zur Spec-Freigabe meldet `--validate-spec-plan` erwartungsgemäß `spec_plan_approval_marker`; Q1–Q9 sind entschieden, die Nutzer-Freigabe (`Status: APPROVED (YYYY-MM-DD)`) bleibt einzige Voraussetzung.
+- Historisch (Pre-Approval): Status war ehrlich `Entwurf`/`entwurf` (kein `geplant`/`APPROVED`); bis zur Spec-Freigabe meldete `--validate-spec-plan` erwartungsgemäß `spec_plan_approval_marker`; Q1–Q9 sind entschieden. Die Nutzer-Freigabe `Status: APPROVED (2026-12-30)` wurde am 2026-12-30 erteilt.
 
 ## Trace-Anker
 
