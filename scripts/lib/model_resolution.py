@@ -1047,7 +1047,7 @@ def _warn_source_unmapped(
 def _collector_fallback(
     provider: str, provider_config: dict, project_config: dict, role: str,
     log: Optional["SyncLog"] = None,
-    *, apply_allowlist: bool = True,
+    *, apply_allowlist: bool | None = None,
 ) -> str:
     """Cost-safe collector fallback when no routing-effective tier exists (IC-4).
 
@@ -1056,9 +1056,13 @@ def _collector_fallback(
     skipped (allowlist-excluded sources yield no candidates, no new fallback is
     added). Never returns a model for a pinned orchestrator. A
     security-critical role without ``allow-free-for-security`` stays empty and
-    emits ``model-routing.security-free-blocked``.
+    emits ``model-routing.security-free-blocked``. When ``apply_allowlist`` is
+    ``None`` the role-aware default applies (workers apply the allowlist, the
+    orchestrator depending on ``apply-to-orchestrator``).
     """
     project_config = project_config or {}
+    if apply_allowlist is None:
+        apply_allowlist = _role_apply_allowlist(role, project_config, provider)
     scope = resolve_effective_routing_scope(
         project_config, provider, apply_allowlist=apply_allowlist
     )
