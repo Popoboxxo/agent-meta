@@ -145,7 +145,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [plans/2026-12-29-model-inherit-scope-plan.md](plans/2026-12-29-model-inherit-scope-plan.md) | model-inherit-main-chat Scope (off\|all\|orchestrator) Implementation Plan | geplant | 2026-12-29 |
 | [plans/2026-12-31-intent-routing-stages-1a-1c-plan.md](plans/2026-12-31-intent-routing-stages-1a-1c-plan.md) | Intent-Routing Etappen 1a, 1b, 1c Implementation Plan | APPROVED (2026-12-31) | 2026-12-31 |
 | [plans/archive/2026-12-30-status-command-plan.md](plans/archive/2026-12-30-status-command-plan.md) | Agent-Status-Reporter (`/status` + `sync.py --agent-status`) Implementation Plan | complete (2026-12-30) | 2026-12-30 |
-| [plans/2026-12-31-model-source-allowlist-plan.md](plans/2026-12-31-model-source-allowlist-plan.md) | Model Source Allowlist Implementation Plan | geplant (Entwurf; Umsetzung erst nach Spec-APPROVED) | 2026-12-31 |
+| [plans/archive/2026-12-31-model-source-allowlist-plan.md](plans/archive/2026-12-31-model-source-allowlist-plan.md) | Model Source Allowlist Implementation Plan | complete (2026-12-31) | 2026-12-31 |
 
 ### 2026-09
 
@@ -332,7 +332,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [specs/2026-12-30-status-command-spec.md](specs/2026-12-30-status-command-spec.md) | Agent-Status-Reporter (`/status` + `sync.py --agent-status`) — Spec | APPROVED (2026-12-30) | 2026-12-30 |
 | [specs/2026-12-31-intent-routing-manifest-spec.md](specs/2026-12-31-intent-routing-manifest-spec.md) | Intent-Routing-Manifest: Design und Spec | APPROVED (2026-12-31) | 2026-12-31 |
 | [specs/2026-12-31-model-source-allowlist-design.md](specs/2026-12-31-model-source-allowlist-design.md) | Model Source Allowlist — Design | Entwurf (2026-12-31) | 2026-12-31 |
-| [specs/2026-12-31-model-source-allowlist-spec.md](specs/2026-12-31-model-source-allowlist-spec.md) | Model Source Allowlist — Spec | Entwurf (2026-12-31) | 2026-12-31 |
+| [specs/2026-12-31-model-source-allowlist-spec.md](specs/2026-12-31-model-source-allowlist-spec.md) | Model Source Allowlist — Spec | APPROVED (2026-12-31) | 2026-12-31 |
 
 ### 2026-09
 

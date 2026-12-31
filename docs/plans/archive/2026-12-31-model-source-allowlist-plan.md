@@ -6,14 +6,15 @@ pipeline_stages:
 ---
 # Model Source Allowlist Implementation Plan
 
-> Status: IN PROGRESS (2026-12-31)
+> Status: complete (2026-12-31)
+> Abschluss: P1 PR #1840 (a937b8a5), P2 PR #1842 (a0ae838f), P3 this PR
 > Datum: 2026-12-31
 > Issue: #1776
 > Klasse: L (Bounded, 9–20 Dateien; Review-Loop)
-> **Spec:** `docs/specs/2026-12-31-model-source-allowlist-spec.md` (Status: Entwurf; `spec-id: SPEC-model-source-allowlist`)
+> **Spec:** `docs/specs/2026-12-31-model-source-allowlist-spec.md` (Status: APPROVED (2026-12-31); `spec-id: SPEC-model-source-allowlist`)
 > **Design:** `docs/specs/2026-12-31-model-source-allowlist-design.md` (D1–D8)
-> **Spec-Status:** Entwurf, AC 1–24, Q1–Q8 mit Empfehlungen (Q1–Q8 im Entwurf als Defaults angewandt)
-> **Plan-Review:** keine Review-Runde in diesem Docs-PR; Review folgt nach Spec-Freigabe
+> **Spec-Status:** APPROVED (2026-12-31), AC 1–24, Q1–Q8 entschieden (alle A, wie empfohlen)
+> **Plan-Review:** P1 APPROVED_WITH_RECOMMENDATIONS, P2 CHANGES_REQUESTED → fixed, P3 APPROVED_WITH_RECOMMENDATIONS; keine offenen Blocker
 
 **Goal:** Positive Modell-Quellen-Allowlist (`orchestrator.allowed-sources` + `orchestrator.provider-overrides.<P>.allowed-sources`, plus `apply-to-orchestrator`) mit vier Quellklassen `tiers`/`free`/`preferred`/`local`, kompiliert in die bestehende ignore-Logik — local-only, free-only, local+free, tiers-only; provider-agnostisch, BC-neutral ohne neue Keys, ohne Prompt-Text-/Golden-Änderung.
 
@@ -24,7 +25,7 @@ pipeline_stages:
 ## Global Constraints
 
 - **Routing:** Alle Implementierungs-/Review-/Commit-Loops laufen über den `orchestrator`; der Main Chat reicht nur den Brief ein und dispatcht keine Worker direkt.
-- **Approval-Gate:** Keine Implementierung vor `Status: APPROVED` der Spec; dieser Plan ist `geplant`.
+- **Approval-Gate:** Spec per User-Entscheidung 2026-12-31 APPROVED; Plan freigegeben und umgesetzt (complete, 2026-12-31).
 - **Branch-Guard:** Änderungen nur auf `feat/1776-model-source-allowlist`, nie direkt auf `main`/`master`.
 - **TDD:** Jeder Task schreibt zuerst den roten Test (beobachtet fail), dann implementiert er, dann grün, dann Live-Verifikation, dann Commit.
 - **One commit per task:** genau ein Conventional-Commit je Task, Englisch, erste Zeile ≤ 72 Zeichen, kein UTF-8-BOM, kein `git add -A`/`commit -a`.
@@ -225,11 +226,12 @@ Maximale Batch-Größe 3 ≤ `max-parallel-agents: 4` (Projekt-Config). Disjunkt
 **PR:** PR-3
 **Review-Findings:** —
 **Verification:** `pytest tests/test_model_source_allowlist_admin_ui.py tests/test_model_source_allowlist_admin_guard.py → rot vor Implementierung, danach grün`; `pytest tests/test_local_model_routing_admin_ui.py tests/test_local_model_routing_admin_guard.py → pass`
-- [ ] Step 1: Roten Test schreiben (UI-Felder vorhanden, Save-Roundtrip, Unset/Inherit, HTTP 400 bei `[]`/unbekanntem Token/falschem Flag-Typ, `project.yaml` unverändert)
-- [ ] Step 2: Admin-UI-Felder implementieren (Guard erwartet keine Codeänderung — Tests belegen es)
-- [ ] Step 3: Tests grün; bestehende Admin-Tests grün
-- [ ] Step 4: Live-Verifikation per Testlauf
-- [ ] Step 5: Commit `feat: add model source allowlist admin editor`
+- verified: `pytest tests/test_model_source_allowlist_admin_ui.py tests/test_model_source_allowlist_admin_guard.py` → 8 passed; `pytest tests/test_local_model_routing_admin_ui.py tests/test_local_model_routing_admin_guard.py tests/test_admin_orchestrator_model_routing.py` → 17 passed; `python3 scripts/sync.py --validate` → rc 0
+- [x] Step 1: Roten Test schreiben (UI-Felder vorhanden, Save-Roundtrip, Unset/Inherit, HTTP 400 bei `[]`/unbekanntem Token/falschem Flag-Typ, `project.yaml` unverändert)
+- [x] Step 2: Admin-UI-Felder implementieren (Guard erwartet keine Codeänderung — Tests belegen es)
+- [x] Step 3: Tests grün; bestehende Admin-Tests grün
+- [x] Step 4: Live-Verifikation per Testlauf
+- [x] Step 5: Commit `feat: add model source allowlist admin editor`
 
 ### Task task-8: Beispiel-Config, Admin-Referenz, CHANGELOG
 
@@ -244,11 +246,12 @@ Maximale Batch-Größe 3 ≤ `max-parallel-agents: 4` (Projekt-Config). Disjunkt
 **PR:** PR-3
 **Review-Findings:** —
 **Verification:** `grep -c "allowed-sources" templates/configs/agent-meta.config.example.yaml docs/api/admin-ui-reference.md CHANGELOG.md → je Datei ≥ 1`; `grep -c "apply-to-orchestrator" templates/configs/agent-meta.config.example.yaml docs/api/admin-ui-reference.md → je Datei ≥ 1`; `python3 scripts/doc-index-check.py → rc 0`
-- [ ] Step 1: Doku-Assertion rot (Strings fehlen)
-- [ ] Step 2: Beispiel-Config, Admin-Referenz und CHANGELOG ergänzen
-- [ ] Step 3: Assertions grün
-- [ ] Step 4: `python3 scripts/doc-index-check.py` rc 0
-- [ ] Step 5: Commit `docs: document model source allowlist`
+- verified: `grep -c "allowed-sources"` → example 3, admin-ui-reference 2, CHANGELOG 1; `grep -c "apply-to-orchestrator"` → example 2, admin-ui-reference 1; `python3 scripts/doc-index-check.py` → rc 0; `python3 scripts/consistency-check.py` → rc 0
+- [x] Step 1: Doku-Assertion rot (Strings fehlen)
+- [x] Step 2: Beispiel-Config, Admin-Referenz und CHANGELOG ergänzen
+- [x] Step 3: Assertions grün
+- [x] Step 4: `python3 scripts/doc-index-check.py` rc 0
+- [x] Step 5: Commit `docs: document model source allowlist`
 
 ## Live-Verifikation
 

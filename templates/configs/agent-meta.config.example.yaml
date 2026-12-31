@@ -114,6 +114,11 @@ provider-options:
 #   ignore-local: false              # bool, default false; blendet den local-models-Collector im Orchestrator-Pool aus
 #   allow-free-for-security: false   # Opt-in für Free-Only + Security-Rollen (global + per Provider)
 #   allow-local-for-security: false  # Opt-in: Security-Rollen dürfen lokale Modelle nutzen (sonst fail-closed); global + per Provider
+#   allowed-sources: [local, free]   # optional; positive Quellen-Allowlist: tiers | free | preferred | local
+#                                    # abwesend/null = unbeschränkt; Modi: local-only [local], free-only [free],
+#                                    # local+free [local, free], tiers-only [tiers]; kein lokaler Fallback wird ergänzt
+#   apply-to-orchestrator: false     # bool, default false; true = Allowlist gilt auch für die Orchestrator-eigene Auflösung
+#                                    # (Worker/Pools nutzen die Allowlist immer); pro Key vom Provider geerbt
 #   local-delegation:                # Default-Deny dynamische lokale Delegation (Default: mode off)
 #     mode: off                      # off (default) | allowlist | all-workers
 #     allowed-roles: []              # eindeutige Rollennamen für allowlist; default []
@@ -130,7 +135,10 @@ provider-options:
 #       ignore-local: false
 #       allow-free-for-security: false
 #       allow-local-for-security: false
-#       local-workers: false         # D8a, default false; nur Provider-Scope (nicht global); worker-only Pfad
+#       allowed-sources: [local, free]  # ersetzt die globale Liste vollständig (kein Merge); abwesend = global erben;
+#                                       # explizites null = globale Liste aufheben (unbeschränkt)
+#       apply-to-orchestrator: true     # pro Key geerbt; explizites false überschreibt globales true; default false
+#       local-workers: false         # D8a, default false; nur Provider-Scope (nicht global); worker-only Pfad; benötigt 'local' in allowed-sources
 #       local-models:                # optional; ersetzt die leere Registry-Liste vollständig; best_for ≤120 Zeichen
 #         - model: local/qwen3-32b   # Beispiel-ID; konkretes lokales Modell eintragen
 #           best_for: "Lokales Modell, Offline"

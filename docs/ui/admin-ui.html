@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-gL4duKmvnai/0fGAvfJDNhsIHcAMkGdWXNz328H7i+E=' 'sha256-AVnipv0f3JUCzK5KKh8jjKCPpcV5oVxl7r85YMRupt4='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'self' http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-XeatxODG1KPMyKiE7DQDJ2UCkx431Qjc6YYPccUeW7I=' 'sha256-AVnipv0f3JUCzK5KKh8jjKCPpcV5oVxl7r85YMRupt4='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'self' http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>agent-meta Admin UI</title>
 <link rel="icon" type="image/png" href="/favicon.png">
 <style>
@@ -8015,6 +8015,37 @@ function setProviderKey(provOverrides, prov, key, value) {
   else provOverrides[prov] = entry;
 }
 
+/* Model source allowlist editor (SPEC-model-source-allowlist IC-6, task-7).
+ * Canonical token order is tiers, free, preferred, local. Non-array/absent
+ * values show as none checked; none checked emits null (never an empty array). */
+const ALLOWED_SOURCES_TOKENS = ["tiers", "free", "preferred", "local"];
+let allowedSourcesFieldSeq = 0;
+function allowedSourcesField(label, currentValue, onChange, help) {
+  const field = el("fieldset", { class: "field", style: "border:none; padding:0; margin:0;" });
+  field.appendChild(el("legend", { class: "field-label" }, [label]));
+  const selected = new Set(
+    Array.isArray(currentValue)
+      ? currentValue.filter(t => ALLOWED_SOURCES_TOKENS.includes(t))
+      : []
+  );
+  const groupId = ++allowedSourcesFieldSeq;
+  for (const token of ALLOWED_SOURCES_TOKENS) {
+    const id = `allowed-source-${groupId}-${token}`;
+    const cb = el("input", { type: "checkbox", id, "data-allowed-source": token });
+    cb.checked = selected.has(token);
+    cb.addEventListener("change", () => {
+      if (cb.checked) selected.add(token); else selected.delete(token);
+      const next = ALLOWED_SOURCES_TOKENS.filter(t => selected.has(t));
+      onChange(next.length ? next : null);
+    });
+    field.appendChild(el("div", { class: "flex-row", style: "gap:var(--space-2);" }, [
+      cb, el("label", { for: id }, [token]),
+    ]));
+  }
+  if (help) field.appendChild(el("div", { class: "field-help" }, [help]));
+  return field;
+}
+
 function orchestratorField(label, control, help) {
   const field = el("div", { class: "field" });
   field.appendChild(el("label", { class: "field-label" }, [label]));
@@ -8368,6 +8399,20 @@ async function viewProjectOrchestrator() {
       if (v) orch[key] = true; else delete orch[key];
     }, help));
   }
+  genPanel.appendChild(allowedSourcesField(
+    "Allowed sources",
+    orch["allowed-sources"],
+    next => {
+      if (next) orch["allowed-sources"] = next; else delete orch["allowed-sources"];
+    },
+    "Positive model source allowlist: tiers, free, preferred, local (canonical order). None checked = unrestricted (key omitted). Modes: [local] local-only, [free] free-only, [local, free] local+free. Provider overrides replace the global list wholly."));
+  genPanel.appendChild(checkboxField(
+    "Apply allowlist to orchestrator",
+    orch["apply-to-orchestrator"],
+    v => {
+      if (v) orch["apply-to-orchestrator"] = true; else delete orch["apply-to-orchestrator"];
+    },
+    "Apply the allowlist to the orchestrator's own model resolution. Default off (workers/pools only)."));
   genPanel.appendChild(localDelegationField(
     "Local delegation",
     orch["local-delegation"],
@@ -8578,6 +8623,16 @@ async function viewProjectOrchestrator() {
     ]) {
       povPanel.appendChild(checkboxField(label, provEntry[key], v => set(key, v ? true : "")));
     }
+    povPanel.appendChild(allowedSourcesField(
+      `${prov} Allowed sources`,
+      provEntry["allowed-sources"],
+      next => set("allowed-sources", next || ""),
+      "Provider allowlist (tiers, free, preferred, local): replaces the global list wholly. Toggling any box writes an explicit list; toggling all boxes off reverts to inherit the global list. None checked = key omitted = inherit the global list; never writes an empty array."));
+    povPanel.appendChild(checkboxField(
+      `${prov} Apply allowlist to orchestrator`,
+      provEntry["apply-to-orchestrator"],
+      v => set("apply-to-orchestrator", v ? true : ""),
+      "Apply the allowlist to the orchestrator's own model resolution for this provider. Unchecked = key absent = inherit per key (default off, workers/pools only)."));
     povPanel.appendChild(collectorEditorField(
       "Free models", provEntry["free-models"],
       entries => set("free-models", entries.length ? entries : ""),
