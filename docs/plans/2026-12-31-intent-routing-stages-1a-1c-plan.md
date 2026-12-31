@@ -1,6 +1,6 @@
 ---
 pipeline_stages:
-  implement: 2
+  implement: 16
 status: APPROVED
 date: 2026-12-31
 spec-id: SPEC-intent-routing-manifest
@@ -465,7 +465,7 @@ def test_role_without_example_keeps_empty_field(): ...
 - [x] **Step 3:** `python3 scripts/rebaseline.py --reason "routing text and first example (stage 1b)"` ausführen. Meldet es unerwartete Pfade oder Schlüssel, diese erst erklären und dann einzeln per `--expect <pfad-glob>` oder `--expect-key <schlüssel-glob>` erlauben. Den historischen Stand `baseline-aaed14c2-orchestrator.md` nicht neu erzeugen.
 - [x] **Step 4:** Im Diff der Goldens prüfen: Nur Routing-Text, Reihenfolge, Beispiele und Version haben sich geändert.
 - [x] **Step 5:** `python3 -m pytest tests/test_context_budgets.py tests/test_compact_matrix.py tests/test_orchestrator_compact_sections.py` und die übrigen Tests, die die geänderten Goldens lesen → PASS, ohne neuen Pin.
-- [ ] **Step 6:** Commit-Vorschlag: `chore: rebaseline orchestrator goldens for routing text`
+- [x] **Step 6:** Commit-Vorschlag: `chore: rebaseline orchestrator goldens for routing text`
 
 ### Task 14: CHANGELOG für 1b
 
@@ -478,8 +478,8 @@ def test_role_without_example_keeps_empty_field(): ...
 
 **Agent:** `git` · **Depends on:** 14
 
-- [ ] **Step 1:** Branch `feat/routing-orchestrator-text` vor Task 11 von `main` anlegen (nach dem Merge von 1a). Commits, Push, PR.
-- [ ] **Step 2:** Die PR-Beschreibung nennt E in Bytes; Stufe 7 rechnet damit („400 + E“).
+- [x] **Step 1:** Branch `feat/routing-orchestrator-text` vor Task 11 von `main` anlegen (nach dem Merge von 1a). Commits, Push, PR.
+- [x] **Step 2:** Die PR-Beschreibung nennt E in Bytes; Stufe 7 rechnet damit („400 + E“).
 
 ---
 
@@ -505,7 +505,7 @@ PIPELINE_MODES: tuple[str, ...]
 
 Der Parameter `selections` aus der Spec kommt erst in 6a dazu; er ist dort optional, die Aufrufer bleiben gültig. `pipeline_config_notices` trennt die zwei erlaubten Fälle (`enabled: false` ohne Pipeline, eigene Pipeline mit Framework-Namen) von den Fehlern.
 
-- [ ] **Step 1: Scheiternde Tests schreiben**
+- [x] **Step 1: Scheiternde Tests schreiben**
 
 ```python
 def test_override_loop_drops_inherited_loop_ref_and_vice_versa(): ...
@@ -523,12 +523,12 @@ def test_shipped_pipelines_pass(): ...
 def test_sync_keeps_todays_behaviour_and_warns(): ...
 ```
 
-- [ ] **Step 2:** `python3 -m pytest tests/test_pipelines.py` → neue Tests FAIL.
-- [ ] **Step 3:** `apply_overrides`: beim Mischen einer Stage nach ID gilt: `loop` entfernt geerbtes `loop_ref` und umgekehrt; Schlüssel mit `None` fallen weg. Verschachtelte Felder werden weiter ganz ersetzt. `None` fällt auch bei neuen Stages im Override weg.
-- [ ] **Step 4:** `check_pipeline_config` bildet den wirksamen Stand, ruft `validate_pipelines` mit allen bekannten Rollen auf und ergänzt nur die Zeilen der IC-16-Tabelle. Codes mit Präfix `pipeline.`, darunter `pipeline.stale-override`.
-- [ ] **Step 5:** Im Sync beide Listen als WARNING ausgeben, ohne die schon gemeldeten Befunde von `validate_pipelines` zu wiederholen. Rendern wie heute.
-- [ ] **Step 6:** Meldet die Prüfung eine ausgelieferte Pipeline, anhalten und berichten: Entweder ist die Regel zu streng oder `role-defaults.yaml` falsch. Nicht still anpassen.
-- [ ] **Step 7:** `python3 -m pytest tests/test_pipelines.py` → PASS; `python3 scripts/sync.py --check` → kein Diff.
+- [x] **Step 2:** `python3 -m pytest tests/test_pipelines.py` → neue Tests FAIL.
+- [x] **Step 3:** `apply_overrides`: beim Mischen einer Stage nach ID gilt: `loop` entfernt geerbtes `loop_ref` und umgekehrt; Schlüssel mit `None` fallen weg. Verschachtelte Felder werden weiter ganz ersetzt. `None` fällt auch bei neuen Stages im Override weg.
+- [x] **Step 4:** `check_pipeline_config` bildet den wirksamen Stand, ruft `validate_pipelines` mit allen bekannten Rollen auf und ergänzt nur die Zeilen der IC-16-Tabelle. Codes mit Präfix `pipeline.`, darunter `pipeline.stale-override`.
+- [x] **Step 5:** Im Sync beide Listen als WARNING ausgeben, ohne die schon gemeldeten Befunde von `validate_pipelines` zu wiederholen. Rendern wie heute.
+- [x] **Step 6:** Meldet die Prüfung eine ausgelieferte Pipeline, anhalten und berichten: Entweder ist die Regel zu streng oder `role-defaults.yaml` falsch. Nicht still anpassen.
+- [x] **Step 7:** `python3 -m pytest tests/test_pipelines.py` → PASS; `python3 scripts/sync.py --check` → kein Diff.
 - [ ] **Step 8:** Commit-Vorschlag: `feat(pipelines): validate merged config and honour null overrides`
 
 ### Task 17: Pipeline-Schema und Config-Audit

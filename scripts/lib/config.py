@@ -71,11 +71,13 @@ from .test_environments import (
 from .pipelines import (
     PIPELINES_EFFECTIVE_KEY,
     apply_overrides,
+    check_pipeline_config,
     filter_pipelines_by_active_set,
     format_pipeline_drop,
     build_pipeline_variables,
     generate_pipeline_match_table,
     load_quality_pipelines,
+    pipeline_config_notices,
     pipeline_var_stem,
     validate_pipelines,
 )
@@ -6120,6 +6122,16 @@ def _build_pipeline_variables(
         all_roles = list(build_role_map(agent_meta_root).keys())
         available_roles = set(
             _resolve_active_set(active_set, config, agent_meta_root).roles)
+        # Same check as a save (IC-16), but only a warning during the grace period.
+        # ``pipeline.invalid`` findings come from validate_pipelines(), which runs
+        # below against the active roles and reports them itself.
+        unmapped.extend(
+            f"{finding} (tolerated for now, will become an error)"
+            for finding in check_pipeline_config(
+                pipelines, overrides, known_roles=set(all_roles),
+                reflection_pairs=_effective_pairs)
+            if not finding.startswith("pipeline.invalid: "))
+        unmapped.extend(pipeline_config_notices(pipelines, overrides))
         roles_cfg_for_coupling = load_roles_config(agent_meta_root)
         pipeline_errors = validate_pipelines(
             effective, list(available_roles), roles_config=roles_cfg_for_coupling,

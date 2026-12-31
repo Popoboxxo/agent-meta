@@ -15,6 +15,7 @@ from .frontmatter import parse_frontmatter_text, split_frontmatter
 from .io import SyncError, load_yaml_cached, load_yaml_file
 from .providers import registered_provider_names
 from .reflection import effective_reflection_pairs, find_pair, resolve_stage_loop
+from .routing_text import _shown
 
 if TYPE_CHECKING:
     from .active_set import ActiveSet
@@ -198,17 +199,41 @@ def load_pipeline_overrides(config_path: str) -> dict:
     return config.get("quality-pipelines", {})
 
 
+def _mapping(value: object) -> Mapping:
+    """``value`` when it is a mapping, else an empty one."""
+    return value if isinstance(value, Mapping) else {}
+
+
+def _merge_stage(stage_id: str, stage: Mapping, override: Mapping) -> dict:
+    """Merge one id-keyed stage override (IC-13); the key supplies a missing ``id``.
+
+    ``loop`` and ``loop_ref`` exclude each other: setting one drops the inherited
+    other. ``None`` removes a field. Nested fields are replaced as a whole.
+    """
+    merged = {**stage, **override}
+    for field, other in (("loop", "loop_ref"), ("loop_ref", "loop")):
+        if override.get(field) is not None and other not in override:
+            merged.pop(other, None)
+    return {"id": stage_id, **{key: val for key, val in merged.items() if val is not None}}
+
+
 def apply_overrides(base: dict, overrides: dict) -> dict:
     """Merge overrides: {**base, **override} per pipeline.
 
     Handles two override sources:
     - overrides.get('overrides')   -> modify existing base pipelines
     - overrides.get('custom-pipelines') -> add new project-specific pipelines
+
+    Entries that must be mappings but are not are ignored; check_pipeline_config()
+    reports them.
     """
     result = dict(base)
+    overrides = _mapping(overrides)
 
     # Apply explicit overrides to existing pipelines
-    for name, override in overrides.get("overrides", {}).items():
+    for name, override in _mapping(overrides.get("overrides")).items():
+        if not isinstance(override, Mapping) or not isinstance(result.get(name, {}), Mapping):
+            continue
         if name not in result:
             # New pipeline from overrides (if not explicitly disabled)
             if override.get("enabled", True):
@@ -227,21 +252,25 @@ def apply_overrides(base: dict, overrides: dict) -> dict:
         if override_stages is not None:
             if isinstance(override_stages, list):
                 merged_pipeline["stages"] = override_stages
-            elif isinstance(override_stages, dict):
-                # Dict keyed by stage id -> merge into base stages list
-                base_by_id = {s["id"]: s for s in base_stages}
+            elif isinstance(override_stages, dict) and isinstance(base_stages, list):
+                # Dict keyed by stage id -> merge into base stages list. A base
+                # stage without a usable id keeps its place under its index.
+                base_by_id = {
+                    s["id"] if isinstance(s, dict) and isinstance(s.get("id"), str) else index: s
+                    for index, s in enumerate(base_stages)
+                }
                 for stage_id, stage_override in override_stages.items():
-                    if stage_id in base_by_id:
-                        base_by_id[stage_id] = {**base_by_id[stage_id], **stage_override}
-                    else:
-                        base_by_id[stage_id] = stage_override
+                    if isinstance(stage_override, dict):
+                        base_by_id[stage_id] = _merge_stage(
+                            stage_id, _mapping(base_by_id.get(stage_id)), stage_override)
                 merged_pipeline["stages"] = list(base_by_id.values())
 
         result[name] = merged_pipeline
 
     # Add custom pipelines
-    for name, custom in overrides.get("custom-pipelines", {}).items():
-        result[name] = custom
+    for name, custom in _mapping(overrides.get("custom-pipelines")).items():
+        if isinstance(custom, Mapping):
+            result[name] = custom
 
     return result
 
@@ -403,7 +432,7 @@ def validate_pipelines(
     Checks:
     - agent exists in available_roles
     - loop.generator / loop.critic exist (inline `loop` or resolved `loop_ref`)
-    - a `mode: loop` stage uses exactly one loop source (`loop` XOR `loop_ref`)
+    - no stage sets both `loop` and `loop_ref`; a `mode: loop` stage sets one
     - no circular orchestration (orchestrator agents inside pipelines)
     - providers field is well-formed (default/include/exclude, known providers)
     - run_pipeline composition: referenced pipelines exist, no cycles, depth limit
@@ -494,17 +523,16 @@ def validate_pipelines(
                 )
 
             mode = stage.get("mode")
-            if mode == "loop":
-                inline_loop = stage.get("loop")
-                loop_ref = stage.get("loop_ref")
-                has_inline = isinstance(inline_loop, dict)
-                has_ref = bool(loop_ref)
-                if has_inline and has_ref:
-                    errors.append(
-                        f"Pipeline '{name}': stage '{stage.get('id')}' defines "
-                        f"both 'loop' and 'loop_ref' — use exactly one loop source."
-                    )
-                elif not has_inline and not has_ref:
+            loop_ref = stage.get("loop_ref")
+            has_inline = isinstance(stage.get("loop"), dict)
+            has_ref = bool(loop_ref)
+            if has_inline and has_ref:
+                errors.append(
+                    f"Pipeline '{name}': stage '{stage.get('id')}' defines "
+                    f"both 'loop' and 'loop_ref' — use exactly one loop source."
+                )
+            elif mode == "loop":
+                if not has_inline and not has_ref:
                     errors.append(
                         f"Pipeline '{name}': stage '{stage.get('id')}' mode 'loop' "
                         f"requires 'loop' or 'loop_ref'."
@@ -599,6 +627,198 @@ def validate_pipelines(
     errors.extend(_validate_task_review_rounds(pipelines, reflection_pairs))
 
     return errors
+
+
+# ---------------------------------------------------------------------------
+# Shared config check for save and sync (spec IC-16)
+# ---------------------------------------------------------------------------
+
+# Required stage fields per mode, next to ``id``; nested ones: _missing_fields().
+_REQUIRED_STAGE_FIELDS = {
+    "sequential": ("agent", "task"),
+    "parallel_group": ("parallel_group",),
+    "fanout": ("agent",),
+    "loop": ("agent", "task"),
+    "conditional": ("agent", "task", "condition"),
+    "plan-driven": (),
+    "run_pipeline": ("run_pipeline",),
+}
+PIPELINE_MODES: tuple[str, ...] = tuple(_REQUIRED_STAGE_FIELDS)
+
+# Expected types: a dict describes a mapping, a one-item list a list of that item.
+# Fields whose type validate_pipelines() already checks are left out.
+_MEMBER_SHAPE = {"agent": str, "task": str}
+_PIPELINE_SHAPE = {
+    "description": str, "enabled": bool, "max_depth": int, "signal_keywords": [str],
+    "providers": {"include": [str], "exclude": [str]},
+    "task-review": {"max-rounds": int},
+}
+_STAGE_SHAPE = {
+    "id": str, "agent": str, "task": str, "loop_ref": str, "run_pipeline": str,
+    "optional": bool, "allow_orchestrator": bool,
+    "loop": {"generator": str, "critic": str, "max_iterations": int},
+    "condition": {"dod_flag": str, "payload_flag": str, "type": str, "agent": str},
+    "plan-driven": {"fallback_agent": str, "allowed_agents": [str]},
+    "parallel_group": [_MEMBER_SHAPE],
+    "fanout_items": [_MEMBER_SHAPE],
+}
+_TYPE_NAMES = {str: "text", bool: "true or false", int: "a whole number"}
+
+
+def _shape_findings(value: object, shape, path: str) -> list[tuple[str, str]]:
+    """Return ``(path, text)`` for every value whose type does not fit ``shape``."""
+    if isinstance(shape, dict):
+        if not isinstance(value, Mapping):
+            return [(path, f"expected a mapping, got {_shown(value)}")]
+        return [finding for key in shape if key in value
+                for finding in _shape_findings(value[key], shape[key], f"{path}.{key}")]
+    if isinstance(shape, list):
+        if not isinstance(value, list):
+            return [(path, f"expected a list, got {_shown(value)}")]
+        return [finding for index, item in enumerate(value)
+                for finding in _shape_findings(item, shape[0], f"{path}[{index}]")]
+    if type(value) is shape:  # type() on purpose: bool is a subclass of int
+        return []
+    return [(path, f"expected {_TYPE_NAMES[shape]}, got {_shown(value)}")]
+
+
+def _missing_fields(stage: Mapping, mode: str) -> list[str]:
+    """Required fields of ``mode`` absent or empty in a stage with valid types.
+
+    A loop stage without any loop source is reported by validate_pipelines().
+    """
+    missing = [field for field in ("id", *_REQUIRED_STAGE_FIELDS[mode]) if not stage.get(field)]
+    if mode == "fanout" and not stage.get("task") and not stage.get("fanout_items"):
+        missing.append("task")
+    if mode == "parallel_group":
+        missing += [f"parallel_group[{index}].{field}"
+                    for index, member in enumerate(stage.get("parallel_group", []))
+                    for field in ("agent", "task") if not member.get(field)]
+    if mode == "loop" and "loop" in stage and not stage.get("loop_ref"):
+        missing += [f"loop.{field}" for field in ("generator", "critic")
+                    if not stage["loop"].get(field)]
+    if mode == "plan-driven" and not stage.get("plan-driven", {}).get("fallback_agent"):
+        missing.append("plan-driven.fallback_agent")
+    return missing
+
+
+def _ignored_override_findings(base: dict, overrides: object) -> list[str]:
+    """Report override entries :func:`apply_overrides` skips because they are no mapping."""
+    def _finding(source: str, path: str, value: object) -> str:
+        return (f"pipeline.invalid-type: {source}: {path}: expected a mapping, got "
+                f"{_shown(value)}; the entry is ignored")
+
+    if overrides is not None and not isinstance(overrides, Mapping):
+        return [_finding("override", "quality-pipelines", overrides)]
+    findings = []
+    for source, section in (("override", "overrides"), ("custom", "custom-pipelines")):
+        entries = _mapping(overrides).get(section)
+        path = f"quality-pipelines.{section}"
+        if entries is not None and not isinstance(entries, Mapping):
+            findings.append(_finding(source, path, entries))
+        for name, entry in _mapping(entries).items():
+            if not isinstance(entry, Mapping):
+                findings.append(_finding(source, f"{path}.{name}", entry))
+            elif section == "overrides" and name in base:
+                findings += [_finding(source, f"{path}.{name}.stages.{stage_id}", stage)
+                             for stage_id, stage in _mapping(entry.get("stages")).items()
+                             if not isinstance(stage, Mapping)]
+    return findings
+
+
+def _pipeline_location(name: str, overrides: object) -> tuple[str, str]:
+    """Return ``(source, path)`` of the entry that decides pipeline ``name``."""
+    for source, section in (("custom", "custom-pipelines"), ("override", "overrides")):
+        if isinstance(_mapping(_mapping(overrides).get(section)).get(name), Mapping):
+            return source, f"quality-pipelines.{section}.{name}"
+    return "framework", f"quality_pipelines.{name}"
+
+
+def _new_stage_ids(base: dict, overrides: object, name: str) -> set:
+    """Stage ids an id-keyed override adds to a framework pipeline."""
+    override = _mapping(_mapping(_mapping(overrides).get("overrides")).get(name))
+    stages = _mapping(base.get(name)).get("stages")
+    known = [stage.get("id") for stage in stages if isinstance(stage, Mapping)] \
+        if isinstance(stages, list) else []
+    return {stage_id for stage_id in _mapping(override.get("stages")) if stage_id not in known}
+
+
+def check_pipeline_config(
+    base: dict, overrides: dict, *, known_roles: set[str], reflection_pairs: list,
+) -> list[str]:
+    """Return every finding that blocks a save of the pipeline config (IC-16).
+
+    Checks the effective state of ``base`` (framework pipelines) and ``overrides``
+    (the project's ``quality-pipelines``) with :func:`validate_pipelines` against
+    all ``known_roles`` (code ``pipeline.invalid``) and adds what that function
+    does not cover. The sync reports the same findings as warnings. Messages read
+    ``"<code>: <framework|override|custom>: <path>: <text>"``, sorted and unique.
+    Never raises on malformed input.
+    """
+    findings = _ignored_override_findings(base, overrides)
+    for name, override in _mapping(_mapping(overrides).get("overrides")).items():
+        if name not in base and isinstance(override, Mapping) and override.get("enabled", True):
+            findings.append(
+                f"pipeline.stale-override: override: quality-pipelines.overrides.{name}: "
+                f"the framework has no pipeline '{name}'; define a new pipeline under "
+                "quality-pipelines.custom-pipelines or remove the entry")
+
+    effective = apply_overrides(base, overrides)
+    type_findings = []
+    for name, pipeline in effective.items():
+        source, path = _pipeline_location(name, overrides)
+        shapes = _shape_findings(pipeline, _PIPELINE_SHAPE, path)
+        stages = _mapping(pipeline).get("stages")
+        new_ids = _new_stage_ids(base, overrides, name) if source == "override" else set()
+        for index, stage in enumerate(stages if isinstance(stages, list) else []):
+            if not isinstance(stage, Mapping):
+                continue  # reported by validate_pipelines()
+            stage_path = f"{path}.stages.{stage.get('id') or index}"
+            stage_shapes = _shape_findings(stage, _STAGE_SHAPE, stage_path)
+            shapes += stage_shapes
+            mode = stage.get("mode", "sequential")
+            if mode not in PIPELINE_MODES:
+                findings.append(
+                    f"pipeline.unknown-mode: {source}: {stage_path}.mode: unknown mode "
+                    f"{_shown(mode)}, the stage is not rendered; expected one of "
+                    f"{', '.join(PIPELINE_MODES)}")
+            elif not stage_shapes:
+                code, hint = "pipeline.missing-field", ""
+                if stage.get("id") in new_ids:
+                    code = "pipeline.incomplete-stage"
+                    hint = (f"; the framework pipeline has no stage '{stage['id']}', "
+                            "so the entry must be complete")
+                findings += [f"{code}: {source}: {stage_path}.{field}: required for mode "
+                             f"'{mode}'{hint}" for field in _missing_fields(stage, mode)]
+        type_findings += [f"pipeline.invalid-type: {source}: {where}: {text}"
+                          for where, text in shapes]
+    findings += type_findings
+
+    if not type_findings:  # validate_pipelines() relies on correct types
+        for error in validate_pipelines(effective, sorted(known_roles), known_roles=known_roles,
+                                        reflection_pairs=reflection_pairs):
+            named = re.match(r"Pipeline '([^']+)'", error)
+            if named:  # skips the "Summary:" line, a repetition
+                source, path = _pipeline_location(named.group(1), overrides)
+                findings.append(f"pipeline.invalid: {source}: {path}: {error}")
+    return sorted(set(findings))
+
+
+def pipeline_config_notices(base: dict, overrides: dict) -> list[str]:
+    """Return allowed but noteworthy overrides: worth a warning, never blocking (IC-16)."""
+    notices = [
+        f"pipeline.disabled-unknown: override: quality-pipelines.overrides.{name}: "
+        f"disables '{name}', but the framework has no such pipeline; the entry has no effect"
+        for name, override in _mapping(_mapping(overrides).get("overrides")).items()
+        if name not in base and isinstance(override, Mapping) and not override.get("enabled", True)
+    ]
+    notices += [
+        f"pipeline.replaces-framework: custom: quality-pipelines.custom-pipelines.{name}: "
+        f"replaces the framework pipeline '{name}' completely"
+        for name, custom in _mapping(_mapping(overrides).get("custom-pipelines")).items()
+        if name in base and isinstance(custom, Mapping)
+    ]
+    return sorted(notices)
 
 
 def check_plan_producer_coupling(pipelines: dict, roles_config: dict) -> list[str]:
