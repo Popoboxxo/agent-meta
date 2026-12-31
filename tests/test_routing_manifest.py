@@ -6,6 +6,7 @@ as far as stage 1a goes: framework roles plus ``routing-overrides``.
 from __future__ import annotations
 
 import copy
+import json
 import shutil
 import sys
 from pathlib import Path
@@ -16,6 +17,7 @@ import yaml
 _ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_ROOT / "scripts"))
 
+from lib import config as config_lib
 from lib import routing_manifest as rm
 from lib.active_set import compute_active_set
 from lib.delegation_table import get_routing_rules
@@ -612,3 +614,125 @@ def test_priority_above_the_range_is_rejected():
 def test_grace_warning_says_it_will_become_an_error():
     warning = resolve(roles={"tester": {"priority": 0}}).warnings[0]
     assert warning.endswith("(ignored for now, will become an error)")
+
+
+# --- project config schema (plan Task 4, AC-5) ------------------------------
+
+_SCHEMA = json.loads(
+    (_ROOT / "config" / "project-config.schema.json").read_text(encoding="utf-8"))
+_OVERRIDES_SCHEMA = _SCHEMA["properties"]["routing-overrides"]
+_ROLE_SCHEMA = _OVERRIDES_SCHEMA["properties"]["roles"]["additionalProperties"]
+
+# (field, value) pairs that schema and validator must judge the same way.
+AGREEMENT_CASES = [
+    ("triggers", ["ok"]), ("triggers", []), ("triggers", ["x"]), ("triggers", ["x" * 61]),
+    ("triggers", [f"trigger {n}" for n in range(13)]), ("triggers", "ok"), ("triggers", [1]),
+    ("examples", []), ("examples", ["a"]), ("examples", {"de": ["a"]}), ("examples", "a"),
+    ("examples", ["a", "b", "c", "d"]), ("examples", ["x" * 161]), ("examples", {"de": "a"}),
+    ("priority", 1), ("priority", 100), ("priority", 0), ("priority", 101),
+    ("priority", "5"), ("priority", True),
+    ("addressability", "keyword"), ("addressability", "name_only"),
+    ("addressability", "excluded"),
+    ("name_only_reason", "why"), ("name_only_reason", ""), ("name_only_reason", "x" * 251),
+    ("orchestrator_only", False), ("orchestrator_only", "no"),
+    ("direct_dispatch", False), ("direct_dispatch", 0),
+    ("intents", []), ("intents", "test"), ("intents", [1]),
+    ("size_class", "S"), ("size_class", "M"), ("size_class", "L"), ("size_class", "XL"),
+    ("size_class", "XXL"),
+]
+
+
+def test_schema_and_validator_agree_on_fields_types_and_enums():
+    assert set(_ROLE_SCHEMA["properties"]) == set(rm._FIELDS["override"])
+    assert _ROLE_SCHEMA["additionalProperties"] is False
+    top = _OVERRIDES_SCHEMA["properties"]
+    assert set(top) == {"schema", "format", "detail-file", "roles",
+                        "pipelines", "table-in-orchestrator"}
+    assert top["schema"]["enum"] == [rm.SCHEMA_VERSION]
+    assert set(top["format"]["enum"]) == set(rm._VALID_FORMATS)
+    provider = _SCHEMA["properties"]["provider-overrides"]["additionalProperties"]
+    scoped = provider["properties"]["routing-overrides"]
+    assert list(scoped["properties"]) == ["format"] and scoped["additionalProperties"] is False
+    assert scoped["properties"]["format"]["enum"] == top["format"]["enum"]
+    deprecated = [top["pipelines"], top["table-in-orchestrator"],
+                  _SCHEMA["properties"]["admin-ui"]["properties"]["auto-sync-on-save"]]
+    assert all(node["deprecated"] is True for node in deprecated)
+
+
+@pytest.mark.parametrize("field,value", AGREEMENT_CASES)
+def test_schema_and_validator_agree_on_values(field, value):
+    jsonschema = pytest.importorskip("jsonschema")
+    by_schema = jsonschema.Draft7Validator(_ROLE_SCHEMA).is_valid({field: value})
+    findings = rm.validate_routing_entry(
+        {field: value}, path="roles.tester", kind="override",
+        known_targets=_FRAMEWORK, intents=[])
+    assert by_schema == (not findings)
+
+
+def _load(tmp_path: Path, extra: dict) -> dict:
+    path = tmp_path / ".meta-config" / "project.yaml"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(yaml.safe_dump({
+        "project": {"name": "probe", "prefix": "pr"}, "ai-providers": ["Claude"], **extra,
+    }).replace("format: false", "format: off"), encoding="utf-8")
+    return config_lib.load_config(path)
+
+
+@pytest.mark.parametrize("has_jsonschema", [True, False])
+def test_out_of_range_override_warns_once_and_does_not_abort(
+        monkeypatch, capsys, tmp_path, has_jsonschema):  # Review Focus 2
+    if has_jsonschema:
+        pytest.importorskip("jsonschema")
+    monkeypatch.setattr(config_lib, "_JSONSCHEMA_AVAILABLE", has_jsonschema)
+    config = _load(tmp_path, {
+        "routing-overrides": {"roles": {"tester": {"priority": 200, "triggers": []}}},
+        "provider-overrides": {"Claude": {"routing-overrides": {"format": False}}},
+    })
+    captured = capsys.readouterr()
+    assert "priority" not in captured.out + captured.err
+    assert "routing-overrides" not in captured.out + captured.err
+    assert config["provider-overrides"]["Claude"]["routing-overrides"]["format"] == "off"
+    model = resolve_config(config)
+    assert not model.violations
+    assert sum("tester.priority" in w for w in model.warnings) == 1
+
+
+@pytest.mark.parametrize("has_jsonschema", [True, False])
+def test_unknown_routing_keys_are_left_to_the_resolver(monkeypatch, tmp_path, has_jsonschema):
+    monkeypatch.setattr(config_lib, "_JSONSCHEMA_AVAILABLE", has_jsonschema)
+    config = _load(tmp_path, {
+        "routing-overrides": {"typo": 1, "roles": {"tester": {"keywords": []}}},
+        "provider-overrides": {"Claude": {"routing-overrides": {"roles": {}}}},
+    })
+    assert _codes(resolve_config(config).violations) == ["routing.field-not-allowed"] * 3
+
+
+@pytest.mark.parametrize("extra", [
+    {"delegation": {"typo": 1}},
+    {"provider-overrides": {"Claude": {"typo": 1}}},
+])
+def test_other_unknown_keys_still_abort(tmp_path, extra):
+    pytest.importorskip("jsonschema")
+    with pytest.raises(SystemExit):
+        _load(tmp_path, extra)
+
+
+def test_old_pipelines_key_warns_with_ready_to_paste_replacement(tmp_path):
+    config = _load(tmp_path, {"routing-overrides": {
+        "pipelines": {"quick-fix": {"signal_keywords": ["Hotfix"]}}}})
+    warning = resolve_config(config).warnings[0]
+    assert "quality-pipelines.overrides.quick-fix.signal_keywords" in warning
+
+
+def test_table_in_orchestrator_and_auto_sync_warn_as_ineffective(tmp_path):
+    config = _load(tmp_path, {
+        "routing-overrides": {"table-in-orchestrator": "auto"},
+        "admin-ui": {"auto-sync-on-save": False},
+    })
+    model = resolve_config(config)
+    assert not model.violations
+    assert [w.split(": ")[2] for w in model.warnings] == [
+        "admin-ui.auto-sync-on-save", "routing-overrides.table-in-orchestrator"]
+    assert all("has no effect" in w for w in model.warnings)
+    # The admin-ui key is no routing value: it must not block a routing save.
+    assert [w for w in rm.routing_write_errors(model) if "admin-ui" in w] == []

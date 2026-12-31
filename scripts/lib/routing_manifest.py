@@ -357,6 +357,13 @@ class _Resolver:
         self._violation(_INVALID, path, f"expected one of {', '.join(sorted(_VALID_FORMATS))}, "
                         f"got {_shown(value)}{hint}")
 
+    def check_deprecated_keys(self) -> None:
+        if "auto-sync-on-save" in _mapping(self.config.get("admin-ui")):
+            # Not a routing.* code: this key must never reject a routing save.
+            self.warnings.add(_message(
+                "config.deprecated-key", "project", "admin-ui.auto-sync-on-save",
+                f"has no effect, remove it{_GRACE_HINT}"))
+
     def check_provider_overrides(self) -> None:
         for provider, block in _mapping(self.config.get("provider-overrides")).items():
             sub = _mapping(block).get("routing-overrides")
@@ -537,6 +544,7 @@ def resolve_routing_model(
     resolver = _Resolver(Path(agent_meta_root), config, active_set)
     resolver.check_framework()
     resolver.check_pipeline_signals()
+    resolver.check_deprecated_keys()
     resolver.check_provider_overrides()
     resolver.apply_overrides()
     return RoutingModel(

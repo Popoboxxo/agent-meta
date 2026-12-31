@@ -268,7 +268,7 @@ def test_get_active_agents_data_ignores_overrides(): ...                    # AC
 
 **Interfaces:** Produces: Schema mit `examples`, `name_only_reason`, `schema`, Grenzen und ohne `excluded`. Altschlüssel `pipelines`, `table-in-orchestrator`, `auto-sync-on-save` bleiben mit `"deprecated": true`.
 
-- [ ] **Step 1: Scheiternde Tests schreiben**
+- [x] **Step 1: Scheiternde Tests schreiben**
 
 ```python
 def test_schema_and_validator_agree_on_fields_types_and_enums(): ...            # AC-5
@@ -280,10 +280,10 @@ def test_old_pipelines_key_warns_with_ready_to_paste_replacement():
 def test_table_in_orchestrator_and_auto_sync_warn_as_ineffective(): ...
 ```
 
-- [ ] **Step 2:** `python3 -m pytest tests/test_routing_manifest.py` → neue Tests FAIL.
-- [ ] **Step 3:** Schema ergänzen. In `_validate_config` Schema-Befunde unter `routing-overrides` und `provider-overrides.*.routing-overrides` überspringen: Für sie ist allein der Resolver zuständig.
-- [ ] **Step 4:** `auto-sync-on-save` aus `.meta-config/project.yaml` entfernen. Die Kopie in `tests/fixtures/golden-config/project.yaml:354` nur anfassen, wenn ein Golden-Test sonst eine neue WARNING zeigt.
-- [ ] **Step 5:** `python3 -m pytest tests/test_routing_manifest.py` und die Tests, die `schema-property-paths.json` lesen (per Suche nach dem Dateinamen) → PASS.
+- [x] **Step 2:** `python3 -m pytest tests/test_routing_manifest.py` → neue Tests FAIL.
+- [x] **Step 3:** Schema ergänzen. In `_validate_config` Schema-Befunde unter `routing-overrides` und `provider-overrides.*.routing-overrides` überspringen: Für sie ist allein der Resolver zuständig.
+- [x] **Step 4:** `auto-sync-on-save` aus `.meta-config/project.yaml` entfernen. Die Kopie in `tests/fixtures/golden-config/project.yaml:354` nur anfassen, wenn ein Golden-Test sonst eine neue WARNING zeigt.
+- [x] **Step 5:** `python3 -m pytest tests/test_routing_manifest.py` und die Tests, die `schema-property-paths.json` lesen (per Suche nach dem Dateinamen) → PASS.
 - [ ] **Step 6:** Commit-Vorschlag: `feat(routing): align override schema and deprecate dead keys`
 
 ### Task 5: Admin-API für Modell, Entwurfsvorschau und Schreibprüfung

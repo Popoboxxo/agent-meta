@@ -302,6 +302,7 @@
     "routing-overrides.format",
     "routing-overrides.pipelines",
     "routing-overrides.roles",
+    "routing-overrides.schema",
     "routing-overrides.table-in-orchestrator",
     "runtime-gate",
     "runtime-gate.plugin-mode",

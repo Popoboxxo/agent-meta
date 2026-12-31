@@ -1859,6 +1859,13 @@ def _emit_provider_option_warnings(config: dict, config_path: Path) -> None:
         print(f"  !  WARNING: {config_path}: {message}", file=sys.stderr)
 
 
+def _is_routing_path(path) -> bool:
+    """Whether a schema error path lies in (provider-scoped) routing-overrides."""
+    parts = list(path)
+    return parts[:1] == ["routing-overrides"] or (
+        parts[:1] == ["provider-overrides"] and parts[2:3] == ["routing-overrides"])
+
+
 def _validate_config(config: dict, config_path: Path) -> None:
     """Validate config before sync.
 
@@ -1969,7 +1976,11 @@ def _validate_config(config: dict, config_path: Path) -> None:
         with schema_path.open(encoding="utf-8") as f:
             schema = json.load(f)
         validator = _jsonschema.Draft7Validator(schema)
-        errors = sorted(validator.iter_errors(config), key=lambda e: list(e.path))
+        errors = sorted(
+            # The routing resolver alone judges routing-overrides, so the result
+            # is the same with and without jsonschema (grace period, IC-6).
+            (e for e in validator.iter_errors(config) if not _is_routing_path(e.path)),
+            key=lambda e: list(e.path))
         if errors:
             additional = [e for e in errors if e.validator == "additionalProperties"]
             # #1700: unknown provider-options.<Provider>.* keys are warned by

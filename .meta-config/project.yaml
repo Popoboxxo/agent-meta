@@ -354,7 +354,6 @@ viz:
 admin-ui:
   enabled: true
   port: 7420
-  auto-sync-on-save: false
   watch-config: false
 analysis:
   enabled: false
