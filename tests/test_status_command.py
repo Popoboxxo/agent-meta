@@ -536,11 +536,15 @@ EXPECTED_STATUS_TABLE_DIGEST = (
     "d6f110dbbf630f4005520a4215c071433c0c4f07d1836ae7cc849bfa75e526b2"
 )
 EXPECTED_ORCHESTRATOR_DIGESTS = {
+    # #1794 (orchestrator 8.26.0): spec/plan pipeline guard (6-step chain,
+    # write-ban/materialization, output-contract status fields). The template
+    # bytes changed legitimately; Q2's no-template-change guard is re-pinned
+    # together with this documented scope/rebaseline decision.
     "agents/1-generic/orchestrator.md": (
-        "e0661c9e5c9e00580564f32ae58051b3d68ac1e50c46eb109d9c2d4c1763dd1d"
+        "1d6584f079712f31f7dfce221925dbfcd08c10c66770a30151d223e0878e3120"
     ),
     "agents/1-generic/_wf-orchestrator-reference.md": (
-        "94beb3cc9e161411f6272217568df4ce4894074eb67fd1fa7c3a3d4074377358"
+        "0c99cf08b9a21e98e3e081f7ae916484be898a773bb22a814fe51100587343e1"
     ),
 }
 EXPECTED_ORCHESTRATOR_SNIPPET_FILES = sorted(

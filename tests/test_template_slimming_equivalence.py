@@ -662,6 +662,21 @@ Golden rebaseline log (the frozen set is edited only with a documented reason):
   table are unchanged. ``_GOLDEN_CORPUS_SHA256`` and the AC-T4 digest follow
   (diff manifest entry in ``tests/fixtures/slimming-golden/README.md``).
 
+* #1794 (spec/plan pipeline guard, 2026-12-31, ``orchestrator.md 8.25.0 ->
+  8.26.0``, ``concept-specifier.md 1.6.0 -> 1.7.0``, ``planner.md 1.10.0 ->
+  1.11.0``, ``concept-reviewer.md 1.10.3 -> 1.11.0``): orchestrator §0 gains the
+  6-step chain (spec-draft -> review report -> user approval -> plan only
+  against `Status: APPROVED`), the repo-write ban with author materialization
+  and write-denial recovery/blocker, the Write-tool precision and the
+  `ARTIFACT_PATHS`/`REVIEW_STATUS`/`APPROVAL_STATUS` completion fields;
+  concept-specifier writes the draft before review; planner plans only against
+  an approved spec and materializes with write-denial fallback; concept-reviewer
+  requires the report before approval and separates verdict from document
+  status. Four goldens changed; the other 54 goldens, `_GOLDEN_ROLE_COUNT`
+  (58) and the normalization table are unchanged. `compact-golden`, the
+  topology orchestrator goldens, AC-01 hashes and the AC-T4 digest follow
+  (diff manifest entry in `tests/fixtures/slimming-golden/README.md`).
+
 * D11 spawn-row namespace fix (2026-12-27, ``feat/local-model-routing``
   follow-up; scenario 109 false-fail under ``ignore-preferred``): the nine
   per-class spawn rows in the D11 block render as nested bullets

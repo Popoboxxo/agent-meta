@@ -15,6 +15,7 @@
 | Single Feature | Pipeline `feature-lifecycle` (Quelle: `config/role-defaults.yaml`); Stages req/tests/verify/approve sind konditional, kein Review-Stage |
 | Plan vorhanden | planner→feature-lifecycle(plan_ref=<path>) |
 | Multi-Bug Fix | FANOUT(N, developer) → BARRIER → git |
+| Spec/Plan-Workflow (M/L/XL) | classify → spec-draft (Autor schreibt Entwurf) → Review-Report von concept-reviewer → user approval (Status: APPROVED) → Plan via planner → execute |
 | Mixed Tasks | PARALLEL_GROUP(dev, tester) → BARRIER → review → git |
 | Refactoring | explorer→dev→tester→review→git |
 | Analysis + Design | PARALLEL_GROUP(explorer, ideation) → BARRIER |
@@ -39,6 +40,12 @@ observable write proof counts as `failed` and never enters the status table as
 success, the BARRIER success count, or the success summary (see §7 step 4 and
 §10).
 
+**Spec/Plan/Review proof:** a spec, plan or review dispatch is proven only by
+its existing path, the written review report (`REPORT_FILE`), and — before
+approval stage, planning or `done` — the spec's `Status: APPROVED` marker. A
+review verdict `APPROVED` is not a document status; the orchestrator never
+writes/edits repo files (only checkpoint/status control files).
+
 ## Delegation Failure Recovery
 
 | Fehler | Reaktion |
@@ -50,6 +57,7 @@ success, the BARRIER success count, or the success summary (see §7 step 4 and
 | Ambiguous | 1x Retry, dann User |
 | Partial | User entscheiden lassen |
 | Write-Verifikation fehlgeschlagen | Report ohne beobachtbaren Write-Proof zählt als `failed` (§6 Write-Proof Contract) und wird nie als Erfolg gewertet; Behandlung per §7 step 4 / §10 (kein Erfolg in Status-Tabelle, BARRIER-Erfolgszähler oder Erfolgszusammenfassung). |
+| Write/Edit verweigert (Spec/Plan/Review-Materialisierung) | An write-fähige Rolle (`developer`/`junior-developer`) mit exaktem Pfad + Inhalt re-dispatchen; zweite Verweigerung → `HANDOFF_STATE: final`, `PLAN_STATUS: blocked` + Blocker-Beweis an `main_chat` (kein Workaround, kein `done`). |
 | Zero-Write lokal | §10 local rule: kein weiterer lokaler Retry; diese lokale Regel hat Vorrang (takes precedence) vor den generischen Retry-Zeilen (`Timeout` „Max. 1 Retry", `Ambiguous` „1x Retry") und „Nach 2 Fehlern für selben Intent → User um Klärung bitten" für diese Fehlerklasse. Reaktion gemäß `local-delegation.on-zero-write`: `block` (Default) = Blocker an `main_chat`, kein automatischer externer Dispatch; `escalate` = max. 1 Dispatch auf Rollen-externes/Rollen-Default-Modell, nur wenn dieses nicht lokal ist (sonst `block`), zweiter Zero-Write → Blocker an `main_chat`; nie Schleife; Reaktion im Tracker auditieren. |
 | Local instruction precondition unmet | Ehrlicher Bericht + Optionen gemäß §4b (honest report + options per §4b: z. B. statische `local-workers`/lokale Worker-Zuweisung oder D4-Probe); niemals stiller externer Dispatch unter der Instruktion (never silent external dispatch). |
 | Runtime instructions disabled | `local-delegation.runtime-instructions: false`: Runtime-Instruktionen nicht als Steuerung behandeln (do not treat as control), nicht deshalb lokal dispatchen; Verweis auf die Config-Policy (`local-delegation`, `local-workers`, `local-models`); Policy bleibt unverändert, abgelehnte Instruktion als `runtime-instructions-disabled` im Tracker vermerken. |

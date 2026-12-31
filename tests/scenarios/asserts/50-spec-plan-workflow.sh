@@ -28,6 +28,12 @@ fail() {
 # (c) dod_flag im generierten Pipeline-Block (Approval-Zeile)
 grep -R "Abnahme erforderlich" .claude/ >/dev/null || fail "approval gate line missing"
 
+# (c2) spec/plan gate contract (#1794): 6-step chain, review report, approval fields
+grep -q "spec-draft" .claude/agents/orchestrator.md || fail "orchestrator 6-step chain missing"
+grep -q "ARTIFACT_PATHS" .claude/agents/orchestrator.md || fail "orchestrator ARTIFACT_PATHS field missing"
+grep -q "REVIEW_STATUS" .claude/agents/orchestrator.md || fail "orchestrator REVIEW_STATUS field missing"
+grep -q "APPROVAL_STATUS" .claude/agents/orchestrator.md || fail "orchestrator APPROVAL_STATUS field missing"
+
 # (d) file-index-Fallback greift real (KE off + external-system-override enabled)
 [ -f "docs/INDEX.md" ] || fail "file-index fallback docs/INDEX.md missing"
 [ ! -e "knowledge/wiki/index.md" ] || fail "KE index.md unexpectedly written"

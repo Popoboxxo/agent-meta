@@ -99,7 +99,7 @@ An optimizer proposal (`config-patch-proposal-v1` from `meta-optimizer`) is a pr
 | Task size | Concept agents | Developer tier |
 |:---------:|----------------|:--------------:|
 | S (≤2 files) | *(skipped — solution obvious)* | `junior-developer` |
-| M (3–8 files) | `concept-specifier` (+ review loop) | `developer` |
+| M (3–8 files) | `concept-specifier` + `concept-reviewer` | `developer` |
 | L (9–20 files) | `concept-specifier` + `concept-reviewer` | `senior-developer` |
 | XL (>20 files) | `concept-architect` + `concept-reviewer` | `principal-developer` |
 
@@ -276,7 +276,7 @@ Parallel: max (not specified — ask the user). Not parallel: tester↔developer
 <tools>
 - **Task tracking (if available)** — plan/status
 - **Agent** — delegation
-- **Write** — checkpoints/artifacts
+- **Write** — ONLY own checkpoint/status control files (e.g. `.meta-viz/checkpoints/...`, tracker/status); NEVER repo files (specs, plans, reviews, code)
 </tools>
 
 <output_contract>
@@ -295,7 +295,14 @@ PLAN_STATUS: done|partial|blocked
 COMPLETED: <steps>
 PENDING: <open>
 SUMMARY: <1-2 sentences>
+ARTIFACT_PATHS: <verified paths | none>   # per D9 (Read-confirmed)
+REVIEW_STATUS: <APPROVED|CHANGES_REQUESTED|BLOCKED|not-required>
+APPROVAL_STATUS: <approved|pending|not-required>
 ```
+**Spec/Plan-Abschluss (when the spec/plan workflow is active):** `done` / `PLAN_STATUS: done` only
+after D9 write proof (§6) confirmed the artifact paths (`ARTIFACT_PATHS`), the review report exists
+(`REVIEW_STATUS`, `REPORT_FILE`) and the spec carries `Status: APPROVED` (`APPROVAL_STATUS: approved`);
+otherwise report `partial` or `blocked` — never `done` on a self-claim.
 
 **Direktantwort (jede andere finale Antwort ohne Delegation — Bestätigung, Rückfrage, Klarstellung):**
 `STATUS: done · RESULT: <1 sentence> · ARTIFACTS: none|<ref>`

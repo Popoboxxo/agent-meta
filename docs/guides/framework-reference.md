@@ -45,8 +45,8 @@ Tier = `model` aus `config/role-defaults.yaml`. Die Provider-Experten `claude-`,
 | **claude-expert** | powerful | 1.5.1 | Absoluter Analyse-Experte für die Plattform Claude Code: Funktionsweise, Konf... |
 | **code-reviewer** | powerful | 1.9.7 | Clean Code Gatekeeper: Blast-Radius-Analyse, SOLID/DRY Prüfung, Code-Qualität... |
 | **concept-architect** | powerful | 1.5.0 | Systemdesign für komplexe Änderungen: Komponenten, Schnittstellen, Trade-offs |
-| **concept-reviewer** | powerful | 1.10.3 | Konzept-Critic: reviewt Design-Docs und Konzepte auf Vollständigkeit, Logik, ... |
-| **concept-specifier** | balanced | 1.6.0 | Technische Spezifikationen aus Anforderungen und Codebase-Kontext — implementiert nicht |
+| **concept-reviewer** | powerful | 1.11.0 | Konzept-Critic: reviewt Design-Docs und Konzepte auf Vollständigkeit, Logik, ... |
+| **concept-specifier** | balanced | 1.7.0 | Technische Spezifikationen aus Anforderungen und Codebase-Kontext — implementiert nicht |
 | **context-engineer** | balanced | 1.0.0 | Context budget: instruction hierarchy, compaction, what enters the window and what does... |
 | **continue-expert** | powerful | 1.5.1 | Absoluter Analyse-Experte für die Plattform Continue: Funktionsweise, Konfigu... |
 | **control-framework-assessor** | powerful | 1.2.0 | Assesses governance, risk and control processes against a named framework (COSO... |
@@ -91,9 +91,9 @@ Tier = `model` aus `config/role-defaults.yaml`. Die Provider-Experten `claude-`,
 | **meta-optimizer** | balanced | 1.0.0 | Proposes compact project-config variants (proposal only) |
 | **opencode-expert** | balanced | 1.5.1 | Absoluter Analyse-Experte für die Plattform Opencode: Funktionsweise, Konfigu... |
 | **openscad-developer** | balanced | 1.6.0 | Parametrische 3D-Modelle in OpenSCAD generieren, Render-Inspect-Refine via MC... |
-| **orchestrator** | balanced | 8.25.0 | Einstiegspunkt für alle Entwicklungsaufgaben |
+| **orchestrator** | balanced | 8.26.0 | Einstiegspunkt für alle Entwicklungsaufgaben |
 | **performance-optimizer** | powerful | 1.8.0 | Big-O Bottleneck-Identifikation und datengetriebene Performance-Optimierung. |
-| **planner** | balanced | 1.10.0 | Umsetzungsplanung |
+| **planner** | balanced | 1.11.0 | Umsetzungsplanung |
 | **plugin-lifecycle-manager** | fast | 1.0.0 | Plugin lifecycle: status, plan, provision, update, doctor |
 | **principal-developer** | max | 1.6.2 | Last-Resort-Eskalationsstufe |
 | **privacy-compliance-officer** | balanced | 1.0.1 | GDPR and AI-Act obligations: legal basis, minimisation, retention, transparency, oversight |
