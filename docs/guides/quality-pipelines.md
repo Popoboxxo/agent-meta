@@ -85,7 +85,7 @@ Jeder Provider bekommt angepasste Notation:
 | Gemini | `define_subagent` + `invoke_subagent` | `invoke_subagent("developer", "...")` |
 | Continue | Sequentieller Text | `1. @developer ...` |
 
-**Opencode-Dispatch-Semantik (#1344):** Der Orchestrator ist die primäre Session-Instanz; Stages werden als Subagenten über das einzige native Primitive `subagent(agent="<named role>")` dispatchet (`agent` ist der Pflicht-Parameter; `description`/`prompt` folgen der üblichen Subagent-Konvention). `task()` und `route_intent` sind auf Opencode keine eingebauten Tools und werden nicht emittiert. Rollennamen stammen aus `routing.rules`/`name_index`. Ist eine benannte Rolle im Runtime nicht verfügbar, eskaliert der Orchestrator fail-closed an `main_chat` — ein stiller Downgrade auf `general` ist untersagt. Die Notation ist datengetrieben in `config/delegation-syntax.yaml` und `config/provider-capabilities.yaml` hinterlegt; andere Provider bleiben unverändert.
+**Opencode-Dispatch-Semantik (#1344):** Der Orchestrator ist die primäre Session-Instanz; Stages werden als Subagenten über das einzige native Primitive `subagent(agent="<named role>")` dispatchet (`agent` ist der Pflicht-Parameter; `description`/`prompt` folgen der üblichen Subagent-Konvention). `task()` und `route_intent` sind auf Opencode keine eingebauten Tools und werden nicht emittiert. Rollennamen stammen aus den Routing-Daten in §3 des Orchestrators. Ist eine benannte Rolle im Runtime nicht verfügbar, eskaliert der Orchestrator fail-closed an `main_chat` — ein stiller Downgrade auf `general` ist untersagt. Die Notation ist datengetrieben in `config/delegation-syntax.yaml` und `config/provider-capabilities.yaml` hinterlegt; andere Provider bleiben unverändert.
 
 ## Approval Gates (Abnahme)
 

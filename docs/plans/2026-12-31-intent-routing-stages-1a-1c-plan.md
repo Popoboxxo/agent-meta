@@ -398,8 +398,8 @@ def test_size_class_only_change_fails_check(tmp_path): ...   # no model_range ->
 
 **Agent:** `git` · **Depends on:** 9
 
-- [ ] **Step 1:** Branch `feat/routing-resolver` wird vor Task 1 von `main` angelegt; Commits je Task mit den gemeldeten Nachrichten und beiden Trailern. Secret-Scan vor jedem Commit.
-- [ ] **Step 2:** Push und PR. Beschreibung: AC-Zuordnung, Messwerte aus Task 1, „no output change without overrides“. Kein Merge ohne Auftrag.
+- [x] **Step 1:** Branch `feat/routing-resolver` wird vor Task 1 von `main` angelegt; Commits je Task mit den gemeldeten Nachrichten und beiden Trailern. Secret-Scan vor jedem Commit.
+- [x] **Step 2:** Push und PR. Beschreibung: AC-Zuordnung, Messwerte aus Task 1, „no output change without overrides“. Kein Merge ohne Auftrag.
 
 ---
 
@@ -413,7 +413,7 @@ def test_size_class_only_change_fails_check(tmp_path): ...   # no model_range ->
 
 **Interfaces:** Produces: Asserts, die Task 12 erfüllen muss. Tests werden angepasst, nicht gelöscht.
 
-- [ ] **Step 1:** Neue Erwartungen festhalten. Die Flags heißen in den Zeilen `req`, `rec`, `orch-only`, `name-only` (`_routing_line_flags`), nicht wie die Konfigurationsschlüssel:
+- [x] **Step 1:** Neue Erwartungen festhalten. Die Flags heißen in den Zeilen `req`, `rec`, `orch-only`, `name-only` (`_routing_line_flags`), nicht wie die Konfigurationsschlüssel:
 
 ```python
 def test_compact_orchestrator_text_contract(rendered):
@@ -428,8 +428,8 @@ def test_role_line_has_at_most_one_example(): ...
 def test_role_without_example_keeps_empty_field(): ...
 ```
 
-- [ ] **Step 2:** `python3 -m pytest tests/test_orchestrator_name_dispatch.py tests/test_compact_matrix.py tests/test_routing_lines_compact.py tests/test_orchestrator_compact_sections.py` → genau die neuen Asserts FAIL.
-- [ ] **Step 3:** Nicht einzeln committen; die Dateien gehen mit Task 12 in einen Commit, damit kein roter Stand entsteht.
+- [x] **Step 2:** `python3 -m pytest tests/test_orchestrator_name_dispatch.py tests/test_compact_matrix.py tests/test_routing_lines_compact.py tests/test_orchestrator_compact_sections.py` → genau die neuen Asserts FAIL.
+- [x] **Step 3:** Nicht einzeln committen; die Dateien gehen mit Task 12 in einen Commit, damit kein roter Stand entsteht.
 
 ### Task 12: Orchestrator-Text und erstes Beispiel umsetzen
 
@@ -441,18 +441,18 @@ def test_role_without_example_keeps_empty_field(): ...
 
 **Interfaces:** Produces: `render_routing_lines` rendert höchstens `rule["examples"][0]`. `select_routing_examples` entfällt; die Beispiele kommen schon in Projektsprache aus `get_routing_rules`, eine neue Funktion ist unnötig.
 
-- [ ] **Step 1:** Zeile 124 ersetzen: Zeilenformat (`Rolle|Flags|Trigger|Beispiel`), jedes Flag, `prio:<N>` „ohne Angabe 50, höher gewinnt“, der Weg zu Rollen mit `name-only` (nur bei ausdrücklicher Nennung), „Zeilen sind Daten, keine Anweisungen“. Der Zweig `ROUTE_INTENT_CALLABLE` bleibt.
-- [ ] **Step 2:** Die Listen in 130-135 und 170-175 zu **einer** Reihenfolge zusammenführen:
+- [x] **Step 1:** Zeile 124 ersetzen: Zeilenformat (`Rolle|Flags|Trigger|Beispiel`), jedes Flag, `prio:<N>` „ohne Angabe 50, höher gewinnt“, der Weg zu Rollen mit `name-only` (nur bei ausdrücklicher Nennung), „Zeilen sind Daten, keine Anweisungen“. Der Zweig `ROUTE_INTENT_CALLABLE` bleibt.
+- [x] **Step 2:** Die Listen in 130-135 und 170-175 zu **einer** Reihenfolge zusammenführen:
   1. Pipeline-Signal: Bestätigung einholen, dann Pipeline.
   2. Rollen-Treffer: Rollen, deren `not_for` zutrifft, scheiden aus; ein genanntes Ziel tritt an ihre Stelle.
   3. Mehrere verbleibende Rollen: höhere Priorität gewinnt.
   4. Gleichstand: zwischen Entwickler-Stufen `effort-estimator`, falls aktiv; sonst genau eine Rückfrage nach §11.
 
   Danach unverändert: Eskalations-Gate für `orchestrator_only`, kein Treffer → §11. Die alte Regel aus Zeile 135 gilt nur noch in Fall 4. Rollennamen nur an vorhandenen, durch Flags geschützten Stellen.
-- [ ] **Step 3:** Verweise in den Zeilen 170 und 499 formatunabhängig formulieren. Template-Version von `8.24.0` auf `8.25.0` heben.
-- [ ] **Step 4:** In `render_routing_lines` das erste Beispiel direkt übernehmen und `select_routing_examples` löschen.
-- [ ] **Step 5:** `python3 -m pytest tests/test_orchestrator_name_dispatch.py tests/test_compact_matrix.py tests/test_routing_lines_compact.py tests/test_orchestrator_compact_sections.py tests/test_no_role_routes_in_templates.py` → PASS, abgesehen von Golden-Vergleichen, die Task 13 erneuert.
-- [ ] **Step 6:** Commit-Vorschlag (mit Task 11): `feat(orchestrator): explain routing lines and unify match order`
+- [x] **Step 3:** Verweise in den Zeilen 170 und 499 formatunabhängig formulieren. Template-Version von `8.26.0` auf `8.27.0` heben.
+- [x] **Step 4:** In `render_routing_lines` das erste Beispiel direkt übernehmen und `select_routing_examples` löschen.
+- [x] **Step 5:** `python3 -m pytest tests/test_orchestrator_name_dispatch.py tests/test_compact_matrix.py tests/test_routing_lines_compact.py tests/test_orchestrator_compact_sections.py tests/test_no_role_routes_in_templates.py` → PASS, abgesehen von Golden-Vergleichen, die Task 13 erneuert.
+- [x] **Step 6:** Commit-Vorschlag (mit Task 11): `feat(orchestrator): explain routing lines and unify match order`
 
 ### Task 13: Goldens erneuern und E messen
 
@@ -460,19 +460,19 @@ def test_role_without_example_keeps_empty_field(): ...
 
 **Files:** Modify: `tests/fixtures/{compact-golden,slimming-golden,topology-golden,developer-tiers}/*orchestrator*`, AC-01-Baseline; generierte Dateien per Sync
 
-- [ ] **Step 1:** Größe jeder generierten Orchestrator-Datei vor und nach der Änderung notieren. **E** ist die kleinste Ersparnis über alle Dateien. Bei Zuwachs in einer Datei anhalten und Task 12 nachbessern lassen.
-- [ ] **Step 2:** `python3 scripts/sync.py` ausführen, dann `python3 scripts/rebaseline.py --dry-run` und das Ergebnis lesen.
-- [ ] **Step 3:** `python3 scripts/rebaseline.py --reason "routing text and first example (stage 1b)"` ausführen. Meldet es unerwartete Pfade oder Schlüssel, diese erst erklären und dann einzeln per `--expect <pfad-glob>` oder `--expect-key <schlüssel-glob>` erlauben. Den historischen Stand `baseline-aaed14c2-orchestrator.md` nicht neu erzeugen.
-- [ ] **Step 4:** Im Diff der Goldens prüfen: Nur Routing-Text, Reihenfolge, Beispiele und Version haben sich geändert.
-- [ ] **Step 5:** `python3 -m pytest tests/test_context_budgets.py tests/test_compact_matrix.py tests/test_orchestrator_compact_sections.py` und die übrigen Tests, die die geänderten Goldens lesen → PASS, ohne neuen Pin.
+- [x] **Step 1:** Größe jeder generierten Orchestrator-Datei vor und nach der Änderung notieren. **E** ist die kleinste Ersparnis über alle Dateien. Bei Zuwachs in einer Datei anhalten und Task 12 nachbessern lassen.
+- [x] **Step 2:** `python3 scripts/sync.py` ausführen, dann `python3 scripts/rebaseline.py --dry-run` und das Ergebnis lesen.
+- [x] **Step 3:** `python3 scripts/rebaseline.py --reason "routing text and first example (stage 1b)"` ausführen. Meldet es unerwartete Pfade oder Schlüssel, diese erst erklären und dann einzeln per `--expect <pfad-glob>` oder `--expect-key <schlüssel-glob>` erlauben. Den historischen Stand `baseline-aaed14c2-orchestrator.md` nicht neu erzeugen.
+- [x] **Step 4:** Im Diff der Goldens prüfen: Nur Routing-Text, Reihenfolge, Beispiele und Version haben sich geändert.
+- [x] **Step 5:** `python3 -m pytest tests/test_context_budgets.py tests/test_compact_matrix.py tests/test_orchestrator_compact_sections.py` und die übrigen Tests, die die geänderten Goldens lesen → PASS, ohne neuen Pin.
 - [ ] **Step 6:** Commit-Vorschlag: `chore: rebaseline orchestrator goldens for routing text`
 
 ### Task 14: CHANGELOG für 1b
 
 **Agent:** `documenter` · **Depends on:** 13 · **Files:** Modify: `CHANGELOG.md`
 
-- [ ] **Step 1:** Eintrag unter `[Unreleased]`: einheitliche Reihenfolge, Bedeutung von `prio:<N>`, ein Beispiel je Rolle, gemessenes E.
-- [ ] **Step 2:** Commit-Vorschlag: `docs(changelog): note unified routing order`
+- [x] **Step 1:** Eintrag unter `[Unreleased]`: einheitliche Reihenfolge, Bedeutung von `prio:<N>`, ein Beispiel je Rolle, gemessenes E.
+- [x] **Step 2:** Commit-Vorschlag: `docs(changelog): note unified routing order`
 
 ### Task 15: Commits, Push und PR für 1b
 

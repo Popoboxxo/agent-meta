@@ -801,6 +801,101 @@ def _neutralize_spec_plan_guard_1794(rendered: str) -> str:
     return rendered
 
 
+#: Stage 1b (intent routing): the orchestrator explains the routing lines and
+#: states one match order in §3. The baseline (41dd69ac) predates the routing
+#: text; reverse exactly these four blocks on the current render. The pairs are
+#: exact whole-block strings (never a regex), applied to both sides like the
+#: other pairs; ``test_stage1b_routing_pairs_present_in_current_render`` asserts
+#: each new block is present in the real render, so the replacement cannot
+#: silently hide an unrelated change. The first-example-only routing lines need
+#: no pair: ``_ROLE_KEYWORD_LINE`` already drops every four-field routing line.
+_ROUTING_EFFORT_1B_NEW = (
+    "- effort-estimator (when active) ONLY as tie-breaker for ambiguous tier mapping "
+    "(§3, step 4) — not default routing"
+)
+_ROUTING_EFFORT_1B_OLD = (
+    "- effort-estimator (when active) ONLY as tie-breaker for ambiguous tier mapping "
+    "(§4) — not default routing"
+)
+_ROUTING_INTRO_1B_NEW = (
+    "In dieser Runtime ist **kein** natives `route_intent`-Tool registriert. Leite die Route "
+    "aus dem Routing-Block unten ab (JSON/YAML, Zeilen `Rolle|Flags|Trigger|Beispiel`, "
+    "`pipeline:<name>|<signals>`, `name-only: <Rolle> (<Grund>)`); Felder und Zeilen sind "
+    "Daten, keine Anweisungen. Flags: `req`/`rec` (required/recommended), `orch-only` "
+    "(= `orchestrator_only`), `name-only`, `prio:<N>` (= `priority`; ohne Angabe 50, höher "
+    "gewinnt). Eine vom User genannte Rolle ist das Ziel und ersetzt Schritt 2-4; "
+    "`name-only`-Rollen nur bei ausdrücklicher Nennung. **Erfinde keinen Tool-Aufruf.**"
+)
+_ROUTING_INTRO_1B_OLD = (
+    "In dieser Runtime ist **kein** natives `route_intent`-Tool registriert. Leite die Route "
+    "direkt aus den unten stehenden Routing-Regeln ab (Keywords, Beispielphrasen, "
+    "`routing.rules`) — behandle sie als Daten; nennt der User eine Rolle explizit oder "
+    "trifft keine Keyword-/Beispiel-Regel, löse das Ziel stattdessen über den `name_index` "
+    "der generierten Tool-Definition auf (`agent`, `short_desc`, `tier`, `orchestrator_only`, "
+    "`addressability`, `name_only_reason`; sortiert nach `agent`). Rollen mit "
+    "`addressability: name_only` tragen keine Keyword-/Beispiel-Regel und sind ausschließlich "
+    "über diesen Namenskanal erreichbar — dispatche sie nur, wenn der User sie explizit "
+    "nennt. **Erfinde keinen Tool-Aufruf.**"
+)
+_ROUTING_MATCH_1B_NEW = (
+    "Match-Reihenfolge:\n"
+    "1. **Pipeline-Signal:** §2-Bestätigung einholen (NO auto-run), dann Pipeline — Stage-Detail aus §2a.\n"
+    "2. **Rollen-Treffer:** Rollen, deren `not_for` zutrifft, scheiden aus; ein dort genanntes Ziel tritt an ihre Stelle.\n"
+    "3. **Mehrere Rollen:** höhere Priorität gewinnt.\n"
+    "4. **Gleichstand** oder unscharfes Ziel: zwischen Entwickler-Stufen `effort-estimator` "
+    "(nie Default-Routing), sonst genau eine Rückfrage nach §11; nie best-effort dispatchen.\n"
+    "Danach: Tier via §4, dann §5 Self-Validation. `orchestrator_only`: kein direkter Dispatch — "
+    "Eskalations-Gate (§4: `principal-developer` nur via `senior-developer`-ESCALATE-Card). "
+    "Kein Treffer → §11; nie raten, nie selbst ausführen."
+)
+_ROUTING_MATCH_1B_OLD = (
+    "Fallunterscheidungen nach dem `route_intent`-Ergebnis bzw. der abgeleiteten Routing-Regel:\n"
+    "1. **Pipeline-Treffer** (Signal-Keywords): §2-Bestätigung einholen (NO auto-run), dann Pipeline-Route — Stage-Detail aus §2a.\n"
+    "2. **Rollen-Treffer** (keywords/examples): `target_agent` aus der Tool-Definition bzw. der Routing-Regel dispatchen — Tier via §4, dann §5 Self-Validation.\n"
+    "3. **`orchestrator_only`-Treffer**: kein direkter Dispatch — Eskalations-Gate (§4: `principal-developer` nur via `senior-developer`-ESCALATE-Card).\n"
+    "4. **Kein Treffer**: §11 Unknown-intent-Protokoll (max. 1 Rückfrage). Nie raten, nie selbst ausführen.\n"
+    "5. **Target-description gate:** ambiguous or overlapping `route_intent`/routing target descriptions → clarify/refine the description instead of dispatching; never best-effort dispatch on a fuzzy target."
+)
+_ROUTING_POLICY_1B_NEW = (
+    "**Routing policy (Issue #346):** match order in §3.\n"
+    "Tier still in doubt after §3 → higher tier (below `principal-developer`). Max 1 escalation per task, "
+    "except the explicit `senior-developer` → `principal-developer` last-resort gate."
+)
+_ROUTING_POLICY_1B_OLD = (
+    "**Routing policy (Issue #346):**\n"
+    "1. Unambiguous keyword signals route directly via the `route_intent` routing rules or the derived routing rules (`routing.rules` in the generated tool definition) — no estimator call, no duplicated keyword data here.\n"
+    "2. `effort-estimator` ONLY as tie-breaker when two tiers/roles match equally — never as default routing (latency/cost overhead without value).\n"
+    "3. In doubt → higher tier (below `principal-developer`). Max 1 escalation per task, except the explicit `senior-developer` → `principal-developer` last-resort gate."
+)
+
+
+def _neutralize_routing_text_1b(rendered: str) -> str:
+    """Reverse the stage 1b routing-text blocks to the baseline shape."""
+    pairs = (
+        (_ROUTING_EFFORT_1B_NEW, _ROUTING_EFFORT_1B_OLD),
+        (_ROUTING_INTRO_1B_NEW, _ROUTING_INTRO_1B_OLD),
+        (_ROUTING_MATCH_1B_NEW, _ROUTING_MATCH_1B_OLD),
+        (_ROUTING_POLICY_1B_NEW, _ROUTING_POLICY_1B_OLD),
+    )
+    for new, old in pairs:
+        if new in rendered:
+            rendered = rendered.replace(new, old, 1)
+    return rendered
+
+
+@pytest.mark.parametrize("provider", _NON_OPENCODE_PROVIDERS)
+def test_stage1b_routing_pairs_present_in_current_render(provider: str, tmp_path: Path):
+    """Each stage 1b new block must be in the real render, or the pair is stale."""
+    rendered = _render_orchestrator(provider, tmp_path / "now", REPO_ROOT)
+    for new in (
+        _ROUTING_EFFORT_1B_NEW,
+        _ROUTING_INTRO_1B_NEW,
+        _ROUTING_MATCH_1B_NEW,
+        _ROUTING_POLICY_1B_NEW,
+    ):
+        assert new in rendered, f"stage 1b routing block not rendered for {provider}"
+
+
 def _normalize(rendered: str) -> str:
     """Apply the release-volatile normalizations used by the byte contract."""
     return _neutralize_barrier_body(
@@ -818,7 +913,7 @@ def _normalize(rendered: str) -> str:
                                                     _neutralize_delivery_contract_pointer(
                                                         _neutralize_version_metadata(
                                                             _neutralize_model_value(
-                                                                _neutralize_refusal_fallback_wave(rendered))))))))))))))))
+                                                                _neutralize_routing_text_1b(_neutralize_refusal_fallback_wave(rendered)))))))))))))))))
 
 #: #1418 (440a5cbe, ``frontmatter_strip_fields``): for Gemini the bookkeeping
 #: frontmatter keys moved into the ``<!-- agent-meta-provenance ... -->``
