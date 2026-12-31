@@ -5477,6 +5477,10 @@ function buildStageOverrides(base, edited, existing) {
     for (const [a, b] of [["loop", "loop_ref"], ["loop_ref", "loop"]]) {
       if (entry[a] != null && entry[b] === null) delete entry[b];
     }
+    // A source the stage no longer has must not be inherited again.
+    for (const [a, b] of [["loop", "loop_ref"], ["loop_ref", "loop"]]) {
+      if (from[a] != null && stage[a] == null && entry[b] == null) entry[a] = null;
+    }
     // Both sources in the stage: write both, so the server rejects it (IC-16).
     if (stage.loop != null && stage.loop_ref != null && (entry.loop != null || entry.loop_ref != null)) {
       entry.loop = jsonCopy(stage.loop);
@@ -5530,7 +5534,8 @@ function buildPipelineSection(framework, project, loaded, edited) {
   for (const [name, pipeline] of Object.entries(edited)) {
     if (deepEqual(loaded[name], pipeline)) continue;
     const next = jsonCopy(pipeline);
-    if (hasKey(custom, name) || (!hasKey(framework, name) && !hasKey(overrides, name))) custom[name] = next;
+    // A non-mapping entry is ignored by sync, so it does not count as one.
+    if (isMapping(custom[name]) || (!hasKey(framework, name) && !isMapping(overrides[name]))) custom[name] = next;
     else if (!hasKey(framework, name)) overrides[name] = next;
     else {
       const override = buildPipelineOverride(framework[name], next, isMapping(overrides[name]) ? overrides[name] : {});
@@ -5693,8 +5698,8 @@ async function viewPipelines() {
     }
     return buildPipelineSection(framework, project, loaded, edited);
   };
-  const originOf = (name, current) => (hasKey(current["custom-pipelines"] || {}, name) ? "custom"
-    : hasKey(current.overrides || {}, name) ? "override" : "framework");
+  const originOf = (name, current) => (isMapping((current["custom-pipelines"] || {})[name]) ? "custom"
+    : isMapping((current.overrides || {})[name]) ? "override" : "framework");
   const isListForm = (name, current) => originOf(name, current) === "override" && hasKey(framework, name)
     && Array.isArray(current.overrides[name] && current.overrides[name].stages);
   const LIST_FORM_WARNING = "Stages are saved as a full list: later framework changes to this pipeline no longer arrive.";
@@ -5705,7 +5710,8 @@ async function viewPipelines() {
   };
   const markDirty = () => router.setDirty(true);
   const saveDone = (message) => {
-    router.setDirty(false);
+    // Edits made while the save was in flight are not on disk yet.
+    router.setDirty(drafts.size > 0 || !deepEqual(loaded, pipelines));
     toast(message, "success");
     status.textContent = `${Object.keys(pipelines).length} pipelines (saved).`;
     status.style.color = "var(--accent-green)";
@@ -5786,7 +5792,9 @@ async function viewPipelines() {
         on_error: "escalate_to_orchestrator",
       };
       if (target === "project") {
-        project["custom-pipelines"] = { ...project["custom-pipelines"], [name]: jsonCopy(pipelines[name]) };
+        const stored = project["custom-pipelines"];
+        project["custom-pipelines"] = { ...(isMapping(stored) ? stored : {}), [name]: jsonCopy(pipelines[name]) };
+        delete loaded[name];  // the new pipeline is saved even if it ends up equal to the old one
       }
       drafts.delete(name);
       render();
@@ -5909,7 +5917,7 @@ async function viewPipelines() {
 
     // Framework pipelines are reset in a project, never deleted.
     const inherited = target === "project" && hasKey(framework, name)
-      && !hasKey(project["custom-pipelines"] || {}, name);
+      && !isMapping((project["custom-pipelines"] || {})[name]);
     const actionBtn = inherited
       ? el("button", { class: "btn", "aria-label": `Reset pipeline ${name}`,
         onclick: () => resetPipeline(name) }, ["Reset"])
@@ -6156,7 +6164,9 @@ async function viewPipelines() {
     const source = stage.loop_ref ? (loop && Object.keys(loop).length ? "both" : "ref")
       : (loop ? "inline" : "");
     const locked = TASK_REVIEW_STAGE_IDS.includes(stage.id);
-    const options = [["inline", "inline loop", locked], ["ref", "reflection pair (loop_ref)"]];
+    // Without pairs, choosing "ref" would only drop the inline loop.
+    const options = [["inline", "inline loop", locked],
+      ["ref", "reflection pair (loop_ref)", !pairs.length && !stage.loop_ref]];
     if (source === "") options.unshift(["", "— choose —"]);
     if (source === "both") options.unshift(["both", "both set (invalid)"]);
     field("loop-source", "Loop source", choiceSelect(options, source, (v) => {

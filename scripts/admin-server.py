@@ -4549,7 +4549,8 @@ def _effective_pairs(framework: dict, project_doc: dict) -> list[dict]:
 
     pair_overrides = _as_dict(_as_dict(project_doc.get("reflection-pairs")).get("overrides"))
     return apply_project_overrides(
-        _pair_list(framework),
+        # The merge looks ids up in a dict, so a list or mapping id would raise.
+        [pair for pair in _pair_list(framework) if isinstance(pair.get("id"), str)],
         {pair_id: entry for pair_id, entry in pair_overrides.items() if isinstance(entry, dict)})
 
 

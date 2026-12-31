@@ -1069,3 +1069,106 @@ def test_pipelines_page_has_no_help_button():                                   
     out.buttons = all(view, n => n.tag === "button").map(n => n.textContent);
     """, {"p": _FRAMEWORK}, target=None)
     assert "?" not in out["buttons"]
+
+
+# --------------------------------------------------------------------------- #
+# Review findings M1-M3, m1-m4 (second review of the pipeline editor)         #
+# --------------------------------------------------------------------------- #
+
+def test_replacement_equal_to_the_framework_is_saved_as_shown():               # M1
+    out = _run_editor(f"""
+    promptAnswer = "p";
+    await fire(button(view, "Add pipeline"), "click");
+    await type($("pl-0-json"), {json.dumps(json.dumps(_FRAMEWORK))});
+    await save(); out.sent = puts.at(-1).body.data;
+    """, {"p": _FRAMEWORK}, target=None)
+    assert out["sent"]["custom-pipelines"]["p"] == _FRAMEWORK
+
+
+@pytest.mark.parametrize(("stage", "removed", "revived", "override"), [
+    (2, "loop", "loop_ref", {"loop": {"generator": "developer", "critic": "validator",
+                                      "max_iterations": 2}}),
+    (1, "loop_ref", "loop", {"loop_ref": "pair-a"}),
+], ids=["override-loop", "override-loop-ref"])
+def test_removing_the_override_loop_source_does_not_revive_the_other(      # M2
+        stage, removed, revived, override):
+    stage_id = _FRAMEWORK["stages"][stage]["id"]
+    existing = {"stages": {stage_id: override}}
+    edited = _effective(existing)
+    del edited["stages"][stage][removed]
+    result = _build(edited, existing)
+    assert result == {"stages": {stage_id: {revived: None}}}
+    assert _effective(result) == edited
+
+
+@pytest.mark.parametrize("target", [None, "framework"], ids=["project", "framework"])
+@pytest.mark.parametrize("phase", ["dry-run", "put"])
+def test_edit_made_while_saving_stays_dirty(phase: str, target):                # M3
+    out = _run_editor(f"""
+    const normal = answer;
+    let release;
+    answer = (url) => url.includes("dry_run=1") === {json.dumps(phase == "dry-run")}
+      ? new Promise(r => {{ release = () => r(normal(url)); }}) : normal(url);
+    await type($("pl-0-desc"), "new");
+    if ({json.dumps(phase == "dry-run")}) {{
+      const opening = openSave();
+      await type($("pl-0-desc"), "newer");
+      release(); await opening; await tick();
+      await press("Save");
+    }} else {{
+      await openSave();
+      const saving = press("Save");
+      await type($("pl-0-desc"), "newer");
+      release(); await saving; await tick();
+    }}
+    out.puts = puts.length; out.dirty = router.dirty;
+    """, {"p": _FRAMEWORK}, target=target)
+    assert out == {"puts": 2, "dirty": True}
+
+
+def test_get_survives_framework_pair_with_unhashable_id(api: Api):              # m1
+    doc = _framework_doc(api)
+    good = [pair["id"] for pair in doc["reflection_pairs"]]
+    doc["reflection_pairs"] += [{"id": ["a"]}, {"id": {"b": 1}}]
+    api.framework.write_text(yaml.safe_dump(doc, sort_keys=False), encoding="utf-8")
+    status, reply = api("GET", "/api/pipelines")
+    assert status == 200
+    assert [pair["id"] for pair in reply["effective_pairs"]] == good
+
+
+@pytest.mark.parametrize("part", ["custom-pipelines", "overrides"])
+def test_null_entry_is_shown_and_saved_as_framework(part: str):                 # m2
+    out = _run_editor("""
+    out.origin = $("pl-0-origin").textContent;
+    out.reset = !!byLabel(view, "Reset pipeline p");
+    await type($("pl-0-desc"), "new");
+    await save(); out.sent = puts.at(-1).body.data;
+    """, {"p": _FRAMEWORK}, setup=f"""
+    server.project = {json.dumps({part: {"p": None}})};
+    server.effective = {{ p: {json.dumps(_FRAMEWORK)} }};
+    """, target=None)
+    assert (out["origin"], out["reset"]) == ("framework", True)
+    assert out["sent"]["overrides"]["p"] == {"description": "new"}
+    assert apply_overrides({"p": _FRAMEWORK}, out["sent"])["p"]["description"] == "new"
+
+
+@pytest.mark.parametrize("stored", ["ab", ["a"]], ids=["text", "list"])
+def test_adding_a_pipeline_does_not_spread_a_malformed_custom_section(stored):  # m3
+    out = _run_editor("""
+    promptAnswer = "mine";
+    await fire(button(view, "Add pipeline"), "click");
+    await save(); out.sent = puts.at(-1).body.data;
+    """, {"p": _FRAMEWORK}, setup=f"""
+    server.project = {{ "custom-pipelines": {json.dumps(stored)} }};
+    server.effective = {{ p: {json.dumps(_FRAMEWORK)} }};
+    """, target=None)
+    assert list(out["sent"]["custom-pipelines"]) == ["mine"]
+
+
+def test_reflection_pair_option_is_disabled_without_pairs():                    # m4
+    out = _run_editor("""
+    const off = (id) => "disabled" in $(id).children.find(o => o.attrs.value === "ref").attrs;
+    out.inline = off("pl-0-1-loop-source");
+    out.ref = off("pl-0-2-loop-source");
+    """, {"p": _FRAMEWORK}, setup="server.effectivePairs = [];", target=None)
+    assert out == {"inline": True, "ref": False}
