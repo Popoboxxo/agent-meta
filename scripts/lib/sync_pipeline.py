@@ -2043,8 +2043,10 @@ def _sync_stage_per_provider(
                 render_routing_detail,
                 resolve_routing_detail_path,
             )
+            from .routing_manifest import ROUTING_MODEL_KEY
             routing_rules = variables.get("_ROUTING_MODEL_RULES") or []
-            detail_doc = render_routing_detail(routing_rules, root=agent_meta_root)
+            detail_doc = render_routing_detail(
+                routing_rules, root=agent_meta_root, model=variables.get(ROUTING_MODEL_KEY))
             detail_rel = resolve_routing_detail_path(pc, provider)
             detail_path = project_root / detail_rel
             if args.dry_run:

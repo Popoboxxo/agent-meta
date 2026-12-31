@@ -289,12 +289,19 @@ def test_colliding_project_role_is_not_active_and_not_project_sourced(tmp_path: 
 # Routing chain from the merged definition — IC-6, S2-T4
 # ---------------------------------------------------------------------------
 
-def _merged_defs(project: Path) -> dict:
+def _model(roles: dict):
+    from lib.routing_manifest import RoutingModel
+
+    return RoutingModel(
+        roles=roles, targets=(), sources={}, violations=(), warnings=(), notes=())
+
+
+def _merged_model(project: Path):
     from lib.project_roles import load_project_roles
 
-    return merge_project_role_defaults(
+    return _model(merge_project_role_defaults(
         load_roles_config(_ROOT)["roles"], load_project_roles(project)
-    )
+    ))
 
 
 def test_routing_rules_include_project_role_with_keywords(tmp_path: Path):
@@ -305,7 +312,7 @@ def test_routing_rules_include_project_role_with_keywords(tmp_path: Path):
     active_set = compute_active_set(config, _ROOT, project)
 
     routing = get_routing_rules(
-        _ROOT, config, {}, role_defs=_merged_defs(project), active_set=active_set
+        _ROOT, config, {}, model=_merged_model(project), active_set=active_set
     )
 
     assert "auditor" in routing["target_agents"]
@@ -324,7 +331,7 @@ def test_project_role_without_patterns_is_name_index_only(tmp_path: Path):
     active_set = compute_active_set(config, _ROOT, project)
 
     routing = get_routing_rules(
-        _ROOT, config, {}, role_defs=_merged_defs(project), active_set=active_set
+        _ROOT, config, {}, model=_merged_model(project), active_set=active_set
     )
 
     assert "auditor" in routing["target_agents"]
@@ -366,7 +373,7 @@ def test_merged_definition_keeps_input_contract_of_project_producer():
     )
 
     routing = get_routing_rules(
-        _ROOT, _EMPTY_CONFIG, {}, role_defs=role_defs, active_set=active_set
+        _ROOT, _EMPTY_CONFIG, {}, model=_model(role_defs), active_set=active_set
     )
 
     rule = next(r for r in routing["rules"] if r["agent"] == "reviewer")

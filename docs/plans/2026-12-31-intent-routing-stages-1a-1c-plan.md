@@ -172,7 +172,7 @@ Regeln:
 | `intents` | Namen aus dem Vokabular |
 | `size_class` | `S`, `M`, `L`, `XL` |
 
-- Oberste Ebene: `schema` (nur 1), `format`, `detail-file`, `direct-dispatch-enabled` und die übrigen heute im Schema stehenden, wirksamen Schlüssel; Altschlüssel `pipelines` und `table-in-orchestrator` nur mit WARNING.
+- Oberste Ebene: `schema` (nur 1), `format`, `detail-file` und `roles`; `direct-dispatch-enabled` gehört zu `orchestrator` und ist hier ein nicht erlaubter Schlüssel; Altschlüssel `pipelines` und `table-in-orchestrator` nur mit WARNING.
 - Sofortiger Fehler: unbekannter oder nicht erlaubter Schlüssel, unbekannte Rolle (mit `difflib`-Vorschlag), ungültiges `format`, höhere `schema`, anderer Schlüssel als `format` unter `provider-overrides.<P>.routing-overrides`, verbotene Zeichen in Pipeline-Signalen.
 - Verboten sind die Unicode-Kategorien Cc, Cf, Zl, Zp und die Zeichen `|`, `` ` ``, `<`, `>`, `{`, `}`; in Triggern, Beispielen und Signalen auch `;`. Ebenso leerer Text und Leerzeichen am Rand.
 - `name_only` entfernt Trigger und Beispiele im Ergebnis. Eine Keyword-Rolle ohne Trigger und ohne Beispiel ist ein Fehler.
@@ -230,7 +230,7 @@ def test_repeating_own_framework_trigger_of_protected_role_is_silent(): ...
 - Consumes: `RoutingModel`, `resolve_routing_model`.
 - Produces: `get_routing_rules(..., model: RoutingModel | None = None)` ersetzt den Parameter `role_defs`. `build_direct_dispatch_section`, `render_routing_detail`, `build_routing_tool_definition` und `build_routing_tool_definitions_for_providers` bekommen ebenfalls `model=None`. Ohne Modell verhalten sie sich wie heute (Bestandstests).
 
-- [ ] **Step 1: Scheiternde Tests schreiben**
+- [x] **Step 1: Scheiternde Tests schreiben**
 
 ```python
 def test_priority_override_renders_prio_flag_last():
@@ -246,14 +246,14 @@ def test_sync_without_overrides_prints_no_override_line(): ...
 def test_get_active_agents_data_ignores_overrides(): ...                    # AC-9
 ```
 
-- [ ] **Step 2:** `python3 -m pytest tests/test_routing_lines_compact.py tests/test_routing_compact_default.py tests/test_active_role_call_sites.py` → neue Tests FAIL.
-- [ ] **Step 3:** In `build_variables` das Modell einmal bauen, **vor** `_build_orch_variables`, sobald `active_set` feststeht. Bei `violations` einen `SyncError` mit allen Meldungen werfen. `warnings` als `log.warning`, `notes` als `log.note` ausgeben, dazu eine INFO-Zeile mit den wirksamen Overrides.
-- [ ] **Step 4:** Modell durchreichen. Der breite `except` in `_render_compact_routing` entfällt. `off` bekommt einen eigenen Zweig mit leerem Text. Das Flag `prio:<N>` steht als letztes und nur bei gesetzter Priorität.
-- [ ] **Step 5:** `_guard_routing_keyword` durch die gemeinsame Zeichenprüfung aus `routing_manifest.py` ersetzen. `render_routing_lines` ruft sie weiter auf, damit ein direkter Aufruf ohne Modell bei `;` und `|` wie heute mit Rolle und Text abbricht (`test_routing_lines_compact.py:145-155`).
-- [ ] **Step 6:** Die drei `role_defs`-Aufrufe in `tests/test_project_role_active_set.py:300-373` auf `model` umstellen.
-- [ ] **Step 7:** In `_handle_validate` prüfen, ob der `SyncError` aus `build_variables` als Fehler mit Exit 1 ankommt; sonst als `Finding(Severity.ERROR, …)` aufnehmen. Keine zweite Prüflogik.
-- [ ] **Step 8:** `python3 -m pytest tests/test_routing_lines_compact.py tests/test_routing_compact_default.py tests/test_project_role_active_set.py tests/test_active_role_call_sites.py tests/test_routing_tool_definitions.py tests/test_routing_priority.py tests/test_direct_dispatch_generated.py tests/test_model_range_render.py tests/test_active_set_consumers_identity.py tests/test_developer_tiers_gate.py` → PASS.
-- [ ] **Step 9:** `python3 scripts/sync.py --check` → Ergebnis wie in Task 1 (kein Diff durch 1a).
+- [x] **Step 2:** `python3 -m pytest tests/test_routing_lines_compact.py tests/test_routing_compact_default.py tests/test_active_role_call_sites.py` → neue Tests FAIL.
+- [x] **Step 3:** In `build_variables` das Modell einmal bauen, **vor** `_build_orch_variables`, sobald `active_set` feststeht. Bei `violations` einen `SyncError` mit allen Meldungen werfen. `warnings` als `log.warning`, `notes` als `log.note` ausgeben, dazu eine INFO-Zeile mit den wirksamen Overrides.
+- [x] **Step 4:** Modell durchreichen. Der breite `except` in `_render_compact_routing` entfällt. `off` bekommt einen eigenen Zweig mit leerem Text. Das Flag `prio:<N>` steht als letztes und nur bei gesetzter Priorität.
+- [x] **Step 5:** `_guard_routing_keyword` durch die gemeinsame Zeichenprüfung aus `routing_manifest.py` ersetzen. `render_routing_lines` ruft sie weiter auf, damit ein direkter Aufruf ohne Modell bei `;` und `|` wie heute mit Rolle und Text abbricht (`test_routing_lines_compact.py:145-155`).
+- [x] **Step 6:** Die drei `role_defs`-Aufrufe in `tests/test_project_role_active_set.py:300-373` auf `model` umstellen.
+- [x] **Step 7:** In `_handle_validate` prüfen, ob der `SyncError` aus `build_variables` als Fehler mit Exit 1 ankommt; sonst als `Finding(Severity.ERROR, …)` aufnehmen. Keine zweite Prüflogik.
+- [x] **Step 8:** `python3 -m pytest tests/test_routing_lines_compact.py tests/test_routing_compact_default.py tests/test_project_role_active_set.py tests/test_active_role_call_sites.py tests/test_routing_tool_definitions.py tests/test_routing_priority.py tests/test_direct_dispatch_generated.py tests/test_model_range_render.py tests/test_active_set_consumers_identity.py tests/test_developer_tiers_gate.py` → PASS.
+- [x] **Step 9:** `python3 scripts/sync.py --check` → Ergebnis wie in Task 1 (kein Diff durch 1a).
 - [ ] **Step 10:** Commit-Vorschlag: `feat(routing): resolve routing overrides once per sync`
 
 ### Task 4: Schema angleichen und Altschlüssel ankündigen

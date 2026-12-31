@@ -448,7 +448,7 @@ def test_model_roles_feed_the_existing_rule_builder():
     active = compute_active_set(config, _ROOT, _ROOT / ".tmp" / "no-project", warn_sink=[])
     model = rm.resolve_routing_model(_ROOT, _ROOT, config, active)
     today = get_routing_rules(_ROOT, config, {}, active_set=active)
-    assert get_routing_rules(_ROOT, config, {}, active_set=active, role_defs=model.roles) == today
+    assert get_routing_rules(_ROOT, config, {}, active_set=active, model=model) == today
     assert list(model.targets) == today["target_agents"]
 
 

@@ -13,15 +13,19 @@ Single-source helpers for the compact-by-default routing model:
   and its single provider-agnostic pointer line (E6/AC-R4).
 
 All functions are stdlib-only, Python 3.9 compatible and free of provider
-literals. The data comes from ``config/role-defaults.yaml`` via the shared
-``roles`` loader — no second source of truth.
+literals. The data comes from the per-sync ``RoutingModel``, without one from
+``config/role-defaults.yaml`` via the shared ``roles`` loader.
 """
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from .io import SyncError
 from .roles import load_roles_config
+
+if TYPE_CHECKING:
+    from .routing_manifest import RoutingModel
 
 _VALID_FORMATS = frozenset({"auto", "compact", "json", "off"})
 _ROUTING_DETAILS_BASENAME = "routing-details.md"
@@ -125,14 +129,17 @@ _DD_FOOTER = (
 )
 
 
-def build_direct_dispatch_section(root: Path, active_roles: set[str]) -> str:
+def build_direct_dispatch_section(
+    root: Path, active_roles: set[str], *, model: RoutingModel | None = None
+) -> str:
     """Build the direct-dispatch table from ``routing.direct_dispatch`` roles.
 
     Only active roles with ``direct_dispatch: true`` produce a row; the
     framework metadata carries operation text, target and condition. Sorting
     by the optional ``direct_dispatch_order`` keeps the golden byte-stable.
+    ``model`` supplies the roles with the project overrides merged in.
     """
-    roles = load_roles_config(root).get("roles", {})
+    roles = load_roles_config(root).get("roles", {}) if model is None else model.roles
     roles = roles if isinstance(roles, dict) else {}
     rows = []
     for name, info in roles.items():
@@ -163,19 +170,21 @@ def build_direct_dispatch_section(root: Path, active_roles: set[str]) -> str:
 # Lazy routing detail file (E6 / AC-R4)
 # ---------------------------------------------------------------------------
 
-def render_routing_detail(rules: list[dict], *, root: Path | None = None) -> str:
+def render_routing_detail(
+    rules: list[dict], *, root: Path | None = None, model: RoutingModel | None = None
+) -> str:
     """Render the full per-role routing data into the on-demand detail doc.
 
     Compact lines carry only the leading example + intent/size/priority flags;
     this document is the single lazy companion holding every deferred field
     (all examples, keywords, contracts, priority, intents, size class).
 
-    With ``root`` given, intents/size_class are enriched from the framework
-    defaults (``routing.*``) so the detail file stays the single full-field
-    artifact even though the compact inline block omits them.
+    With ``model`` (effective values) or ``root`` (framework defaults) given,
+    intents/size_class are enriched from ``routing.*`` so the detail file stays
+    the single full-field artifact even though the compact inline block omits them.
     """
-    if root is not None:
-        roles = load_roles_config(root).get("roles", {})
+    if model is not None or root is not None:
+        roles = load_roles_config(root).get("roles", {}) if model is None else model.roles
         roles = roles if isinstance(roles, dict) else {}
         enriched = []
         for rule in rules:

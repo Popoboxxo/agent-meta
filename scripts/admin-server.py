@@ -3331,6 +3331,7 @@ class RoutingService:
         from lib.delegation_syntax import DelegationSyntaxEngine
         from lib.intent_routing import resolve_routing_format
         from lib.providers import load_providers_config, resolve_providers
+        from lib.routing_manifest import ROUTING_MODEL_KEY
 
         if not provider:
             raise ValueError("routing preview requires a 'provider' query parameter")
@@ -3352,7 +3353,7 @@ class RoutingService:
         else:
             rendered = build_routing_tool_definitions_for_providers(
                 root, project, variables, [provider], active_set=active,
-                warn_sink=warn)
+                warn_sink=warn, model=variables[ROUTING_MODEL_KEY])
             block = rendered.get(provider, "")
         stats = count_text_stats(block.encode("utf-8"))
 

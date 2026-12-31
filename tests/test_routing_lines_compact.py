@@ -5,8 +5,8 @@ the ``compact`` branch of
 ``agents.build_routing_tool_definitions_for_providers``:
 
 - line form ``<agent>|<flags>|<kw1>;<kw2>|<example>[/<example>]``,
-- flags ``req``/``rec``/``orch-only``/``name-only`` only when non-default, in
-  that fixed order; empty flags render as ``||``,
+- flags ``req``/``rec``/``orch-only``/``name-only``/``prio:<N>`` only when
+  non-default, in that fixed order; empty flags render as ``||``,
 - every keyword is kept (canonical/language-neutral),
 - examples are language-selected upstream by ``get_routing_rules`` (via
   ``_select_examples``); the keyword set is identical across languages
@@ -40,6 +40,8 @@ from scripts.lib.agents import (
     render_routing_tool_definition,
     select_routing_examples,
 )
+from scripts.lib.active_set import compute_active_set
+from scripts.lib.config import build_variables
 from scripts.lib.delegation_table import get_routing_rules
 from scripts.lib.io import SyncError
 
@@ -310,3 +312,79 @@ def test_compact_lines_include_name_only_summary(tmp_path):
     assert "kw-role|req|Keyword-A|Beispiel A" in body
     # Gemini has roster_in_harness=false → reduced one-line name_index (E2).
     assert "name-only: named-role (Nur per Name erreichbar.)" in body
+
+
+# ---------------------------------------------------------------------------
+# routing-overrides reach every rendered surface through the RoutingModel
+# ---------------------------------------------------------------------------
+
+def _build(overrides: dict | None = None, **config) -> dict:
+    config = {"ai-providers": ["Claude", "Gemini"], **config}
+    if overrides is not None:
+        config["routing-overrides"] = overrides
+    active = compute_active_set(config, _AGENT_META_ROOT, _AGENT_META_ROOT, warn_sink=[])
+    return build_variables(config, _AGENT_META_ROOT, _AGENT_META_ROOT, active_set=active)[0]
+
+
+def _blocks(overrides: dict | None = None) -> dict:
+    return _build(overrides)["_INTENT_ROUTING_TOOL_DEFS"]
+
+
+def _role_line(block: str, role: str) -> str:
+    return next(line for line in block.splitlines() if line.startswith(f"{role}|"))
+
+
+def test_priority_override_renders_prio_flag_last():
+    for block in _blocks({"roles": {"developer": {
+            "priority": 70, "orchestrator_only": True}}}).values():  # AC-2: every provider
+        assert _role_line(block, "developer").split("|")[1] == "req,orch-only,prio:70"
+
+
+def test_no_prio_flag_without_priority():
+    for block in _blocks({"roles": {"developer": {"orchestrator_only": True}}}).values():
+        assert "prio:" not in block
+
+
+def test_format_off_renders_empty_block():
+    assert _blocks({"format": "off"}) == {"Claude": "", "Gemini": ""}
+
+
+def test_overrides_reach_triggers_examples_and_name_only():
+    block = _blocks({"roles": {
+        "tester": {"triggers": ["Regressionslauf"], "examples": ["Starte den Regressionslauf."]},
+        "documenter": {"addressability": "name_only", "name_only_reason": "nur auf Zuruf"},
+    }})["Gemini"]
+    assert _role_line(block, "tester").split("|")[2:] == [
+        "Regressionslauf", "Starte den Regressionslauf."]
+    assert not any(line.startswith("documenter|") for line in block.splitlines())
+    assert "documenter (nur auf Zuruf)" in block
+
+
+def test_direct_dispatch_override_removes_the_row():
+    assert "| `git` |" in _build()["DIRECT_DISPATCH_SECTION"]
+    overridden = _build({"roles": {"git": {"direct_dispatch": False}}})
+    assert "| `git` |" not in overridden["DIRECT_DISPATCH_SECTION"]
+
+
+@pytest.mark.parametrize("value,expected", [(True, "true"), (False, "false"), (0, "true")])
+def test_detail_file_switch_uses_the_validated_value(value, expected):
+    """A wrong type is ignored during the grace period, so the default applies."""
+    assert _build({"detail-file": value})["ROUTING_DETAILS_ENABLED"] == expected
+
+
+@pytest.mark.parametrize("text", ["a{b}", "a`b", "a<b", "a\u200bb", " a"])
+def test_render_routing_lines_uses_the_shared_text_rules(text):
+    rule = {"agent": "dev-role", "keywords": [text], "examples": []}
+    with pytest.raises(SyncError, match="role 'dev-role' keyword: "):
+        render_routing_lines([rule], [], [])
+
+
+def test_model_is_resolved_once_per_build(monkeypatch):
+    from scripts.lib import config as config_module
+
+    calls = []
+    resolve = config_module.resolve_routing_model
+    monkeypatch.setattr(config_module, "resolve_routing_model",
+                        lambda *args: calls.append(1) or resolve(*args))
+    _build({"roles": {"tester": {"priority": 70}}})
+    assert len(calls) == 1

@@ -44,6 +44,8 @@ from .skills import load_external_skills_config
 
 INTENTS_FILE = "config/routing/intents.yaml"
 SCHEMA_VERSION = 1
+# Hidden build variable that carries the per-sync model to the render stages.
+ROUTING_MODEL_KEY = "_ROUTING_MODEL"
 
 _INVALID = "routing.invalid-entry"
 _NOT_ALLOWED = "routing.field-not-allowed"
@@ -87,6 +89,7 @@ class RoutingModel:
     violations: tuple[str, ...]
     warnings: tuple[str, ...]
     notes: tuple[str, ...]
+    detail_file: bool = True     # routing-overrides.detail-file, default when invalid
 
 
 # ---------------------------------------------------------------------------
@@ -272,6 +275,7 @@ class _Resolver:
         self.warnings: set[str] = set()
         self.notes: set[str] = set()
         self.sources: dict[str, str] = {}
+        self.detail_file = True
         if not isinstance(config, Mapping):
             self._violation(_INVALID, "config", f"expected a mapping, got {_shown(config)}")
         self.framework, self.protected = self._load_framework()
@@ -382,7 +386,9 @@ class _Resolver:
             elif key == "format":
                 self._check_format(path, value)
             elif key == "detail-file":
-                if not isinstance(value, bool):
+                if isinstance(value, bool):
+                    self.detail_file = value
+                else:
                     self._warning(_INVALID, path,
                                   f"expected true or false, got {_shown(value)}{_GRACE_HINT}")
             elif key == "table-in-orchestrator":
@@ -540,6 +546,7 @@ def resolve_routing_model(
         violations=tuple(sorted(resolver.violations)),
         warnings=tuple(sorted(resolver.warnings)),
         notes=tuple(sorted(resolver.notes)),
+        detail_file=resolver.detail_file,
     )
 
 
