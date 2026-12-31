@@ -537,7 +537,7 @@ EXPECTED_STATUS_TABLE_DIGEST = (
 )
 EXPECTED_ORCHESTRATOR_DIGESTS = {
     "agents/1-generic/orchestrator.md": (
-        "c61186e695abc332fb2af5029de10f1b9d9c5713f275b7487fc72310321a2171"
+        "e0661c9e5c9e00580564f32ae58051b3d68ac1e50c46eb109d9c2d4c1763dd1d"
     ),
     "agents/1-generic/_wf-orchestrator-reference.md": (
         "94beb3cc9e161411f6272217568df4ce4894074eb67fd1fa7c3a3d4074377358"
