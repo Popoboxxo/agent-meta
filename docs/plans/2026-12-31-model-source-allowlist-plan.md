@@ -6,7 +6,8 @@ pipeline_stages:
 ---
 # Model Source Allowlist Implementation Plan
 
-> Status: IN PROGRESS (2026-12-31)
+> Status: complete (2026-12-31)
+> Abschluss: P1 PR #1840 (a937b8a5), P2 PR #1842 (a0ae838f), P3 this PR
 > Datum: 2026-12-31
 > Issue: #1776
 > Klasse: L (Bounded, 9–20 Dateien; Review-Loop)
@@ -225,11 +226,12 @@ Maximale Batch-Größe 3 ≤ `max-parallel-agents: 4` (Projekt-Config). Disjunkt
 **PR:** PR-3
 **Review-Findings:** —
 **Verification:** `pytest tests/test_model_source_allowlist_admin_ui.py tests/test_model_source_allowlist_admin_guard.py → rot vor Implementierung, danach grün`; `pytest tests/test_local_model_routing_admin_ui.py tests/test_local_model_routing_admin_guard.py → pass`
-- [ ] Step 1: Roten Test schreiben (UI-Felder vorhanden, Save-Roundtrip, Unset/Inherit, HTTP 400 bei `[]`/unbekanntem Token/falschem Flag-Typ, `project.yaml` unverändert)
-- [ ] Step 2: Admin-UI-Felder implementieren (Guard erwartet keine Codeänderung — Tests belegen es)
-- [ ] Step 3: Tests grün; bestehende Admin-Tests grün
-- [ ] Step 4: Live-Verifikation per Testlauf
-- [ ] Step 5: Commit `feat: add model source allowlist admin editor`
+- verified: `pytest tests/test_model_source_allowlist_admin_ui.py tests/test_model_source_allowlist_admin_guard.py` → 8 passed; `pytest tests/test_local_model_routing_admin_ui.py tests/test_local_model_routing_admin_guard.py tests/test_admin_orchestrator_model_routing.py` → 17 passed; `python3 scripts/sync.py --validate` → rc 0
+- [x] Step 1: Roten Test schreiben (UI-Felder vorhanden, Save-Roundtrip, Unset/Inherit, HTTP 400 bei `[]`/unbekanntem Token/falschem Flag-Typ, `project.yaml` unverändert)
+- [x] Step 2: Admin-UI-Felder implementieren (Guard erwartet keine Codeänderung — Tests belegen es)
+- [x] Step 3: Tests grün; bestehende Admin-Tests grün
+- [x] Step 4: Live-Verifikation per Testlauf
+- [x] Step 5: Commit `feat: add model source allowlist admin editor`
 
 ### Task task-8: Beispiel-Config, Admin-Referenz, CHANGELOG
 
@@ -244,11 +246,12 @@ Maximale Batch-Größe 3 ≤ `max-parallel-agents: 4` (Projekt-Config). Disjunkt
 **PR:** PR-3
 **Review-Findings:** —
 **Verification:** `grep -c "allowed-sources" templates/configs/agent-meta.config.example.yaml docs/api/admin-ui-reference.md CHANGELOG.md → je Datei ≥ 1`; `grep -c "apply-to-orchestrator" templates/configs/agent-meta.config.example.yaml docs/api/admin-ui-reference.md → je Datei ≥ 1`; `python3 scripts/doc-index-check.py → rc 0`
-- [ ] Step 1: Doku-Assertion rot (Strings fehlen)
-- [ ] Step 2: Beispiel-Config, Admin-Referenz und CHANGELOG ergänzen
-- [ ] Step 3: Assertions grün
-- [ ] Step 4: `python3 scripts/doc-index-check.py` rc 0
-- [ ] Step 5: Commit `docs: document model source allowlist`
+- verified: `grep -c "allowed-sources"` → example 3, admin-ui-reference 2, CHANGELOG 1; `grep -c "apply-to-orchestrator"` → example 2, admin-ui-reference 1; `python3 scripts/doc-index-check.py` → rc 0; `python3 scripts/consistency-check.py` → rc 0
+- [x] Step 1: Doku-Assertion rot (Strings fehlen)
+- [x] Step 2: Beispiel-Config, Admin-Referenz und CHANGELOG ergänzen
+- [x] Step 3: Assertions grün
+- [x] Step 4: `python3 scripts/doc-index-check.py` rc 0
+- [x] Step 5: Commit `docs: document model source allowlist`
 
 ## Live-Verifikation
 
