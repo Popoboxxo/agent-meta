@@ -963,7 +963,10 @@ def test_all_prose_matches_golden(tmp_path):
 # Issue #1696 template audit P1 fixes: the five provider-expert goldens, the
 # in-corpus reason log and the README diff-manifest entry move the corpus;
 # reviewed pin advance.
-_GOLDEN_CORPUS_SHA256 = "ac565d0516bf21841988513fef83b8bf59f79606830c19c04f3b082b251de88e"
+# Intent routing stage 1b (orchestrator 8.27.0): the slimming/compact orchestrator
+# goldens and the README diff-manifest entry move the corpus; reviewed pin advance
+# ac565d05.. -> 4be330e4...
+_GOLDEN_CORPUS_SHA256 = "4be330e459987f2a00926b206d9f281705d34b43a3f3aed49cc00af8b33974c4"
 
 
 def _golden_corpus_paths():

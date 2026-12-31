@@ -429,7 +429,7 @@ def test_role_without_example_keeps_empty_field(): ...
 ```
 
 - [x] **Step 2:** `python3 -m pytest tests/test_orchestrator_name_dispatch.py tests/test_compact_matrix.py tests/test_routing_lines_compact.py tests/test_orchestrator_compact_sections.py` → genau die neuen Asserts FAIL.
-- [ ] **Step 3:** Nicht einzeln committen; die Dateien gehen mit Task 12 in einen Commit, damit kein roter Stand entsteht.
+- [x] **Step 3:** Nicht einzeln committen; die Dateien gehen mit Task 12 in einen Commit, damit kein roter Stand entsteht.
 
 ### Task 12: Orchestrator-Text und erstes Beispiel umsetzen
 
@@ -449,10 +449,10 @@ def test_role_without_example_keeps_empty_field(): ...
   4. Gleichstand: zwischen Entwickler-Stufen `effort-estimator`, falls aktiv; sonst genau eine Rückfrage nach §11.
 
   Danach unverändert: Eskalations-Gate für `orchestrator_only`, kein Treffer → §11. Die alte Regel aus Zeile 135 gilt nur noch in Fall 4. Rollennamen nur an vorhandenen, durch Flags geschützten Stellen.
-- [x] **Step 3:** Verweise in den Zeilen 170 und 499 formatunabhängig formulieren. Template-Version von `8.24.0` auf `8.25.0` heben.
+- [x] **Step 3:** Verweise in den Zeilen 170 und 499 formatunabhängig formulieren. Template-Version von `8.26.0` auf `8.27.0` heben.
 - [x] **Step 4:** In `render_routing_lines` das erste Beispiel direkt übernehmen und `select_routing_examples` löschen.
 - [x] **Step 5:** `python3 -m pytest tests/test_orchestrator_name_dispatch.py tests/test_compact_matrix.py tests/test_routing_lines_compact.py tests/test_orchestrator_compact_sections.py tests/test_no_role_routes_in_templates.py` → PASS, abgesehen von Golden-Vergleichen, die Task 13 erneuert.
-- [ ] **Step 6:** Commit-Vorschlag (mit Task 11): `feat(orchestrator): explain routing lines and unify match order`
+- [x] **Step 6:** Commit-Vorschlag (mit Task 11): `feat(orchestrator): explain routing lines and unify match order`
 
 ### Task 13: Goldens erneuern und E messen
 
@@ -460,11 +460,11 @@ def test_role_without_example_keeps_empty_field(): ...
 
 **Files:** Modify: `tests/fixtures/{compact-golden,slimming-golden,topology-golden,developer-tiers}/*orchestrator*`, AC-01-Baseline; generierte Dateien per Sync
 
-- [ ] **Step 1:** Größe jeder generierten Orchestrator-Datei vor und nach der Änderung notieren. **E** ist die kleinste Ersparnis über alle Dateien. Bei Zuwachs in einer Datei anhalten und Task 12 nachbessern lassen.
+- [x] **Step 1:** Größe jeder generierten Orchestrator-Datei vor und nach der Änderung notieren. **E** ist die kleinste Ersparnis über alle Dateien. Bei Zuwachs in einer Datei anhalten und Task 12 nachbessern lassen.
 - [ ] **Step 2:** `python3 scripts/sync.py` ausführen, dann `python3 scripts/rebaseline.py --dry-run` und das Ergebnis lesen.
-- [ ] **Step 3:** `python3 scripts/rebaseline.py --reason "routing text and first example (stage 1b)"` ausführen. Meldet es unerwartete Pfade oder Schlüssel, diese erst erklären und dann einzeln per `--expect <pfad-glob>` oder `--expect-key <schlüssel-glob>` erlauben. Den historischen Stand `baseline-aaed14c2-orchestrator.md` nicht neu erzeugen.
-- [ ] **Step 4:** Im Diff der Goldens prüfen: Nur Routing-Text, Reihenfolge, Beispiele und Version haben sich geändert.
-- [ ] **Step 5:** `python3 -m pytest tests/test_context_budgets.py tests/test_compact_matrix.py tests/test_orchestrator_compact_sections.py` und die übrigen Tests, die die geänderten Goldens lesen → PASS, ohne neuen Pin.
+- [x] **Step 3:** `python3 scripts/rebaseline.py --reason "routing text and first example (stage 1b)"` ausführen. Meldet es unerwartete Pfade oder Schlüssel, diese erst erklären und dann einzeln per `--expect <pfad-glob>` oder `--expect-key <schlüssel-glob>` erlauben. Den historischen Stand `baseline-aaed14c2-orchestrator.md` nicht neu erzeugen.
+- [x] **Step 4:** Im Diff der Goldens prüfen: Nur Routing-Text, Reihenfolge, Beispiele und Version haben sich geändert.
+- [x] **Step 5:** `python3 -m pytest tests/test_context_budgets.py tests/test_compact_matrix.py tests/test_orchestrator_compact_sections.py` und die übrigen Tests, die die geänderten Goldens lesen → PASS, ohne neuen Pin.
 - [ ] **Step 6:** Commit-Vorschlag: `chore: rebaseline orchestrator goldens for routing text`
 
 ### Task 14: CHANGELOG für 1b

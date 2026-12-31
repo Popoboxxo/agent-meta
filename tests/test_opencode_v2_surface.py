@@ -6064,10 +6064,13 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # length-recommendation note in templates/configs/CLAUDE.project-template.md +
 # Claude/.meta-config/context-hashes.json; second re-pin shortens the note to
 # stay under the session-budget ratchet).
+# Intent routing stage 1b (routing text and first examples, 2026-12-31): slimming-golden
+# re-pinned 1b0cd2a5.. -> 5e3c2f39.., compact-golden re-pinned 89688215.. -> c02007e5..
+# (digests measured by the fixture-tree pin tests; Log: tests/fixtures/slimming-golden/README.md).
 _FIXTURE_TREES = {
-    "ac01-baseline": "b0f68580c3008e8b0dd8d511775e0f078ebc564b4558be7bc2fbb35f6de98339",
-    "slimming-golden": "1b0cd2a546b54b4d869b9ba5bca98f219ab7ea330a5aeb6925258a96a2383d9a",
-    "compact-golden": "896882150544fa337c6b339c63f678ae40555c5b0fb84000c70fa997a5fe4994",
+    "ac01-baseline": "c5ce9d82fd2a317ad2c64f0b2762ba0230516ce61e27af045e68869f00b037dc",
+    "slimming-golden": "5e3c2f3984fba8226a7510cd6d9cc3fc993805bbefabaa2d8d1ce44b96570143",
+    "compact-golden": "c02007e5195f5581240fb5cc6187cb35a961f86f9e839811c752f64da423ff6c",
 }
 
 

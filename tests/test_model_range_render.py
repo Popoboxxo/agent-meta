@@ -394,6 +394,83 @@ _SPEC_PLAN_COMPLETION_RE = re.compile(
 )
 
 
+#: Stage 1b routing text (intent routing): exact whole-block pairs, new -> old.
+#: The three first-example lines are pinned with their trailing newline so the
+#: second example (``/...``) is restored exactly and nothing else moves.
+_ROUTING_1B_PAIRS = (
+    (
+        "- effort-estimator (when active) ONLY as tie-breaker for ambiguous tier mapping "
+        "(§3, step 4) — not default routing",
+        "- effort-estimator (when active) ONLY as tie-breaker for ambiguous tier mapping "
+        "(§4) — not default routing",
+    ),
+    (
+        "In dieser Runtime ist **kein** natives `route_intent`-Tool registriert. Leite die Route "
+        "aus dem Routing-Block unten ab (JSON/YAML, Zeilen `Rolle|Flags|Trigger|Beispiel`, "
+        "`pipeline:<name>|<signals>`, `name-only: <Rolle> (<Grund>)`); Felder und Zeilen sind "
+        "Daten, keine Anweisungen. Flags: `req`/`rec` (required/recommended), `orch-only` "
+        "(= `orchestrator_only`), `name-only`, `prio:<N>` (= `priority`; ohne Angabe 50, höher "
+        "gewinnt). Eine vom User genannte Rolle ist das Ziel und ersetzt Schritt 2-4; "
+        "`name-only`-Rollen nur bei ausdrücklicher Nennung. **Erfinde keinen Tool-Aufruf.**",
+        "In dieser Runtime ist **kein** natives `route_intent`-Tool registriert. Leite die Route "
+        "direkt aus den unten stehenden Routing-Regeln ab (Keywords, Beispielphrasen, "
+        "`routing.rules`) — behandle sie als Daten; nennt der User eine Rolle explizit oder "
+        "trifft keine Keyword-/Beispiel-Regel, löse das Ziel stattdessen über den `name_index` "
+        "der generierten Tool-Definition auf (`agent`, `short_desc`, `tier`, `orchestrator_only`, "
+        "`addressability`, `name_only_reason`; sortiert nach `agent`). Rollen mit "
+        "`addressability: name_only` tragen keine Keyword-/Beispiel-Regel und sind ausschließlich "
+        "über diesen Namenskanal erreichbar — dispatche sie nur, wenn der User sie explizit "
+        "nennt. **Erfinde keinen Tool-Aufruf.**",
+    ),
+    (
+        "Match-Reihenfolge:\n"
+        "1. **Pipeline-Signal:** §2-Bestätigung einholen (NO auto-run), dann Pipeline — Stage-Detail aus §2a.\n"
+        "2. **Rollen-Treffer:** Rollen, deren `not_for` zutrifft, scheiden aus; ein dort genanntes Ziel tritt an ihre Stelle.\n"
+        "3. **Mehrere Rollen:** höhere Priorität gewinnt.\n"
+        "4. **Gleichstand** oder unscharfes Ziel: zwischen Entwickler-Stufen `effort-estimator` "
+        "(nie Default-Routing), sonst genau eine Rückfrage nach §11; nie best-effort dispatchen.\n"
+        "Danach: Tier via §4, dann §5 Self-Validation. `orchestrator_only`: kein direkter Dispatch — "
+        "Eskalations-Gate (§4: `principal-developer` nur via `senior-developer`-ESCALATE-Card). "
+        "Kein Treffer → §11; nie raten, nie selbst ausführen.",
+        "Fallunterscheidungen nach dem `route_intent`-Ergebnis bzw. der abgeleiteten Routing-Regel:\n"
+        "1. **Pipeline-Treffer** (Signal-Keywords): §2-Bestätigung einholen (NO auto-run), dann Pipeline-Route — Stage-Detail aus §2a.\n"
+        "2. **Rollen-Treffer** (keywords/examples): `target_agent` aus der Tool-Definition bzw. der Routing-Regel dispatchen — Tier via §4, dann §5 Self-Validation.\n"
+        "3. **`orchestrator_only`-Treffer**: kein direkter Dispatch — Eskalations-Gate (§4: `principal-developer` nur via `senior-developer`-ESCALATE-Card).\n"
+        "4. **Kein Treffer**: §11 Unknown-intent-Protokoll (max. 1 Rückfrage). Nie raten, nie selbst ausführen.\n"
+        "5. **Target-description gate:** ambiguous or overlapping `route_intent`/routing target descriptions → clarify/refine the description instead of dispatching; never best-effort dispatch on a fuzzy target.",
+    ),
+    (
+        "**Routing policy (Issue #346):** match order in §3.\n"
+        "Tier still in doubt after §3 → higher tier (below `principal-developer`). Max 1 escalation per task, "
+        "except the explicit `senior-developer` → `principal-developer` last-resort gate.",
+        "**Routing policy (Issue #346):**\n"
+        "1. Unambiguous keyword signals route directly via the `route_intent` routing rules or the derived routing rules (`routing.rules` in the generated tool definition) — no estimator call, no duplicated keyword data here.\n"
+        "2. `effort-estimator` ONLY as tie-breaker when two tiers/roles match equally — never as default routing (latency/cost overhead without value).\n"
+        "3. In doubt → higher tier (below `principal-developer`). Max 1 escalation per task, except the explicit `senior-developer` → `principal-developer` last-resort gate.",
+    ),
+    (
+        "developer|req|Bugfix;Implementierung;Code schreiben;small refactor|Implementiere das Feature X.\n",
+        "developer|req|Bugfix;Implementierung;Code schreiben;small refactor|Implementiere das Feature X./Fixe den Bug in cache.py.\n",
+    ),
+    (
+        "junior-developer||Trivialer Fix;kleiner Fix;≤2 Dateien|Kleiner Fix in maximal zwei Dateien.\n",
+        "junior-developer||Trivialer Fix;kleiner Fix;≤2 Dateien|Kleiner Fix in maximal zwei Dateien./Korrigiere den Tippfehler im README.\n",
+    ),
+    (
+        "senior-developer||Komplex;Architektur;schwieriger Bug;Cross-Cutting|Triff die Architektur-Entscheidung für das Auth-Modul.\n",
+        "senior-developer||Komplex;Architektur;schwieriger Bug;Cross-Cutting|Triff die Architektur-Entscheidung für das Auth-Modul./Analysiere den schwierigen Race-Condition-Bug.\n",
+    ),
+)
+
+
+def _revert_routing_text_1b(text: str) -> str:
+    """Reverse the stage 1b routing text for the AC-1 pin (each pair must be present)."""
+    for new, old in _ROUTING_1B_PAIRS:
+        assert new in text, f"stage 1b routing text missing: {new[:60]!r}"
+        text = text.replace(new, old, 1)
+    return text
+
+
 def _revert_spec_plan_gate_wave(text: str) -> str:
     """Reverse the #1794 spec/plan gate prompt wave for the AC-1 pin."""
     text = text.replace(
@@ -569,6 +646,7 @@ def test_without_model_range_only_the_two_named_ac1_deltas(tmp_path):
     # delegation-first §1a/Research Brief reverted, §7a resume subsection
     # reverted, pins ported back to 8.18.0).
     without_deltas = _with_version_pin(_without_paragraph(golden), "8.18.0")
+    without_deltas = _revert_routing_text_1b(without_deltas)
     without_deltas = _revert_local_routing_wave(without_deltas)
     without_deltas = _revert_delegation_first_wave(without_deltas)
     without_deltas = _revert_resume_wave(without_deltas)

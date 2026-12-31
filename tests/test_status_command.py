@@ -540,8 +540,11 @@ EXPECTED_ORCHESTRATOR_DIGESTS = {
     # write-ban/materialization, output-contract status fields). The template
     # bytes changed legitimately; Q2's no-template-change guard is re-pinned
     # together with this documented scope/rebaseline decision.
+    # Intent routing stage 1b (orchestrator 8.27.0): routing text, match order
+    # in §3 and first-example-only routing lines; re-pinned with the same
+    # documented scope (slimming/compact/topology goldens follow the template).
     "agents/1-generic/orchestrator.md": (
-        "1d6584f079712f31f7dfce221925dbfcd08c10c66770a30151d223e0878e3120"
+        "459ec60c6b9fc86fb81cd737cf89e6d8266c38ef4a23d4bb4e596b1eb2069160"
     ),
     "agents/1-generic/_wf-orchestrator-reference.md": (
         "0c99cf08b9a21e98e3e081f7ae916484be898a773bb22a814fe51100587343e1"
