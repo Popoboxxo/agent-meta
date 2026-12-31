@@ -799,6 +799,8 @@ _MODEL_ROUTING_DRIVER_KEYS = frozenset({
     "local-models",
     "local-workers",
     "local-delegation",
+    "allowed-sources",
+    "apply-to-orchestrator",
 })
 
 #: Local-routing subset (D1/D3/D8/D10). Any of these in ANY declared scope
