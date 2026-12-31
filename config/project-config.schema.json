@@ -5255,8 +5255,53 @@
             "parallel_group",
             "fanout",
             "loop",
-            "conditional"
+            "conditional",
+            "plan-driven",
+            "run_pipeline"
           ]
+        },
+        "loop_ref": {
+          "type": "string"
+        },
+        "run_pipeline": {
+          "type": "string"
+        },
+        "plan-driven": {
+          "type": "object",
+          "properties": {
+            "fallback_agent": {
+              "type": "string"
+            },
+            "allowed_agents": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "fanout_items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "agent": {
+                "type": "string"
+              },
+              "task": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "optional": {
+          "type": "boolean"
+        },
+        "requires_approval": {
+          "type": "boolean"
+        },
+        "allow_orchestrator": {
+          "type": "boolean"
         },
         "loop": {
           "type": "object",
@@ -5308,11 +5353,28 @@
         }
       },
       "required": [
-        "id",
-        "agent",
-        "task",
-        "mode"
+        "id"
       ]
+    },
+    "stageOverride": {
+      "type": "object",
+      "description": "One stage of the override form keyed by stage id: no field is required, null removes the inherited field.",
+      "properties": {
+        "id": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/stageItem/properties/id"}]},
+        "agent": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/stageItem/properties/agent"}]},
+        "task": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/stageItem/properties/task"}]},
+        "mode": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/stageItem/properties/mode"}]},
+        "loop": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/stageItem/properties/loop"}]},
+        "loop_ref": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/stageItem/properties/loop_ref"}]},
+        "run_pipeline": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/stageItem/properties/run_pipeline"}]},
+        "plan-driven": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/stageItem/properties/plan-driven"}]},
+        "parallel_group": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/stageItem/properties/parallel_group"}]},
+        "fanout_items": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/stageItem/properties/fanout_items"}]},
+        "condition": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/stageItem/properties/condition"}]},
+        "optional": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/stageItem/properties/optional"}]},
+        "requires_approval": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/stageItem/properties/requires_approval"}]},
+        "allow_orchestrator": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/stageItem/properties/allow_orchestrator"}]}
+      }
     },
     "pipelineDefinition": {
       "type": "object",
@@ -5330,7 +5392,10 @@
             },
             {
               "type": "object",
-              "description": "Override form keyed by stage id"
+              "description": "Override form keyed by stage id",
+              "additionalProperties": {
+                "$ref": "#/$defs/stageOverride"
+              }
             }
           ]
         },

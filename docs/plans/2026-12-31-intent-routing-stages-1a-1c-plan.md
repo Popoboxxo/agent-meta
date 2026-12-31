@@ -529,7 +529,7 @@ def test_sync_keeps_todays_behaviour_and_warns(): ...
 - [x] **Step 5:** Im Sync beide Listen als WARNING ausgeben, ohne die schon gemeldeten Befunde von `validate_pipelines` zu wiederholen. Rendern wie heute.
 - [x] **Step 6:** Meldet die Prüfung eine ausgelieferte Pipeline, anhalten und berichten: Entweder ist die Regel zu streng oder `role-defaults.yaml` falsch. Nicht still anpassen.
 - [x] **Step 7:** `python3 -m pytest tests/test_pipelines.py` → PASS; `python3 scripts/sync.py --check` → kein Diff.
-- [ ] **Step 8:** Commit-Vorschlag: `feat(pipelines): validate merged config and honour null overrides`
+- [x] **Step 8:** Commit-Vorschlag: `feat(pipelines): validate merged config and honour null overrides`
 
 ### Task 17: Pipeline-Schema und Config-Audit
 
@@ -542,10 +542,10 @@ def test_sync_keeps_todays_behaviour_and_warns(): ...
 
 **Interfaces:** Consumes: `PIPELINE_MODES`. Produces: `$defs.stageOverride` ohne Pflichtfelder; jedes Feld darf dort `null` sein.
 
-- [ ] **Step 1: Scheiternde Tests schreiben:** Der Modus-Enum gleicht `PIPELINE_MODES`. Jedes Stage-Feld, das `pipelines.py` liest, steht im Schema (`loop_ref`, `plan-driven`, `run_pipeline`, `fanout_items`, `optional`, `requires_approval`, `allow_orchestrator`). `mode` ist nicht Pflicht. Die Override-Form nach ID nimmt `{"agent": "x"}` und `{"condition": null}` an. Das Audit findet inaktive Rollen in `fallback_agent` und `allowed_agents`.
-- [ ] **Step 2:** `python3 -m pytest tests/test_pipelines.py` → neue Tests FAIL.
-- [ ] **Step 3:** Heutige Pflicht `id, agent, task, mode` auf `id` verringern; Pflicht je Modus prüft Task 16. Ein Schema-Befund darf den Sync in der Übergangsfrist nicht abbrechen (wie Review Focus 2).
-- [ ] **Step 4:** `python3 -m pytest tests/test_pipelines.py` und die Tests zu `config_audit` und `schema-property-paths.json` → PASS.
+- [x] **Step 1: Scheiternde Tests schreiben:** Der Modus-Enum gleicht `PIPELINE_MODES`. Jedes Stage-Feld, das `pipelines.py` liest, steht im Schema (`loop_ref`, `plan-driven`, `run_pipeline`, `fanout_items`, `optional`, `requires_approval`, `allow_orchestrator`). `mode` ist nicht Pflicht. Die Override-Form nach ID nimmt `{"agent": "x"}` und `{"condition": null}` an. Das Audit findet inaktive Rollen in `fallback_agent` und `allowed_agents`.
+- [x] **Step 2:** `python3 -m pytest tests/test_pipelines.py` → neue Tests FAIL.
+- [x] **Step 3:** Heutige Pflicht `id, agent, task, mode` auf `id` verringern; Pflicht je Modus prüft Task 16. Ein Schema-Befund darf den Sync in der Übergangsfrist nicht abbrechen (wie Review Focus 2).
+- [x] **Step 4:** `python3 -m pytest tests/test_pipelines.py` und die Tests zu `config_audit` und `schema-property-paths.json` → PASS.
 - [ ] **Step 5:** Commit-Vorschlag: `feat(pipelines): complete stage schema and role audit`
 
 ### Task 18: Pipeline-API mit Prüfung, Hash und Nutzerschutz

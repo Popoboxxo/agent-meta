@@ -1861,10 +1861,14 @@ def _emit_provider_option_warnings(config: dict, config_path: Path) -> None:
         print(f"  !  WARNING: {config_path}: {message}", file=sys.stderr)
 
 
-def _is_routing_path(path) -> bool:
-    """Whether a schema error path lies in (provider-scoped) routing-overrides."""
+def _is_judged_elsewhere(path) -> bool:
+    """Whether a schema error path lies in a section with its own check.
+
+    (Provider-scoped) routing-overrides belong to the routing resolver,
+    quality-pipelines to check_pipeline_config().
+    """
     parts = list(path)
-    return parts[:1] == ["routing-overrides"] or (
+    return parts[:1] in (["routing-overrides"], ["quality-pipelines"]) or (
         parts[:1] == ["provider-overrides"] and parts[2:3] == ["routing-overrides"])
 
 
@@ -1979,9 +1983,9 @@ def _validate_config(config: dict, config_path: Path) -> None:
             schema = json.load(f)
         validator = _jsonschema.Draft7Validator(schema)
         errors = sorted(
-            # The routing resolver alone judges routing-overrides, so the result
-            # is the same with and without jsonschema (grace period, IC-6).
-            (e for e in validator.iter_errors(config) if not _is_routing_path(e.path)),
+            # Sections with their own check are judged only there, so the result
+            # is the same with and without jsonschema (grace period, IC-6/IC-16).
+            (e for e in validator.iter_errors(config) if not _is_judged_elsewhere(e.path)),
             key=lambda e: list(e.path))
         if errors:
             additional = [e for e in errors if e.validator == "additionalProperties"]

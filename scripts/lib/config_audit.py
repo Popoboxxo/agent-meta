@@ -320,8 +320,8 @@ def _collect_pipeline_role_refs(config: dict, reflection_pairs: list | None = No
     """Return every role referenced by a quality pipeline.
 
     Handles both the project-override shape (``quality-pipelines.overrides``)
-    and a fully-specified ``quality_pipelines`` block. Nested ``loop`` and
-    ``parallel_group`` agent references are included. ``loop_ref`` stages are
+    and a fully-specified ``quality_pipelines`` block. Nested ``loop``,
+    ``parallel_group`` and ``plan-driven`` agent references are included. ``loop_ref`` stages are
     resolved against ``reflection_pairs`` so the generator/critic of the
     referenced pair are not lost (spec §Revision v6 A.3).
     """
@@ -339,10 +339,13 @@ def _collect_pipeline_role_refs(config: dict, reflection_pairs: list | None = No
                     val = resolved.get(key)
                     if isinstance(val, str) and val:
                         refs.add(val)
-            for key in ("generator", "critic"):
+            for key in ("generator", "critic", "fallback_agent"):
                 val = node.get(key)
                 if isinstance(val, str) and val:
                     refs.add(val)
+            allowed = node.get("allowed_agents")
+            if isinstance(allowed, list):
+                refs.update(val for val in allowed if isinstance(val, str) and val)
             for value in node.values():
                 _walk(value)
         elif isinstance(node, list):

@@ -509,6 +509,16 @@ def validate_pipelines(
                     f"must be a boolean, got {type(requires_approval).__name__}"
                 )
 
+            loop_ref = stage.get("loop_ref")
+            has_inline = isinstance(stage.get("loop"), dict)
+            has_ref = bool(loop_ref)
+            # Before the skips below: rendering never reads the shadowed `loop`.
+            if has_inline and has_ref:
+                errors.append(
+                    f"Pipeline '{name}': stage '{stage.get('id')}' defines "
+                    f"both 'loop' and 'loop_ref' — use exactly one loop source."
+                )
+
             if active_dod is not None and _stage_dod_flag_inactive(stage, active_dod):
                 continue
 
@@ -523,15 +533,7 @@ def validate_pipelines(
                 )
 
             mode = stage.get("mode")
-            loop_ref = stage.get("loop_ref")
-            has_inline = isinstance(stage.get("loop"), dict)
-            has_ref = bool(loop_ref)
-            if has_inline and has_ref:
-                errors.append(
-                    f"Pipeline '{name}': stage '{stage.get('id')}' defines "
-                    f"both 'loop' and 'loop_ref' — use exactly one loop source."
-                )
-            elif mode == "loop":
+            if mode == "loop" and not (has_inline and has_ref):
                 if not has_inline and not has_ref:
                     errors.append(
                         f"Pipeline '{name}': stage '{stage.get('id')}' mode 'loop' "
@@ -650,7 +652,7 @@ PIPELINE_MODES: tuple[str, ...] = tuple(_REQUIRED_STAGE_FIELDS)
 _MEMBER_SHAPE = {"agent": str, "task": str}
 _PIPELINE_SHAPE = {
     "description": str, "enabled": bool, "max_depth": int, "signal_keywords": [str],
-    "providers": {"include": [str], "exclude": [str]},
+    "on_error": str, "providers": {"include": [str], "exclude": [str]},
     "task-review": {"max-rounds": int},
 }
 _STAGE_SHAPE = {
@@ -768,6 +770,10 @@ def check_pipeline_config(
     for name, pipeline in effective.items():
         source, path = _pipeline_location(name, overrides)
         shapes = _shape_findings(pipeline, _PIPELINE_SHAPE, path)
+        rounds = _mapping(_mapping(pipeline).get("task-review")).get("max-rounds")
+        if type(rounds) is int and rounds < 1:
+            findings.append(f"pipeline.out-of-range: {source}: {path}.task-review.max-rounds: "
+                            f"must be at least 1, got {rounds}")
         stages = _mapping(pipeline).get("stages")
         new_ids = _new_stage_ids(base, overrides, name) if source == "override" else set()
         for index, stage in enumerate(stages if isinstance(stages, list) else []):
@@ -776,6 +782,10 @@ def check_pipeline_config(
             stage_path = f"{path}.stages.{stage.get('id') or index}"
             stage_shapes = _shape_findings(stage, _STAGE_SHAPE, stage_path)
             shapes += stage_shapes
+            iterations = _mapping(stage.get("loop")).get("max_iterations")
+            if type(iterations) is int and iterations < 1:
+                findings.append(f"pipeline.out-of-range: {source}: {stage_path}.loop.max_iterations: "
+                                f"must be at least 1, got {iterations}")
             mode = stage.get("mode", "sequential")
             if mode not in PIPELINE_MODES:
                 findings.append(
