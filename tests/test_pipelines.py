@@ -1607,6 +1607,24 @@ def test_feature_lifecycle_approval_gate_follows_spec_plan_switch():
             assert rendered.index(gate) < rendered.index("**implement**")
 
 
+def test_concept_driven_dev_stage_order_includes_review_and_approval_gate():
+    """#1794: spec-draft -> review -> approve (requires_approval) -> plan."""
+    import yaml
+
+    with open(REPO_ROOT / "config" / "role-defaults.yaml", encoding="utf-8") as fh:
+        data = yaml.safe_load(fh)
+    stages = data["quality_pipelines"]["concept-driven-dev"]["stages"]
+    ids = [stage["id"] for stage in stages]
+    for required in ("classify", "specify", "review", "approve", "plan"):
+        assert required in ids, ids
+    assert ids.index("specify") < ids.index("review") < ids.index("approve") < ids.index("plan")
+    by_id = {stage["id"]: stage for stage in stages}
+    assert by_id["specify"]["agent"] == "concept-specifier"
+    assert by_id["review"]["agent"] == "concept-reviewer"
+    assert by_id["approve"]["requires_approval"] is True
+    assert by_id["plan"]["agent"] == "planner"
+
+
 def test_safe_load_reflection_pairs_lets_keyboard_interrupt_through(monkeypatch):
     """#1155 F9: Ctrl-C must not be swallowed; SystemExit (no PyYAML) still is."""
     from scripts.lib import pipelines

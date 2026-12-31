@@ -790,3 +790,17 @@ role) plus their version pins. Only the `release.md` and `git.md` goldens
 changed; the frozen meta tokens, the `model:` pin, the other 56 goldens,
 `_GOLDEN_ROLE_COUNT` (58) and the normalization table are unchanged.
 `_GOLDEN_CORPUS_SHA256` and the AC-T4 digest follow.
+
+## Diff manifest — #1794 spec/plan pipeline guard (2026-12-31)
+
+**Reason:** issue #1794 — the spec/plan pipeline contracts are made explicit:
+`orchestrator` 8.25.0 -> 8.26.0 (§0 6-step chain with review report, repo-write
+ban + author materialization + write-denial fallback/blocker, Write-tool
+precision, `ARTIFACT_PATHS`/`REVIEW_STATUS`/`APPROVAL_STATUS`), `concept-specifier`
+1.6.0 -> 1.7.0 (draft before review, `Status: APPROVED` only after user approval),
+`planner` 1.10.0 -> 1.11.0 (APPROVED-only precondition, materialization fallback)
+and `concept-reviewer` 1.10.3 -> 1.11.0 (report before approval, verdict !=
+document status). Only these four goldens changed; the frozen meta tokens, the
+`model:` pin, the other 54 goldens, `_GOLDEN_ROLE_COUNT` (58) and the
+normalization table are unchanged. `compact-golden`, the topology orchestrator
+goldens, AC-01 hashes and the AC-T4 digest follow.

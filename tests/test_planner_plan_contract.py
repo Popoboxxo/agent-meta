@@ -151,11 +151,12 @@ def test_planner_version_bumped():
     fm = parse_frontmatter_file(TEMPLATE)
     # Part F (#1004) adds ``Bash`` + the allowlist section on top of the
     # contract (1.8.0 -> 1.9.0); #1713 adds the orchestrator-routing
-    # requirement to the plan template (1.9.0 -> 1.10.0). The pin is an
-    # EQUALITY: a released template version is a contract value, and a floor
-    # would let an unnoticed bump ship a permission expansion without a
-    # reviewed pin change.
-    assert str(fm["version"]) == "1.10.0"
+    # requirement to the plan template (1.9.0 -> 1.10.0); #1794 adds the
+    # APPROVED-only plus materialization/write-denial contract (1.10.0 -> 1.11.0).
+    # The pin is an EQUALITY: a released template version is a contract value,
+    # and a floor would let an unnoticed bump ship a permission expansion
+    # without a reviewed pin change.
+    assert str(fm["version"]) == "1.11.0"
 
 
 def test_no_placeholder_fields():

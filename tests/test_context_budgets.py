@@ -650,7 +650,13 @@ _IST_FULL: Dict[str, Dict[str, int]] = {
     "Codex": {"always-loaded": 710016, "entry-file": 32683, "harness-roster": 678097, "orchestrator": 62891},
     "Continue": {"always-loaded": 32038, "entry-file": 443, "orchestrator": 68692, "rules": 31595},
     "Copilot": {"always-loaded": 42303, "entry-file": 10887, "orchestrator": 69045, "rules": 31322},
-    "Gemini": {"always-loaded": 41325, "entry-file": 41325, "orchestrator": 70243},
+    "Gemini": {"always-loaded": 41325, "entry-file": 41325, "orchestrator": 71707},
+    # RE-PIN (#1794, spec/plan gate prompt wave, orchestrator 8.26.0): measured
+    # fresh with `scripts/measure_context_repin.py --profile full`. The
+    # orchestrator gains the 6-step chain, write-ban/delegation/recovery block
+    # and completion contract fields (+~1.0-1.5 KB). Only the over-tolerance
+    # entry is re-pinned: Gemini/orchestrator 70,243 -> 71,707. Compact stays
+    # inside tolerance at 65,057 vs pin 64,052.
     # RE-PIN (W0b Hermes provider target, 2026-12-21, updated Batch 6): Hermes
     # gained context_file AGENTS.md + skills capability (#1701/#1702), so it now
     # renders an entry-file/always-loaded context in addition to the orchestrator.

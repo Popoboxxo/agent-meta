@@ -102,6 +102,11 @@ Reference `effort-estimator` in text for an overall effort summary — do not ca
 
 ## 5. Persist (one location)
 
+**Materialize the plan draft yourself** and report `STATUS: done` only with an existing, verified
+path. If `Write`/`Edit` is denied, return `STATUS: failed` with the exact path and full plan content
+(no `done`) so the orchestrator re-dispatches a write-capable role (`developer`/`junior-developer`)
+with path and content; a second denial escalates as `PLAN_STATUS: blocked` to `main_chat`.
+
 - Write `docs/plans/plan-<YYYY-MM-DD>-<topic>.md` (same naming convention as `ideation`'s concept artifact) — always, independent of the Knowledge Engine.
 - **Knowledge Engine active** (`project.yaml` → `knowledge-engine.enabled: true`): additionally add an entry to `knowledge/wiki/index.md` and `knowledge/wiki/log.md` that links the written file, using the OKF conventions `knowledge-ingestor` applies to other sources.
 - Bestand, kein Ziel: bestehende Seiten unter `knowledge/wiki/plans/` bleiben liegen und werden vom Planner nicht fortgeschrieben.

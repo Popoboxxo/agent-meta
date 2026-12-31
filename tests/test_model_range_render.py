@@ -356,6 +356,92 @@ def _revert_local_routing_wave(text: str) -> str:
     return _SPAWN_COUNTERS_RE.sub("", text)
 
 
+_SPEC_PLAN_OLD_BANNER = (
+    "> **Spec/Plan-Workflow aktiv** — Phasen `classify → spec → approve → plan → execute` (Details unten)."
+)
+_SPEC_PLAN_OLD_INTRO = (
+    "Nur bei aktivem Workflow (`spec-plan-enabled`): jede Feature-Anfrage durchläuft die Kette\n"
+    "`classify → spec → approve → plan → execute`. Ist er deaktiviert (`spec-plan-enabled: false`),\n"
+    "gilt das Bestandsverhalten — kein Gate, keine Classify-Pflicht. Master-Rule\n"
+    "`rules/1-generic/spec-plan-workflow.md`, Ausführung `rules/1-generic/plan-ledger.md`."
+)
+_SPEC_PLAN_OLD_BODY = (
+    "**spec:** M/L/XL erzeugen eine Spec nach Pflicht-Template (Master-Rule `spec-plan-workflow`, "
+    "Abschnitt »Spec-Template«) inkl. Self-Review und `concept-reviewer` bei L/XL; keine Platzhalter.\n\n"
+    "**approve (Gate vor Implementierung):** Ohne explizite Freigabe (`Status: APPROVED`) entstehen "
+    "weder Plan noch Code. Der Pipeline-Approval-Gate (`requires_approval`) ist eine Convention boundary "
+    "und greift nur für Pipeline-Stages.\n\n"
+    "**plan (Planungspflicht nach Approval):** Nach freigegebener Spec MUSS ein Plan entstehen "
+    "(`writing-plans`), kein Direkteinstieg in Code: Stage `plan` erzeugt `plan-*.md` mit "
+    "`pipeline_stages` und `**Spec:**`-Referenz."
+)
+_SPEC_PLAN_464_RE = re.compile(
+    r"\n\n\*\*Schreibverbot & Materialisierung:\*\*.*?"
+    r"(?=\n\n\*\*classify \(F7\):)",
+    re.S,
+)
+_SPEC_PLAN_BODY_RE = re.compile(
+    r"\*\*spec-draft:\*\*.*?(?=\n\n\*\*execute:\*\*)",
+    re.S,
+)
+_SPEC_PLAN_COMPLETION_RE = re.compile(
+    r"ARTIFACT_PATHS: <verified paths \| none>   # per D9 \(Read-confirmed\)\n"
+    r"REVIEW_STATUS: <APPROVED\|CHANGES_REQUESTED\|BLOCKED\|not-required>\n"
+    r"APPROVAL_STATUS: <approved\|pending\|not-required>\n```\n"
+    r"\*\*Spec/Plan-Abschluss \(when the spec/plan workflow is active\):\*\*.*?"
+    r"(?=\n\n\*\*Direktantwort)",
+    re.S,
+)
+
+
+def _revert_spec_plan_gate_wave(text: str) -> str:
+    """Reverse the #1794 spec/plan gate prompt wave for the AC-1 pin."""
+    text = text.replace(
+        "> **Spec/Plan-Workflow aktiv** — Phasen `classify → spec-draft (concept-specifier; "
+        "XL concept-architect) → concept-reviewer report → user approval → plan (planner, "
+        "nur gegen Status: APPROVED) → execute` (Details unten).",
+        _SPEC_PLAN_OLD_BANNER,
+        1,
+    )
+    text = re.sub(
+        r"Nur bei aktivem Workflow \(`spec-plan-enabled`\):.*?"
+        r"(?=\n\n\*\*classify \(F7\):)",
+        lambda _match: _SPEC_PLAN_OLD_INTRO,
+        text,
+        count=1,
+        flags=re.S,
+    )
+    text = _SPEC_PLAN_464_RE.sub("", text, count=1)
+    text = text.replace(
+        "- **M** (3–8 Dateien) → Bounded: Stages specify → review → approve → plan (Spec + Review-Report + Plan).",
+        "- **M** (3–8 Dateien) → Bounded: Stages specify → approve → plan (Spec + Plan).",
+        1,
+    )
+    text = text.replace(
+        "- **L** (9–20 Dateien) → Bounded mit Review-Loop: Stages specify → review (Loop) → approve → plan (Spec + Review-Report + Plan).",
+        "- **L** (9–20 Dateien) → Bounded mit Review-Loop: Stages specify → review (Loop) → approve → plan.",
+        1,
+    )
+    text = text.replace(
+        "- **XL** (>20 Dateien ODER qualitatives Zusatzkriterium F7) → Architectural: Systemdesign + specify, dann review → approve → plan (Design + Spec + Review-Report + Plan).",
+        "- **XL** (>20 Dateien ODER qualitatives Zusatzkriterium F7) → Architectural: Stage specify mit vorgelagertem Systemdesign, dann approve → plan (Design + Spec + Plan).",
+        1,
+    )
+    text = _SPEC_PLAN_BODY_RE.sub(lambda _match: _SPEC_PLAN_OLD_BODY, text, count=1)
+    text = text.replace(
+        "| M (3–8 files) | `concept-specifier` + `concept-reviewer` | `developer` |",
+        "| M (3–8 files) | `concept-specifier` (+ review loop) | `developer` |",
+        1,
+    )
+    text = text.replace(
+        "- **Write** — ONLY own checkpoint/status control files (e.g. `.meta-viz/checkpoints/...`, tracker/status); NEVER repo files (specs, plans, reviews, code)",
+        "- **Write** — checkpoints/artifacts",
+        1,
+    )
+    text = _SPEC_PLAN_COMPLETION_RE.sub("```", text, count=1)
+    return text
+
+
 def _routing_detail_lines(config: dict, project_root: Path) -> list[str]:
     """Render the routing detail file for *config* and return its lines."""
     project_root.mkdir(parents=True, exist_ok=True)
@@ -475,8 +561,8 @@ def test_without_model_range_only_the_two_named_ac1_deltas(tmp_path):
     _paragraph_line(golden)
 
     # Exception 2: the template version line and the pin derived from it.
-    assert _pin_value(golden, "version") == "8.25.0"
-    assert _pin_value(golden, "generated-from").endswith("/orchestrator.md@8.25.0")
+    assert _pin_value(golden, "version") == "8.26.0"
+    assert _pin_value(golden, "generated-from").endswith("/orchestrator.md@8.26.0")
 
     # Everything else: byte-identical to the frozen pre-#960 golden once the
     # #960 deltas and the later waves are reversed (paragraph dropped,
@@ -488,6 +574,7 @@ def test_without_model_range_only_the_two_named_ac1_deltas(tmp_path):
     without_deltas = _revert_resume_wave(without_deltas)
     without_deltas = _revert_refusal_fallback_wave(without_deltas)
     without_deltas = _revert_ask_user_wave(without_deltas)
+    without_deltas = _revert_spec_plan_gate_wave(without_deltas)
     digest = hashlib.sha256(without_deltas.encode("utf-8")).hexdigest()
     assert digest == _FROZEN_GOLDEN_SHA256, (
         "the render moved outside the two named AC-1 deltas: "
@@ -528,4 +615,4 @@ def test_orchestrator_version_bumped_to_8_24_0():
     frontmatter = _TEMPLATE.read_text(encoding="utf-8").split("\n---", 1)[0]
     match = re.search(r'^version:\s*"?([^"\n]+)"?', frontmatter, re.MULTILINE)
     assert match, "orchestrator template has no frontmatter version"
-    assert match.group(1) == "8.25.0"
+    assert match.group(1) == "8.26.0"
