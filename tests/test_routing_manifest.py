@@ -1,0 +1,489 @@
+"""Routing model resolver and validation (intent-routing plan, Task 2).
+
+Covers IC-4 to IC-7 of ``docs/specs/2026-12-31-intent-routing-manifest-spec.md``
+as far as stage 1a goes: framework roles plus ``routing-overrides``.
+"""
+from __future__ import annotations
+
+import copy
+import sys
+from pathlib import Path
+
+import pytest
+
+_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(_ROOT / "scripts"))
+
+from lib import routing_manifest as rm
+from lib.active_set import compute_active_set
+from lib.delegation_table import get_routing_rules
+from lib.role_config import load_roles_config
+
+_FRAMEWORK = load_roles_config(_ROOT)["roles"]
+_PROTECTED = ("security-auditor", "code-reviewer")
+_FORBIDDEN = {
+    "Cc": "\n", "Cf": "\u200b", "Zl": "\u2028", "Zp": "\u2029",
+    "pipe": "|", "backtick": "`", "lt": "<", "gt": ">", "open": "{", "close": "}",
+}
+
+
+def _config(roles=None, **top) -> dict:
+    overrides = dict(top)
+    if roles is not None:
+        overrides["roles"] = roles
+    return {"ai-providers": ["Claude"], "routing-overrides": overrides}
+
+
+def resolve_config(config: dict) -> rm.RoutingModel:
+    active = compute_active_set(config, _ROOT, _ROOT / ".tmp" / "no-project", warn_sink=[])
+    return rm.resolve_routing_model(_ROOT, _ROOT / ".tmp" / "no-project", config, active)
+
+
+def resolve(roles=None, **top) -> rm.RoutingModel:
+    return resolve_config(_config(roles, **top))
+
+
+def _routing(model: rm.RoutingModel, role: str) -> dict:
+    return model.roles[role]["routing"]
+
+
+def _triggers(model: rm.RoutingModel, role: str) -> list:
+    return model.roles[role]["routing_patterns"].get("keywords", [])
+
+
+def _codes(messages) -> list:
+    return [message.split(": ", 1)[0] for message in messages]
+
+
+# --- grace period: rows of "Ungültige Override-Werte" ----------------------
+
+GRACE_CASES = [
+    ("direct_dispatch", True, "operation"),
+    ("triggers", [], "1-12"),
+    ("addressability", "excluded", "name_only"),
+    ("priority", 0, "1-100"),
+    ("priority", 200, "1-100"),
+    ("priority", 70.5, "1-100"),
+    ("priority", "70", "1-100"),
+    ("triggers", [f"trigger {n}" for n in range(13)], "1-12"),
+    ("triggers", ["x"], "2-60"),
+    ("triggers", ["x" * 61], "2-60"),
+    ("triggers", ["a;b"], "';'"),
+    ("triggers", ["a|b"], "'|'"),
+    ("triggers", [" padded"], "whitespace"),
+    ("triggers", [""], "empty"),
+    ("triggers", None, "list"),
+    ("triggers", "Regression", "list"),
+    ("triggers", [404], "text"),
+    ("examples", None, "list"),
+    ("examples", ["a", "b", "c", "d"], "at most 3"),
+    ("examples", ["x" * 161], "1-160"),
+    ("examples", {"fr": ["Teste."]}, "'fr'"),
+    ("examples", {"de": "Teste."}, "list"),
+    ("intents", ["no-such-intent"], "no-such-intent"),
+    ("intents", "test", "list"),
+    ("intents", [["test"]], "list"),
+    ("size_class", "XXL", "S, M, L, XL"),
+    ("size_class", ["S"], "S, M, L, XL"),
+    ("orchestrator_only", "yes", "true or false"),
+    ("direct_dispatch", None, "true or false"),
+]
+
+
+@pytest.mark.parametrize("field,value,needle", GRACE_CASES)
+def test_grace_value_is_ignored_and_warned(field, value, needle):
+    model = resolve(roles={"tester": {"name_only_reason": "kept", field: value}})
+    assert not model.violations
+    assert any(f"routing-overrides.roles.tester.{field}" in w and needle in w
+               for w in model.warnings)
+    assert model.sources["tester.name_only_reason"] == "override"  # other fields still apply
+    assert model.sources.get(f"tester.{field}") != "override"
+    baseline = resolve(roles={}).roles["tester"]
+    assert model.roles["tester"]["routing_patterns"] == baseline["routing_patterns"]
+    assert _routing(model, "tester").get(field) == baseline["routing"].get(field)
+    assert rm.routing_write_errors(model)
+
+
+@pytest.mark.parametrize("value", [None, 5, "", "x" * 251, "a|b"])
+def test_grace_name_only_reason(value):
+    model = resolve(roles={"tester": {"priority": 70, "name_only_reason": value}})
+    assert not model.violations
+    assert _codes(model.warnings) == ["routing.invalid-entry"]
+    assert "name_only_reason" in model.warnings[0]
+    assert _routing(model, "tester")["priority"] == 70
+
+
+@pytest.mark.parametrize("entry", [None, [], "keyword"])
+def test_role_entry_with_wrong_type_is_ignored_and_warned(entry):
+    model = resolve(roles={"tester": entry})
+    assert not model.violations
+    assert "routing-overrides.roles.tester: " in model.warnings[0]
+    assert rm.routing_write_errors(model)
+
+
+def test_bool_priority_is_a_type_error_not_priority_one():
+    model = resolve(roles={"tester": {"priority": True}})
+    assert model.roles["tester"].get("priority") is None
+    assert _routing(model, "tester").get("priority") is None
+    assert any("priority" in w for w in model.warnings)
+    assert resolve(roles={"tester": {"priority": 1}}).roles["tester"]["routing"]["priority"] == 1
+
+
+def test_unknown_intent_has_its_own_code():
+    model = resolve(roles={"tester": {"intents": ["tset"]}})
+    assert _codes(model.warnings) == ["routing.unknown-intent"]
+
+
+def test_orchestrator_override_never_becomes_effective():
+    model = resolve(roles={"orchestrator": {
+        "addressability": "keyword", "triggers": ["Alles"], "size_class": "L"}})
+    assert not model.violations
+    assert _codes(model.warnings) == ["routing.invalid-entry"] * 2
+    assert _routing(model, "orchestrator")["addressability"] == "excluded"
+    assert not (model.roles["orchestrator"].get("routing_patterns") or {})
+    assert _routing(model, "orchestrator")["size_class"] == "L"  # drives the model bracket
+    assert "orchestrator" not in model.targets
+
+
+# --- valid values ----------------------------------------------------------
+
+@pytest.mark.parametrize("field,value", [
+    ("priority", 1), ("priority", 100), ("addressability", "keyword"),
+    ("name_only_reason", "r" * 250), ("orchestrator_only", True),
+    ("direct_dispatch", False), ("intents", ["test", "docs"]), ("intents", []),
+    ("size_class", "XL"),
+])
+def test_valid_routing_value_replaces_the_framework_value(field, value):
+    model = resolve(roles={"tester": {field: value}})
+    assert (model.violations, model.warnings) == ((), ())
+    assert _routing(model, "tester")[field] == value
+    assert model.sources[f"tester.{field}"] == "override"
+    assert rm.routing_write_errors(model) == []
+
+
+@pytest.mark.parametrize("examples", [
+    ["Teste das."], {"de": ["Teste das."], "en": ["Test it."]},
+    {"Deutsch": ["Teste das."], "English": ["Test it."]}, [], {"de": ["x" * 160] * 3},
+])
+def test_triggers_and_examples_replace_the_whole_list(examples):
+    triggers = ["ab", "x" * 60]
+    model = resolve(roles={"tester": {"triggers": triggers, "examples": examples}})
+    assert (model.violations, model.warnings) == ((), ())
+    assert model.roles["tester"]["routing_patterns"] == {
+        "keywords": triggers, "examples": examples}
+    assert model.sources["tester.triggers"] == model.sources["tester.examples"] == "override"
+    assert model.sources["developer.triggers"] == "framework"
+
+
+def test_direct_dispatch_true_is_valid_with_owner_texts():
+    model = resolve(roles={"git": {"direct_dispatch": True}})
+    assert (model.violations, model.warnings) == ((), ())
+    assert model.sources["git.direct_dispatch"] == "override"
+
+
+def test_name_only_drops_triggers_and_examples():
+    model = resolve(roles={"tester": {"addressability": "name_only"}})
+    assert (model.violations, model.warnings) == ((), ())
+    assert not model.roles["tester"]["routing_patterns"]
+    assert "tester.triggers" not in model.sources
+
+
+def test_triggers_on_a_name_only_role_are_noted_not_silent():
+    model = resolve(roles={"tester": {"addressability": "name_only", "triggers": ["Regression"]}})
+    assert not model.violations
+    assert _codes(model.notes) == ["routing.no-effect"]
+    assert "tester.triggers" not in model.sources
+
+
+def test_keyword_role_without_trigger_or_example_is_an_error():
+    model = resolve(roles={"intern-developer": {"addressability": "keyword"},
+                           "junior-developer": {"priority": 60}})
+    assert _codes(model.violations) == ["routing.invalid-entry"]
+    assert "routing-overrides.roles.intern-developer" in model.violations[0]
+
+
+def test_keyword_role_without_trigger_stays_in_grace_when_its_triggers_do():
+    """AC-4: an accepted legacy value must never abort the sync, not even indirectly."""
+    model = resolve(roles={"intern-developer": {
+        "addressability": "keyword", "triggers": [], "priority": 60}})
+    assert not model.violations
+    assert _codes(model.warnings) == ["routing.invalid-entry"] * 2
+    assert _routing(model, "intern-developer")["addressability"] == "name_only"
+    assert _routing(model, "intern-developer")["priority"] == 60
+
+
+# --- immediate errors ------------------------------------------------------
+
+def test_unknown_role_suggests_nearest_name():
+    model = resolve(roles={"tseter": {"priority": 70}})
+    assert model.violations[0].startswith("routing.unknown-role: ")
+    assert "tester" in model.violations[0]
+
+
+@pytest.mark.parametrize("field", ["keywords", "parallel", "direct_dispatch_order", "not_for", 7])
+def test_role_key_that_is_not_allowed_is_an_error(field):
+    model = resolve(roles={"tester": {field: ["x"], "priority": 70}})
+    assert _codes(model.violations) == ["routing.field-not-allowed"]
+    assert f"routing-overrides.roles.tester.{field}: " in model.violations[0]
+
+
+@pytest.mark.parametrize("key", ["rules", "resolved-collisions", "direct-dispatch-enabled"])
+def test_top_level_key_that_is_not_allowed_is_an_error(key):
+    model = resolve(**{key: True})
+    assert _codes(model.violations) == ["routing.field-not-allowed"]
+    assert f"routing-overrides.{key}: " in model.violations[0]
+
+
+@pytest.mark.parametrize("schema", [2, 0, "1", True, None])
+def test_unsupported_schema_is_an_error(schema):
+    model = resolve(schema=schema)
+    assert _codes(model.violations) == ["routing.unsupported-schema"]
+    assert "supported: 1" in model.violations[0]
+
+
+def test_schema_one_is_accepted():
+    model = resolve(schema=1, format="compact", **{"detail-file": False})
+    assert (model.violations, model.warnings, model.notes) == ((), (), ())
+
+
+@pytest.mark.parametrize("value", ["table", None, ["json"]])
+def test_invalid_format_is_an_error(value):
+    model = resolve(format=value)
+    assert _codes(model.violations) == ["routing.invalid-entry"]
+    assert "routing-overrides.format: " in model.violations[0]
+
+
+def test_unquoted_yaml_off_names_the_fix():
+    assert 'format: "off"' in resolve(format=False).violations[0]
+
+
+def test_provider_override_allows_only_format():
+    config = _config()
+    config["provider-overrides"] = {
+        "P1": {"routing-overrides": {"roles": {}}},
+        "P2": {"routing-overrides": {"format": "bad"}},
+        "P3": {"routing-overrides": {"format": "json"}},
+        "P4": {"other": 1},
+    }
+    violations = resolve_config(config).violations
+    assert _codes(violations) == ["routing.field-not-allowed", "routing.invalid-entry"]
+    assert "provider-overrides.P1.routing-overrides.roles: " in violations[0]
+    assert "provider-overrides.P2.routing-overrides.format: " in violations[1]
+
+
+@pytest.mark.parametrize("section", ["overrides", "custom-pipelines"])
+@pytest.mark.parametrize("signal", ["a;b", "a|b", "", " Hotfix", "a\nb"])
+def test_forbidden_pipeline_signal_is_an_error(section, signal):
+    config = _config()
+    config["quality-pipelines"] = {section: {"quick-fix": {"signal_keywords": ["ok", signal]}}}
+    model = resolve_config(config)
+    assert _codes(model.violations) == ["routing.invalid-entry"]
+    assert f"quality-pipelines.{section}.quick-fix.signal_keywords: " in model.violations[0]
+
+
+def test_missing_framework_files_are_reported_not_raised(tmp_path):
+    active = compute_active_set({}, _ROOT, tmp_path, warn_sink=[])
+    model = rm.resolve_routing_model(tmp_path, tmp_path, _config({"tester": {}}), active)
+    assert _codes(model.violations) == ["routing.missing-entry"] * 2
+
+
+# --- warnings --------------------------------------------------------------
+
+def test_override_of_an_inactive_role_warns_and_has_no_effect():
+    config = _config({"tester": {"priority": 70}})
+    config["roles"] = ["developer"]
+    model = resolve_config(config)
+    assert not model.violations
+    assert _codes(model.warnings) == ["routing.inactive-role"]
+    assert "priority" not in _routing(model, "tester")
+    assert "tester" not in model.targets
+    assert rm.routing_write_errors(model) == []
+
+
+def test_override_of_a_registered_skill_role_is_known_but_not_supported_yet():
+    model = resolve(roles={"quality-auditor": {"priority": 40}})
+    assert not model.violations
+    assert _codes(model.warnings) == ["routing.no-effect"]
+    assert rm.routing_write_errors(model)
+
+
+@pytest.mark.parametrize("change", [
+    {"routing-overrides": {"format": "off", "roles": {"tester": {"priority": 70}}}},
+    {"orchestrator": {"mode": "main-chat"}},
+    {"orchestrator": {"provider-overrides": {"Claude": {"mode": "main-chat"}}}},
+    {"provider-overrides": {"Claude": {"routing-overrides": {"format": "off"}}}},
+])
+def test_overrides_without_routing_block_warn(change):
+    model = resolve_config({**_config({"tester": {"priority": 70}}), **change})
+    assert not model.violations
+    assert _codes(model.warnings) == ["routing.no-surface"]
+    assert rm.routing_write_errors(model) == []
+
+
+def test_format_off_without_role_overrides_is_silent():
+    assert resolve(format="off").warnings == ()
+
+
+def test_one_provider_with_a_routing_block_is_a_surface():
+    config = _config({"tester": {"priority": 70}})
+    config["ai-providers"] = ["Claude", "Gemini"]
+    config["provider-overrides"] = {"Claude": {"routing-overrides": {"format": "off"}}}
+    assert resolve_config(config).warnings == ()
+
+
+@pytest.mark.parametrize("trigger", ["owasp", "Security Check", "Code"])
+def test_new_trigger_matching_a_protected_role_warns(trigger):
+    model = resolve(roles={"tester": {"triggers": [trigger]}})
+    assert not model.violations
+    assert _codes(model.warnings) == ["routing.protected-trigger"]
+    assert _triggers(model, "tester") == [trigger]  # allowed, only visible
+    assert rm.routing_write_errors(model) == []
+
+
+def test_protection_holds_while_the_protected_role_is_inactive():
+    config = _config({"tester": {"triggers": ["OWASP"]}})
+    config["roles"] = ["tester"]
+    assert _codes(resolve_config(config).warnings) == ["routing.protected-trigger"]
+
+
+@pytest.mark.parametrize("override", [
+    {"triggers": ["Security", "OWASP"]}, {"addressability": "name_only"}])
+def test_taking_triggers_from_a_protected_role_warns(override):
+    model = resolve(roles={"security-auditor": override})
+    assert not model.violations
+    assert _codes(model.warnings) == ["routing.protected-trigger"]
+    assert "Audit" in model.warnings[0]
+
+
+@pytest.mark.parametrize("role", _PROTECTED)
+def test_repeating_own_framework_trigger_of_protected_role_is_silent(role):
+    own = [t.upper() for t in _FRAMEWORK[role]["routing_patterns"]["keywords"]]
+    assert resolve(roles={role: {"triggers": own}}).warnings == ()
+
+
+def test_repeating_a_framework_trigger_that_overlaps_a_protected_role_is_silent():
+    own = _FRAMEWORK["dependency-auditor"]["routing_patterns"]["keywords"]
+    assert "package audit" in own
+    assert resolve(roles={"dependency-auditor": {"triggers": own}}).warnings == ()
+
+
+def test_legacy_top_level_keys_warn_with_the_replacement():
+    model = resolve(pipelines={"quick-fix": {"signal_keywords": ["Hotfix"]}},
+                    **{"table-in-orchestrator": "auto"})
+    assert not model.violations
+    assert _codes(model.warnings) == ["routing.deprecated-key"] * 2
+    assert "quality-pipelines.overrides.quick-fix.signal_keywords" in model.warnings[0]
+    assert "routing-overrides.table-in-orchestrator" in model.warnings[1]
+    assert len(rm.routing_write_errors(model)) == 2
+
+
+# --- text rules (IC-7) -----------------------------------------------------
+
+@pytest.mark.parametrize("char", _FORBIDDEN.values(), ids=_FORBIDDEN)
+def test_every_forbidden_character_is_rejected_in_every_text_field(char):
+    text = f"ab{char}cd"
+    entry = {"triggers": [text], "examples": {"de": [text]}, "name_only_reason": text}
+    for kind in ("framework", "override"):
+        findings = rm.validate_routing_entry(
+            entry, path="p", kind=kind, known_targets=(), intents=())
+        for field in entry:
+            assert any(f": p.{field}: " in f for f in findings), (kind, field)
+        assert all(char not in f for f in findings if char == "\n")
+    config = _config()
+    config["quality-pipelines"] = {"custom-pipelines": {"x": {"signal_keywords": [text]}}}
+    assert resolve_config(config).violations
+
+
+def test_semicolon_is_only_allowed_in_the_reason():
+    entry = {"triggers": ["a;b"], "examples": ["a;b"], "name_only_reason": "a;b"}
+    findings = rm.validate_routing_entry(
+        entry, path="p", kind="override", known_targets=(), intents=())
+    assert [f.split(": ")[2] for f in findings] == ["p.examples", "p.triggers"]
+
+
+def test_framework_entry_rules_are_stricter_than_overrides():
+    def check(entry):
+        return rm.validate_routing_entry(
+            entry, path="p", kind="framework", known_targets=(), intents=())
+
+    assert check({"addressability": "excluded", "parallel": True}) == []
+    assert check({"addressability": "name_only"})       # reason is mandatory
+    assert check({"addressability": "keyword"})         # needs a trigger or an example
+    assert check({"direct_dispatch": True})             # needs operation and condition
+    assert check({"direct_dispatch_order": "first"})
+    assert check("keyword")
+
+
+@pytest.mark.parametrize("left,right,expected", [
+    ("Docs", "docs", "exact"),
+    ("docs", "sdk docs", "token"),
+    ("OWASP.", "owasp", "token"),
+    ("CI/CD", "ci-cd pipeline", "token"),
+    ("sdk docs", "docs sdk", "substring"),
+    ("design", "Systemdesign", "substring"),
+    ("log", "changelog", None),
+    ("Tests", "Release", None),
+    ("&", "V&V", None),
+])
+def test_match_triggers(left, right, expected):
+    assert rm.match_triggers(left, right) == expected
+    assert rm.match_triggers(right, left) == expected
+
+
+# --- model contract --------------------------------------------------------
+
+def test_shipped_framework_data_has_no_findings():
+    model = resolve(roles={})
+    assert (model.violations, model.warnings) == ((), ())
+    assert model.notes == ()
+    assert model.roles == _FRAMEWORK
+    assert "override" not in model.sources.values()
+
+
+def test_model_roles_feed_the_existing_rule_builder():
+    """Same role shape as today: ``get_routing_rules`` keeps the only merge logic."""
+    config = _config({})
+    active = compute_active_set(config, _ROOT, _ROOT / ".tmp" / "no-project", warn_sink=[])
+    model = rm.resolve_routing_model(_ROOT, _ROOT, config, active)
+    today = get_routing_rules(_ROOT, config, {}, active_set=active)
+    assert get_routing_rules(_ROOT, config, {}, active_set=active, role_defs=model.roles) == today
+    assert list(model.targets) == today["target_agents"]
+
+
+def test_resolver_does_not_mutate_inputs():
+    config = _config({"tester": {"triggers": ["Regression"], "examples": {"de": ["Teste."]}},
+                      "git": {"priority": 200}})
+    before, framework = copy.deepcopy(config), copy.deepcopy(_FRAMEWORK)
+    model = resolve_config(config)
+    _triggers(model, "tester").append("later")
+    assert config == before
+    assert load_roles_config(_ROOT)["roles"] == framework
+
+
+@pytest.mark.parametrize("config", [
+    {}, {"routing-overrides": None}, {"routing-overrides": {"roles": None}},
+])
+def test_absent_overrides_are_silent(config):
+    model = resolve_config(config)
+    assert (model.violations, model.warnings, model.notes) == ((), (), ())
+
+
+@pytest.mark.parametrize("config", [
+    {"routing-overrides": "x"},
+    {"routing-overrides": ["x"]},
+    {"routing-overrides": {"roles": ["tester"], "pipelines": 3, "detail-file": "no", 1: 2}},
+    {"routing-overrides": {"roles": {1: {}, None: None, "tester": {None: 1}}}},
+    {"provider-overrides": ["x"], "quality-pipelines": ["x"]},
+    {"provider-overrides": {"P": {"routing-overrides": 5}}},
+    {"quality-pipelines": {"overrides": 1, "custom-pipelines": {"x": None, 2: {"signal_keywords": 3}}}},
+    {"ai-providers": ["NoSuchProvider"], "orchestrator": "x",
+     "routing-overrides": {"roles": {"tester": {"priority": 5}}}},
+])
+def test_malformed_config_never_raises(config):
+    active = compute_active_set({}, _ROOT, _ROOT / ".tmp" / "no-project", warn_sink=[])
+    before = copy.deepcopy(config)
+    model = rm.resolve_routing_model(_ROOT, _ROOT, config, active)
+    assert config == before
+    for messages in (model.violations, model.warnings, model.notes):
+        assert list(messages) == sorted(set(messages))
+        assert all(m.startswith("routing.") and m.count(": ") >= 3 for m in messages)

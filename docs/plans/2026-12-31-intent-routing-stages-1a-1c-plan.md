@@ -123,9 +123,9 @@ Fünf wahrscheinliche Fehler, die kein Akzeptanzkriterium direkt trifft. Jeder i
 
 **Interfaces:** Produces: Zahlen für Task 6 (Zeitgrenze) und die PR-Beschreibung.
 
-- [ ] **Step 1:** Auf dem Etappen-Branch `python3 scripts/sync.py` ausführen, danach `time python3 scripts/sync.py --check; echo $?`. Dasselbe in einem Probe-Projekt unter `.tmp/`.
-- [ ] **Step 2:** Erwartet: beide Male Exit 0 direkt nach dem Sync. Bei Exit 1 die Ausgabe auswerten: „N file(s) out of sync“ oder ein anderer Fehler (Ende von `--check`, `cli_commands.py:3208-3227`).
-- [ ] **Step 3:** Bei Exit ungleich 0 anhalten und Datei samt Ursache an den Orchestrator melden. Der behebt das über einen `developer`-Auftrag, bevor Task 6 beginnt; sonst zeigt der Hinweis in der UI dauerhaft falsch „Sync nötig“.
+- [x] **Step 1:** Auf dem Etappen-Branch `python3 scripts/sync.py` ausführen, danach `time python3 scripts/sync.py --check; echo $?`. Dasselbe in einem Probe-Projekt unter `.tmp/`.
+- [x] **Step 2:** Erwartet: beide Male Exit 0 direkt nach dem Sync. Bei Exit 1 die Ausgabe auswerten: „N file(s) out of sync“ oder ein anderer Fehler (Ende von `--check`, `cli_commands.py:3208-3227`).
+- [x] **Step 3:** Bei Exit ungleich 0 anhalten und Datei samt Ursache an den Orchestrator melden. Der behebt das über einen `developer`-Auftrag, bevor Task 6 beginnt; sonst zeigt der Hinweis in der UI dauerhaft falsch „Sync nötig“.
 
 ### Task 2: Routing-Prüfung und Resolver
 
@@ -179,7 +179,7 @@ Regeln:
 - WARNING: `routing.inactive-role`, `routing.no-surface`, `routing.protected-trigger` (neuer Trigger passt `exact` oder `token` auf einen Framework-Trigger von `tier-override-policy.security-critical-roles`, oder einer geschützten Rolle werden Trigger genommen).
 - Der Resolver wirft nie und verändert keine Eingabe.
 
-- [ ] **Step 1: Scheiternde Tests schreiben**
+- [x] **Step 1: Scheiternde Tests schreiben**
 
 ```python
 @pytest.mark.parametrize("field,value,needle", GRACE_CASES)   # every row of "Ungültige Override-Werte"
@@ -209,10 +209,10 @@ def test_every_forbidden_character_is_rejected_in_every_text_field(): ...
 def test_repeating_own_framework_trigger_of_protected_role_is_silent(): ...
 ```
 
-- [ ] **Step 2:** `python3 -m pytest tests/test_routing_manifest.py` → FAIL, Modul fehlt.
-- [ ] **Step 3:** Modul umsetzen. Heutige Merge-Logik aus `get_routing_rules` (`delegation_table.py:298-452`) und `_derive_addressability` (`:79-94`) wiederverwenden, nicht nachbauen.
-- [ ] **Step 4:** `python3 -m pytest tests/test_routing_manifest.py tests/test_import_acyclicity.py` → PASS.
-- [ ] **Step 5:** Commit-Vorschlag melden: `feat(routing): add routing model resolver and validation`
+- [x] **Step 2:** `python3 -m pytest tests/test_routing_manifest.py` → FAIL, Modul fehlt.
+- [x] **Step 3:** Modul umsetzen. Heutige Merge-Logik aus `get_routing_rules` (`delegation_table.py:298-452`) und `_derive_addressability` (`:79-94`) wiederverwenden, nicht nachbauen.
+- [x] **Step 4:** `python3 -m pytest tests/test_routing_manifest.py tests/test_import_acyclicity.py` → PASS.
+- [x] **Step 5:** Commit-Vorschlag melden: `feat(routing): add routing model resolver and validation`
 
 ### Task 3: Modell in Sync, Rendering und Validierung nutzen
 
