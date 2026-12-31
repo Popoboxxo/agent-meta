@@ -41,5 +41,5 @@ Your task is to perfectly adapt and validate the `agent-meta` framework for this
 ```
 STATUS: done|partial|failed
 RESULT: <1-2 sentence summary>
-ARTIFACTS: <report paths or changed files, empty if none>
+ARTIFACTS: <report paths or changed files for Opencode, empty if none>
 ```

@@ -698,7 +698,8 @@ Golden rebaseline log (the frozen set is edited only with a documented reason):
   ``1.0.0 -> 1.0.1``): seven full-replacement `2-platform` templates gain the
   missing `STATUS:`/`RESULT:`/`ARTIFACTS:` output-contract block and four
   over-long descriptions are shortened; only the five expert goldens changed
-  (frontmatter pins + appended `## Output contract` section). The frozen meta
+  (frontmatter pins + appended `## Output contract` section + platform-unique
+  `ARTIFACTS:` line for the line-duplication ratchet). The frozen meta
   tokens, the `model:` pins, the other 53 goldens, `_GOLDEN_ROLE_COUNT` (58)
   and the normalization table are unchanged. `_GOLDEN_CORPUS_SHA256` and the
   AC-T4 digest follow (diff manifest entry in

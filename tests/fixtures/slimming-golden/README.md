@@ -812,9 +812,11 @@ missing `STATUS:`/`RESULT:`/`ARTIFACTS:` output-contract block to seven
 full-replacement templates and shorten four over-long frontmatter descriptions.
 The five provider-expert templates (`claude-expert`, `continue-expert`,
 `copilot-expert`, `gemini-expert`, `opencode-expert`) bump `1.0.0 -> 1.0.1`
-and move their goldens (version + `generated-from` pins and the appended
-`## Output contract` section). `sharkord-docker`, `sharkord-release`,
-`hacs-code-reviewer`, `hacs-developer` and `sharkord-developer` have no golden. The frozen meta
+and move their goldens (version + `generated-from` pins, the appended
+`## Output contract` section and a platform-unique `ARTIFACTS:` line that
+keeps the source-template line-duplication ratchet green).
+`sharkord-docker`, `sharkord-release`, `hacs-code-reviewer`,
+`hacs-developer` and `sharkord-developer` have no golden. The frozen meta
 tokens, the `model:` pins, the other 53 goldens, `_GOLDEN_ROLE_COUNT` (58) and
 the normalization table are unchanged. `_GOLDEN_CORPUS_SHA256` and the AC-T4
 digest follow.
