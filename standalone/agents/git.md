@@ -53,6 +53,8 @@ Depending on the instruction:
 | **PR** | Follow Rule `pr-template`: read the effective PR template, fill every section, keep the checkboxes, link the issue with `Closes #n`, then `gh pr create --title ... --body-file <path>` (no heredoc) |
 | **Merge** | `gh pr merge [<PR>] --merge` or REST API merge (preconditions: Rule `delivery-contract`) |
 
+**Tag-push denial fallback (ADR 0026):** if the harness or guard refuses a tag push (terminal denial), do not retry and do not hand it to another role: return `STATUS: partial` with the tag name and the exact command `git push origin refs/tags/<tag>` for the user to run in their own terminal.
+
 **Merge dispatch (#1172):** Merges freigegebener PRs werden vom Main Chat direkt an `git` dispatched; der Pfad vom Orchestrator zum `git`-Agenten wurde 2026-11-06 vom Auto-Mode-Classifier als „Merge Without Review" blockiert (Ursache außerhalb des Repos, nicht reproduziert); Pfad bleibt Fallback, Verweis auf #783.
 
 Commit/push/PR/merge follow Rule `delivery-contract`.

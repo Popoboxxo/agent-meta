@@ -652,6 +652,16 @@ Golden rebaseline log (the frozen set is edited only with a documented reason):
   AC-T4 digest follow (diff manifest entry in
   ``tests/fixtures/slimming-golden/README.md``).
 
+* #1722 (tag-push denial handback, 2026-12-31, ``release.md 1.15.0 -> 1.16.0``,
+  ``git.md 2.3.1 -> 2.3.2``): the release workflow and the git operation table
+  gain the message-only ``Tag-push denial fallback (ADR 0026)`` paragraph
+  (``STATUS: partial`` + exact ``git push origin refs/tags/<tag>`` command for
+  the user, no retry, no other role) plus their version pins. Only the
+  ``release``/``git`` goldens changed; the frozen meta tokens, the ``model:``
+  pin, the other 56 goldens, ``_GOLDEN_ROLE_COUNT`` (58) and the normalization
+  table are unchanged. ``_GOLDEN_CORPUS_SHA256`` and the AC-T4 digest follow
+  (diff manifest entry in ``tests/fixtures/slimming-golden/README.md``).
+
 * D11 spawn-row namespace fix (2026-12-27, ``feat/local-model-routing``
   follow-up; scenario 109 false-fail under ``ignore-preferred``): the nine
   per-class spawn rows in the D11 block render as nested bullets

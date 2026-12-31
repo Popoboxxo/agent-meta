@@ -70,7 +70,7 @@ Tier = `model` aus `config/role-defaults.yaml`. Die Provider-Experten `claude-`,
 | **frontend-component-engineer** | balanced | 0.7.0 | Screen-Spec + Token-Contract → produktionsreife UI-Komponenten. |
 | **frontend-reviewer** | balanced | 1.4.2 | Frontend-Domain-Review: Komponenten, State, SSR/Hydration, Browser-APIs, Render-Perform... |
 | **gemini-expert** | balanced | 1.5.1 | Absoluter Analyse-Experte für die Plattform Gemini (Antigravity): Funktionswe... |
-| **git** | nano | 2.3.1 | Commits, Branches, Tags, Push/Pull und alle Git-Operationen |
+| **git** | nano | 2.3.2 | Commits, Branches, Tags, Push/Pull und alle Git-Operationen |
 | **ideation** | balanced | 1.17.0 | Neue Ideen explorieren, Vision schärfen, Übergabe an requirements |
 | **incident-responder** | balanced | 1.6.4 | Live-Incident-Koordination: korreliert Logs und Metriken, führt Runbook-Schri... |
 | **intern-developer** | nano | 1.2.0 | [EASTER EGG / GAG] Der übereifrige Praktikant |
@@ -104,7 +104,7 @@ Tier = `model` aus `config/role-defaults.yaml`. Die Provider-Experten `claude-`,
 | **rag-engineer** | balanced | 1.0.3 | RAG/Retrieval-Pipelines (Chunking, Embeddings, hybride Suche, Reranking, Retrieval-Eval) |
 | **red-team-agent** | balanced | 1.0.0 | Adversarial prompt red-teaming against own systems: injection, jailbreak, tool misuse |
 | **refactoring-specialist** | balanced | 0.5.3 | Systematische großflächige Code-Transformation mit Sicherheitsnetz: Strangler... |
-| **release** | fast | 1.15.0 | Versioning, Changelog, Build-Artifact, GitHub Release erstellen |
+| **release** | fast | 1.16.0 | Versioning, Changelog, Build-Artifact, GitHub Release erstellen |
 | **reproducible-builds-engineer** | balanced | 1.0.2 | Build determinism and provenance: double-build byte compare, SBOM, non-determinism sources |
 | **requirements** | fast | 1.10.3 | Anforderungen aufnehmen, REQ-IDs vergeben, REQUIREMENTS.md pflegen |
 | **risk-based-audit-planner** | balanced | 1.2.0 | Risk-based audit scoping: auditable area to objectives, risks, key controls and... |
