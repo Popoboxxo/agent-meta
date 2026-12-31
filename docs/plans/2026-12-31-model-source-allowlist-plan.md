@@ -11,10 +11,10 @@ pipeline_stages:
 > Datum: 2026-12-31
 > Issue: #1776
 > Klasse: L (Bounded, 9–20 Dateien; Review-Loop)
-> **Spec:** `docs/specs/2026-12-31-model-source-allowlist-spec.md` (Status: Entwurf; `spec-id: SPEC-model-source-allowlist`)
+> **Spec:** `docs/specs/2026-12-31-model-source-allowlist-spec.md` (Status: APPROVED (2026-12-31); `spec-id: SPEC-model-source-allowlist`)
 > **Design:** `docs/specs/2026-12-31-model-source-allowlist-design.md` (D1–D8)
-> **Spec-Status:** Entwurf, AC 1–24, Q1–Q8 mit Empfehlungen (Q1–Q8 im Entwurf als Defaults angewandt)
-> **Plan-Review:** keine Review-Runde in diesem Docs-PR; Review folgt nach Spec-Freigabe
+> **Spec-Status:** APPROVED (2026-12-31), AC 1–24, Q1–Q8 entschieden (alle A, wie empfohlen)
+> **Plan-Review:** P1 APPROVED_WITH_RECOMMENDATIONS, P2 CHANGES_REQUESTED → fixed, P3 APPROVED_WITH_RECOMMENDATIONS; keine offenen Blocker
 
 **Goal:** Positive Modell-Quellen-Allowlist (`orchestrator.allowed-sources` + `orchestrator.provider-overrides.<P>.allowed-sources`, plus `apply-to-orchestrator`) mit vier Quellklassen `tiers`/`free`/`preferred`/`local`, kompiliert in die bestehende ignore-Logik — local-only, free-only, local+free, tiers-only; provider-agnostisch, BC-neutral ohne neue Keys, ohne Prompt-Text-/Golden-Änderung.
 
@@ -25,7 +25,7 @@ pipeline_stages:
 ## Global Constraints
 
 - **Routing:** Alle Implementierungs-/Review-/Commit-Loops laufen über den `orchestrator`; der Main Chat reicht nur den Brief ein und dispatcht keine Worker direkt.
-- **Approval-Gate:** Keine Implementierung vor `Status: APPROVED` der Spec; dieser Plan ist `geplant`.
+- **Approval-Gate:** Spec per User-Entscheidung 2026-12-31 APPROVED; Plan freigegeben und umgesetzt (complete, 2026-12-31).
 - **Branch-Guard:** Änderungen nur auf `feat/1776-model-source-allowlist`, nie direkt auf `main`/`master`.
 - **TDD:** Jeder Task schreibt zuerst den roten Test (beobachtet fail), dann implementiert er, dann grün, dann Live-Verifikation, dann Commit.
 - **One commit per task:** genau ein Conventional-Commit je Task, Englisch, erste Zeile ≤ 72 Zeichen, kein UTF-8-BOM, kein `git add -A`/`commit -a`.

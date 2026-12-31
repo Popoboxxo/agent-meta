@@ -8019,6 +8019,7 @@ function setProviderKey(provOverrides, prov, key, value) {
  * Canonical token order is tiers, free, preferred, local. Non-array/absent
  * values show as none checked; none checked emits null (never an empty array). */
 const ALLOWED_SOURCES_TOKENS = ["tiers", "free", "preferred", "local"];
+let allowedSourcesFieldSeq = 0;
 function allowedSourcesField(label, currentValue, onChange, help) {
   const field = el("fieldset", { class: "field", style: "border:none; padding:0; margin:0;" });
   field.appendChild(el("legend", { class: "field-label" }, [label]));
@@ -8027,8 +8028,10 @@ function allowedSourcesField(label, currentValue, onChange, help) {
       ? currentValue.filter(t => ALLOWED_SOURCES_TOKENS.includes(t))
       : []
   );
+  const groupId = ++allowedSourcesFieldSeq;
   for (const token of ALLOWED_SOURCES_TOKENS) {
-    const cb = el("input", { type: "checkbox", "data-allowed-source": token });
+    const id = `allowed-source-${groupId}-${token}`;
+    const cb = el("input", { type: "checkbox", id, "data-allowed-source": token });
     cb.checked = selected.has(token);
     cb.addEventListener("change", () => {
       if (cb.checked) selected.add(token); else selected.delete(token);
@@ -8036,7 +8039,7 @@ function allowedSourcesField(label, currentValue, onChange, help) {
       onChange(next.length ? next : null);
     });
     field.appendChild(el("div", { class: "flex-row", style: "gap:var(--space-2);" }, [
-      cb, el("label", {}, [token]),
+      cb, el("label", { for: id }, [token]),
     ]));
   }
   if (help) field.appendChild(el("div", { class: "field-help" }, [help]));
@@ -8624,7 +8627,7 @@ async function viewProjectOrchestrator() {
       `${prov} Allowed sources`,
       provEntry["allowed-sources"],
       next => set("allowed-sources", next || ""),
-      "Provider allowlist (tiers, free, preferred, local): replaces the global list wholly. None checked = key omitted = inherit the global list; never writes an empty array."));
+      "Provider allowlist (tiers, free, preferred, local): replaces the global list wholly. Toggling any box writes an explicit list; toggling all boxes off reverts to inherit the global list. None checked = key omitted = inherit the global list; never writes an empty array."));
     povPanel.appendChild(checkboxField(
       `${prov} Apply allowlist to orchestrator`,
       provEntry["apply-to-orchestrator"],
