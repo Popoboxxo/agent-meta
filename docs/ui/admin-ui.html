@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-w8fR50VvCaqTCd0ym5Y6CNW6fwPv2/kNfI6MrbPq1DI=' 'sha256-AVnipv0f3JUCzK5KKh8jjKCPpcV5oVxl7r85YMRupt4='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'self' http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-hh1ZLJ7E3CPDCidZaSz3gmaNo/FQE+vAyk8FNzB5+nQ=' 'sha256-AVnipv0f3JUCzK5KKh8jjKCPpcV5oVxl7r85YMRupt4='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'self' http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>agent-meta Admin UI</title>
 <link rel="icon" type="image/png" href="/favicon.png">
 <style>
@@ -5421,6 +5421,129 @@ const FORM_LOOP_KEYS = ["generator", "critic", "max_iterations"];
 const TASK_REVIEW_STAGE_IDS = ["review-req", "review-quality"];
 
 const isMapping = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+// Not clone(): that one turns false, 0 and "" into null.
+const jsonCopy = (v) => JSON.parse(JSON.stringify(v));
+const hasKey = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+const deepEqual = (a, b) => a === b || (Array.isArray(a)
+  ? Array.isArray(b) && a.length === b.length && a.every((v, i) => deepEqual(v, b[i]))
+  : isMapping(a) && isMapping(b) && Object.keys(a).length === Object.keys(b).length
+    && Object.keys(a).every((k) => hasKey(b, k) && deepEqual(a[k], b[k])));
+
+/* Project overrides (IC-13/IC-16). The two merge functions mirror
+ * apply_overrides() in scripts/lib/pipelines.py. */
+function mergeStage(id, stage, override) {
+  const merged = { ...stage, ...override };
+  for (const [field, other] of [["loop", "loop_ref"], ["loop_ref", "loop"]]) {
+    if (override[field] != null && !hasKey(override, other)) delete merged[other];
+  }
+  return { id, ...Object.fromEntries(Object.entries(merged).filter(([, v]) => v !== null)) };
+}
+
+/** Effective pipeline of one override; ``enabled: false`` does not drop it here. */
+function applyPipelineOverride(framework, override) {
+  const merged = { ...framework, ...override };
+  const base = framework.stages || [];
+  const stages = override.stages;
+  if (isMapping(stages) && Array.isArray(base)) {
+    const byId = new Map(base.map((s, i) => [isMapping(s) && typeof s.id === "string" ? s.id : i, s]));
+    for (const [id, stage] of Object.entries(stages)) {
+      if (isMapping(stage)) byId.set(id, mergeStage(id, byId.get(id) || {}, stage));
+    }
+    merged.stages = [...byId.values()];
+  }
+  return jsonCopy(merged);
+}
+
+/** Id-keyed stage overrides, or null when only the list form can express ``edited``. */
+function buildStageOverrides(base, edited, existing) {
+  const ids = edited.map((stage) => stage && stage.id);
+  const inPlace = base.every((s, i) => isMapping(s) && typeof s.id === "string" && s.id === ids[i])
+    // Digit-only keys would be reordered by the object that carries them.
+    && ids.every((id) => typeof id === "string" && id && !/^\d+$/.test(id))
+    && new Set(ids).size === ids.length;
+  if (!inPlace) return null;
+  const result = {};
+  edited.forEach((stage, i) => {
+    const from = base[i] || {};
+    const old = isMapping(existing) && isMapping(existing[stage.id]) ? existing[stage.id] : null;
+    const current = old ? mergeStage(stage.id, from, old) : from;
+    const entry = { ...old };
+    for (const key of new Set([...Object.keys(current), ...Object.keys(stage)])) {
+      if (key === "id" || deepEqual(current[key], stage[key])) continue;
+      if (deepEqual(from[key], stage[key])) delete entry[key];
+      else entry[key] = hasKey(stage, key) ? jsonCopy(stage[key]) : null;
+    }
+    // Setting one loop source already drops the inherited other one.
+    for (const [a, b] of [["loop", "loop_ref"], ["loop_ref", "loop"]]) {
+      if (entry[a] != null && entry[b] === null) delete entry[b];
+    }
+    // Both sources in the stage: write both, so the server rejects it (IC-16).
+    if (stage.loop != null && stage.loop_ref != null && (entry.loop != null || entry.loop_ref != null)) {
+      entry.loop = jsonCopy(stage.loop);
+      entry.loop_ref = stage.loop_ref;
+    }
+    if (Object.keys(entry).length || i >= base.length) result[stage.id] = entry;
+  });
+  return result;
+}
+
+/**
+ * The ``overrides.<pipeline>`` entry that turns ``framework`` into ``edited``, or
+ * null. Keys of ``existingOverride`` that the edit does not touch are kept.
+ */
+function buildPipelineOverride(framework, edited, existingOverride) {
+  const existing = existingOverride || {};
+  const current = applyPipelineOverride(framework, existing);
+  const result = jsonCopy(existing);
+  const enabled = (pipeline) => pipeline.enabled !== false;
+  if (enabled(edited) !== enabled(current)) {
+    if (enabled(edited) === enabled(framework)) delete result.enabled;
+    else result.enabled = enabled(edited);
+  }
+  for (const key of new Set([...Object.keys(current), ...Object.keys(edited)])) {
+    if (key === "stages" || key === "enabled" || deepEqual(current[key], edited[key])) continue;
+    if (deepEqual(framework[key], edited[key])) delete result[key];
+    else if (hasKey(edited, key)) result[key] = jsonCopy(edited[key]);
+    // Pipeline keys have no null removal; an empty list or mapping keeps its type.
+    else result[key] = Array.isArray(framework[key]) ? [] : isMapping(framework[key]) ? {} : null;
+  }
+  const stages = edited.stages || [];
+  if (!deepEqual(current.stages || [], stages)) {
+    // An existing list form stays a list, so no stage or order gets lost.
+    const byId = Array.isArray(existing.stages) ? null
+      : buildStageOverrides(framework.stages || [], stages, existing.stages);
+    if (!byId) result.stages = jsonCopy(stages);
+    else if (Object.keys(byId).length) result.stages = byId;
+    else delete result.stages;
+  }
+  return Object.keys(result).length ? result : null;
+}
+
+/**
+ * The complete ``quality-pipelines`` section to save: ``project`` plus every
+ * pipeline that differs between ``loaded`` and ``edited``.
+ */
+function buildPipelineSection(framework, project, loaded, edited) {
+  const section = jsonCopy(project);
+  const custom = { ...(isMapping(section["custom-pipelines"]) ? section["custom-pipelines"] : {}) };
+  const overrides = { ...(isMapping(section.overrides) ? section.overrides : {}) };
+  for (const [name, pipeline] of Object.entries(edited)) {
+    if (deepEqual(loaded[name], pipeline)) continue;
+    const next = jsonCopy(pipeline);
+    if (hasKey(custom, name) || (!hasKey(framework, name) && !hasKey(overrides, name))) custom[name] = next;
+    else if (!hasKey(framework, name)) overrides[name] = next;
+    else {
+      const override = buildPipelineOverride(framework[name], next, isMapping(overrides[name]) ? overrides[name] : {});
+      if (override) overrides[name] = override;
+      else delete overrides[name];
+    }
+  }
+  for (const [key, value] of [["overrides", overrides], ["custom-pipelines", custom]]) {
+    if (Object.keys(value).length) section[key] = value;
+    else if (Object.keys(section[key] || {}).length) delete section[key];
+  }
+  return section;
+}
 
 /** A select that shows a value outside ``options`` as unknown instead of hiding it. */
 function choiceSelect(options, current, onChange) {
@@ -5436,9 +5559,11 @@ function choiceSelect(options, current, onChange) {
 /**
  * Save a framework config document (IC-16): dry run, show the diff, write only
  * after confirmation. ``allow_lossy`` is sent only for the button that names
- * the comment loss. target: { url, baseHash, reload(), saved(result), failed(message) }.
+ * the comment loss. target: { url, baseHash, reload(), saved(result), failed(message),
+ * file?, notes? }.
  */
 async function confirmPipelineSave(target, payload) {
+  const file = target.file || "role-defaults.yaml";
   const body = clone(payload);  // what the diff shows is what gets written
   const url = (params) => `${target.url}?${new URLSearchParams(params)}`;
   const base = target.baseHash ? { base_hash: target.baseHash } : {};
@@ -5450,7 +5575,7 @@ async function confirmPipelineSave(target, payload) {
     const data = err.body || {};
     if (data.error === "stale") {
       report("Changed since it was loaded",
-        ["role-defaults.yaml changed on disk, nothing was saved. Your draft is still here; reloading discards it."],
+        [`${file} changed on disk, nothing was saved. Your draft is still here; reloading discards it.`],
         [el("button", { type: "button", class: "btn btn-danger",
           onclick: () => { hideModal(); target.reload(); } }, ["Reload"])]);
     } else if (data.error === "in_use") {
@@ -5485,8 +5610,8 @@ async function confirmPipelineSave(target, payload) {
         fail(err);
       }
     } }, [lossy ? "Save and drop comments" : "Save"]);
-  const notes = [...(preview.notices || [])];
-  if (lossy) notes.unshift("YAML comments in role-defaults.yaml will be lost by this save.");
+  const notes = [...(target.notes || []), ...(preview.notices || [])];
+  if (lossy) notes.unshift(`YAML comments in ${file} will be lost by this save.`);
   showModal("Review changes", el("div", {}, [
     ...notes.map((note) => el("p", {}, [String(note)])),
     el("pre", { style: "max-height:50vh; overflow:auto;" }, [preview.diff || "(no changes)"]),
@@ -5501,95 +5626,240 @@ async function viewPipelines() {
   // /api/pipelines) and the agent hierarchy (used to populate agent dropdowns).
   let envelope;
   let hierarchy;
-  let pairs = [];
+  let frameworkPairs = [];
   try {
     [envelope, hierarchy] = await Promise.all([
       api.get("/api/pipelines"),
       api.get("/api/agents/hierarchy"),
     ]);
-    pairs = (await api.get("/api/reflection-pairs")).reflection_pairs || [];
+    frameworkPairs = (await api.get("/api/reflection-pairs")).reflection_pairs || [];
   } catch (err) {
     wrap.appendChild(renderError(err));
     return wrap;
   }
-  const pipelines = (envelope && envelope.pipelines && typeof envelope.pipelines === "object")
-    ? envelope.pipelines
-    : {};
   const agentNames = (hierarchy && Array.isArray(hierarchy.roles))
     ? hierarchy.roles.map(r => r.name).sort()
     : [];
 
-  const status = el("div", { class: "muted" }, [`${Object.keys(pipelines).length} pipelines loaded.`]);
+  const status = el("div", { class: "muted" });
   const mode = (typeof state !== "undefined" && state && state.state && state.state.mode) || "super_admin";
   const isSuperAdmin = mode === "super_admin";
-  wrap.appendChild(el("p", { class: "help-text" }, [
-    isSuperAdmin
-      ? "Write target: framework config config/role-defaults.yaml (super_admin mode)."
-      : "Write target: framework config config/role-defaults.yaml — read-only in project_admin mode.",
-  ]));
-  wrap.appendChild(status);
-  const syncHint = el("div", { id: "pipeline-sync-hint", role: "status" });
-  wrap.appendChild(syncHint);
 
+  // Write target: "project" (project.yaml) or "framework" (super_admin only).
+  // `loaded` is the saved state of what `pipelines` shows.
+  let target = "project";
+  let pipelines, loaded, framework, project, savedProject, baseHash;
+  // Reflection pairs offered by the view: the project's effective ones, or the framework's.
+  let pairs = [];
   // Pipelines whose JSON text does not parse: name -> { text, message }.
   const drafts = new Map();
-  let baseHash = envelope && envelope.base_hash && envelope.base_hash.framework;
+  const overrideOf = (name) => (project.overrides && isMapping(project.overrides[name]) ? project.overrides[name] : {});
+  const frameworkState = (name) => applyPipelineOverride(framework[name], overrideOf(name));
+  // A pair disabled in the project is still found here, for a stage that already references it.
+  const pairOf = (id) => pairs.find((p) => p && p.id === id) || frameworkPairs.find((p) => p && p.id === id);
+  const showEnvelope = () => {
+    framework = envelope.pipelines || {};
+    savedProject = isMapping(envelope.project) ? envelope.project : {};
+    project = jsonCopy(savedProject);
+    baseHash = envelope.base_hash && envelope.base_hash[target];
+    pairs = target === "project"
+      ? (Array.isArray(envelope.effective_pairs) ? envelope.effective_pairs : [])
+      : frameworkPairs;
+    pipelines = jsonCopy(target === "project" ? envelope.effective || {} : framework);
+    if (target === "project") {
+      // Disabled framework pipelines are not effective but stay editable.
+      for (const name of Object.keys(framework)) {
+        if (!hasKey(pipelines, name)) pipelines[name] = { ...frameworkState(name), enabled: false };
+      }
+    }
+    loaded = jsonCopy(pipelines);
+    drafts.clear();
+    router.setDirty(false);  // a fresh load, a confirmed discard or a target switch
+    help.textContent = target === "project"
+      ? "Write target: this project only (.meta-config/project.yaml, quality-pipelines)."
+      : "Write target: framework config config/role-defaults.yaml (super_admin mode).";
+  };
+
+  // An empty `loop` next to `loop_ref` carries nothing and is rejected (IC-16).
+  const dropEmptyLoop = (pipeline) => {
+    for (const stage of (pipeline && Array.isArray(pipeline.stages) ? pipeline.stages : [])) {
+      if (stage && stage.loop_ref && isMapping(stage.loop) && !Object.keys(stage.loop).length) delete stage.loop;
+    }
+  };
+  const section = () => {
+    const edited = jsonCopy(pipelines);
+    for (const [name, pipeline] of Object.entries(edited)) {
+      if (!deepEqual(loaded[name], pipeline)) dropEmptyLoop(pipeline);
+    }
+    return buildPipelineSection(framework, project, loaded, edited);
+  };
+  const originOf = (name, current) => (hasKey(current["custom-pipelines"] || {}, name) ? "custom"
+    : hasKey(current.overrides || {}, name) ? "override" : "framework");
+  const isListForm = (name, current) => originOf(name, current) === "override" && hasKey(framework, name)
+    && Array.isArray(current.overrides[name] && current.overrides[name].stages);
+  const LIST_FORM_WARNING = "Stages are saved as a full list: later framework changes to this pipeline no longer arrive.";
+
+  const saveFailed = (message) => {
+    status.textContent = `Save failed: ${message}`;
+    status.style.color = "var(--accent-red)";
+  };
+  const markDirty = () => router.setDirty(true);
+  const saveDone = (message) => {
+    router.setDirty(false);
+    toast(message, "success");
+    status.textContent = `${Object.keys(pipelines).length} pipelines (saved).`;
+    status.style.color = "var(--accent-green)";
+    renderSyncHint(syncHint);
+  };
+
+  // Text and number keys of a framework pipeline that the server rejects as null.
+  const NULL_REJECTED_KEYS = ["description", "on_error", "max_depth"];
+  // Only a framework key can be inherited; a project-only key is just deleted from its override,
+  // and a custom pipeline is sent whole, so neither is blocked.
+  const removedFrameworkKey = () => {
+    for (const name of Object.keys(pipelines)) {
+      if (!isMapping(framework[name]) || !isMapping(pipelines[name]) || originOf(name, section()) === "custom") continue;
+      const key = NULL_REJECTED_KEYS.find((k) => hasKey(framework[name], k) && !hasKey(pipelines[name], k));
+      if (key) return { name, key };
+    }
+    return null;
+  };
 
   const savePipelines = async () => {
-    if (!isSuperAdmin) {
-      toast("Pipelines are read-only in project_admin mode", "error");
-      return;
-    }
     if (drafts.size) {
       toast(`Fix the invalid JSON first: ${[...drafts.keys()].join(", ")}`, "error");
       return;
     }
-    const payload = clone(pipelines);
-    // An empty `loop` next to `loop_ref` carries nothing and is rejected (IC-16).
-    for (const pipeline of Object.values(payload)) {
-      for (const stage of (pipeline && Array.isArray(pipeline.stages) ? pipeline.stages : [])) {
-        if (stage && stage.loop_ref && isMapping(stage.loop) && !Object.keys(stage.loop).length) delete stage.loop;
+    if (target === "project") {
+      // The server writes a removed key as null; these keys reject null, the framework value is inherited.
+      const removed = removedFrameworkKey();
+      if (removed) {
+        toast(`Pipeline ${removed.name}: \`${removed.key}\` comes from the framework and cannot be removed `
+          + "in a project; change it or use Reset.", "error");
+        return;
       }
     }
+    const sent = jsonCopy(pipelines);
+    // Reload follows a confirmed discard: clear the dirty flag, or navigate asks again.
+    const common = { baseHash, reload: () => { router.setDirty(false); router.navigate("/pipelines"); },
+      failed: saveFailed };
+    if (target === "project") {
+      const data = section();
+      await confirmPipelineSave({
+        ...common,
+        url: "/api/config/project/section",
+        file: "project.yaml",
+        notes: Object.keys(framework).filter((name) => isListForm(name, data))
+          .map((name) => `${name}: ${LIST_FORM_WARNING}`),
+        saved: (result) => {
+          baseHash = result.base_hash;
+          savedProject = data;
+          project = jsonCopy(data);
+          loaded = sent;
+          render();
+          saveDone("Pipelines saved to .meta-config/project.yaml");
+        },
+      }, { section: "quality-pipelines", data });
+      return;
+    }
+    const payload = jsonCopy(pipelines);
+    Object.values(payload).forEach(dropEmptyLoop);
     await confirmPipelineSave({
+      ...common,
       url: "/api/pipelines",
-      baseHash,
-      reload: () => router.navigate("/pipelines"),
       saved: (result) => {
         baseHash = result.base_hash;
-        toast("Pipelines saved to config/role-defaults.yaml", "success");
-        status.textContent = `${Object.keys(pipelines).length} pipelines (saved).`;
-        status.style.color = "var(--accent-green)";
-        renderSyncHint(syncHint);
-      },
-      failed: (message) => {
-        status.textContent = `Save failed: ${message}`;
-        status.style.color = "var(--accent-red)";
+        loaded = sent;
+        saveDone("Pipelines saved to config/role-defaults.yaml");
       },
     }, { pipelines: payload });
   };
+
   const addPipelinePrompt = () => {
-    if (!isSuperAdmin) return;
     const name = prompt("Pipeline name:", "new-pipeline");
     if (!name) return;
-    if (pipelines[name]) {
-      toast(`Pipeline ${name} already exists`, "warning");
-      return;
-    }
-    pipelines[name] = {
-      description: "",
-      stages: [{ id: "stage-1", agent: agentNames[0] || "developer", task: "describe the work", mode: "sequential" }],
-      on_error: "escalate_to_orchestrator",
+    const create = () => {
+      markDirty();
+      pipelines[name] = {
+        description: "",
+        stages: [{ id: "stage-1", agent: agentNames[0] || "developer", task: "describe the work", mode: "sequential" }],
+        on_error: "escalate_to_orchestrator",
+      };
+      if (target === "project") {
+        project["custom-pipelines"] = { ...project["custom-pipelines"], [name]: jsonCopy(pipelines[name]) };
+      }
+      drafts.delete(name);
+      render();
     };
-    render();
+    if (!hasKey(pipelines, name)) create();
+    else if (target === "project" && hasKey(framework, name) && originOf(name, section()) !== "custom") {
+      confirmDestructive(`"${name}" is a framework pipeline. An own pipeline with this name replaces it completely.`,
+        create, { title: "Replace the framework pipeline?", confirmLabel: "Replace" });
+    } else toast(`Pipeline ${name} already exists`, "warning");
   };
 
-  const saveBtn = el("button", { class: "btn btn-primary", disabled: !isSuperAdmin, onclick: savePipelines }, ["Save pipelines"]);
+  const dropEntry = (part, name) => {
+    if (!project[part] || !hasKey(project[part], name)) return;
+    delete project[part][name];
+    if (!Object.keys(project[part]).length) delete project[part];
+  };
+  // Show what the project inherits for `name` after its own entry was dropped.
+  const restoreFramework = (name) => {
+    if (hasKey(framework, name)) {
+      pipelines[name] = frameworkState(name);
+      loaded[name] = jsonCopy(pipelines[name]);
+    } else {
+      delete pipelines[name];
+      delete loaded[name];
+    }
+    drafts.delete(name);
+    render();
+  };
+  const resetPipeline = (name) => confirmDestructive(`Reset "${name}" to the framework pipeline?`,
+    () => { markDirty(); dropEntry("overrides", name); restoreFramework(name); }, { confirmLabel: "Reset" });
+  const deletePipeline = (name) => confirmDestructive(`Delete pipeline "${name}"?`, () => {
+    markDirty();
+    if (target === "project") {
+      dropEntry("custom-pipelines", name);
+      if (!hasKey(framework, name)) dropEntry("overrides", name);
+      restoreFramework(name);
+      return;
+    }
+    delete pipelines[name];
+    drafts.delete(name);
+    render();
+  });
+
+  const help = el("p", { class: "help-text" });
+  if (isSuperAdmin) {
+    const switchTarget = async (next) => {
+      try { envelope = await api.get("/api/pipelines"); }
+      catch (err) { targetSelect.value = target; toast(err.message, "error"); return; }
+      target = targetSelect.value = next;
+      showEnvelope();
+      render();
+    };
+    const targetSelect = choiceSelect(
+      [["project", "this project only"], ["framework", "framework config (all projects)"]], target,
+      (next) => {
+        if (!drafts.size && deepEqual(loaded, pipelines) && deepEqual(savedProject, project)) return switchTarget(next);
+        targetSelect.value = target;
+        return confirmDestructive("Discard the unsaved pipeline changes?", () => switchTarget(next),
+          { confirmLabel: "Discard" });
+      });
+    targetSelect.setAttribute("id", "pipeline-target");
+    wrap.appendChild(a11yField({ id: "pipeline-target", label: "Write target", control: targetSelect }));
+  }
+  wrap.appendChild(help);
+  wrap.appendChild(status);
+  const syncHint = el("div", { id: "pipeline-sync-hint", role: "status" });
+  wrap.appendChild(syncHint);
+
+  const saveBtn = el("button", { class: "btn btn-primary", onclick: savePipelines }, ["Save pipelines"]);
   const toolbar = el("div", { class: "btn-row" }, [
     saveBtn,
-    el("button", { class: "btn", disabled: !isSuperAdmin, onclick: addPipelinePrompt }, ["Add pipeline"]),
+    el("button", { class: "btn", onclick: addPipelinePrompt }, ["Add pipeline"]),
     el("button", { class: "btn", onclick: () => runDryRun() }, ["Dry-run"]),
-    el("button", { class: "btn btn-ghost", title: "Pipelines help", onclick: () => showPipelineHelp() }, ["?"]),
   ]);
   wrap.appendChild(toolbar);
 
@@ -5622,6 +5892,7 @@ async function viewPipelines() {
     };
     showEnabled();
     toggleCb.addEventListener("change", () => {
+      markDirty();
       pipelines[name].enabled = toggleCb.checked;
       showEnabled();
     });
@@ -5633,21 +5904,31 @@ async function viewPipelines() {
         enabledLabel,
       ]),
       el("h2", { style: "margin:0;" }, [name]),
-      el("button", {
-        class: "btn btn-danger",
-        disabled: !isSuperAdmin,
-        onclick: () => {
-          if (!isSuperAdmin) return;
-          confirmDestructive(`Delete pipeline "${name}"?`, () => {
-            delete pipelines[name];
-            drafts.delete(name);
-            saveBtn.disabled = !isSuperAdmin || drafts.size > 0;
-            render();
-          });
-        },
-      }, ["Delete pipeline"]),
     ]);
     block.appendChild(header);
+
+    // Framework pipelines are reset in a project, never deleted.
+    const inherited = target === "project" && hasKey(framework, name)
+      && !hasKey(project["custom-pipelines"] || {}, name);
+    const actionBtn = inherited
+      ? el("button", { class: "btn", "aria-label": `Reset pipeline ${name}`,
+        onclick: () => resetPipeline(name) }, ["Reset"])
+      : el("button", { class: "btn btn-danger", onclick: () => deletePipeline(name) }, ["Delete pipeline"]);
+    let showOrigin = () => {};
+    if (target === "project") {
+      const origin = el("span", { id: `${uid}-origin`, class: "badge", title: "Origin" });
+      const listWarning = el("p", { id: `${uid}-list-warning`, class: "muted", role: "status" });
+      header.appendChild(origin);
+      block.appendChild(listWarning);
+      showOrigin = () => {
+        const current = section();
+        origin.textContent = originOf(name, current);
+        const warning = isListForm(name, current) ? LIST_FORM_WARNING : "";
+        if (listWarning.textContent !== warning) listWarning.textContent = warning;
+        if (inherited) actionBtn.disabled = originOf(name, current) === "framework";
+      };
+    }
+    header.appendChild(actionBtn);
 
     // Form and JSON part edit the same object, pipelines[name].
     const form = el("div", { id: `${uid}-form` });
@@ -5656,6 +5937,7 @@ async function viewPipelines() {
     const jsonError = el("p", { id: `${uid}-json-error`, role: "alert", style: "color:var(--accent-red);" });
     const syncJson = () => {
       if (!drafts.has(name)) json.value = JSON.stringify(pipelines[name], null, 2);
+      showOrigin();
     };
     // While the text is invalid the form is locked, so the text stays as typed.
     const showJsonState = () => {
@@ -5664,7 +5946,8 @@ async function viewPipelines() {
       toggleCb.disabled = !!draft;
       json.setAttribute("aria-invalid", String(!!draft));
       jsonError.textContent = draft ? `Invalid JSON, saving is blocked: ${draft.message}` : "";
-      saveBtn.disabled = !isSuperAdmin || drafts.size > 0;
+      saveBtn.disabled = drafts.size > 0;
+      showOrigin();
     };
 
     function renderForm() {
@@ -5675,10 +5958,11 @@ async function viewPipelines() {
       const keywords = tagEditorField("Signal keywords",
         Array.isArray(pipeline.signal_keywords) ? pipeline.signal_keywords : [],
         (values) => {
+          markDirty();
           if (values.length) pipeline.signal_keywords = values;
           else delete pipeline.signal_keywords;
           syncJson();
-        });
+        }, undefined, `Signal keywords of ${name}: add entry`);
       keywords.setAttribute("id", `${uid}-keywords`);
       const onError = choiceSelect(
         ["escalate_to_orchestrator", "skip", "abort", "retry"].map((v) => [v, v]),
@@ -5688,7 +5972,7 @@ async function viewPipelines() {
 
       // Stages swimlane; reading never adds `stages` to the pipeline.
       const stages = Array.isArray(pipeline.stages) ? pipeline.stages : [];
-      const refresh = () => { renderForm(); syncJson(); };
+      const refresh = () => { markDirty(); renderForm(); syncJson(); };
       const swim = el("div", { class: "swimlane" });
       stages.forEach((stage, idx) => {
         swim.appendChild(stageCard(stage, idx, stages, refresh, `${uid}-${idx}`));
@@ -5719,6 +6003,7 @@ async function viewPipelines() {
     }
 
     json.addEventListener("input", () => {
+      markDirty();
       try {
         const value = JSON.parse(json.value);
         const stages = isMapping(value) ? value.stages : null;
@@ -5739,17 +6024,22 @@ async function viewPipelines() {
     header.addEventListener("change", syncJson);
     form.addEventListener("input", syncJson);
     form.addEventListener("change", syncJson);
+    form.addEventListener("input", markDirty);
+    form.addEventListener("change", markDirty);
 
     renderForm();
     if (drafts.has(name)) json.value = drafts.get(name).text;
     else syncJson();
     showJsonState();
     block.appendChild(form);
-    block.appendChild(el("details", {}, [
+    const details = el("details", {}, [
       el("summary", { style: "cursor:pointer;" }, ["All fields (JSON)"]),
       a11yField({ id: `${uid}-json`, label: `All fields of ${name} (JSON)`, control: json }),
       jsonError,
-    ]));
+    ]);
+    // A re-render must not hide the error that blocks saving.
+    if (drafts.has(name)) details.open = true;
+    block.appendChild(details);
     return block;
   }
 
@@ -5869,7 +6159,6 @@ async function viewPipelines() {
     const options = [["inline", "inline loop", locked], ["ref", "reflection pair (loop_ref)"]];
     if (source === "") options.unshift(["", "— choose —"]);
     if (source === "both") options.unshift(["both", "both set (invalid)"]);
-    const pairOf = (id) => pairs.find((p) => p && p.id === id);
     field("loop-source", "Loop source", choiceSelect(options, source, (v) => {
       if (v === "ref") {
         stage.loop_ref = stage.loop_ref || (pairs[0] && pairs[0].id) || "";
@@ -5896,10 +6185,14 @@ async function viewPipelines() {
     };
     if (stage.loop_ref) {
       const pair = pairOf(stage.loop_ref);
-      field("pair", "Reflection pair", choiceSelect(pairs.map((p) => [p.id, p.id]), stage.loop_ref,
+      // Disabled in the project: not offered for a new selection, but the current one stays visible.
+      const disabled = !!pair && !pairs.some((p) => p && p.id === stage.loop_ref);
+      const offered = pairs.map((p) => [p.id, p.id]);
+      if (disabled) offered.unshift([stage.loop_ref, `${stage.loop_ref} (disabled in project)`]);
+      field("pair", "Reflection pair", choiceSelect(offered, stage.loop_ref,
         (v) => { stage.loop_ref = v; refresh(); }));
       note("pair-info", pair
-        ? `${pair.generator} → ${pair.critic}, ${pair.max_iterations ?? 3} rounds`
+        ? `${pair.generator} → ${pair.critic}, ${pair.max_iterations ?? 3} rounds${disabled ? " (disabled in this project)" : ""}`
         : "Unknown reflection pair.");
       if (locked) rounds(pair ? pair.max_iterations ?? 3 : "");
     } else if (loop) {
@@ -5928,6 +6221,7 @@ async function viewPipelines() {
     return sel;
   }
 
+  showEnvelope();
   render();
   return wrap;
 }
@@ -7219,7 +7513,7 @@ function checkboxGroupField(label, options, selected, onChange, help) {
   return field;
 }
 
-function tagEditorField(label, values, onChange, helpText) {
+function tagEditorField(label, values, onChange, helpText, inputLabel) {
   const field = el("div", { class: "field" });
   field.appendChild(el("label", { class: "field-label" }, [label]));
   const wrap = el("div", { class: "tag-editor flex-row", style: "gap:var(--space-2); flex-wrap:wrap;" });
@@ -7233,7 +7527,8 @@ function tagEditorField(label, values, onChange, helpText) {
       tag.appendChild(rm);
       wrap.appendChild(tag);
     });
-    const inp = el("input", { type: "text", placeholder: "add…", style: "max-width:160px;", "aria-label": "Add entry" });
+    const inp = el("input", { type: "text", placeholder: "add…", style: "max-width:160px;",
+      "aria-label": inputLabel || "Add entry" });
     inp.addEventListener("keydown", (ev) => {
       if (ev.key === "Enter" && inp.value.trim()) {
         ev.preventDefault();

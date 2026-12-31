@@ -1111,14 +1111,25 @@ let modal = null;
 let stored = PIPELINES;
 const PAIRS = [{ id: "pair-a", generator: "developer", critic: "code-reviewer", max_iterations: 2 }];
 let answer = (url) => url.includes("dry_run=1")
-  ? { diff: "-a\\n+b", lost_comments: false, errors: [], notices: [], base_hash: "h1" }
+  ? { diff: "-a\\n+b", lost_comments: false, errors: [], notices: [], base_hash: "dry1" }
   : { status: "saved", base_hash: "h2" };
+// What GET /api/pipelines reports about the project; tests change it in ``setup``.
+const server = { project: {}, effective: null };
+const gets = [];
 const api = {
-  get: async (p) => p === "/api/pipelines"
-    ? { pipelines: clone(stored), base_hash: { framework: "h1", project: "p1" } }
-    : p === "/api/reflection-pairs" ? { reflection_pairs: clone(PAIRS) }
-    : p === "/api/sync/state" ? { in_sync: false }
-    : { roles: ["developer", "code-reviewer", "validator"].map(name => ({ name })) },
+  get: async (p) => {
+    gets.push(p);
+    if (p === "/api/pipelines") {
+      await new Promise(r => setImmediate(r));
+      gets.push("done /api/pipelines");
+      return { pipelines: clone(stored), effective: clone(server.effective || stored),
+        effective_pairs: clone(server.effectivePairs || PAIRS),
+        project: clone(server.project), base_hash: { framework: "h1", project: "p1" } };
+    }
+    return p === "/api/reflection-pairs" ? { reflection_pairs: clone(PAIRS) }
+      : p === "/api/sync/state" ? { in_sync: false }
+      : { roles: ["developer", "code-reviewer", "validator"].map(name => ({ name })) };
+  },
   put: async (url, body) => {
     puts.push({ url, body: clone(body) });
     const r = answer(url);
@@ -1135,12 +1146,16 @@ const showModal = (title, body, footer = []) => {
 const hideModal = () => { modal = null; };
 const toast = (message) => { toasts.push(message); };
 const renderError = (e) => { throw e; };
-const router = { navigate: (p) => { went.push(p); } };
+// The dirty flag as the real router sees it when navigate() runs (it prompts while dirty).
+const navDirty = [];
+const router = { navigate: (p) => { went.push(p); navDirty.push(router.dirty); }, dirty: false,
+  setDirty(v) { this.dirty = v; } };
 const state = { state: { mode: "super_admin" } };
-const prompt = () => null;
-const confirmDestructive = (message, fn) => fn();
+let promptAnswer = null;
+const prompt = () => promptAnswer;
+const confirms = [];
+const confirmDestructive = (message, fn) => { confirms.push(message); return fn(); };
 const runDryRun = () => {};
-const showPipelineHelp = () => {};
 // Dispatch like a browser: the event bubbles up to delegated listeners.
 const emit = async (node, type) => {
   const target = node;
@@ -1153,7 +1168,10 @@ const press = async (text) => { await fire(button(modal.box, text), "click"); aw
 
 
 def _run_editor(body: str, pipelines: dict, setup: str = "",
-                view: str = "viewPipelines") -> dict:
+                view: str = "viewPipelines", target: str | None = "framework") -> dict:
+    """Run ``body`` against the view; ``target=None`` keeps the default write target."""
+    choose = (f"await pick(byId(view, 'pipeline-target'), {json.dumps(target)});"
+              if view == "viewPipelines" and target else "")
     save_label = "Save pipelines" if view == "viewPipelines" else "Save pairs"
     script = "\n".join([
         _JS_ROUTING_DOM, _editor_js(), f"const PIPELINES = {json.dumps(pipelines)};",
@@ -1161,6 +1179,7 @@ def _run_editor(body: str, pipelines: dict, setup: str = "",
         "(async () => {",
         f"const view = await {view}(); document.root = view;",
         "const out = {};",
+        choose,
         # Click save, then confirm the dialog when it offers a write button.
         "const openSave = async () => {",
         f"  await fire(button(view, {json.dumps(save_label)}), 'click'); await tick(); }};",
@@ -1213,7 +1232,7 @@ def test_page_offers_exactly_the_modes_the_check_knows():
 
 def test_form_edits_signal_keywords_approval_and_optional():
     out = _run_editor("""
-    const add = byLabel($("pl-0-keywords"), "Add entry");
+    const add = byLabel($("pl-0-keywords"), "Signal keywords of p: add entry");
     add.value = "ship it"; await fire(add, "keydown", { key: "Enter" });
     await pick($("pl-0-0-requires_approval"), "true");
     await pick($("pl-0-0-optional"), "false");
@@ -1281,6 +1300,9 @@ def test_invalid_json_blocks_saving_and_keeps_the_text():
     await fire(all(view, n => n.tag === "button" && n.textContent === "Delete pipeline")[1], "click");
     out.text = $("pl-0-json").value;
     out.locked = !!$("pl-0-form").inert;
+    // The re-render must keep the invalid text and its error visible.
+    out.open = all(view, n => n.tag === "details")[0].open === true;
+    out.error = $("pl-0-json-error").textContent;
     await type($("pl-0-json"), '{"stages": [null]}');
     out.nullStage = !!button(view, "Save pipelines").disabled;
     await type($("pl-0-json"), JSON.stringify({ description: "new", stages: [] }));
@@ -1289,6 +1311,7 @@ def test_invalid_json_blocks_saving_and_keeps_the_text():
     """, {**_one(), "q": {"stages": []}})
     assert out["disabled"] is True and out["puts"] == 0
     assert out["text"] == "{ nope" and out["locked"] is True
+    assert out["open"] is True and "Invalid JSON" in out["error"]
     assert out["nullStage"] is True
     assert out["desc"] == "new"
     assert out["sent"] == {"p": {"description": "new", "stages": []}}
@@ -1342,7 +1365,7 @@ def test_save_shows_the_diff_and_writes_only_after_confirmation():
     out.next = puts.at(-1).url;
     """, _one(), setup="""
     answer = (url) => url.includes("dry_run=1")
-      ? { diff: "-<b>old</b>", lost_comments: false, errors: [], notices: ["<i>note</i>"], base_hash: "h1" }
+      ? { diff: "-<b>old</b>", lost_comments: false, errors: [], notices: ["<i>note</i>"], base_hash: "dry1" }
       : { status: "saved", base_hash: "h2" };
     """)
     assert "-<b>old</b>" in out["shown"] and "<i>note</i>" in out["shown"]
@@ -1355,7 +1378,7 @@ def test_save_shows_the_diff_and_writes_only_after_confirmation():
 
 _LOSSY = """
 answer = (url) => url.includes("dry_run=1")
-  ? { diff: "d", lost_comments: true, errors: [], notices: [], base_hash: "h1" }
+  ? { diff: "d", lost_comments: true, errors: [], notices: [], base_hash: "dry1" }
   : { status: "saved", base_hash: "h2" };
 """
 
@@ -1386,11 +1409,14 @@ def test_stale_save_offers_reload_and_keeps_the_draft(view):
     out.draft = field().value;
     await press("Reload");
     out.after = went;
+    out.navDirty = navDirty;
     """, _one(), setup="""
     answer = () => apiError(409, { error: "stale", detail: "changed" });
     """, view=view)
     assert out["went"] == 0 and out["draft"] == "draft"
     assert out["after"] == ["/pipelines" if view == "viewPipelines" else "/reflection-pairs"]
+    # The user already confirmed the discard, so navigate must not prompt again.
+    assert out["navDirty"] == [False]
 
 
 @pytest.mark.parametrize("view", ["viewPipelines", "viewReflectionPairs"])
@@ -1428,7 +1454,10 @@ def test_reflection_pair_save_uses_dry_run_and_framework_hash():
     out = _run_editor("""
     await save(); out.puts = puts;
     out.hint = $("pair-sync-hint").textContent;
+    out.gets = gets;
     """, _one(), view="viewReflectionPairs")
+    # The hash is loaded before the data, so a write in between makes it stale.
+    assert out["gets"].index("done /api/pipelines") < out["gets"].index("/api/reflection-pairs")
     assert [p["url"] for p in out["puts"]] == [
         "/api/reflection-pairs?base_hash=h1&dry_run=1", "/api/reflection-pairs?base_hash=h1"]
     assert out["puts"][1]["body"]["reflection_pairs"][0]["id"] == "pair-a"

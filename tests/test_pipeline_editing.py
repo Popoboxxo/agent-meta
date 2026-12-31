@@ -20,6 +20,10 @@ import yaml
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
+sys.path.insert(0, str(REPO_ROOT / "tests"))
+
+from lib.pipelines import PIPELINE_MODES, apply_overrides  # noqa: E402
+from test_ui_batch_4_1593_1594 import _html, _run_editor, _run_node, _slice  # noqa: E402
 
 
 def _load_admin_server():
@@ -614,3 +618,454 @@ def test_deleting_an_anchor_that_a_later_section_uses_is_400_and_file_identical(
                         {"reflection_pairs": pairs})
     assert (status, reply["error"]) == (400, "bad_request"), reply
     assert api.snapshot() == before
+
+
+# --------------------------------------------------------------------------- #
+# Project overrides built by the UI (plan task 20)                            #
+# Each case runs the shipped JS in node and merges the result in Python.      #
+# --------------------------------------------------------------------------- #
+
+_FRAMEWORK = {
+    "description": "d", "signal_keywords": ["ship"], "stages": [
+        {"id": "a", "agent": "developer", "task": "t", "mode": "sequential"},
+        {"id": "b", "agent": "developer", "task": "u", "mode": "loop",
+         "loop": {"generator": "developer", "critic": "validator", "max_iterations": 3}},
+        {"id": "c", "agent": "developer", "task": "v", "mode": "loop", "loop_ref": "pair-a"},
+    ],
+}
+
+
+def _override_js(call: str):
+    start = "const isMapping"
+    functions = _slice(_html(), start, "/** A select that shows")
+    return json.loads(_run_node(f"{functions}\nconsole.log(JSON.stringify({call}));"))
+
+
+def _build(edited: dict, existing: dict | None = None, framework: dict = _FRAMEWORK):
+    args = [json.dumps(framework), json.dumps(edited),
+            "undefined" if existing is None else json.dumps(existing)]
+    result, unchanged = _override_js(
+        f"(() => {{ const args = [{', '.join(args)}]; const before = JSON.stringify(args);"
+        " const result = buildPipelineOverride(...args);"
+        " return [result, JSON.stringify(args) === before]; })()")
+    assert unchanged, "inputs were mutated"
+    return result
+
+
+def _effective(override: dict | None, framework: dict = _FRAMEWORK) -> dict:
+    overrides = {} if override is None else {"overrides": {"p": override}}
+    return apply_overrides({"p": copy.deepcopy(framework)}, overrides).get("p")
+
+
+def _edit(**changes) -> dict:
+    edited = copy.deepcopy(_FRAMEWORK)
+    edited.update(changes)
+    return edited
+
+
+def test_only_changed_stage_field_lands_in_override():
+    edited = _edit()
+    edited["stages"][0]["task"] = "new"
+    override = _build(edited)
+    assert override == {"stages": {"a": {"task": "new"}}}
+    assert _effective(override) == edited
+
+
+def test_changed_round_count_writes_whole_loop():
+    edited = _edit()
+    edited["stages"][1]["loop"]["max_iterations"] = 5
+    override = _build(edited)
+    assert override == {"stages": {"b": {"loop": edited["stages"][1]["loop"]}}}
+    assert _effective(override) == edited
+
+
+def test_switch_from_loop_ref_to_loop_keeps_other_fields():
+    edited = _edit()
+    stage = edited["stages"][2]
+    del stage["loop_ref"]
+    stage["loop"] = {"generator": "developer", "critic": "validator", "max_iterations": 2}
+    override = _build(edited)
+    assert override == {"stages": {"c": {"loop": stage["loop"]}}}
+    assert _effective(override) == edited
+    # And back again: nothing is left over.
+    assert _build(_edit(), override) is None
+
+
+def test_removed_field_is_written_as_null_and_gone_in_effective():
+    edited = _edit()
+    del edited["stages"][0]["task"]
+    override = _build(edited)
+    assert override == {"stages": {"a": {"task": None}}}
+    assert _effective(override) == edited
+
+
+def test_removed_keyword_list_is_written_as_empty_list():
+    edited = _edit()
+    del edited["signal_keywords"]
+    override = _build(edited)
+    assert override == {"signal_keywords": []}
+    assert _effective(override)["signal_keywords"] == []
+
+
+def test_appended_stage_keeps_the_id_form():
+    edited = _edit()
+    edited["stages"].append({"id": "d", "agent": "developer", "task": "w"})
+    override = _build(edited)
+    assert override == {"stages": {"d": {"agent": "developer", "task": "w"}}}
+    assert _effective(override) == edited
+
+
+@pytest.mark.parametrize("change", [
+    lambda s: [s[1], s[0], s[2]],
+    lambda s: [s[0], s[2]],
+    lambda s: [s[0], {"id": "new", "agent": "developer", "task": "w"}, s[1], s[2]],
+    lambda s: [{**s[0], "id": "renamed"}, s[1], s[2]],
+], ids=["reorder", "delete", "insert", "rename"])
+def test_reorder_or_delete_uses_list_form(change):
+    edited = _edit()
+    edited["stages"] = change(edited["stages"])
+    override = _build(edited)
+    assert override == {"stages": edited["stages"]}
+    assert _effective(override) == edited
+
+
+def test_existing_list_form_override_stays_a_list():          # Review Focus 5
+    existing = {"stages": [_FRAMEWORK["stages"][1], _FRAMEWORK["stages"][0]]}
+    edited = _effective(existing)
+    assert _build(edited, existing) == existing
+    edited["stages"][0]["task"] = "new"
+    override = _build(edited, existing)
+    assert override == {"stages": edited["stages"]}
+    assert _effective(override) == edited
+
+
+def test_untouched_pipeline_yields_no_override():
+    assert _build(_edit()) is None
+    # Keys the user did not touch stay, even when they repeat the framework value.
+    existing = {"description": "d", "stages": {"a": {"task": "t"}, "b": {"task": "own"}}}
+    assert _build(_effective(existing), existing) == existing
+
+
+def test_disabled_override_is_kept_next_to_a_change():
+    existing = {"enabled": False, "stages": {"a": {"task": "own"}}}
+    edited = {**_effective({"stages": existing["stages"]}), "enabled": False}
+    assert _build(edited, existing) == existing
+    edited["description"] = "new"
+    assert _build(edited, existing) == {**existing, "description": "new"}
+    edited["enabled"] = True
+    assert _build(edited, existing) == {"stages": existing["stages"], "description": "new"}
+
+
+def test_reset_restores_framework_state():
+    project = {"overrides": {"p": {"description": "own"}}, "extra": 1}
+    out = _run_editor("""
+    out.before = $("pl-0-desc").value;
+    await fire(byLabel(view, "Reset pipeline p"), "click"); await tick();
+    out.after = $("pl-0-desc").value;
+    out.origin = $("pl-0-origin").textContent;
+    await save(); out.sent = puts.at(-1).body.data;
+    """, {"p": _FRAMEWORK}, setup=f"""
+    server.project = {json.dumps(project)};
+    server.effective = {{ p: {json.dumps(_effective(project["overrides"]["p"]))} }};
+    """, target=None)
+    assert (out["before"], out["after"], out["origin"]) == ("own", "d", "framework")
+    assert out["sent"] == {"extra": 1}
+    assert apply_overrides({"p": _FRAMEWORK}, out["sent"]) == {"p": _FRAMEWORK}
+
+
+def test_new_pipeline_goes_to_custom_pipelines():
+    out = _run_editor("""
+    promptAnswer = "mine";
+    await fire(button(view, "Add pipeline"), "click");
+    await save(); out.put = puts.at(-1); out.confirms = confirms;
+    """, {"p": _FRAMEWORK}, target=None)
+    body = out["put"]["body"]
+    assert out["put"]["url"] == "/api/config/project/section?base_hash=p1"
+    assert body["section"] == "quality-pipelines"
+    assert list(body["data"]) == ["custom-pipelines"]
+    assert body["data"]["custom-pipelines"]["mine"]["stages"][0]["id"] == "stage-1"
+    effective = apply_overrides({"p": _FRAMEWORK}, body["data"])
+    assert effective == {"p": _FRAMEWORK, "mine": body["data"]["custom-pipelines"]["mine"]}
+    assert out["confirms"] == []
+
+
+def test_own_pipeline_with_framework_name_needs_confirmation():
+    out = _run_editor("""
+    promptAnswer = "p";
+    await fire(button(view, "Add pipeline"), "click");
+    out.confirms = confirms;
+    out.origin = $("pl-0-origin").textContent;
+    await save(); out.sent = puts.at(-1).body.data;
+    """, {"p": _FRAMEWORK}, target=None)
+    assert len(out["confirms"]) == 1 and "framework" in out["confirms"][0]
+    assert out["origin"] == "custom"
+    assert list(out["sent"]) == ["custom-pipelines"]
+
+
+def test_project_view_sends_the_complete_section_with_the_project_hash():
+    project = {
+        "overrides": {"off": {"enabled": False, "stages": {"a": {"task": "own"}}}},
+        "custom-pipelines": {"mine": {"stages": [dict(STAGE)]}},
+        "unknown-key": True,
+    }
+    out = _run_editor("""
+    out.target = $("pipeline-target").value;
+    out.origins = [0, 1, 2].map(i => $(`pl-${i}-origin`).textContent);
+    out.warning = $("pl-0-list-warning").textContent;
+    await type($("pl-0-desc"), "new");
+    await fire(byLabel(view, "Move stage 1 right"), "click");
+    out.listWarning = $("pl-0-list-warning").textContent;
+    await openSave(); out.dialog = modal.box.textContent;
+    await press("Save");
+    out.puts = puts;
+    """, {"p": _FRAMEWORK, "off": _FRAMEWORK}, setup=f"""
+    server.project = {json.dumps(project)};
+    server.effective = {{ p: {json.dumps(_FRAMEWORK)}, mine: {json.dumps({"stages": [STAGE]})} }};
+    """, target=None)
+    assert out["target"] == "project"
+    assert out["origins"] == ["framework", "custom", "override"]
+    warning = "later framework changes to this pipeline no longer arrive"
+    assert out["warning"] == "" and warning in out["listWarning"] and warning in out["dialog"]
+    dry, real = out["puts"]
+    assert dry["url"] == "/api/config/project/section?base_hash=p1&dry_run=1"
+    assert real["url"] == "/api/config/project/section?base_hash=p1"
+    sent = real["body"]["data"]
+    assert sent["unknown-key"] is True
+    assert sent["custom-pipelines"] == project["custom-pipelines"]
+    assert sent["overrides"]["off"] == project["overrides"]["off"]
+    assert sent["overrides"]["p"]["description"] == "new"
+    assert [s["id"] for s in sent["overrides"]["p"]["stages"]] == ["b", "a", "c"]
+
+
+def test_project_admin_has_no_target_choice():
+    out = _run_editor("""
+    out.choice = !!$("pipeline-target");
+    await type($("pl-0-desc"), "new");
+    await save(); out.url = puts.at(-1).url;
+    """, {"p": _FRAMEWORK}, setup='state.state.mode = "project_admin";', target=None)
+    assert out["choice"] is False
+    assert out["url"].startswith("/api/config/project/section?")
+
+
+# --------------------------------------------------------------------------- #
+# Review findings F1, F2, F5 (pipeline editor)                                #
+# --------------------------------------------------------------------------- #
+
+_OVERRIDDEN_PAIR = {"id": "pair-a", "generator": "validator", "critic": "developer",
+                    "max_iterations": 5}
+
+
+def test_get_returns_effective_pairs_with_project_rounds(api: Api):          # F1
+    api.write_project("project:\n  name: demo\nreflection-pairs:\n  overrides:\n"
+                      "    concept-specify-loop: {max_iterations: 5}\n"
+                      "    se-test-loop: {enabled: false}\n")
+    status, reply = api("GET", "/api/pipelines")
+    assert status == 200
+    effective = {pair["id"]: pair for pair in reply["effective_pairs"]}
+    assert effective["concept-specify-loop"]["max_iterations"] == 5
+    assert "se-test-loop" not in effective
+    assert "enabled" not in effective["concept-specify-loop"]
+
+
+@pytest.mark.parametrize("text", [
+    "reflection-pairs: [a]\n",
+    "reflection-pairs:\n  overrides: text\n",
+    "reflection-pairs:\n  overrides:\n    concept-specify-loop: text\n",
+], ids=["list", "overrides-text", "entry-text"])
+def test_get_survives_malformed_pair_overrides(api: Api, text: str):        # F1
+    api.write_project("project:\n  name: demo\n" + text)
+    status, reply = api("GET", "/api/pipelines")
+    assert status == 200
+    assert {pair["id"] for pair in reply["effective_pairs"]} == {pair["id"] for pair in api.pairs()}
+
+
+def test_project_view_shows_project_rounds_and_copies_them_on_inline_switch():  # F1
+    setup = f"server.effectivePairs = [{json.dumps(_OVERRIDDEN_PAIR)}];"
+    out = _run_editor("""
+    out.info = $("pl-0-2-pair-info").textContent;
+    await pick($("pl-0-2-loop-source"), "inline");
+    out.loop = JSON.parse($("pl-0-json").value).stages[2].loop;
+    """, {"p": _FRAMEWORK}, setup=setup, target=None)
+    assert "5 rounds" in out["info"] and "validator → developer" in out["info"]
+    assert out["loop"] == {"generator": "validator", "critic": "developer", "max_iterations": 5}
+
+
+def test_disabled_pair_is_not_offered_but_a_referenced_one_is_labelled():    # F1
+    out = _run_editor("""
+    out.options = $("pl-0-2-pair").children.map(o => o.textContent);
+    out.info = $("pl-0-2-pair-info").textContent;
+    await pick($("pl-0-1-loop-source"), "ref");
+    out.newRef = JSON.parse($("pl-0-json").value).stages[1].loop_ref ?? null;
+    """, {"p": _FRAMEWORK}, setup="server.effectivePairs = [];", target=None)
+    assert out["options"] == ["pair-a (disabled in project)"]
+    assert "disabled" in out["info"]
+    assert out["newRef"] in (None, "")
+
+
+def test_loop_added_next_to_inherited_loop_ref_is_400(api: Api):             # F2
+    shipped = yaml.safe_load(
+        (REPO_ROOT / "config" / "role-defaults.yaml").read_text(encoding="utf-8"))["quality_pipelines"]
+    name, stage = next((name, stage) for name, pipeline in shipped.items()
+                       for stage in pipeline.get("stages", []) if isinstance(stage, dict)
+                       and stage.get("loop_ref"))
+    edited = copy.deepcopy(shipped[name])
+    target = next(s for s in edited["stages"] if s.get("id") == stage["id"])
+    target["loop"] = {"generator": "developer", "critic": "validator", "max_iterations": 2}
+    override = _build(edited, framework=shipped[name])
+    assert override["stages"][stage["id"]] == {"loop": target["loop"], "loop_ref": stage["loop_ref"]}
+    before = api.snapshot()
+    status, reply = api.save_section({"overrides": {name: override}})
+    assert status == 400, reply
+    assert api.snapshot() == before
+
+
+@pytest.mark.parametrize("stored", [["a"], "text", {"overrides": {"p": "text"}}],
+                         ids=["list", "text", "override-text"])
+def test_edit_is_kept_when_stored_project_section_is_malformed(stored):     # F5
+    out = _run_editor("""
+    await type($("pl-0-desc"), "new");
+    await save(); out.sent = puts.at(-1).body.data;
+    """, {"p": _FRAMEWORK}, setup=f"""
+    server.project = {json.dumps(stored)};
+    server.effective = {{ p: {json.dumps(_FRAMEWORK)} }};
+    """, target=None)
+    assert out["sent"]["overrides"]["p"]["description"] == "new"
+
+
+@pytest.mark.parametrize("stored", ["text", ["a"]], ids=["text", "list"])
+def test_stored_overrides_or_custom_pipelines_that_are_not_mappings_are_not_spread(stored):  # guard
+    out = _run_editor("""
+    await type($("pl-0-desc"), "new");
+    await save(); out.sent = puts.at(-1).body.data;
+    """, {"p": _FRAMEWORK}, setup=f"""
+    server.project = {{ overrides: {json.dumps(stored)}, "custom-pipelines": {json.dumps(stored)} }};
+    server.effective = {{ p: {json.dumps(_FRAMEWORK)} }};
+    """, target=None)
+    assert set(out["sent"]["overrides"]) == {"p"}
+    assert out["sent"]["overrides"]["p"]["description"] == "new"
+    assert "custom-pipelines" not in out["sent"]
+
+
+# --------------------------------------------------------------------------- #
+# Review findings F3, F4, F8, F9 (pipeline editor)                            #
+# --------------------------------------------------------------------------- #
+
+def _framework_text_removed_script(key: str) -> str:
+    return f"""
+    const obj = JSON.parse($("pl-0-json").value); delete obj.{key};
+    await type($("pl-0-json"), JSON.stringify(obj));
+    out.draft = JSON.parse($("pl-0-json").value);
+    await save(); out.puts = puts.length; out.toasts = toasts;
+    """
+
+
+def test_removing_framework_description_in_project_is_blocked_before_saving():   # F3
+    out = _run_editor(_framework_text_removed_script("description"), {"p": _FRAMEWORK}, target=None)
+    assert out["puts"] == 0
+    assert out["toasts"] == [
+        "Pipeline p: `description` comes from the framework and cannot be removed in a project; "
+        "change it or use Reset."]
+    assert "description" not in out["draft"]           # the draft is kept, nothing is sent
+
+
+def test_removing_framework_on_error_names_pipeline_and_key():                  # F3
+    pipeline = {**_FRAMEWORK, "on_error": "skip"}
+    out = _run_editor(_framework_text_removed_script("on_error"), {"p": pipeline}, target=None)
+    assert out["puts"] == 0
+    assert out["toasts"] and "`on_error`" in out["toasts"][0] and "Reset" in out["toasts"][0]
+
+
+def test_removing_keys_the_server_accepts_still_saves():                         # F3
+    out = _run_editor("""
+    const obj = JSON.parse($("pl-0-json").value); delete obj.signal_keywords;
+    await type($("pl-0-json"), JSON.stringify(obj));
+    await save(); out.sent = puts.at(-1).body.data;
+    """, {"p": {**_FRAMEWORK, "enabled": True}}, target=None)
+    assert out["sent"]["overrides"]["p"]["signal_keywords"] == []
+
+
+def test_key_only_the_project_override_sets_can_be_removed():                   # F3 review
+    out = _run_editor("""
+    const obj = JSON.parse($("pl-0-json").value); delete obj.max_depth;
+    await type($("pl-0-json"), JSON.stringify(obj));
+    await save(); out.puts = puts.length; out.sent = puts.at(-1).body.data;
+    """, {"p": _FRAMEWORK}, setup=f"""
+    server.project = {{ overrides: {{ p: {{ max_depth: 3 }} }} }};
+    server.effective = {{ p: {json.dumps({**_FRAMEWORK, "max_depth": 3})} }};
+    """, target=None)
+    assert out["puts"] == 2                            # dry run, then the save
+    assert "p" not in out["sent"].get("overrides", {})
+
+
+def test_custom_pipeline_with_framework_name_may_drop_a_framework_key():        # F3 review
+    custom = {"description": "mine", "stages": _FRAMEWORK["stages"]}
+    out = _run_editor("""
+    const obj = JSON.parse($("pl-0-json").value); delete obj.description;
+    await type($("pl-0-json"), JSON.stringify(obj));
+    await save(); out.puts = puts.length; out.sent = puts.at(-1).body.data;
+    """, {"p": _FRAMEWORK}, setup=f"""
+    server.project = {{ "custom-pipelines": {{ p: {json.dumps(custom)} }} }};
+    server.effective = {{ p: {json.dumps(custom)} }};
+    """, target=None)
+    assert out["puts"] == 2                            # dry run, then the save
+    assert out["sent"]["custom-pipelines"]["p"] == {"stages": _FRAMEWORK["stages"]}
+
+
+def test_dirty_flag_follows_the_draft_and_the_save():                           # F4
+    out = _run_editor("""
+    out.before = router.dirty;
+    await type($("pl-0-desc"), "new");
+    out.edited = router.dirty;
+    await save(); out.saved = router.dirty;
+    """, {"p": _FRAMEWORK}, target=None)
+    assert (out["before"], out["edited"], out["saved"]) == (False, True, False)
+
+
+def test_failed_save_keeps_the_draft_dirty():                                   # F4
+    out = _run_editor("""
+    await type($("pl-0-desc"), "new");
+    await save(); out.dirty = router.dirty;
+    """, {"p": _FRAMEWORK}, setup="answer = () => new Error('offline');", target=None)
+    assert out["dirty"] is True
+
+
+def test_adding_a_pipeline_marks_the_draft_dirty():                             # F4
+    out = _run_editor("""
+    promptAnswer = "mine";
+    await fire(button(view, "Add pipeline"), "click");
+    out.dirty = router.dirty;
+    """, {"p": _FRAMEWORK}, target=None)
+    assert out["dirty"] is True
+
+
+def test_confirmed_target_switch_discards_and_clears_the_dirty_flag():          # F4
+    out = _run_editor("""
+    await type($("pl-0-desc"), "new");
+    out.before = router.dirty;
+    await pick(byId(view, "pipeline-target"), "framework");
+    out.dirty = router.dirty;
+    out.confirms = confirms;
+    """, {"p": _FRAMEWORK}, target=None)
+    assert out["before"] is True
+    assert out["dirty"] is False
+    assert len(out["confirms"]) == 1 and "Discard" in out["confirms"][0]
+
+
+def test_pipeline_help_lists_the_modes_and_fields_the_server_takes(api: Api, monkeypatch):  # F8
+    monkeypatch.setattr(admin_server.AdminRequestHandler, "version", "test", raising=False)
+    help_doc = api("GET", "/api/pipelines?help")[1]["help"]
+    stage_doc = help_doc["pipeline_structure"]["stages"][0]
+    assert stage_doc["mode"] == "enum: " + " | ".join(PIPELINE_MODES)
+    assert "agent_decision" not in stage_doc["mode"]
+    assert set(help_doc["stage_modes_explained"]) == set(PIPELINE_MODES)
+    assert "loop_ref" in stage_doc
+    assert "agent_decision" in stage_doc["condition"]["type"]
+    assert set(help_doc["query_parameters"]) == {"base_hash", "dry_run", "allow_lossy"}
+    assert set(help_doc["get_fields"]) == set(api("GET", "/api/pipelines")[1])
+
+
+def test_pipelines_page_has_no_help_button():                                    # F9
+    out = _run_editor("""
+    out.buttons = all(view, n => n.tag === "button").map(n => n.textContent);
+    """, {"p": _FRAMEWORK}, target=None)
+    assert "?" not in out["buttons"]

@@ -4543,19 +4543,25 @@ def _framework_save_errors(old: dict, new: dict, project: Any) -> list[str]:
         before, after, _changed_entries("quality_pipelines", old_pipelines, pipelines))
 
 
+def _effective_pairs(framework: dict, project_doc: dict) -> list[dict]:
+    """Framework reflection pairs with the project's ``reflection-pairs.overrides`` applied."""
+    from lib.reflection import apply_project_overrides
+
+    pair_overrides = _as_dict(_as_dict(project_doc.get("reflection-pairs")).get("overrides"))
+    return apply_project_overrides(
+        _pair_list(framework),
+        {pair_id: entry for pair_id, entry in pair_overrides.items() if isinstance(entry, dict)})
+
+
 def _project_save_errors(framework: dict, old: dict, new: dict) -> list[str]:
     """Same check for ``quality-pipelines`` of a new ``project.yaml`` document."""
     from lib.pipelines import _pipeline_location, apply_overrides, check_pipeline_config
     from lib.project_roles import PROJECT_ROLES_KEY
-    from lib.reflection import apply_project_overrides
 
     base = _as_dict(framework.get("quality_pipelines"))
     known_roles = {str(role) for role in (*_as_dict(framework.get("roles")),
                                           *_as_dict(new.get(PROJECT_ROLES_KEY)))}
-    pair_overrides = _as_dict(_as_dict(new.get("reflection-pairs")).get("overrides"))
-    pairs = apply_project_overrides(
-        _pair_list(framework),
-        {pair_id: entry for pair_id, entry in pair_overrides.items() if isinstance(entry, dict)})
+    pairs = _effective_pairs(framework, new)
     old_section, section = old.get("quality-pipelines"), new.get("quality-pipelines")
 
     # Effective state: a disabled framework pipeline no longer uses anything.
@@ -4605,11 +4611,14 @@ class PipelineService:
         base_hash = {"framework": _file_hash(self._ctx.role_defaults_path()),
                      "project": _file_hash(manager.resolve_path("project"))}
         framework = self.read_pipelines()["pipelines"]
-        project = _as_dict(manager.read("project")).get("quality-pipelines") or {}
+        project_doc = _as_dict(manager.read("project"))
+        project = project_doc.get("quality-pipelines") or {}
         effective = apply_overrides(framework, project)
         return {
             "pipelines": framework,
             "effective": effective,
+            # Reflection pairs as the project sees them (disabled ones are absent).
+            "effective_pairs": _effective_pairs(self._editor.load(), project_doc),
             # Includes framework pipelines the project disables ("override").
             "origins": {name: _pipeline_location(name, project)[0]
                         for name in {**framework, **effective}},
@@ -4677,6 +4686,8 @@ class PipelineService:
 
     def pipeline_help(self) -> dict:
         """Return comprehensive help documentation for the pipelines API."""
+        from lib.pipelines import PIPELINE_MODES
+
         pipeline_names = list(self.read_pipelines().get("pipelines", {}).keys())
         return {
             "help": {
@@ -4723,13 +4734,14 @@ class PipelineService:
                             "id": "string — unique stage identifier within the pipeline",
                             "agent": "string — role name of the agent to delegate to",
                             "task": "string — task description for the agent",
-                            "mode": "enum: sequential | parallel_group | fanout | loop | conditional | agent_decision",
+                            "mode": "enum: " + " | ".join(PIPELINE_MODES),
                             "loop": {
                                 "description": "Only required when mode=loop",
                                 "generator": "string — agent that produces output",
                                 "critic": "string — agent that reviews output",
                                 "max_iterations": "integer — loop limit (default 3)",
                             },
+                            "loop_ref": "string — reflection pair id, alternative to an inline loop",
                             "condition": {
                                 "description": "Only required when mode=conditional",
                                 "type": "agent_decision",
@@ -4748,7 +4760,21 @@ class PipelineService:
                     "fanout": "Split work across N independent instances of the same agent.",
                     "loop": "Generator→Critic loop for iterative refinement (e.g. implement→review).",
                     "conditional": "Agent decides which path to take next.",
-                    "agent_decision": "Similar to conditional — agent makes a programmatic decision.",
+                    "plan-driven": "Stage is driven by an approved plan (spec-plan-workflow).",
+                    "run_pipeline": "Runs another named pipeline as this stage.",
+                },
+                "query_parameters": {
+                    "base_hash": "Hash from the last read; a changed file answers 409 (stale).",
+                    "dry_run": "1 returns the diff and the errors, writes nothing.",
+                    "allow_lossy": "1 allows a save that drops YAML comments.",
+                },
+                "get_fields": {
+                    "pipelines": "Framework pipelines as stored in role-defaults.yaml.",
+                    "effective": "Pipelines as this project sees them (overrides applied).",
+                    "effective_pairs": "Reflection pairs as this project sees them.",
+                    "origins": "Per pipeline: framework, override or custom.",
+                    "project": "The quality-pipelines section of project.yaml.",
+                    "base_hash": "Hashes of the framework and project files.",
                 },
                 "available_pipelines": pipeline_names,
             },

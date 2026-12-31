@@ -609,7 +609,7 @@ def test_custom_pipeline_with_framework_name_is_notice_not_error(): ...
 - [x] **Step 6:** `review-req` und `review-quality`: Rundenzahl gesperrt, mit dem Text aus IC-16 (Verweis auf `reflection-pairs.overrides.<paar>.max_iterations` und `task-review.max-rounds`, Standard 4).
 - [x] **Step 7:** Speichern: `dry_run`, Diff zeigen, Bestätigung bei `lost_comments` oder Hinweis, dann PUT mit `base_hash`. Bei 409 `stale` neu laden anbieten, Entwurf behalten. Bei `in_use` die Nutzer nennen. Danach `renderSyncHint`.
 - [x] **Step 8:** Beschriftungen über `a11yField`, alles per Tastatur bedienbar. `python3 -m pytest tests/test_ui_batch_4_1593_1594.py tests/test_pipeline_editing.py` → PASS.
-- [ ] **Step 9:** Commit-Vorschlag: `feat(admin-ui): make every pipeline field editable`
+- [x] **Step 9:** Commit-Vorschlag: `feat(admin-ui): make every pipeline field editable`
 
 ### Task 20: Pipelines im Projekt bearbeiten
 
@@ -619,7 +619,7 @@ def test_custom_pipeline_with_framework_name_is_notice_not_error(): ...
 
 **Interfaces:** Produces: `function buildPipelineOverride(framework, edited, existingOverride)` → Override-Objekt oder `null` (kein Unterschied). Reine Funktion, per Node testbar.
 
-- [ ] **Step 1: Scheiternde Tests schreiben**
+- [x] **Step 1: Scheiternde Tests schreiben**
 
 ```python
 def test_only_changed_stage_field_lands_in_override(): ...
@@ -635,11 +635,11 @@ def test_new_pipeline_goes_to_custom_pipelines(): ...
 
 Jeder Test führt die JS-Funktion in Node aus und vergleicht `apply_overrides(base, result)` in Python mit dem bearbeiteten Stand.
 
-- [ ] **Step 2:** `python3 -m pytest tests/test_pipeline_editing.py` → neue Tests FAIL.
-- [ ] **Step 3:** `buildPipelineOverride` umsetzen. Nicht vom Nutzer berührte Schlüssel eines vorhandenen Overrides bleiben erhalten, zum Beispiel `enabled: false`.
-- [ ] **Step 4:** Projektansicht: wirksamer Stand mit Herkunft, „Reset“ je Pipeline, Warnung vor der Listenform („later framework changes to this pipeline no longer arrive“), Bestätigung bei Namensgleichheit mit dem Framework. Reflexionspaare nur lesbar.
-- [ ] **Step 5:** Im Framework-Repo Zielwahl anzeigen, Vorgabe „this project only“. Im Modus `project_admin` gibt es keine Wahl.
-- [ ] **Step 6:** `python3 -m pytest tests/test_pipeline_editing.py tests/test_ui_batch_4_1593_1594.py` → PASS.
+- [x] **Step 2:** `python3 -m pytest tests/test_pipeline_editing.py` → neue Tests FAIL.
+- [x] **Step 3:** `buildPipelineOverride` umsetzen. Nicht vom Nutzer berührte Schlüssel eines vorhandenen Overrides bleiben erhalten, zum Beispiel `enabled: false`.
+- [x] **Step 4:** Projektansicht: wirksamer Stand mit Herkunft, „Reset“ je Pipeline, Warnung vor der Listenform („later framework changes to this pipeline no longer arrive“), Bestätigung bei Namensgleichheit mit dem Framework. Reflexionspaare nur lesbar.
+- [x] **Step 5:** Im Framework-Repo Zielwahl anzeigen, Vorgabe „this project only“. Im Modus `project_admin` gibt es keine Wahl.
+- [x] **Step 6:** `python3 -m pytest tests/test_pipeline_editing.py tests/test_ui_batch_4_1593_1594.py` → PASS.
 - [ ] **Step 7:** Commit-Vorschlag: `feat(admin-ui): edit pipelines per project`
 
 ### Task 21: Abnahmetests für 1c
