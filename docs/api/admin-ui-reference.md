@@ -200,6 +200,14 @@ The `null` labels and help distinguish the two meanings: **max-total** checkbox 
 
 The top-level `max-parallel-agents` key has no admin editor in this view (unchanged); its pre-write guard still validates the base config and rejects present values outside `1..5` or non-integer/boolean values with `max-parallel-agents.invalid` (HTTP 400; absent, valid `1..5` and explicit `null` are accepted).
 
+#### Field: Model source allowlist (General and Provider Overrides)
+<!-- help-id: field-model_source_allowlist -->
+<!-- last-updated: 2026-12-31 -->
+<!-- author: Agent Meta Admin -->
+The **General** panel adds an **Allowed sources** checkbox group for `orchestrator.allowed-sources` with the four source tokens `tiers`, `free`, `preferred`, `local` (canonical order). None checked means the key is omitted = unrestricted; any checked box writes the array in canonical order and never an empty array (modes: `[local]` local-only, `[free]` free-only, `[local, free]` local+free, `[tiers]` tiers-only). The **Apply allowlist to orchestrator** checkbox edits `orchestrator.apply-to-orchestrator` (checked = `true`, unchecked = key deleted); its default is off, so the allowlist applies to workers/pools only unless enabled. In the **Provider Overrides** panel the same controls edit `orchestrator.provider-overrides.<P>.allowed-sources` and `orchestrator.provider-overrides.<P>.apply-to-orchestrator` per provider: none checked / unchecked removes the key, i.e. the provider inherits the global list or `apply-to-orchestrator` value per key; a checked provider list replaces the global list wholly (no merge; an explicit stored `null` shows as none checked and is not rewritten unless toggled). Unknown keys survive the clone-on-load round-trip.
+
+Writes are checked by the server pre-write guard (the same `_validate_model_routing` as CLI sync); invalid values return HTTP 400 and leave `project.yaml` byte-unchanged with the validation codes `allowed-sources.invalid`, `allowed-sources.empty`, `allowed-sources.unknown-source`, `allowed-sources.flag-type`, `allowed-sources.ignore-conflict`, `allowed-sources.local-workers-conflict` and `allowed-sources.override-all-conflict`.
+
 ### Repo Containment
 <!-- help-id: project_instance-repo_containment -->
 <!-- last-updated: 2026-09-12 -->
