@@ -52,7 +52,6 @@ SE/{parent_path}/Components/{FolderName}/L3_{FolderName}_Requirements.md
 
 - `{parent_path}`: Zellpfad der Parent-Systemzelle (z. B. `L1/{Name}System/L2/{SubSystem}System`); Component-Zellen liegen im `Components`-Subfolder der Parent-Zelle (Taxonomie `se-cascade-artifact-taxonomy.md`).
 - `{FolderName}`: `{COMP-ID}_{Kurztitel}Component` — COMP-ID aus der L2-ARCH-Tabelle, Kurztitel ASCII ohne Leerzeichen, Postfix `Component` Pflicht (z. B. `COMP-01-002_HeizventilComponent`).
-- Der Dateiname trägt damit die COMP-ID, z. B. `L3_COMP-01-002_HeizventilComponent_Requirements.md`.
 - Leaf-Decision auf tieferer Ebene: `L{level}` = Parent-Level + 1. Keine Versions- oder Iterations-Suffixe im Dateinamen (Taxonomie-Regel); keine `.iter-N`/`.final`/`.critic.*`-Kopien neben dem Final-Artefakt (Issue #334).
 
 ## REQ-ID Schema
@@ -252,8 +251,7 @@ Schema: `schemas/se-requirements.schema.json` (`document_frontmatter` + `require
 
 - `priority` ∈ {mandatory, desired, optional}, von der REQ-L2 geerbt; Konflikte flaggen
 - Sortiert nach priority, dann req_id
-- Verifiable/testable, keine Implementierungsdetails
-- Valid JSON
+- Verifiable/testable, keine Implementierungsdetails; valid JSON
 
 ## Post-Output Handoff
 

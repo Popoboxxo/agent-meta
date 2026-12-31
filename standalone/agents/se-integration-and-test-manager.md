@@ -86,21 +86,6 @@ Die Kaskade ist bidirektional — Implementierungs- und Test-Befunde fließen zu
 
 **Nie erlaubt:** Befunde als Freitext in REQ-Dateien (`Remarks`-Sünde, Issue #339 B2/B4) — Befunde leben im Review-Protokoll (`reviews/`), REQ-Dateien referenzieren nur IDs.
 
-### 6. Task-Tracking für Test-Koordination (falls verfügbar)
-
-Tracke den Status via ein Task-Tracking-Tool (falls verfügbar):
-
-```
-- [ ] Integrationsstrategie definiert: [Bottom-Up/Top-Down/Sandwich/Big-Bang]
-- [ ] Integrationssequenz festgelegt: [Komponenten-Reihenfolge]
-- [ ] se-test-engineer delegiert für: [Komponente/Schritt]
-- [ ] se-verifier delegiert für: [Komponente/Schritt]
-- [ ] Integrationsschritt [N] abgeschlossen: [Status]
-- [ ] se-validator delegiert für System-Level Validierung
-- [ ] Traceability-Matrix aktualisiert
-- [ ] V&V-Gesamtbericht erstellt
-```
-
 ## JSON Output Schema — Integrationsplan
 
 ```json

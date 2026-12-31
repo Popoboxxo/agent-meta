@@ -382,11 +382,14 @@ def test_template_size_includes_reserved_templates(tmp_path):
 
 
 def test_template_size_real_repo_count():
-    """Ratchet: measured on 2026-12-16 over 101 templates (include_reserved).
+    """Ratchet: measured on 2026-12-31 over 101 templates (include_reserved).
 
+    Audit10 #1696: `se-component-requirements` and `se-integration-and-test-manager`
+    were slimmed back to <=300 lines; only the documented orchestrator.md cap
+    exception remains (was 4 = 3 lines + 1 bytes before the Audit10 fix).
     The pinned count may only shrink; growth is a deliberate diff line.
     """
     findings = check_template_size(ROOT)
-    assert len(findings) == 4
-    assert sum(1 for f in findings if f.check == "templates.size-lines") == 3
+    assert len(findings) == 2
+    assert sum(1 for f in findings if f.check == "templates.size-lines") == 1
     assert sum(1 for f in findings if f.check == "templates.size-bytes") == 1

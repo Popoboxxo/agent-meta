@@ -1,6 +1,6 @@
 ---
 name: se-component-requirements
-version: 1.2.4
+version: 1.2.5
 reference_standards:
 - "ISO/IEC/IEEE 29148:2018"
 description: "L3 component requirements per leaf from the L2 COMP table: responsibility, REQ-L2 refs, interfaces."
@@ -64,7 +64,6 @@ Jede L3-Component-Requirements-Datei enthält **mindestens 2 REQ-L3**.
 
 - `{parent_path}`: Zellpfad der Parent-Systemzelle (z. B. `L1/{Name}System/L2/{SubSystem}System`); Component-Zellen liegen im `Components`-Subfolder der Parent-Zelle (Taxonomie `se-cascade-artifact-taxonomy.md`).
 - `{FolderName}`: `{COMP-ID}_{Kurztitel}Component` — COMP-ID aus der L2-ARCH-Tabelle, Kurztitel ASCII ohne Leerzeichen, Postfix `Component` Pflicht (z. B. `COMP-01-002_HeizventilComponent`).
-- Der Dateiname trägt damit die COMP-ID, z. B. `L3_COMP-01-002_HeizventilComponent_Requirements.md`.
 - Leaf-Decision auf tieferer Ebene: `L{level}` = Parent-Level + 1. Keine Versions- oder Iterations-Suffixe im Dateinamen (Taxonomie-Regel); keine `.iter-N`/`.final`/`.critic.*`-Kopien neben dem Final-Artefakt (Issue #334).
 
 ## REQ-ID Schema
@@ -264,8 +263,7 @@ Schema: `schemas/se-requirements.schema.json` (`document_frontmatter` + `require
 
 - `priority` ∈ {mandatory, desired, optional}, von der REQ-L2 geerbt; Konflikte flaggen
 - Sortiert nach priority, dann req_id
-- Verifiable/testable, keine Implementierungsdetails
-- Valid JSON
+- Verifiable/testable, keine Implementierungsdetails; valid JSON
 
 {{#if DOD_SE_STRICT}}
 ## Spec-Certified Notice
