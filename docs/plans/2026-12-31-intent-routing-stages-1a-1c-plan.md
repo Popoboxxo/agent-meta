@@ -461,7 +461,7 @@ def test_role_without_example_keeps_empty_field(): ...
 **Files:** Modify: `tests/fixtures/{compact-golden,slimming-golden,topology-golden,developer-tiers}/*orchestrator*`, AC-01-Baseline; generierte Dateien per Sync
 
 - [x] **Step 1:** Größe jeder generierten Orchestrator-Datei vor und nach der Änderung notieren. **E** ist die kleinste Ersparnis über alle Dateien. Bei Zuwachs in einer Datei anhalten und Task 12 nachbessern lassen.
-- [ ] **Step 2:** `python3 scripts/sync.py` ausführen, dann `python3 scripts/rebaseline.py --dry-run` und das Ergebnis lesen.
+- [x] **Step 2:** `python3 scripts/sync.py` ausführen, dann `python3 scripts/rebaseline.py --dry-run` und das Ergebnis lesen.
 - [x] **Step 3:** `python3 scripts/rebaseline.py --reason "routing text and first example (stage 1b)"` ausführen. Meldet es unerwartete Pfade oder Schlüssel, diese erst erklären und dann einzeln per `--expect <pfad-glob>` oder `--expect-key <schlüssel-glob>` erlauben. Den historischen Stand `baseline-aaed14c2-orchestrator.md` nicht neu erzeugen.
 - [x] **Step 4:** Im Diff der Goldens prüfen: Nur Routing-Text, Reihenfolge, Beispiele und Version haben sich geändert.
 - [x] **Step 5:** `python3 -m pytest tests/test_context_budgets.py tests/test_compact_matrix.py tests/test_orchestrator_compact_sections.py` und die übrigen Tests, die die geänderten Goldens lesen → PASS, ohne neuen Pin.
@@ -471,8 +471,8 @@ def test_role_without_example_keeps_empty_field(): ...
 
 **Agent:** `documenter` · **Depends on:** 13 · **Files:** Modify: `CHANGELOG.md`
 
-- [ ] **Step 1:** Eintrag unter `[Unreleased]`: einheitliche Reihenfolge, Bedeutung von `prio:<N>`, ein Beispiel je Rolle, gemessenes E.
-- [ ] **Step 2:** Commit-Vorschlag: `docs(changelog): note unified routing order`
+- [x] **Step 1:** Eintrag unter `[Unreleased]`: einheitliche Reihenfolge, Bedeutung von `prio:<N>`, ein Beispiel je Rolle, gemessenes E.
+- [x] **Step 2:** Commit-Vorschlag: `docs(changelog): note unified routing order`
 
 ### Task 15: Commits, Push und PR für 1b
 

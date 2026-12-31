@@ -966,7 +966,7 @@ def test_all_prose_matches_golden(tmp_path):
 # Issue #1696 template audit low-priority fixes: twelve goldens (nine extension
 # hooks, six stale schema-prefix removals), the in-corpus reason log and the
 # README diff-manifest entry move the corpus; reviewed pin advance.
-_GOLDEN_CORPUS_SHA256 = "5fc68f0eb79df39ccb891a853a96e0730e9825914fe6c0672b8b5725e14ad133"
+_GOLDEN_CORPUS_SHA256 = "49686ebc9e863a5d1db2c593f1a446f7f911c4df1f42e546f34d14986bd34835"
 
 
 def _golden_corpus_paths():
