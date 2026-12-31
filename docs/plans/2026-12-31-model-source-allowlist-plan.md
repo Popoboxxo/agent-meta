@@ -6,7 +6,7 @@ pipeline_stages:
 ---
 # Model Source Allowlist Implementation Plan
 
-> Status: geplant (Entwurf; Umsetzung erst nach `Status: APPROVED` der Spec)
+> Status: IN PROGRESS (2026-12-31)
 > Datum: 2026-12-31
 > Issue: #1776
 > Klasse: L (Bounded, 9–20 Dateien; Review-Loop)

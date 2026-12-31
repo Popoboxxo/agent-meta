@@ -1,6 +1,7 @@
 # Model Source Allowlist — Spec
 
-> Status: Entwurf (2026-12-31)
+> Status: APPROVED (2026-12-31)
+> Freigabe: 2026-12-31 (User) — Q1–Q8 wie empfohlen entschieden (alle A), bindend.
 > Datum: 2026-12-31
 > Issue: #1776
 > Design: `docs/specs/2026-12-31-model-source-allowlist-design.md` (D1–D8, bindende Entscheidungen)
@@ -209,7 +210,9 @@ Erweiterung von `_validate_model_routing(config, config_path, provider_config, a
 
 ## Offene Fragen (Q-Liste mit Empfehlung)
 
-| ID | Frage | Empfehlung (Default im Spec-Entwurf) |
+**Q1–Q8 sind mit der Freigabe 2026-12-31 wie empfohlen entschieden (bindend).**
+
+| ID | Frage | Entscheidung (2026-12-31, User: wie empfohlen) |
 |---|---|---|
 | Q1 | Quellklassen und Token-Raum: nur `tiers\|free\|preferred\|local`? Kein `paid`/`cloud`, kein `all`? | Ja, genau vier Tokens; abwesend/`null` = unbeschränkt; `paid`/`cloud`/`all` → `allowed-sources.unknown-source`. Preis-/Katalogklassifikation ist nicht Routing-Schicht (#1609/#1720). |
 | Q2 | `allowed-sources` ↔ `ignore-*`: harter Konflikt oder Schnittmenge? | Im selben Scope harter Fehler `allowed-sources.ignore-conflict` (jedes gesetzte `ignore-*` neben `allowed-sources`); über Scopes Schnittmenge. |
