@@ -1,8 +1,9 @@
 ---
 name: template-knowledge-curator
-version: "1.4.2"
+version: "1.4.3"
 description: "Knowledge-Engine-Steuerung: Schema-Evolution, Wiki-Strukturierung, Ingest-Planung, OKF-Compliance."
 hint: "Wiki-Strategie, Schema-Evolution, OKF-Compliance"
+prompt_mode: modern
 tools:
   - Read
   - Write

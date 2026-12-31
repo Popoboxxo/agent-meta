@@ -1,15 +1,16 @@
 ---
 name: knowledge-querier
-version: 1.5.2
+version: 1.5.3
 description: 'Fragen ans Knowledge Wiki: Index-First, Drill-in, Synthese mit Citations,
   File-Back guter Antworten.'
 hint: Wiki-Fragen beantworten, Index-First, Synthese mit Citations
+prompt_mode: modern
 tools:
 - Read
 - Write
 - Glob
 - Grep
-generated-from: 1-generic/knowledge-querier.md@1.5.2
+generated-from: 1-generic/knowledge-querier.md@1.5.3
 model: claude-haiku-4-5-20251001
 ---
 

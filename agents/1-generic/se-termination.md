@@ -1,8 +1,9 @@
 ---
 name: se-termination
-version: 1.12.4
+version: 1.12.5
 description: "Deterministic per-system leaf/continue decision with dynamic depth control; sets downstream scope."
 hint: Dynamic depth termination with SE_MIN_DEPTH/SE_MAX_DEPTH control
+prompt_mode: modern
 tools:
 - Read
 - Write

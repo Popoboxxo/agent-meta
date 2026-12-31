@@ -1,14 +1,15 @@
 ---
 name: knowledge-curator
-version: 1.4.2
+version: 1.4.3
 description: 'Knowledge-Engine-Steuerung: Schema-Evolution, Wiki-Strukturierung, Ingest-Planung,
   OKF-Compliance.'
 hint: Wiki-Strategie, Schema-Evolution, OKF-Compliance
+prompt_mode: modern
 tools:
 - Read
 - Write
 - Agent
-generated-from: 1-generic/knowledge-curator.md@1.4.2
+generated-from: 1-generic/knowledge-curator.md@1.4.3
 model: claude-sonnet-5-6
 memory: project
 ---

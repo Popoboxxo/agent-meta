@@ -1,8 +1,9 @@
 ---
 name: template-knowledge-linter
-version: "1.3.1"
+version: "1.3.2"
 description: "Wiki-Check: Widersprüche, Orphans, veraltete Claims, kaputte Links, OKF-Frontmatter."
 hint: "Wiki-Healthcheck: 10 Lint-Checks (Karpathy + OKF)"
+prompt_mode: modern
 tools:
   - Read
   - Glob

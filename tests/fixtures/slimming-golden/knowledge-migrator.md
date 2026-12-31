@@ -1,9 +1,10 @@
 ---
 name: knowledge-migrator
-version: 1.5.3
+version: 1.5.4
 description: 'Inhalte OKF-konform ins Knowledge Wiki migrieren: Discovery, Plan, Freigabe,
   Migration.'
 hint: Vorhandene Docs ins Wiki migrieren (einmalig, mit User-Freigabe)
+prompt_mode: modern
 tools:
 - Read
 - Write
@@ -11,7 +12,7 @@ tools:
 - Glob
 - Grep
 - Bash
-generated-from: 1-generic/knowledge-migrator.md@1.5.3
+generated-from: 1-generic/knowledge-migrator.md@1.5.4
 model: claude-sonnet-5
 ---
 

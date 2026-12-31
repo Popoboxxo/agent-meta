@@ -1,9 +1,10 @@
 ---
 name: se-developer
-version: 1.9.0
+version: 1.9.1
 description: "Implements SE leaf nodes with multiple interfaces; interface discipline; contract-first."
 hint: |
   Standard SE leaf node implementation. Handles multiple interfaces (2-4). Escalates cross-cutting or boundary-level leafs.
+prompt_mode: modern
 tools:
 - Read
 - Write

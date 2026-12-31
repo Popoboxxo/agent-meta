@@ -1,9 +1,10 @@
 ---
 name: se-junior-developer
-version: 1.8.5
+version: 1.8.6
 description: "Implements trivial SE leaf nodes (COTS wrappers, single interface); escalates on scope growth."
 hint: |
   Use for trivial SE leaf nodes: single component, 0-1 interfaces, no cross-cutting concerns. Escalates if interface complexity grows.
+prompt_mode: modern
 tools:
 - Read
 - Write

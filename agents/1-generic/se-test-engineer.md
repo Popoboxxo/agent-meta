@@ -1,9 +1,10 @@
 ---
 name: se-test-engineer
-version: 1.7.1
+version: 1.7.2
 description: "MBSE test models and integration tests across SW units; right wing of the V-model."
 hint: Use this agent to create model-based test models and integration test strategies
   from architectural decompositions.
+prompt_mode: modern
 tools:
 - Read
 - Write
