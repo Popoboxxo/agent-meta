@@ -327,3 +327,12 @@ equality-compared orchestrator goldens and the
 template render; the diff is exactly those lines plus the release pins (and
 the Opencode provenance comment). The a2a-delegation-gates fixtures and
 `schema-property-paths.json` are unchanged.
+
+## Änderungen durch Intent-Routing Stufe 1a
+
+Stufe 1a ändert genau einen Pfad in `schema-property-paths.json`:
+`routing-overrides.schema` kommt hinzu (Commit `593e12a4`, „align override
+schema“). Grund: Das Schema soll dieselben Overrides-Schlüssel führen wie der
+Resolver, der `schema` als Versionsschlüssel liest. Die übrigen Pfade und alle
+Renderfixtures in diesem Verzeichnis bleiben unverändert
+(`git diff origin/main...HEAD -- tests/fixtures/topology-golden`).

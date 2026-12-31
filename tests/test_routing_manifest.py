@@ -21,7 +21,10 @@ from lib import config as config_lib
 from lib import routing_manifest as rm
 from lib.active_set import compute_active_set
 from lib.delegation_table import get_routing_rules
+from lib.intent_routing import _VALID_FORMATS
+from lib.model_resolution import _model_range_bracket
 from lib.role_config import load_roles_config
+from lib.tier_mapping import MODEL_RANGE_DEFAULT
 
 _FRAMEWORK = load_roles_config(_ROOT)["roles"]
 _PROTECTED = ("security-auditor", "code-reviewer")
@@ -163,6 +166,52 @@ def test_valid_routing_value_replaces_the_framework_value(field, value):
     assert _routing(model, "tester")[field] == value
     assert model.sources[f"tester.{field}"] == "override"
     assert rm.routing_write_errors(model) == []
+
+
+_SCHEMA = json.loads(
+    (_ROOT / "config" / "project-config.schema.json").read_text(encoding="utf-8"))
+_OVERRIDES_SCHEMA = _SCHEMA["properties"]["routing-overrides"]
+_ROLE_SCHEMA = _OVERRIDES_SCHEMA["properties"]["roles"]["additionalProperties"]
+
+# AC-1: one valid value per schema key of routing-overrides.roles.<role>.
+# A new schema key without an entry here fails the parametrized test below.
+_EFFECT_VALUES = {
+    "triggers": ["Regressionstest"],
+    "examples": ["Teste das Feature."],
+    "priority": 70,
+    "addressability": "name_only",
+    "name_only_reason": "Nur über den Namen erreichbar",
+    "orchestrator_only": True,
+    "intents": ["test", "docs"],
+    "size_class": "XL",
+    "direct_dispatch": False,
+}
+
+
+def test_effect_values_cover_exactly_the_schema_keys():
+    assert set(_EFFECT_VALUES) == set(_ROLE_SCHEMA["properties"])
+
+
+@pytest.mark.parametrize("field", sorted(_ROLE_SCHEMA["properties"]))
+def test_valid_value_for_each_schema_key_changes_the_resolved_role(field):
+    value = _EFFECT_VALUES[field]
+    model = resolve(roles={"tester": {field: value}})
+    baseline = resolve(roles={}).roles["tester"]
+    assert (model.violations, model.warnings) == ((), ())
+    assert model.sources[f"tester.{field}"] == "override"
+    changed = (model.roles["tester"]["routing"], model.roles["tester"]["routing_patterns"])
+    assert changed != (baseline["routing"], baseline["routing_patterns"])
+
+
+def test_size_class_override_moves_the_model_bracket_with_model_range():
+    config = {
+        "model_range": MODEL_RANGE_DEFAULT,
+        "routing-overrides": {"roles": {"git": {"size_class": "XL"}}},
+    }
+    framework_only = {"model_range": MODEL_RANGE_DEFAULT}
+    assert _model_range_bracket("git", framework_only, _ROOT) == ("nano", "balanced")
+    assert _model_range_bracket("git", config, _ROOT) == ("powerful", "max")
+    assert resolve(roles={"git": {"size_class": "XL"}}).roles["git"]["routing"]["size_class"] == "XL"
 
 
 @pytest.mark.parametrize("examples", [
@@ -618,11 +667,6 @@ def test_grace_warning_says_it_will_become_an_error():
 
 # --- project config schema (plan Task 4, AC-5) ------------------------------
 
-_SCHEMA = json.loads(
-    (_ROOT / "config" / "project-config.schema.json").read_text(encoding="utf-8"))
-_OVERRIDES_SCHEMA = _SCHEMA["properties"]["routing-overrides"]
-_ROLE_SCHEMA = _OVERRIDES_SCHEMA["properties"]["roles"]["additionalProperties"]
-
 # (field, value) pairs that schema and validator must judge the same way.
 AGREEMENT_CASES = [
     ("triggers", ["ok"]), ("triggers", []), ("triggers", ["x"]), ("triggers", ["x" * 61]),
@@ -642,14 +686,30 @@ AGREEMENT_CASES = [
 ]
 
 
+# Probe values for the top-level keys; the resolver judges each key, not a list.
+_TOP_PROBES = {
+    "schema": rm.SCHEMA_VERSION, "format": "auto", "detail-file": True, "roles": {},
+    "pipelines": {"quick-fix": {"signal_keywords": ["Hotfix"]}},
+    "table-in-orchestrator": "auto",
+}
+
+
+def test_schema_and_validator_agree_on_top_level_keys():
+    accepted = set()
+    for key in sorted(set(_OVERRIDES_SCHEMA["properties"]) | {"zz-unknown"}):
+        model = resolve_config({"ai-providers": ["Claude"],
+                                "routing-overrides": {key: _TOP_PROBES.get(key, 1)}})
+        if rm._NOT_ALLOWED not in _codes(model.violations):
+            accepted.add(key)
+    assert accepted == set(_OVERRIDES_SCHEMA["properties"])
+
+
 def test_schema_and_validator_agree_on_fields_types_and_enums():
     assert set(_ROLE_SCHEMA["properties"]) == set(rm._FIELDS["override"])
     assert _ROLE_SCHEMA["additionalProperties"] is False
     top = _OVERRIDES_SCHEMA["properties"]
-    assert set(top) == {"schema", "format", "detail-file", "roles",
-                        "pipelines", "table-in-orchestrator"}
     assert top["schema"]["enum"] == [rm.SCHEMA_VERSION]
-    assert set(top["format"]["enum"]) == set(rm._VALID_FORMATS)
+    assert set(top["format"]["enum"]) == set(_VALID_FORMATS)
     provider = _SCHEMA["properties"]["provider-overrides"]["additionalProperties"]
     scoped = provider["properties"]["routing-overrides"]
     assert list(scoped["properties"]) == ["format"] and scoped["additionalProperties"] is False
@@ -674,7 +734,7 @@ def _load(tmp_path: Path, extra: dict) -> dict:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(yaml.safe_dump({
         "project": {"name": "probe", "prefix": "pr"}, "ai-providers": ["Claude"], **extra,
-    }).replace("format: false", "format: off"), encoding="utf-8")
+    }), encoding="utf-8")
     return config_lib.load_config(path)
 
 

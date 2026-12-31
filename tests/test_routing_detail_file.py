@@ -7,11 +7,19 @@ on-demand ``routing-details.md`` referenced by exactly one pointer line.
 from __future__ import annotations
 
 import subprocess
+from pathlib import Path
 
+import pytest
 import yaml
 
 from scripts.lib.intent_routing import render_routing_detail, routing_detail_pointer
 from tests.active_set_render import _prepare, default_config
+
+_PLUGINS = ["graphify", "playwright"]
+_OVERRIDE_ROLES = {
+    "developer": {"addressability": "name_only", "name_only_reason": "Nur ueber das Team"},
+    "tester": {"priority": 70},
+}
 
 
 def _synced_check(project):
@@ -81,3 +89,72 @@ def test_detail_pointer_is_single_provider_agnostic_line():
     assert "generic/routing-details.md" in line
     assert "Read" in line
     assert ".claude" not in line
+
+
+# --- stage 1a acceptance: real syncs (AC-6, AC-8, AC-9) ----------------------
+# One module-scoped set of syncs; every test below reads these trees only.
+
+def _sync(project: Path, config: dict) -> None:
+    argv = _prepare(project, config, ["Claude", "Opencode"])
+    result = subprocess.run(argv, cwd=project, capture_output=True, text=True, timeout=900)
+    assert result.returncode == 0, result.stdout[-1500:] + result.stderr[-1500:]
+
+
+# sync.log is a run journal (timestamps, skip counts, absolute paths), not output.
+def _tree(root: Path, skip: tuple = (".git", ".meta-config", "sync.log")) -> dict:
+    return {str(p.relative_to(root)): p.read_bytes()
+            for p in sorted(root.rglob("*"))
+            if p.is_file() and not set(p.relative_to(root).parts) & set(skip)}
+
+
+@pytest.fixture(scope="module")
+def stage1a_trees(tmp_path_factory):
+    base = tmp_path_factory.mktemp("stage1a")
+    plain = default_config()
+    plain["plugins"] = list(_PLUGINS)
+    reversed_plugins = dict(plain, plugins=list(reversed(_PLUGINS)))
+    override = dict(plain, **{"routing-overrides": {"roles": _OVERRIDE_ROLES}})
+    trees = {}
+    for name, config in (("plain", plain), ("reversed", reversed_plugins), ("override", override)):
+        project = base / name
+        project.mkdir()
+        _sync(project, config)
+        trees[name] = _tree(project)
+    # AC-6 "two syncs": the same input again in the same project directory.
+    _sync(base / "plain", plain)
+    trees["plain_again"] = _tree(base / "plain")
+    return trees
+
+
+def test_two_syncs_with_the_same_input_are_byte_identical(stage1a_trees):
+    assert stage1a_trees["plain_again"] == stage1a_trees["plain"]
+    assert len(stage1a_trees["plain"]) > 10
+
+
+def test_reversed_plugin_order_renders_the_same_bytes(stage1a_trees):
+    plain, reversed_order = stage1a_trees["plain"], stage1a_trees["reversed"]
+    assert reversed_order == plain
+
+
+def test_override_does_not_change_dispatcher_or_allowlist_in_plugin(stage1a_trees):
+    plain, override = stage1a_trees["plain"], stage1a_trees["override"]
+    markers = ("export const AGENT_ALLOWLIST", "export const DISPATCHER_ROLES")
+    plugin_files = [path for path, body in plain.items()
+                    if any(m.encode() in body for m in markers)]
+    assert plugin_files, "no runtime-gate plugin was generated for the opencode provider"
+    for path in plugin_files:
+        lines = [line for line in plain[path].splitlines() if any(m.encode() in line for m in markers)]
+        assert len(lines) == 2, path
+        override_lines = [line for line in override[path].splitlines()
+                          if any(m.encode() in line for m in markers)]
+        assert override_lines == lines, path
+    # Non-vacuous: the override really reached the generated output.
+    assert override != plain
+
+
+def test_override_leaves_entry_files_byte_identical(stage1a_trees):
+    plain, override = stage1a_trees["plain"], stage1a_trees["override"]
+    entry_files = [path for path in ("CLAUDE.md", "AGENTS.md") if path in plain]
+    assert entry_files == ["CLAUDE.md", "AGENTS.md"]
+    for path in entry_files:
+        assert override[path] == plain[path], path

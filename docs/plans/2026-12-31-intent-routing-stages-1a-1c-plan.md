@@ -378,11 +378,11 @@ def test_size_class_only_change_fails_check(tmp_path): ...   # no model_range ->
 
 **Files:** Modify: `tests/test_routing_manifest.py`, `tests/test_admin_routing_api.py`, `tests/test_routing_detail_file.py`
 
-- [ ] **Step 1:** AC-1: Test über die Schlüssel des Schemas parametrisieren; ein Schlüssel ohne Fall lässt ihn scheitern. `size_class` mit `model_range` prüfen.
-- [ ] **Step 2:** AC-6 (zwei Syncs byteidentisch, auch bei vertauschten Plugins), AC-8 (`DISPATCHER_ROLES`, `AGENT_ALLOWLIST` im Laufzeit-Plugin unverändert) und AC-9 (Entry-Dateien unverändert) ergänzen.
-- [ ] **Step 3:** AC-30: je bearbeitbarem Feld `in_sync` vor der Änderung, nach dem Speichern und nach dem Sync. Eigene Fälle für Werte ohne Wirkung: `format: auto` → `compact` und `direct_dispatch` bei `direct-dispatch-enabled: false`.
-- [ ] **Step 4:** AC 1–10, 12 (`format`), 15 (Zeilen 1a), 28 (Zuwachs 0), 29–33 je einem Testnamen zuordnen; Lücken melden, nicht verschweigen.
-- [ ] **Step 5:** `python3 -m pytest tests/test_routing_manifest.py tests/test_admin_routing_api.py tests/test_routing_detail_file.py tests/test_context_budgets.py tests/test_import_acyclicity.py` → PASS.
+- [x] **Step 1:** AC-1: Test über die Schlüssel des Schemas parametrisieren; ein Schlüssel ohne Fall lässt ihn scheitern. `size_class` mit `model_range` prüfen.
+- [x] **Step 2:** AC-6 (zwei Syncs byteidentisch, auch bei vertauschten Plugins), AC-8 (`DISPATCHER_ROLES`, `AGENT_ALLOWLIST` im Laufzeit-Plugin unverändert) und AC-9 (Entry-Dateien unverändert) ergänzen.
+- [x] **Step 3:** AC-30: je bearbeitbarem Feld `in_sync` vor der Änderung, nach dem Speichern und nach dem Sync. Eigene Fälle für Werte ohne Wirkung: `format: auto` → `compact` und `direct_dispatch` bei `direct-dispatch-enabled: false`.
+- [x] **Step 4:** AC 1–10, 12 (`format`), 15 (Zeilen 1a), 28 (Zuwachs 0), 29–33 je einem Testnamen zuordnen; Lücken melden, nicht verschweigen.
+- [x] **Step 5:** `python3 -m pytest tests/test_routing_manifest.py tests/test_admin_routing_api.py tests/test_routing_detail_file.py tests/test_context_budgets.py tests/test_import_acyclicity.py` → PASS.
 - [ ] **Step 6:** Commit-Vorschlag: `test(routing): cover override acceptance criteria`
 
 ### Task 9: Doku und CHANGELOG für 1a

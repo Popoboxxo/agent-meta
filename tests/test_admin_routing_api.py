@@ -14,11 +14,13 @@ No LLM call and no network access happens in this module.
 from __future__ import annotations
 
 import importlib.util
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+import yaml
 
 
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -569,6 +571,75 @@ def test_check_against_real_sync(tmp_path: Path):
     result = executor.check()
     assert result["in_sync"] is False, result["output"][-1500:]
     assert detail.read_text(encoding="utf-8") == "stale\n"
+
+
+# --------------------------------------------------------------------------- #
+# Intent routing 1a, Task 8 — AC-30: in_sync through save and sync           #
+# --------------------------------------------------------------------------- #
+
+@pytest.fixture(scope="module")
+def synced_baseline(tmp_path_factory):
+    """One real sync of the default project; every AC-30 case clones it."""
+    root = tmp_path_factory.mktemp("ac30") / "baseline"
+    root.mkdir()
+    result = subprocess.run(_prepare(root, default_config(), None), cwd=root,
+                            capture_output=True, text=True, timeout=900)
+    assert result.returncode == 0, result.stdout[-1500:] + result.stderr[-1500:]
+    return root
+
+
+def _resync(root: Path) -> subprocess.CompletedProcess:
+    # Plain sync against the clone's own project.yaml (argv from _prepare points at the baseline).
+    return subprocess.run(
+        [sys.executable, str(_PROJECT_ROOT / "scripts" / "sync.py"),
+         "--config", str(root / ".meta-config" / "project.yaml")],
+        cwd=root, capture_output=True, text=True, timeout=900)
+
+
+# (id, pre-config merged before the first sync, routing-section data, in_sync after save)
+# False after save: the value changes the generated output (sync needed); True: no effect.
+_AC30_CASES = [
+    ("priority", {}, {"roles": {"developer": {"priority": 70}}}, False),
+    ("addressability", {}, {"roles": {"tester": {"addressability": "name_only"}}}, False),
+    ("name_only_reason", {}, {"roles": {"tester": {
+        "addressability": "name_only", "name_only_reason": "Nur ueber das Team"}}}, False),
+    ("orchestrator_only", {}, {"roles": {"tester": {"orchestrator_only": True}}}, False),
+    ("intents", {}, {"roles": {"developer": {"intents": ["test", "docs"]}}}, False),
+    ("size_class", {}, {"roles": {"tester": {"size_class": "XL"}}}, False),
+    ("triggers", {}, {"roles": {"developer": {"triggers": ["Feature zusammenschrauben"]}}}, False),
+    ("examples", {}, {"roles": {"developer": {"examples": ["Teste das Feature."]}}}, False),
+    ("direct_dispatch", {}, {"roles": {"git": {"direct_dispatch": False}}}, False),
+    ("format-json", {}, {"format": "json"}, False),
+    ("detail-file", {}, {"detail-file": False}, False),
+    ("format-auto-to-compact", {}, {"format": "compact"}, True),
+    ("direct_dispatch-while-disabled", {"orchestrator": {"direct-dispatch-enabled": False}},
+     {"roles": {"git": {"direct_dispatch": False}}}, True),
+]
+
+
+@pytest.mark.parametrize("case_id,pre,data,expected_after_save", _AC30_CASES,
+                         ids=[case[0] for case in _AC30_CASES])
+def test_in_sync_follows_each_editable_field(
+        synced_baseline, tmp_path: Path, case_id, pre, data, expected_after_save):
+    root = tmp_path / "project"
+    shutil.copytree(synced_baseline, root, symlinks=True)
+    executor = _executor(root)
+    if pre:
+        path = root / ".meta-config" / "project.yaml"
+        config = yaml.safe_load(path.read_text(encoding="utf-8"))
+        config.update(pre)
+        path.write_text(yaml.safe_dump(config, sort_keys=False, allow_unicode=True),
+                        encoding="utf-8")
+        assert _resync(root).returncode == 0
+    assert executor.check()["in_sync"] is True, case_id
+
+    handler, _ = _make_handler(root)
+    _put_routing(handler, data)
+    after_save = executor.check()
+    assert after_save["in_sync"] is expected_after_save, (case_id, after_save["output"][-800:])
+
+    assert _resync(root).returncode == 0, case_id
+    assert executor.check()["in_sync"] is True, case_id
 
 
 # --------------------------------------------------------------------------- #

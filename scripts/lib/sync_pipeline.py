@@ -564,21 +564,6 @@ def verify_migrated_artifact(path: Path) -> bool:
     return True
 
 
-def _write_generated_file(path: Path, content: str) -> None:
-    """Write one generated (non-managed) file atomically (#1593 S11).
-
-    A plain ``Path.write_text()`` truncates the target in place, so a crash or
-    kill during the sync leaves a half-written artifact behind that the next
-    ``--check`` reports as drift. :func:`lib.io.write_atomic` uses a temp file
-    in the same directory plus ``os.replace``, preserving the mode of an
-    existing file (e.g. an executable hook) and cleaning the temp file up on
-    failure.
-    """
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    write_atomic(path, content)
-
-
 def resolve_discovery_paths(provider_cfg: dict) -> dict:
     """Overlay the provider-neutral ``discovery`` path surface onto a provider.
 
