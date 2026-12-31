@@ -2,7 +2,7 @@
 
 Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-plan-workflow` (`.meta-config/project.yaml`, Schlüssel `fallback-index`).
 
-- Stand: 2026-12-31 — 725 Dateien unter `docs/`, davon 628 Markdown-Dateien.
+- Stand: 2026-12-31 — 728 Dateien unter `docs/`, davon 631 Markdown-Dateien.
 - Pflege: neue Datei unter `docs/` -> hier eintragen. Titel, Status und Datum nur aus dem Dateikopf übernehmen; fehlender Status = „—“.
 - Weitere Übersichten: [plans/README.md](plans/README.md), [concepts/archive/README.md](concepts/archive/README.md).
 - `knowledge/wiki/index.md` ist ein separater (Wiki-)Index und hier nicht enthalten.
@@ -86,7 +86,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [analysis/runbooks/antigravity-runtime-probe.md](analysis/runbooks/antigravity-runtime-probe.md) | Antigravity-Runtime-Runbook — Restgates für einen Hermes-Host (#1432, #860) | WIP — Runbook vollständig; Gates R-1…R-7 auf keinem Host ausgeführt | 2026-12-21 |
 | [analysis/runbooks/hermes-o19-runtime-probe.md](analysis/runbooks/hermes-o19-runtime-probe.md) | Hermes-O19-Runtime-Probe — Runbook (P1–P8, Evidenzpfad, Gate-2-Abnahme) | AUSGEFÜHRT (2026-12-21) — Lauf Hermes 1.0.6, Evidenz `TEILWEISE`/W0b-Freigabe ja | 2026-12-21 |
 
-## plans (154)
+## plans (155)
 
 ### 2026-12
 
@@ -143,6 +143,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [plans/2026-12-29-hermes-repo-scoped-activation-plan.md](plans/2026-12-29-hermes-repo-scoped-activation-plan.md) | Hermes repo-scoped agent-meta activation — Umsetzungsplan / implementation plan | Draft for review (docs-only) | 2026-12-29 |
 | [plans/2026-12-29-model-inherit-scope-plan.md](plans/2026-12-29-model-inherit-scope-plan.md) | model-inherit-main-chat Scope (off\|all\|orchestrator) Implementation Plan | geplant | 2026-12-29 |
 | [plans/archive/2026-12-30-status-command-plan.md](plans/archive/2026-12-30-status-command-plan.md) | Agent-Status-Reporter (`/status` + `sync.py --agent-status`) Implementation Plan | complete (2026-12-30) | 2026-12-30 |
+| [plans/2026-12-31-model-source-allowlist-plan.md](plans/2026-12-31-model-source-allowlist-plan.md) | Model Source Allowlist Implementation Plan | geplant (Entwurf; Umsetzung erst nach Spec-APPROVED) | 2026-12-31 |
 
 ### 2026-09
 
@@ -267,7 +268,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [plans/issue-540-baseline.md](plans/issue-540-baseline.md) | Issue #540 — Context-Baseline (Phase A2) | — | — |
 | [plans/issue-540-context-compression.md](plans/issue-540-context-compression.md) | Implementation Plan: #540 Context-File-Overhead Compression | — | — |
 
-## specs (165)
+## specs (167)
 
 ### 2026-12
 
@@ -327,6 +328,8 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [specs/2026-12-29-model-inherit-scope-spec.md](specs/2026-12-29-model-inherit-scope-spec.md) | model-inherit-main-chat Scope (off\|all\|orchestrator) — Spec | APPROVED (2026-12-29) | 2026-12-29 |
 | [specs/2026-12-30-status-command-design.md](specs/2026-12-30-status-command-design.md) | Agent-Status-Reporter (`/status`, `sync.py --agent-status`) — Design | APPROVED (2026-12-30) | 2026-12-30 |
 | [specs/2026-12-30-status-command-spec.md](specs/2026-12-30-status-command-spec.md) | Agent-Status-Reporter (`/status` + `sync.py --agent-status`) — Spec | APPROVED (2026-12-30) | 2026-12-30 |
+| [specs/2026-12-31-model-source-allowlist-design.md](specs/2026-12-31-model-source-allowlist-design.md) | Model Source Allowlist — Design | Entwurf (2026-12-31) | 2026-12-31 |
+| [specs/2026-12-31-model-source-allowlist-spec.md](specs/2026-12-31-model-source-allowlist-spec.md) | Model Source Allowlist — Spec | Entwurf (2026-12-31) | 2026-12-31 |
 
 ### 2026-09
 
