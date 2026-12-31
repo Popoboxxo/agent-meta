@@ -33,6 +33,16 @@ if TYPE_CHECKING:
 # IC-1): they select a model collector, they are deliberately NOT tiers.
 _SOURCE_TOKENS = frozenset({"free", "preferred", "local"})
 
+# Positive model-source allowlist vocabulary and the ignore key each token
+# compiles to (SPEC-model-source-allowlist, IC-1/D1/D2).
+_SOURCE_ALLOWLIST_TOKENS: tuple[str, ...] = ("tiers", "free", "preferred", "local")
+_ALLOWLIST_SOURCE_IGNORE_KEYS: dict[str, str] = {
+    "tiers": "ignore-tiers",
+    "free": "ignore-free",
+    "preferred": "ignore-preferred",
+    "local": "ignore-local",
+}
+
 # The only role a model pin applies to and the only role excluded from the
 # collector fallback while a pin is set (IC-4).
 ORCHESTRATOR_ROLE = "orchestrator"
@@ -58,6 +68,8 @@ def _resolve_tier_to_model(
     provider: str,
     provider_config: dict,
     project_config: dict | None = None,
+    *,
+    apply_allowlist: bool = True,
 ) -> str:
     """Map an abstract tier name (or legacy alias/source token) to a model ID.
 
@@ -88,7 +100,12 @@ def _resolve_tier_to_model(
 
     # 0. Source token: selects a collector, never a tier.
     if tier_or_alias in _SOURCE_TOKENS:
-        collectors = resolve_model_collectors(provider, provider_config, project_config or {})
+        collectors = resolve_model_collectors(
+            provider,
+            provider_config,
+            project_config or {},
+            apply_allowlist=apply_allowlist,
+        )
         if tier_or_alias == "local":
             local = _active_collector_models(collectors, "local")
             return local[0] if local else ""
@@ -189,6 +206,94 @@ def resolve_routing_scope(project_config: dict, provider: str) -> dict:
         else:
             scope[key] = default
     return scope
+
+
+def _allowlist_scopes(project_config: object, provider: str) -> tuple[dict, dict]:
+    """Return ``(provider_scope, global_scope)`` for the allowlist keys.
+
+    Non-mapping configs/blocks are treated as absent (never raises).
+    """
+    if not isinstance(project_config, dict):
+        return {}, {}
+    return (
+        _provider_orchestrator_scope(project_config, provider),
+        _orchestrator_block(project_config),
+    )
+
+
+def resolve_source_allowlist(project_config: dict, provider: str) -> dict:
+    """Return ``{"allowed-sources": list[str] | None, "apply-to-orchestrator": bool}``.
+
+    Per-key precedence: ``orchestrator.provider-overrides.<P>`` >
+    ``orchestrator`` > default (SPEC-model-source-allowlist, IC-1).
+    ``allowed-sources``: absent/null in both scopes -> ``None`` (unrestricted);
+    a provider list REPLACES the global list wholly (no merge). Defensive
+    normalization (never raises): non-list value -> ``None``; non-string entries
+    dropped; unknown tokens are removed from the effective list (load validation
+    owns the error). ``apply-to-orchestrator``: the first scope in which the key
+    is present decides; literal boolean keeps its value, any present
+    non-boolean -> ``False`` (fail-closed); absent in both scopes -> ``False``.
+    """
+    provider_scope, global_scope = _allowlist_scopes(project_config, provider)
+
+    if "allowed-sources" in provider_scope:
+        raw_allowed = provider_scope.get("allowed-sources")
+    elif "allowed-sources" in global_scope:
+        raw_allowed = global_scope.get("allowed-sources")
+    else:
+        raw_allowed = None
+    allowed: list[str] | None = None
+    if isinstance(raw_allowed, list):
+        normalized: list[str] = []
+        for entry in raw_allowed:
+            if not isinstance(entry, str):
+                continue
+            if entry not in _SOURCE_ALLOWLIST_TOKENS or entry in normalized:
+                continue
+            normalized.append(entry)
+        allowed = normalized
+
+    if "apply-to-orchestrator" in provider_scope:
+        raw_apply = provider_scope.get("apply-to-orchestrator")
+        apply_present = True
+    elif "apply-to-orchestrator" in global_scope:
+        raw_apply = global_scope.get("apply-to-orchestrator")
+        apply_present = True
+    else:
+        raw_apply = None
+        apply_present = False
+    if apply_present and isinstance(raw_apply, bool):
+        apply_to_orchestrator = raw_apply
+    else:
+        apply_to_orchestrator = False
+
+    return {
+        "allowed-sources": allowed,
+        "apply-to-orchestrator": apply_to_orchestrator,
+    }
+
+
+def resolve_effective_routing_scope(
+    project_config: dict, provider: str, *, apply_allowlist: bool = True
+) -> dict:
+    """``resolve_routing_scope(...)`` plus compiled allowlist ignore flags.
+
+    With ``apply_allowlist=True`` and ``allowed-sources`` not ``None``, every
+    source token not in the list sets its ignore key ``True`` in the returned
+    mapping (compile-to-ignore, IC-1/D2). Explicit scope flags stay unchanged;
+    :func:`resolve_routing_scope` itself stays untouched (explicit flags only).
+    """
+    scope = resolve_routing_scope(project_config, provider)
+    if not apply_allowlist:
+        return scope
+    allowed = resolve_source_allowlist(project_config, provider)["allowed-sources"]
+    if allowed is None:
+        return scope
+    effective = dict(scope)
+    for token in _SOURCE_ALLOWLIST_TOKENS:
+        if token not in allowed:
+            effective[_ALLOWLIST_SOURCE_IGNORE_KEYS[token]] = True
+    return effective
 
 
 # Local delegation policy defaults (SPEC-local-model-routing, IC-1; D3/D9/D10).
@@ -644,16 +749,39 @@ def _collector_entries(
 
 
 def resolve_model_collectors(
-    provider: str, provider_config: dict, project_config: dict
+    provider: str,
+    provider_config: dict,
+    project_config: dict,
+    *,
+    apply_allowlist: bool = True,
 ) -> dict:
     """Resolve the model collectors and ignore flags for ``provider``.
 
     Returns ``{free: [ModelEntry], preferred: [ModelEntry], local:
-    [ModelEntry], ignore: {tiers, free, preferred, local}}``.
+    [ModelEntry], ignore: {tiers, free, preferred, local}, allowlist:
+    {"allowed": list[str] | None, "excluded": list[str]}}``.
     ``provider_config`` is the loaded provider registry (provider name ->
     entry), ``project_config`` the loaded project config.
+
+    With ``apply_allowlist=True`` the ``ignore`` map holds the effective
+    booleans (explicit scope flags OR compiled allowlist exclusions, IC-1/D2)
+    and ``allowlist.excluded`` lists the allowlist-excluded tokens in canonical
+    order ``tiers, free, preferred, local``. With ``apply_allowlist=False``
+    ``ignore`` holds the explicit flags only and ``excluded`` is empty.
     """
-    scope = resolve_routing_scope(project_config, provider)
+    allowed = resolve_source_allowlist(project_config, provider)["allowed-sources"]
+    if apply_allowlist:
+        scope = resolve_effective_routing_scope(
+            project_config, provider, apply_allowlist=True
+        )
+        excluded = (
+            [token for token in _SOURCE_ALLOWLIST_TOKENS if token not in allowed]
+            if allowed is not None
+            else []
+        )
+    else:
+        scope = resolve_routing_scope(project_config, provider)
+        excluded = []
     return {
         "free": _collector_entries(provider, provider_config, project_config, "free-models"),
         "preferred": _collector_entries(
@@ -667,6 +795,10 @@ def resolve_model_collectors(
             "free": bool(scope["ignore-free"]),
             "preferred": bool(scope["ignore-preferred"]),
             "local": bool(scope["ignore-local"]),
+        },
+        "allowlist": {
+            "allowed": allowed,
+            "excluded": excluded,
         },
     }
 
@@ -736,15 +868,25 @@ def _tiers_defined(provider: str, provider_config: dict, project_config: dict) -
 
 
 def has_routing_effective_tiers(
-    provider: str, provider_config: dict, project_config: dict
+    provider: str,
+    provider_config: dict,
+    project_config: dict,
+    *,
+    apply_allowlist: bool = True,
 ) -> bool:
     """Routing-effective tiers: ``not ignore-tiers`` AND (provider model-tiers
     OR tiers of the active preset, project-local included).
 
-    With an explicitly empty ``model-tiers`` map only provider-specific preset
-    tiers, a project-local preset or ``provider-tier-overrides`` count (#1703).
+    ``ignore-tiers`` is read from the effective scope (explicit flag OR a
+    compiled allowlist exclusion); defaults to the worker view
+    (``apply_allowlist=True``). With an explicitly empty ``model-tiers`` map
+    only provider-specific preset tiers, a project-local preset or
+    ``provider-tier-overrides`` count (#1703).
     """
-    if bool(resolve_routing_scope(project_config, provider)["ignore-tiers"]):
+    scope = resolve_effective_routing_scope(
+        project_config, provider, apply_allowlist=apply_allowlist
+    )
+    if bool(scope["ignore-tiers"]):
         return False
     return _tiers_defined(provider, provider_config, project_config)
 
