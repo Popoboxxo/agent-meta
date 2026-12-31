@@ -960,7 +960,10 @@ def test_all_prose_matches_golden(tmp_path):
 # Issue #1767 native ask-user default: the six affected goldens, the in-corpus
 # reason log and the README diff-manifest entry move the corpus; reviewed pin
 # advance.
-_GOLDEN_CORPUS_SHA256 = "eb9e4ab0037e6caf20fde81d9ec28c3e6317512627788e9bbdb970f0cadc9c84"
+# Issue #1696 template audit P1 fixes: the five provider-expert goldens, the
+# in-corpus reason log and the README diff-manifest entry move the corpus;
+# reviewed pin advance.
+_GOLDEN_CORPUS_SHA256 = "ac565d0516bf21841988513fef83b8bf59f79606830c19c04f3b082b251de88e"
 
 
 def _golden_corpus_paths():

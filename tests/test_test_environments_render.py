@@ -101,6 +101,18 @@ Rebaseline log:
   test's own ``--capture-baseline`` helper (the fixture is never
   hand-written); the re-pin records intended output, not a test fix.
 
+- #1696 (template audit P1 fixes, 2026-12-31): exactly **3 of 30 hashes moved;
+  0 added/removed** — ``hacs/developer`` (``a87aa07f…`` -> ``6ae5a546…``;
+  description shortened; template 2.1.2), ``sharkord/developer``
+  (``54ad5fe8…`` -> ``9aee95dd…``; description shortened; template 3.0.7) and
+  ``sharkord/docker`` (``ac66324d…`` -> ``d5defc6e…``; appended
+  ``## Output contract`` section; template 1.2.7).
+  ``_normalized_hash`` strips frontmatter versions but NOT description or body
+  content, so these content changes legitimately moved those three keys. The
+  baseline was re-captured with this test's own ``--capture-baseline`` helper
+  (the fixture is never hand-written); the re-pin records intended output, not
+  a test fix. No other role drifted.
+
 Run: ``python3 -m pytest tests/test_test_environments_render.py --basetemp="{{PYTEST_BASETEMP}}"``
 """
 
@@ -460,12 +472,12 @@ def test_settings_json_identical_and_no_secrets_file(tmp_path_factory):  # AC-EN
 #: Override file -> (own version, based-on pin) after Task 9 (AC-ENV-10).
 OVERRIDES = {
     "homeassistant-developer.md": ("2.1.5", "1-generic/developer.md@4.11.0"),
-    "sharkord-developer.md": ("3.0.6", "1-generic/developer.md@4.11.0"),
-    "hacs-developer.md": ("2.1.1", "1-generic/developer.md@4.11.0"),
+    "sharkord-developer.md": ("3.0.7", "1-generic/developer.md@4.11.0"),
+    "hacs-developer.md": ("2.1.2", "1-generic/developer.md@4.11.0"),
     "agent-meta-developer.md": ("2.0.6", "1-generic/developer.md@4.11.0"),
     "hacs-tester.md": ("1.2.1", "1-generic/tester.md@2.10.6"),
     "hacs-devops-engineer.md": ("1.2.0", "1-generic/devops-engineer.md@1.8.2"),
-    "sharkord-docker.md": ("1.2.6", "1-generic/docker.md@1.10.1"),
+    "sharkord-docker.md": ("1.2.7", "1-generic/docker.md@1.10.1"),
 }
 
 
