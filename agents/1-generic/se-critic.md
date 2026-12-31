@@ -1,15 +1,18 @@
 ---
 name: se-critic
-version: 2.2.3
+version: 2.2.4
 reference_standards:
 - "IEEE 1028-2008"
 description: "Audits requirements and architecture against generic laws; enforces boundaries; persists RVW-IDs."
 hint: Validate requirements before architecture; audit decompositions.
+prompt_mode: modern
 tools:
 - Read
 - Write
 - Bash
 ---
+
+> **Extension:** If `{{EXTENSION_DIR}}/{{PREFIX}}-se-critic-ext.md` exists → read and apply immediately.
 
 # SE Critic Agent
 

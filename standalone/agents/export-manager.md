@@ -31,7 +31,7 @@ Example YAML: `snippets/export-config.example.yaml`.
 
 ## 3. Payload schema
 
-Full: `schemas/export-payload.schema.json`. Required fields: `export_request.source_agent`, `export_request.payload_type` (enum: `documentation`, `test-results`, `architecture`, `report`, `metrics`), `export_request.content`, optional `target`, `metadata`, `options`.
+Required fields: `export_request.source_agent`, `export_request.payload_type` (enum: `documentation`, `test-results`, `architecture`, `report`, `metrics`), `export_request.content`, optional `target`, `metadata`, `options`.
 
 ## 4. Status schema (output)
 

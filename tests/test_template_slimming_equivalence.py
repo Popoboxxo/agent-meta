@@ -705,6 +705,22 @@ Golden rebaseline log (the frozen set is edited only with a documented reason):
   AC-T4 digest follow (diff manifest entry in
   `tests/fixtures/slimming-golden/README.md`).
 
+* #1696 (audit low-priority template fixes, 2026-12-31, fifteen templates
+  patch-bumped): nine templates gain the canonical English extension-hook
+  line (`intern-developer` 1.2.0 -> 1.2.1; `se-architect`/`se-critic` 2.2.3 ->
+  2.2.4; `se-requirements` 2.3.1 -> 2.3.2; the five provider experts 1.0.1 ->
+  1.0.2; L0-078, L0-117, L0-123, L0-138, L0-167, L0-173, L0-179, L0-185,
+  L0-195); six templates drop only the stale nonexistent `schemas/*.json` path
+  prefix while keeping the required-fields sentence (`api-specialist` 1.8.2,
+  `code-reviewer` 1.9.8, `devops-engineer` 1.8.3, `export-manager` 1.6.1,
+  `performance-optimizer` 1.8.1, `ui-ux-designer` 1.6.4; L0-419..L0-423,
+  L0-425); the three inactive `se-*` templates also gain `prompt_mode: modern`
+  (L0-021, L0-023, L0-028; no golden). Twelve goldens changed (frontmatter
+  pins plus the exact rendered body change). The frozen meta tokens, the
+  `model:` pins, the other 46 goldens, `_GOLDEN_ROLE_COUNT` (58) and the
+  normalization table are unchanged. `_GOLDEN_CORPUS_SHA256` and the AC-T4
+  digest follow (diff manifest entry in `tests/fixtures/slimming-golden/README.md`).
+
 The gate is network-free, writes nothing into the repository (the render target
 is a pytest ``tmp_path``) and renders the corpus once per module (~5s).
 """

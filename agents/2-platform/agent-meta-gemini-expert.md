@@ -1,6 +1,6 @@
 ---
 name: "{{PREFIX}}gemini-expert"
-version: 1.0.1
+version: 1.0.2
 description: "Gemini-Experte (Antigravity): Funktionsweise, .gemini-Konfiguration, Hooks/MCPs, Best Practices."
 hint: "Gemini Experte: Funktionsweise, .gemini Konfiguration, Best Practices"
 tools:
@@ -14,6 +14,8 @@ tools:
   - TodoWrite
 based-on: "1-generic/provider-expert.md@1.5.1"
 ---
+
+> **Extension:** If `{{EXTENSION_DIR}}/{{PREFIX}}-gemini-expert-ext.md` exists → read and apply immediately.
 
 # Role: Gemini (Antigravity) Expert
 

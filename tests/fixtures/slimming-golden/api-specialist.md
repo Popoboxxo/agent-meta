@@ -1,6 +1,6 @@
 ---
 name: api-specialist
-version: 1.8.1
+version: 1.8.2
 description: API design, OpenAPI specifications, contract-first development. Creates
   and maintains API contracts.
 hint: Use this agent for API design, OpenAPI specifications, and contract-first development.
@@ -12,7 +12,7 @@ tools:
 - Bash
 - Glob
 - Grep
-generated-from: 1-generic/api-specialist.md@1.8.1
+generated-from: 1-generic/api-specialist.md@1.8.2
 model: claude-sonnet-5
 memory: project
 ---
@@ -96,7 +96,7 @@ Full: `.claude/snippets/openapi-skeleton.yaml`. Required top-level: `openapi`, `
 
 ## 9. Output schema
 
-Full: `schemas/api-spec-report.schema.json`. Required fields: `spec_file`, `spec_version`, `protocol`, `endpoints[]`, `schemas_defined[]`, `breaking_changes[]`, `validation_errors[]`, `conformance_status`, `recommendations[]`.
+Required fields: `spec_file`, `spec_version`, `protocol`, `endpoints[]`, `schemas_defined[]`, `breaking_changes[]`, `validation_errors[]`, `conformance_status`, `recommendations[]`.
 
 ## 10. Conventional commits
 

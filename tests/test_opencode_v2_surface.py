@@ -6063,8 +6063,8 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # Claude/.meta-config/context-hashes.json; second re-pin shortens the note to
 # stay under the session-budget ratchet).
 _FIXTURE_TREES = {
-    "ac01-baseline": "b0f68580c3008e8b0dd8d511775e0f078ebc564b4558be7bc2fbb35f6de98339",
-    "slimming-golden": "1b0cd2a546b54b4d869b9ba5bca98f219ab7ea330a5aeb6925258a96a2383d9a",
+    "ac01-baseline": "85801e022962cf7ece3e2fcf522179de10c1f321450f7bda71071742cc249006",
+    "slimming-golden": "0034b96e74a85b9bb201dd5c0d056f71e09f40e8774c51be4ae8527045b05306",
     "compact-golden": "896882150544fa337c6b339c63f678ae40555c5b0fb84000c70fa997a5fe4994",
 }
 

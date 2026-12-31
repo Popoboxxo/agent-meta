@@ -51,7 +51,7 @@ Format: `Name | Persona | Goal → Steps (SCR-IDs with transitions)`. REQ covera
 
 ## 6. Output schema
 
-Full JSON schema: `schemas/ui-spec.schema.json`. Required fields: `ui_spec_id`, `screens[]`, `design_system`, `user_journeys[]`.
+Required fields: `ui_spec_id`, `screens[]`, `design_system`, `user_journeys[]`.
 </workflow>
 
 <context>
