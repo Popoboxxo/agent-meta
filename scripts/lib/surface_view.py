@@ -117,6 +117,12 @@ def selected_surface_profile(
     name = options[SURFACE_PROFILE_OPTION]
     if name is None:
         return None
+    if not isinstance(provider_entry, Mapping):
+        raise UnknownSurfaceProfile(
+            f"provider-options.{provider}.{SURFACE_PROFILE_OPTION}: provider "
+            f"{provider!r} has no entry in config/ai-providers.yaml -- cannot "
+            f"resolve surface profile {name!r}"
+        )
     profiles = declared_surface_profiles(provider_entry)
     if not isinstance(name, str) or name not in profiles:
         known = ", ".join(sorted(str(key) for key in profiles)) or "(none declared)"
@@ -246,7 +252,6 @@ def resolve_dispatch_view(
     null``). Same precedence and errors as :func:`resolve_surface_view`.
     """
     entry = provider_config.get(provider) if isinstance(provider_config, Mapping) else None
-    entry = entry if isinstance(entry, Mapping) else {}
     name = selected_surface_profile(provider, config, entry)
     profile = _profile_body(entry, name)
     effective = effective_entry(entry, name)
@@ -294,7 +299,6 @@ def resolve_surface_view(
     ``terminal_tool``, ``dispatch_tool``.
     """
     entry = provider_config.get(provider) if isinstance(provider_config, Mapping) else None
-    entry = entry if isinstance(entry, Mapping) else {}
     name = selected_surface_profile(provider, config, entry)
     profile = _profile_body(entry, name)
     effective = effective_entry(entry, name)
