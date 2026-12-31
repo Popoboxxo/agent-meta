@@ -546,7 +546,7 @@ def test_sync_keeps_todays_behaviour_and_warns(): ...
 - [x] **Step 2:** `python3 -m pytest tests/test_pipelines.py` → neue Tests FAIL.
 - [x] **Step 3:** Heutige Pflicht `id, agent, task, mode` auf `id` verringern; Pflicht je Modus prüft Task 16. Ein Schema-Befund darf den Sync in der Übergangsfrist nicht abbrechen (wie Review Focus 2).
 - [x] **Step 4:** `python3 -m pytest tests/test_pipelines.py` und die Tests zu `config_audit` und `schema-property-paths.json` → PASS.
-- [ ] **Step 5:** Commit-Vorschlag: `feat(pipelines): complete stage schema and role audit`
+- [x] **Step 5:** Commit-Vorschlag: `feat(pipelines): complete stage schema and role audit`
 
 ### Task 18: Pipeline-API mit Prüfung, Hash und Nutzerschutz
 
@@ -566,7 +566,7 @@ def test_sync_keeps_todays_behaviour_and_warns(): ...
 
 `base_hash` ist an der API freiwillig, damit bestehende Aufrufer weiter funktionieren; die UI schickt ihn immer. Der Schutz benutzter Einträge gilt mit und ohne Hash.
 
-- [ ] **Step 1: Scheiternde Tests schreiben**
+- [x] **Step 1: Scheiternde Tests schreiben**
 
 ```python
 def test_bulk_put_missing_used_pipeline_is_409_with_users(): ...        # Review Focus 4
@@ -584,11 +584,11 @@ def test_project_admin_still_cannot_write_role_defaults(): ...          # 403, i
 def test_custom_pipeline_with_framework_name_is_notice_not_error(): ...
 ```
 
-- [ ] **Step 2:** `python3 -m pytest tests/test_pipeline_editing.py` → FAIL.
-- [ ] **Step 3:** Nutzersuche als `pipeline_users(name)` und `pair_users(pair_id)` über Framework-Stand und Projekt-Config: `overrides`, `run_pipeline`, `loop_ref` und `reflection-pairs.overrides`. Der eigene Eintrag zählt nicht als Nutzer.
-- [ ] **Step 4:** Hash über den Dateiinhalt (`hashlib.sha256`). Prüfung und Schreiben laufen unter einem Lock, weil der Server Anfragen parallel bearbeitet: für `project.yaml` das vorhandene `_PROJECT_CONFIG_WRITE_LOCK` (1952), für `role-defaults.yaml` ein entsprechendes, falls dort noch keines greift. Diff mit `difflib`. Für verlorene Kommentare `assert_roundtrip_preserved` (`lib/yaml_roundtrip.py:276`) sowie `roundtrip_guard` und `allow_lossy` von `ConfigManager.write` (2126) nutzen; deren Ausnahme hier auf 409 `lossy` abbilden.
-- [ ] **Step 5:** `quality-pipelines` in `PROJECT_WRITABLE_SECTIONS` aufnehmen, die zwei Bestandstests anpassen. Keine Fleet-Freigabe für den Abschnitt.
-- [ ] **Step 6:** `python3 -m pytest tests/test_pipeline_editing.py tests/test_admin_server.py` → PASS.
+- [x] **Step 2:** `python3 -m pytest tests/test_pipeline_editing.py` → FAIL.
+- [x] **Step 3:** Nutzersuche als `pipeline_users(name)` und `pair_users(pair_id)` über Framework-Stand und Projekt-Config: `overrides`, `run_pipeline`, `loop_ref` und `reflection-pairs.overrides`. Der eigene Eintrag zählt nicht als Nutzer.
+- [x] **Step 4:** Hash über den Dateiinhalt (`hashlib.sha256`). Prüfung und Schreiben laufen unter einem Lock, weil der Server Anfragen parallel bearbeitet: für `project.yaml` das vorhandene `_PROJECT_CONFIG_WRITE_LOCK` (1952), für `role-defaults.yaml` ein entsprechendes, falls dort noch keines greift. Diff mit `difflib`. Für verlorene Kommentare `assert_roundtrip_preserved` (`lib/yaml_roundtrip.py:276`) sowie `roundtrip_guard` und `allow_lossy` von `ConfigManager.write` (2126) nutzen; deren Ausnahme hier auf 409 `lossy` abbilden.
+- [x] **Step 5:** `quality-pipelines` in `PROJECT_WRITABLE_SECTIONS` aufnehmen, die zwei Bestandstests anpassen. Keine Fleet-Freigabe für den Abschnitt.
+- [x] **Step 6:** `python3 -m pytest tests/test_pipeline_editing.py tests/test_admin_server.py` → PASS.
 - [ ] **Step 7:** Commit-Vorschlag: `feat(admin): validate pipeline writes and protect used entries`
 
 ### Task 19: Pipeline-Editor vervollständigen

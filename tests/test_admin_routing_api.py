@@ -138,6 +138,24 @@ def test_get_routing_model_returns_effective_default_top_fields(tmp_path: Path):
     assert payload["source"]["roles.developer.size_class"] == "default"
 
 
+def test_get_routing_model_reports_non_mapping_pipeline_entries(tmp_path: Path):
+    """A bad entry is named; the valid ones after it stay effective."""
+    handler, captured = _make_handler(tmp_path)
+    handler.config_manager.write("project", {"quality-pipelines": {
+        "overrides": {"bugfix": None, "refactor": "x",
+                      "quick-fix": {"signal_keywords": ["Blitzreparatur"]}},
+        "custom-pipelines": {"mine": ["x"]}}})
+    handler._route_get_routing_model()
+    payload = captured["payload"]
+    assert [v for v in payload["violations"] if v.endswith(": not a mapping, ignored")] == [
+        "quality-pipelines.overrides.bugfix: not a mapping, ignored",
+        "quality-pipelines.overrides.refactor: not a mapping, ignored",
+        "quality-pipelines.custom-pipelines.mine: not a mapping, ignored"]
+    assert not any("showing framework pipelines" in v for v in payload["violations"])
+    assert payload["pipelines"]["quick-fix"]["signal_keywords"] == ["Blitzreparatur"]
+    assert payload["source"]["pipelines.quick-fix.signal_keywords"] == "override"
+
+
 def test_get_routing_model_reports_framework_patterns_despite_name_only(tmp_path: Path):
     handler, captured = _make_handler(tmp_path)
     handler.config_manager.write("project", {
