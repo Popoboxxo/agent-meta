@@ -70,6 +70,7 @@ from lib.consistency.model_contracts import check_model_contracts
 from lib.context import apply_settings_surface_shape
 from lib.io import SyncError, invalidate_yaml_cache
 from lib.log import SyncLog
+from lib.routing_manifest import ROUTING_MODEL_KEY
 from lib.mcp_provider_config import (
     _build_connection_entry,
     _build_mcp_entries,
@@ -1172,7 +1173,8 @@ def _run_stage(
     )
 
     sync_pipeline._sync_stage_per_provider(
-        root, project_root, config, provider_config, list(providers), {},
+        root, project_root, config, provider_config, list(providers),
+        {ROUTING_MODEL_KEY: None},
         None, False, False, [], argparse.Namespace(dry_run=False), log, None,
     )
     return project_root, log, calls

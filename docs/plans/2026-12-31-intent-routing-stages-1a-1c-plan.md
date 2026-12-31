@@ -321,7 +321,7 @@ def test_unrelated_section_save_works_with_existing_grace_value(project): ...
 - [x] **Step 4:** `routing_write_errors` in Abschnitts- und Vollspeicher-Weg aufrufen, danach die heutige Überschneidungsprüfung. Geprüft wird nur, was neu ist: Ein schon gespeicherter Altwert darf das Speichern eines anderen Abschnitts nicht sperren.
 - [x] **Step 5:** Bestandstests anpassen: Zeile 83 (`/api/routing/preview` jetzt auch POST), 109-123 und 251-273 (`table-in-orchestrator` entfällt).
 - [x] **Step 6:** `python3 -m pytest tests/test_admin_routing_api.py tests/test_admin_server.py` → PASS.
-- [ ] **Step 7:** Commit-Vorschlag: `feat(admin): preview routing drafts and validate on every write`
+- [x] **Step 7:** Commit-Vorschlag: `feat(admin): preview routing drafts and validate on every write`
 
 ### Task 6: Sync-Zustand abfragen und Detaildatei prüfbar machen
 
@@ -334,7 +334,7 @@ def test_unrelated_section_save_works_with_existing_grace_value(project): ...
 
 **Interfaces:** Produces: `SyncExecutor.check() -> dict` und `GET /api/sync/state` → `{"in_sync": true|false|null, "reason": str|null, "output": str}`.
 
-- [ ] **Step 1: Scheiternde Tests schreiben**
+- [x] **Step 1: Scheiternde Tests schreiben**
 
 ```python
 @pytest.mark.parametrize("code,out,expected", [
@@ -347,10 +347,10 @@ def test_stale_routing_details_fails_check(tmp_path): ...    # detail file edite
 def test_size_class_only_change_fails_check(tmp_path): ...   # no model_range -> still exit 1
 ```
 
-- [ ] **Step 2:** `python3 -m pytest tests/test_admin_routing_api.py tests/test_routing_detail_file.py` → neue Tests FAIL.
-- [ ] **Step 3:** `check()` nutzt vorhandenes Lock und den vorhandenen Prozessstart, aber nicht `_record_run` (2534). Dafür den Prozessstart aus `_run` (2458) herauslösen, nicht kopieren. Zeitgrenze aus der Messung in Task 1 ableiten.
-- [ ] **Step 4:** Detaildatei mit `write_checked(..., dry_run=...)` schreiben und `log.action`/`log.note_unchanged` melden, Muster `sync_pipeline_detail_files` (`pipelines.py:1449-1452`). Den falschen Kommentar in `sync_pipeline.py:2039-2040` berichtigen.
-- [ ] **Step 5:** `python3 -m pytest tests/test_admin_routing_api.py tests/test_routing_detail_file.py tests/test_admin_server.py` → PASS.
+- [x] **Step 2:** `python3 -m pytest tests/test_admin_routing_api.py tests/test_routing_detail_file.py` → neue Tests FAIL.
+- [x] **Step 3:** `check()` nutzt vorhandenes Lock und den vorhandenen Prozessstart, aber nicht `_record_run` (2534). Dafür den Prozessstart aus `_run` (2458) herauslösen, nicht kopieren. Zeitgrenze aus der Messung in Task 1 ableiten.
+- [x] **Step 4:** Detaildatei mit `write_checked(..., dry_run=...)` schreiben und `log.action`/`log.note_unchanged` melden, Muster `sync_pipeline_detail_files` (`pipelines.py:1449-1452`). Den falschen Kommentar in `sync_pipeline.py:2039-2040` berichtigen.
+- [x] **Step 5:** `python3 -m pytest tests/test_admin_routing_api.py tests/test_routing_detail_file.py tests/test_admin_server.py` → PASS.
 - [ ] **Step 6:** Commit-Vorschlag: `feat(admin): report sync state and check routing detail drift`
 
 ### Task 7: Routing-Ansicht der Admin-UI umbauen

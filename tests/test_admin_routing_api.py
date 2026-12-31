@@ -419,6 +419,147 @@ def test_stored_unknown_role_and_non_list_triggers_do_not_crash_a_save(tmp_path:
 
 
 # --------------------------------------------------------------------------- #
+# Intent routing 1a, Task 6 — sync state                                      #
+# --------------------------------------------------------------------------- #
+
+def _executor(root: Path):
+    """Executor on *root* that runs (and reads assets from) this checkout."""
+    executor = admin_server.SyncExecutor(root)
+    executor.sync_script = _PROJECT_ROOT / "scripts" / "sync.py"
+    return executor
+
+
+@pytest.fixture
+def generated(tmp_path: Path):
+    """A project that looks synced to the pre-check: orchestrator file present."""
+    _prepare(tmp_path, default_config(), None)
+    orchestrator = tmp_path / ".claude" / "agents" / "orchestrator.md"
+    orchestrator.parent.mkdir(parents=True)
+    orchestrator.write_text("x", encoding="utf-8")
+    return tmp_path
+
+
+def _fake_run(monkeypatch, code=0, out="", error=None):
+    calls = []
+
+    def run(cmd, **kwargs):
+        calls.append((cmd, kwargs))
+        if error is not None:
+            raise error
+        return subprocess.CompletedProcess(cmd, code, stdout="", stderr=out)
+
+    monkeypatch.setattr(admin_server.subprocess, "run", run)
+    return calls
+
+
+@pytest.mark.parametrize("code,out,expected,reason", [
+    (0, "", True, None),
+    (1, "  X  3 file(s) out of sync — run it", False, None),
+    (1, "SyncError: boom", None, "check_failed"),
+    (2, "", None, "check_failed"),
+])
+def test_check_maps_exit_code(generated, monkeypatch, code, out, expected, reason):
+    calls = _fake_run(monkeypatch, code, out)
+    result = _executor(generated).check()
+    assert (result["in_sync"], result["reason"]) == (expected, reason)
+    assert out in result["output"]
+    (cmd, kwargs), = calls
+    assert cmd[-1] == "--check"
+    assert kwargs["timeout"] == admin_server.SyncExecutor.CHECK_TIMEOUT_SECONDS
+
+
+def test_check_timeout_is_null_with_reason_and_releases_lock(generated, monkeypatch):
+    _fake_run(monkeypatch, error=subprocess.TimeoutExpired("sync.py", 1))
+    executor = _executor(generated)
+    result = executor.check()
+    assert (result["in_sync"], result["reason"]) == (None, "timeout")
+    assert not executor.sync_in_progress
+
+
+def test_check_releases_lock_on_unexpected_failure(generated, monkeypatch):
+    executor = _executor(generated)
+
+    def boom(*_args, **_kwargs):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(executor, "_run_locked", boom)
+    with pytest.raises(RuntimeError):
+        executor.check()
+    assert not executor.sync_in_progress
+
+
+def test_missing_orchestrator_file_is_null_not_generated(tmp_path: Path, monkeypatch):
+    _prepare(tmp_path, default_config(), None)
+    calls = _fake_run(monkeypatch, 1, "3 file(s) out of sync")
+    before = _tree(tmp_path)
+    result = _executor(tmp_path).check()
+    assert (result["in_sync"], result["reason"]) == (None, "not_generated")
+    assert calls == [] and _tree(tmp_path) == before
+
+
+def test_main_chat_project_needs_no_orchestrator_file(tmp_path: Path, monkeypatch):
+    _prepare(tmp_path, {**default_config(), "orchestrator": {"mode": "main-chat"}}, None)
+    _fake_run(monkeypatch)
+    assert _executor(tmp_path).check()["in_sync"] is True
+
+
+def test_check_without_project_config_is_null(tmp_path: Path):
+    result = _executor(tmp_path).check()
+    assert (result["in_sync"], result["reason"]) == (None, "config_missing")
+
+
+def test_check_keeps_last_real_sync_status(generated, monkeypatch):   # Review Focus 3
+    _fake_run(monkeypatch, 1, "3 file(s) out of sync")
+    executor = _executor(generated)
+    executor._record_run({"returncode": 0, "output": "1 action(s) | 0 skipped"})
+    status_file = generated / executor.STATUS_FILE
+    before = status_file.read_bytes()
+    executor.check()
+    assert status_file.read_bytes() == before
+
+
+def test_check_returns_409_while_sync_runs(generated):                # Review Focus 3
+    handler, captured = _make_handler(generated)
+    executor = _executor(generated)
+    admin_server.AdminRequestHandler.sync_executor = executor
+    handler._check_token = lambda: None
+    handler.path = "/api/sync/state"
+    assert executor._acquire_sync_lock()
+    handler.do_GET()
+    assert captured["status"] == 409
+    assert captured["payload"]["error"] == "sync_in_progress"
+
+
+def test_sync_state_route_is_token_gated_get(generated):
+    handler, captured = _make_handler(generated)
+    assert "/api/sync/state" not in admin_server.AdminRequestHandler._POST_EXACT_ROUTES
+
+    def deny():
+        raise admin_server.AuthError("no token")
+
+    handler._check_token = deny
+    handler._send_json = lambda payload, status=200, **_kw: captured.update(status=status)
+    handler.path = "/api/sync/state"
+    handler.do_GET()
+    assert captured["status"] == 401
+
+
+def test_check_against_real_sync(tmp_path: Path):
+    """AC-30 flavour: true after a sync, false after a change, null before."""
+    executor = _executor(tmp_path)
+    argv = _prepare(tmp_path, default_config(), None)
+    assert executor.check()["reason"] == "not_generated"
+    assert subprocess.run(argv, cwd=tmp_path, capture_output=True, timeout=900).returncode == 0
+    result = executor.check()
+    assert result["in_sync"] is True, result["output"][-1500:]
+    detail = tmp_path / ".claude" / "routing-details.md"
+    detail.write_text("stale\n", encoding="utf-8")
+    result = executor.check()
+    assert result["in_sync"] is False, result["output"][-1500:]
+    assert detail.read_text(encoding="utf-8") == "stale\n"
+
+
+# --------------------------------------------------------------------------- #
 # Task 14 — UI wiring + WCAG 2.1 AA static assertions                        #
 # --------------------------------------------------------------------------- #
 

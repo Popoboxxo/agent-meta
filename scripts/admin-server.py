@@ -2380,6 +2380,8 @@ class SyncExecutor:
 
     #: Wall-clock ceiling of a single ``sync.py`` subprocess (``_run`` timeout).
     SYNC_TIMEOUT_SECONDS = 300
+    #: Ceiling of the read-only ``--check`` behind :meth:`check` (measured ~8 s).
+    CHECK_TIMEOUT_SECONDS = 120
     #: Extra slack on top of the subprocess timeout before a held lock is
     #: considered abandoned (hung thread, killed interpreter) and is taken over.
     SYNC_LOCK_GRACE_SECONDS = 30
@@ -2484,8 +2486,71 @@ class SyncExecutor:
         finally:
             self._release_sync_lock()
 
-    def _run_locked(self, extra_args: list[str]) -> dict:
+    def check(self) -> dict:
+        """Report whether the generated files match the config (``--check``).
+
+        ``in_sync`` is None whenever that cannot be answered, with ``reason``
+        ``config_missing``, ``not_generated``, ``timeout`` or ``check_failed``.
+        Runs under the sync lock but never calls :meth:`_record_run`.
+        """
+        missing = self._config_missing_result()
+        if missing is not None:
+            return {"in_sync": None, "reason": "config_missing", "output": missing["output"]}
+        if not self._acquire_sync_lock():
+            return {"error": self.SYNC_IN_PROGRESS_ERROR,
+                    "output": "another sync run is already in progress"}
+        try:
+            if self._orchestrator_missing():
+                return {"in_sync": None, "reason": "not_generated", "output": ""}
+            result = self._run_locked(["--check"], timeout=self.CHECK_TIMEOUT_SECONDS)
+        finally:
+            self._release_sync_lock()
+        output = result.get("output", "")
+        if result["returncode"] == 0:
+            in_sync, reason = True, None
+        elif result["returncode"] == 1 and re.search(r"\d+ file\(s\) out of sync", output):
+            in_sync, reason = False, None
+        else:
+            in_sync, reason = None, "timeout" if result.get("timed_out") else "check_failed"
+        return {"in_sync": in_sync, "reason": reason, "output": output}
+
+    def _orchestrator_missing(self) -> bool:
+        """True when an active provider's orchestrator file does not exist.
+
+        ``--check`` does not count an absent gitignored target as drift, so it
+        cannot answer "never synced" itself. A config that cannot be loaded is
+        left to the ``--check`` run, which reports the real error.
+        """
+        try:
+            from lib.active_set import compute_active_set, role_emitted_for_provider
+            from lib.config import load_effective_config
+            from lib.frontmatter import target_filename
+            from lib.project_roles import load_project_roles
+            from lib.providers import load_providers_config, resolve_providers
+            from lib.roles import build_role_map
+            from lib.sync_pipeline import resolve_discovery_paths
+
+            framework = self.sync_script.parent.parent
+            config = load_effective_config(_project_config_path(self.root))
+            providers = load_providers_config(framework, config)
+            active = compute_active_set(config, framework, self.root, warn_sink=[])
+            role_map = build_role_map(framework, project_roles=load_project_roles(self.root))
+            for provider in resolve_providers(config, providers):
+                if not role_emitted_for_provider("orchestrator", active, config, provider):
+                    continue
+                paths = resolve_discovery_paths(providers[provider])
+                name = target_filename(
+                    "orchestrator", role_map, ext=paths.get("agent_ext", ".md"))
+                agents_dir = paths.get("agents_dir")
+                if name and agents_dir and not (self.root / agents_dir / name).exists():
+                    return True
+        except (Exception, SystemExit) as exc:  # noqa: BLE001 - config errors exit
+            logger.warning("sync state: orchestrator pre-check skipped: %s", exc)
+        return False
+
+    def _run_locked(self, extra_args: list[str], timeout: int | None = None) -> dict:
         """Spawn ``sync.py``; caller must hold the sync lock."""
+        timeout = timeout or self.SYNC_TIMEOUT_SECONDS
         cmd = [sys.executable, str(self.sync_script), *extra_args]
         pin_error = _tmp_sink_error_class(self.root)
         try:
@@ -2497,7 +2562,7 @@ class SyncExecutor:
                 text=True,
                 encoding="utf-8",
                 errors="replace",
-                timeout=self.SYNC_TIMEOUT_SECONDS,
+                timeout=timeout,
                 env=_tmp_sink_env(self.root),
             )
             output = (proc.stdout or "") + ("\n" + proc.stderr if proc.stderr else "")
@@ -2510,8 +2575,9 @@ class SyncExecutor:
         except subprocess.TimeoutExpired:
             return {
                 "success": False,
-                "output": f"sync.py timed out ({self.SYNC_TIMEOUT_SECONDS}s)",
+                "output": f"sync.py timed out ({timeout}s)",
                 "returncode": -1,
+                "timed_out": True,
             }
         except pin_error as exc:
             return {
@@ -5860,6 +5926,7 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         "/api/schema/project": "_route_get_schema_project",
         "/api/help": "_route_get_help",
         "/api/sync/status": "_route_get_sync_status",
+        "/api/sync/state": "_route_get_sync_state",
         "/api/agents/hierarchy": "_route_get_agents_hierarchy",
         "/api/pipelines": "_route_get_pipelines",
         "/api/reflection-pairs": "_route_get_reflection_pairs",
@@ -6052,6 +6119,9 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
 
     def _route_get_sync_status(self) -> None:
         return self._send_json(self.__class__.sync_executor.status())
+
+    def _route_get_sync_state(self) -> None:
+        return self._send_sync_result(self.__class__.sync_executor.check())
 
     def _route_get_agents_hierarchy(self) -> None:
         return self._send_json(self._template_service().build_agent_hierarchy())

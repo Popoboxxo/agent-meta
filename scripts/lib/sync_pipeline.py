@@ -2036,8 +2036,8 @@ def _sync_stage_per_provider(
         # PR 4.1 / P26 (E-23): lazy routing detail file. One provider-agnostic
         # companion holding every deferred routing field (intents, all examples,
         # priority, size_class, contracts). The orchestrator prompt references
-        # it with exactly one pointer line (ROUTING_DETAILS_PATH). Registered in
-        # generated-file-hashes.json so --check detects drift.
+        # it with exactly one pointer line (ROUTING_DETAILS_PATH). --check detects
+        # drift only through log.action (it counts nothing else).
         if str(variables.get("ROUTING_DETAILS_ENABLED", "true")).lower() == "true":
             from .intent_routing import (
                 render_routing_detail,
@@ -2046,19 +2046,16 @@ def _sync_stage_per_provider(
             from .routing_manifest import ROUTING_MODEL_KEY
             routing_rules = variables.get("_ROUTING_MODEL_RULES") or []
             detail_doc = render_routing_detail(
-                routing_rules, root=agent_meta_root, model=variables.get(ROUTING_MODEL_KEY))
+                routing_rules, root=agent_meta_root, model=variables[ROUTING_MODEL_KEY])
             detail_rel = resolve_routing_detail_path(pc, provider)
-            detail_path = project_root / detail_rel
-            if args.dry_run:
-                # #1475/B2: a direct writer bypassing ``write_checked`` has to
-                # record its would-be content itself, or a routing detail file
-                # the run would create stays invisible to the measurement.
-                from .io import record_pending  # noqa: PLC0415 - avoids a cycle
+            from .io import write_checked  # noqa: PLC0415 - tracked writer
 
-                record_pending(detail_path, detail_doc)
+            if write_checked(project_root / detail_rel, detail_doc, log, "routing-detail",
+                             config=config, allow_secrets=allow_committed_secrets,
+                             dry_run=args.dry_run):
+                log.action("WRITE", detail_rel, "routing-detail")
             else:
-                _write_generated_file(detail_path, detail_doc)
-            log.note("routing-detail", f"wrote {detail_rel}")
+                log.note_unchanged(detail_rel)
 
         sync_agents_for_provider(agent_meta_root, project_root, config, provider_variables,
                                  log, args.dry_run, provider, provider_config,
