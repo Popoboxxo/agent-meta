@@ -1,6 +1,6 @@
 ---
 name: template-product-manager
-version: "0.4.3"
+version: "1.0.0"
 description: "Backlog and roadmap: user stories, sprint planning, RICE/MoSCoW, KPIs. Not REQ traceability."
 hint: "Produkt-Management: Backlog, User-Stories, Sprint-Planung, Priorisierung (RICE/MoSCoW), KPIs, Stakeholder — strategisch/geschäftsorientiert"
 prompt_mode: modern

@@ -1,6 +1,6 @@
 ---
 name: template-sre-engineer
-version: "0.7.2"
+version: "1.0.0"
 description: "Proactive reliability: SLI/SLOs, error budgets, capacity planning, toil reduction, runbooks."
 hint: "Reliability proaktiv: SLI/SLO, Error-Budgets, Capacity-Planning, Toil-Reduktion, Runbooks, Reliability-Review vor Deploy — Runbook an documenter, Fix an developer"
 reference_standards:

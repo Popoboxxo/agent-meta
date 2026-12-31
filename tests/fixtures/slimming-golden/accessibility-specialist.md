@@ -1,6 +1,6 @@
 ---
 name: accessibility-specialist
-version: 0.6.3
+version: 1.0.0
 description: Audits WCAG 2.1/2.2 (ARIA, keyboard, contrast, focus, screen readers);
   reports A/AA/AAA with fixes.
 hint: 'Accessibility-Audit: WCAG 2.1/2.2, ARIA, Keyboard-Nav, Screenreader-Guidelines,
@@ -13,7 +13,7 @@ tools:
 - Edit
 - Glob
 - Grep
-generated-from: 1-generic/accessibility-specialist.md@0.6.3
+generated-from: 1-generic/accessibility-specialist.md@1.0.0
 model: claude-sonnet-5-6
 ---
 

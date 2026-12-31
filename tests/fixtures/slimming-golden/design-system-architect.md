@@ -1,6 +1,6 @@
 ---
 name: design-system-architect
-version: 0.6.2
+version: 1.0.0
 description: 'Design-system schema to tokens (CSS/Tailwind): color harmony, contrast,
   spacing, variants.'
 hint: 'Design-System-Schema → echte Token-Artefakte: Primitive/Semantic/Component-Ebenen,
@@ -14,7 +14,7 @@ tools:
 - Bash
 - Glob
 - Grep
-generated-from: 1-generic/design-system-architect.md@0.6.2
+generated-from: 1-generic/design-system-architect.md@1.0.0
 model: claude-sonnet-5-6
 memory: project
 ---

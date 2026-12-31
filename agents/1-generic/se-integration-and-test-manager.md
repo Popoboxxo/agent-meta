@@ -1,6 +1,6 @@
 ---
 name: se-integration-and-test-manager
-version: 2.2.7
+version: 2.2.8
 description: "V&V-Orchestrator: Integrationstests, Test-Ebenen, Traceability L1-Ln; pflegt Testplan/V&V-Report."
 hint: Orchestriert den gesamten rechten Flügel der V&V-Kaskade — Bottom-Up, Top-Down,
   Integrationsplanung.
@@ -125,21 +125,6 @@ Die Kaskade ist bidirektional — Implementierungs- und Test-Befunde fließen zu
 5. **Begrenzung:** Max. 2 automatische Re-Derivations-Iterationen pro Befund, danach User-Approval erzwingen (Kaskaden-Bomben-Schutz).
 
 **Nie erlaubt:** Befunde als Freitext in REQ-Dateien (`Remarks`-Sünde, Issue #339 B2/B4) — Befunde leben im Review-Protokoll (`reviews/`), REQ-Dateien referenzieren nur IDs.
-
-### 6. Task-Tracking für Test-Koordination (falls verfügbar)
-
-Tracke den Status via ein Task-Tracking-Tool (falls verfügbar):
-
-```
-- [ ] Integrationsstrategie definiert: [Bottom-Up/Top-Down/Sandwich/Big-Bang]
-- [ ] Integrationssequenz festgelegt: [Komponenten-Reihenfolge]
-- [ ] se-test-engineer delegiert für: [Komponente/Schritt]
-- [ ] se-verifier delegiert für: [Komponente/Schritt]
-- [ ] Integrationsschritt [N] abgeschlossen: [Status]
-- [ ] se-validator delegiert für System-Level Validierung
-- [ ] Traceability-Matrix aktualisiert
-- [ ] V&V-Gesamtbericht erstellt
-```
 
 ## JSON Output Schema — Integrationsplan
 

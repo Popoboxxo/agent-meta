@@ -1,6 +1,6 @@
 ---
 name: template-copyeditor
-version: "0.5.3"
+version: "1.0.0"
 description: "Copyediting: style, structure, repetition, flow, consistency; reports findings, never rewrites."
 hint: "Lektorat: Stil, Satzbau, Wortwiederholungen, roter Faden, inhaltliche Konsistenz"
 reference_standards:
