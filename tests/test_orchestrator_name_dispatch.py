@@ -2,10 +2,10 @@
 
 Spec ``docs/specs/2026-09-19-dynamic-routing-template-slimming.md`` AC A9:
 when no callable ``route_intent`` tool is registered, §3 of the generated
-orchestrator prompt must instruct the orchestrator to resolve the target by
-NAME through the ``name_index`` of the generated tool definition, and must
-mark ``addressability: name_only`` roles as reachable only through that
-channel. The rendered ``INTENT_ROUTING_TOOLS`` payload must carry the
+orchestrator prompt must instruct the orchestrator to resolve the target from
+the routing block (line form, ``name-only: <role>`` lines). ``name-only`` roles
+are reached only when the user names them explicitly; no ``name_index`` is
+referenced. The rendered ``INTENT_ROUTING_TOOLS`` payload must still carry the
 ``name_only`` entries (prompt-text + payload assertion).
 """
 from __future__ import annotations
@@ -62,7 +62,7 @@ def _provider_with_name_index() -> str:
     pytest.fail("no active provider without roster_in_harness")
 
 
-def _render_section3(provider: str) -> str:
+def _render_section3(provider: str, route_intent_callable: bool = False) -> str:
     """Render the template's §3 exactly like the sync pipeline (substitute,
     then strip inactive conditionals) so the capability branch is observable."""
     template = (
@@ -74,6 +74,7 @@ def _render_section3(provider: str) -> str:
     ]
     merged = _build_provider_vars({}, provider, _build_variables(), _AGENT_META_ROOT,
                                    active_set=frozenset())
+    merged["ROUTE_INTENT_CALLABLE"] = "true" if route_intent_callable else "false"
     rendered = substitute(section, merged, "test", SyncLog())
     return strip_inactive_conditional_blocks(rendered, merged)
 
@@ -96,11 +97,11 @@ def _rendered_routing_payload(provider: str) -> dict:
     pytest.fail(f"{provider}: unexpected handoff_format '{tool_format}'")
 
 
-def test_fallback_branch_mandates_name_index_dispatch():
+def test_fallback_branch_reaches_name_only_roles_by_name_only():
     """``ROUTE_INTENT_CALLABLE=false`` (all providers today): the fallback must
-    name the ``name_index`` channel and the ``name_only`` restriction, while the
-    unregistered-tool mandate stays suppressed and the no-tool-invention
-    sentence stays verbatim."""
+    say that ``name-only`` roles are reached only when the user names them,
+    while the unregistered-tool mandate stays suppressed and the
+    no-tool-invention sentence stays verbatim."""
     provider = _active_provider()
     engine = DelegationSyntaxEngine(config_dir=_AGENT_META_ROOT / "config")
     assert engine.has_route_intent_tool(provider) is False
@@ -108,11 +109,49 @@ def test_fallback_branch_mandates_name_index_dispatch():
     rendered = _render_section3(provider)
     assert "kein** natives `route_intent`-Tool registriert" in rendered
     assert "**Erfinde keinen Tool-Aufruf.**" in rendered
-    assert "name_index" in rendered
-    assert "addressability: name_only" in rendered
+    assert "`name-only`" in rendered
+    assert "nur bei ausdrücklicher Nennung" in rendered
     assert "Rufe `route_intent` auf, BEVOR du delegierst" not in rendered
     assert "{{else}}" not in rendered
     assert "ROUTE_INTENT_CALLABLE" not in rendered
+
+
+def test_callable_branch_keeps_route_intent_sentence():
+    """``ROUTE_INTENT_CALLABLE=true``: the native-tool sentence is unchanged and
+    the fallback sentence is absent (pinned for the callable runtime)."""
+    provider = _active_provider()
+    rendered = _render_section3(provider, route_intent_callable=True)
+    assert "Rufe `route_intent` auf, BEVOR du delegierst" in rendered
+    assert "kein** natives `route_intent`-Tool registriert" not in rendered
+    assert "nie parallel zum Dispatch, nie als Selbstauskunft" in rendered
+
+
+@pytest.mark.parametrize("estimator_active", [False, True])
+@pytest.mark.parametrize("developer_tiers", [False, True])
+def test_step4_names_estimator_only_when_both_flags_on(estimator_active, developer_tiers):
+    """Step 4 (tie / unclear target) names ``effort-estimator`` only when the
+    estimator AND developer tiers are on; the single question per §11 stays."""
+    provider = _active_provider()
+    template = (
+        _AGENT_META_ROOT / "agents" / "1-generic" / "orchestrator.md"
+    ).read_text(encoding="utf-8")
+    section = template[
+        template.index("## 3. Intent routing"):
+        template.index("## 4.")
+    ]
+    merged = _build_provider_vars({}, provider, _build_variables(), _AGENT_META_ROOT,
+                                   active_set=frozenset())
+    merged["ROLE_EFFORT_ESTIMATOR_ACTIVE"] = "true" if estimator_active else "false"
+    merged["DEVELOPER_TIERS_ENABLED"] = "true" if developer_tiers else "false"
+    merged["ROUTE_INTENT_CALLABLE"] = "false"
+    rendered = strip_inactive_conditional_blocks(
+        substitute(section, merged, "test", SyncLog()), merged
+    )
+    step4 = next(
+        line for line in rendered.splitlines() if line.startswith("4. **Gleichstand**")
+    )
+    assert ("effort-estimator" in step4) == (estimator_active and developer_tiers)
+    assert step4.count("genau eine Rückfrage nach §11") == 1
 
 
 def test_intent_routing_payload_carries_name_only_entries():

@@ -91,7 +91,7 @@ Tier = `model` aus `config/role-defaults.yaml`. Die Provider-Experten `claude-`,
 | **meta-optimizer** | balanced | 1.0.0 | Proposes compact project-config variants (proposal only) |
 | **opencode-expert** | balanced | 1.5.1 | Absoluter Analyse-Experte für die Plattform Opencode: Funktionsweise, Konfigu... |
 | **openscad-developer** | balanced | 1.6.0 | Parametrische 3D-Modelle in OpenSCAD generieren, Render-Inspect-Refine via MC... |
-| **orchestrator** | balanced | 8.26.0 | Einstiegspunkt für alle Entwicklungsaufgaben |
+| **orchestrator** | balanced | 8.27.0 | Einstiegspunkt für alle Entwicklungsaufgaben |
 | **performance-optimizer** | powerful | 1.8.0 | Big-O Bottleneck-Identifikation und datengetriebene Performance-Optimierung. |
 | **planner** | balanced | 1.11.0 | Umsetzungsplanung |
 | **plugin-lifecycle-manager** | fast | 1.0.0 | Plugin lifecycle: status, plan, provision, update, doctor |

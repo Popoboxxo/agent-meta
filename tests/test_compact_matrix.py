@@ -252,20 +252,8 @@ def _name_only_entries(name_index) -> list:
 
 
 def _ic04_examples(rule: dict) -> list:
-    """The IC-04 selection rule, re-implemented here as an independent oracle.
-
-    First example plus every later example that does not repeat one of the
-    role's own keywords (case-insensitive substring).
-    """
-    examples = [str(example) for example in (rule.get("examples") or [])]
-    if not examples:
-        return []
-    keywords = [str(k).casefold() for k in (rule.get("keywords") or []) if str(k)]
-    selected = [examples[0]]
-    for example in examples[1:]:
-        if not any(keyword in example.casefold() for keyword in keywords):
-            selected.append(example)
-    return selected
+    """IC-8 example rule as an independent oracle: the first example only."""
+    return [str(example) for example in (rule.get("examples") or [])[:1]]
 
 
 def _flag_tuple(rule: dict, name_only_agents) -> tuple:
@@ -383,11 +371,12 @@ def test_qg2_name_only_list_and_reasons_equality(matrix, provider):
 
 @pytest.mark.parametrize("provider", _PROVIDERS)
 def test_qg2_ic04_example_rule_verified(matrix, provider):
-    """(6) The IC-04 example rule is applied and the examples stay verbatim.
+    """(6) The IC-04 example rule is applied and the example stays verbatim.
 
-    The example field is compared as a whole string (``"/".join(selected)``):
-    examples legitimately contain ``/`` (e.g. ``CI/CD-Pipeline``), so splitting
-    the rendered field would be lossy and could not prove preservation.
+    Only the first example per rule is rendered (``_ic04_examples``). The
+    example field is compared as a whole string (``"/".join(selected)``), so
+    an example containing ``/`` (e.g. ``CI/CD-Pipeline``) is not split and the
+    comparison stays lossless.
     """
     definition = _routing(matrix[(provider, "full")], provider)
     by_agent = {rule["agent"]: rule for rule in definition["routing"]["rules"]}
@@ -579,14 +568,19 @@ def test_reachability_short_desc_destination(matrix, provider):
 
 
 @pytest.mark.parametrize("provider", _PROVIDERS)
-def test_compact_section_3_keeps_the_name_index_vocabulary(matrix, provider):
-    """C1/C2: the compact §3 prose keeps the ``name_index`` vocabulary, and the
-    artifact's line block is exactly the library render (no divergence)."""
+def test_compact_section_3_explains_flags_and_name_only(matrix, provider):
+    """C1/C2: the compact §3 prose explains the routing line flags and how
+    ``name-only`` roles are reached without inventing a tool, and the artifact's
+    line block is exactly the library render (no divergence)."""
     orch = _orchestrator_file(matrix[(provider, "compact")], provider).read_text(encoding="utf-8")
     section = _section(orch, "## 3.")
     assert section, "%s: compact §3 missing" % provider
-    for field in ("short_desc", "tier", "orchestrator_only", "addressability", "name_only_reason"):
-        assert field in section, "%s: compact §3 lost %r" % (provider, field)
+    for flag in ("`req`", "`rec`", "`orch-only`", "`name-only`", "`prio:<N>`"):
+        assert flag in section, "%s: compact §3 does not explain %s" % (provider, flag)
+    assert "nur bei ausdrücklicher Nennung" in section, (
+        "%s: compact §3 does not say how name-only roles are reached" % provider)
+    assert "**Erfinde keinen Tool-Aufruf.**" in section, (
+        "%s: compact §3 lost the no-tool-invention sentence" % provider)
 
     rendered = _rendered_routing(matrix[(provider, "compact")], provider)
     rules, _pipelines, _line = _parse_routing_lines(rendered)

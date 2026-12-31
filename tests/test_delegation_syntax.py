@@ -877,3 +877,20 @@ def test_every_provider_declares_exactly_one_progress_report_variant():
             f"provider '{provider}' declares {declared or 'no'} progress-report "
             f"variant(s) as true — exactly one of {_PROGRESS_REPORT_KEYS} is required"
         )
+
+
+def test_route_source_phrases_do_not_name_removed_routing_keys():
+    """Guard: no provider's ``route_source_phrase`` points at the removed
+    ``name_index`` / ``routing.rules`` keys; the phrase names the derived
+    routing data (§3) instead."""
+    engine = DelegationSyntaxEngine()
+    registry = engine.syntax_registry.get("delegation_syntax") or {}
+    phrases = {
+        provider: block["route_source_phrase"]
+        for provider, block in registry.items()
+        if (block or {}).get("route_source_phrase")
+    }
+    assert phrases, "no provider declares route_source_phrase"
+    for provider, phrase in phrases.items():
+        assert "name_index" not in phrase, f"{provider}: {phrase!r}"
+        assert "routing.rules" not in phrase, f"{provider}: {phrase!r}"

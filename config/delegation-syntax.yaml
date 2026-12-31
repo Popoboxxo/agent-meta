@@ -91,12 +91,12 @@ delegation_syntax:
       conditional_item: '  - Condition evaluated by {agent}: {task}'
       sequential_start: ""
       sequential_item: '{index}. subagent(agent="{agent}", prompt="{task}")'
-    delegate: "Delegiere via `subagent(agent=\"<ziel-agent>\", description=\"<kurzbeschreibung>\", prompt=\"<vollständiger-task-text>\")`. Ersetze `<ziel-agent>` mit einer benannten Rolle aus `routing.rules`/`name_index`.{{PAL_MODEL_SLOT}}"
+    delegate: "Delegiere via `subagent(agent=\"<ziel-agent>\", description=\"<kurzbeschreibung>\", prompt=\"<vollständiger-task-text>\")`. Ersetze `<ziel-agent>` mit einer benannten Rolle aus den Routing-Daten (§3).{{PAL_MODEL_SLOT}}"
     fanout: "FANOUT — Alle subagent()-Calls in EINER Antwort absetzen, dann laufen sie parallel:\n```\nsubagent(agent=\"<agent_1>\", description=\"<desc_1>\", prompt=\"<task_1>\")\nsubagent(agent=\"<agent_2>\", description=\"<desc_2>\", prompt=\"<task_2>\")\n# Alle Calls in derselben Antwort → parallele Ausführung\n```{{PAL_MODEL_SLOT}}"
     parallel_group: "PARALLEL_GROUP — Mehrere subagent()-Calls mit verschiedenen agent-Namen in einer Antwort:\n```\nsubagent(agent=\"<agent_fg>\", description=\"<desc>\", prompt=\"<task>\")\nsubagent(agent=\"<agent_bg>\", description=\"<desc>\", prompt=\"<task>\")\n```"
     fallback: "Eskaliere an `main_chat`: benannte Rolle im Runtime nicht verfügbar — kein stiller Downgrade auf `general`."
     dispatch_reject_call: '`subagent(agent="orchestrator")`'
-    route_source_phrase: 'die abgeleitete Routing-Regel (`name_index`)'
+    route_source_phrase: 'die abgeleitete Routing-Regel (§3)'
     fail_closed_dispatch: "true"
     progress_report: "true"
     bootstrap: "file-based"

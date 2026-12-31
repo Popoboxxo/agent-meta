@@ -427,26 +427,6 @@ def build_routing_tool_definition(
 # 2f eval, so it is intentionally not implemented here.
 
 
-def select_routing_examples(rule: dict) -> list[str]:
-    """IC-04: the first example plus every later example without an own keyword.
-
-    The examples arrive already language-selected (``get_routing_rules`` →
-    ``_select_examples``, project language); keywords stay canonical. An example
-    that repeats one of the role's own keywords (case-insensitive substring)
-    adds no routing signal beyond the keyword and is dropped.
-    """
-    examples = [str(example) for example in (rule.get("examples") or [])]
-    if not examples:
-        return []
-    keywords = [str(k).casefold() for k in (rule.get("keywords") or []) if str(k)]
-    selected = [examples[0]]
-    for example in examples[1:]:
-        folded = example.casefold()
-        if not any(keyword in folded for keyword in keywords):
-            selected.append(example)
-    return selected
-
-
 def _routing_line_flags(rule: dict, name_only_agents: set[str]) -> str:
     """Flags only when non-default, fixed order: ``req``, ``rec``, ``orch-only``,
     ``name-only``, ``prio:<N>``; empty renders as the empty field (``||``)."""
@@ -492,7 +472,8 @@ def render_routing_lines(
 
     Line forms, deterministic and sorted by name (byte-stability):
 
-    - ``<agent>|<flags>|<kw1>;<kw2>|<example>[/<example>]`` per keyword rule,
+    - ``<agent>|<flags>|<kw1>;<kw2>|<example>`` per keyword rule (first example
+      only, already in project language),
     - ``pipeline:<name>|<signal_keywords>`` per pipeline route,
     - one reduced ``name-only: <agent> (<reason>); …`` line (E2), dropped
       entirely when ``roster_in_harness`` is true (AC-R3).
@@ -500,7 +481,7 @@ def render_routing_lines(
     Returns "" when there is nothing to render.
 
     Raises:
-        SyncError: when a keyword or selected example breaks the text rules of
+        SyncError: when a keyword or the first example breaks the text rules of
             IC-7, e.g. contains ``;`` or ``|`` (the message names the role /
             pipeline and the offending value).
     """
@@ -513,7 +494,7 @@ def render_routing_lines(
         keywords = [str(keyword) for keyword in (rule.get("keywords") or [])]
         for keyword in keywords:
             _guard_routing_text(f"role '{agent}'", keyword)
-        examples = select_routing_examples(rule)
+        examples = [str(example) for example in (rule.get("examples") or [])[:1]]
         for example in examples:
             _guard_routing_text(f"role '{agent}'", example, kind="example")
         lines.append(
@@ -521,7 +502,7 @@ def render_routing_lines(
                 agent,
                 _routing_line_flags(rule, name_only_agents),
                 ";".join(keywords),
-                "/".join(examples),
+                "".join(examples),
             ])
         )
     for pipeline in sorted(pipelines, key=lambda entry: str(entry.get("pipeline", ""))):

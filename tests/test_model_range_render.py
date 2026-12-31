@@ -561,8 +561,8 @@ def test_without_model_range_only_the_two_named_ac1_deltas(tmp_path):
     _paragraph_line(golden)
 
     # Exception 2: the template version line and the pin derived from it.
-    assert _pin_value(golden, "version") == "8.26.0"
-    assert _pin_value(golden, "generated-from").endswith("/orchestrator.md@8.26.0")
+    assert _pin_value(golden, "version") == "8.27.0"
+    assert _pin_value(golden, "generated-from").endswith("/orchestrator.md@8.27.0")
 
     # Everything else: byte-identical to the frozen pre-#960 golden once the
     # #960 deltas and the later waves are reversed (paragraph dropped,
@@ -615,4 +615,4 @@ def test_orchestrator_version_bumped_to_8_24_0():
     frontmatter = _TEMPLATE.read_text(encoding="utf-8").split("\n---", 1)[0]
     match = re.search(r'^version:\s*"?([^"\n]+)"?', frontmatter, re.MULTILINE)
     assert match, "orchestrator template has no frontmatter version"
-    assert match.group(1) == "8.26.0"
+    assert match.group(1) == "8.27.0"

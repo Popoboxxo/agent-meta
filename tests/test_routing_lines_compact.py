@@ -1,10 +1,10 @@
 """IC-04 compact routing line format (Task 2b.1, SPEC-CONTEXT-PROFILES-2026-10-11).
 
-Covers ``agents.render_routing_lines`` / ``agents.select_routing_examples`` and
+Covers ``agents.render_routing_lines`` and
 the ``compact`` branch of
 ``agents.build_routing_tool_definitions_for_providers``:
 
-- line form ``<agent>|<flags>|<kw1>;<kw2>|<example>[/<example>]``,
+- line form ``<agent>|<flags>|<kw1>;<kw2>|<example>`` (first example only),
 - flags ``req``/``rec``/``orch-only``/``name-only``/``prio:<N>`` only when
   non-default, in that fixed order; empty flags render as ``||``,
 - every keyword is kept (canonical/language-neutral),
@@ -38,7 +38,6 @@ from scripts.lib.agents import (
     build_routing_tool_definitions_for_providers,
     render_routing_lines,
     render_routing_tool_definition,
-    select_routing_examples,
 )
 from scripts.lib.active_set import compute_active_set
 from scripts.lib.config import build_variables
@@ -71,22 +70,39 @@ def _name_only_entries(name_index: list[dict]) -> list[dict]:
 
 
 # ---------------------------------------------------------------------------
-# select_routing_examples — keyword-redundant examples are dropped
+# One example per role line — the first example only
 # ---------------------------------------------------------------------------
 
-def test_select_routing_examples_keeps_first_and_drops_keyword_echoes():
+def test_first_example_is_kept_verbatim_even_when_it_echoes_a_keyword():
     rule = {
-        "agent": "developer",
+        "agent": "developer", "tier": "required", "orchestrator_only": False,
         "keywords": ["Bugfix"],
         "examples": ["Fix den Bugfix jetzt", "Etwas anderes", "noch ein bugfix spaeter"],
     }
-    # The first example is always kept, later examples that contain an own
-    # keyword (case-insensitive substring) add no routing signal and are dropped.
-    assert select_routing_examples(rule) == ["Fix den Bugfix jetzt", "Etwas anderes"]
+    assert render_routing_lines([rule], [], []) == (
+        "developer|req|Bugfix|Fix den Bugfix jetzt\n"
+    )
 
 
-def test_select_routing_examples_empty_without_examples():
-    assert select_routing_examples({"keywords": ["Bugfix"], "examples": []}) == []
+def test_role_line_has_at_most_one_example():
+    rule = {
+        "agent": "developer", "tier": "required", "orchestrator_only": False,
+        "keywords": ["Bugfix"],
+        "examples": ["Erstes Beispiel", "Zweites Beispiel", "Drittes Beispiel"],
+    }
+    line = render_routing_lines([rule], [], []).splitlines()[0]
+    example_field = line.split("|")[3]
+    assert example_field == "Erstes Beispiel"
+    assert "/" not in example_field
+    assert "Zweites Beispiel" not in line
+
+
+def test_role_without_example_keeps_empty_field():
+    rule = {
+        "agent": "developer", "tier": "required", "orchestrator_only": False,
+        "keywords": ["Bugfix"], "examples": [],
+    }
+    assert render_routing_lines([rule], [], []) == "developer|req|Bugfix|\n"
 
 
 # ---------------------------------------------------------------------------
@@ -119,6 +135,15 @@ def test_render_routing_lines_empty_flags_render_double_pipe():
         "keywords": ["Irgendwas"], "examples": [],
     }]
     assert render_routing_lines(rules, [], []) == "optional-role||Irgendwas|\n"
+
+
+def test_render_routing_lines_blank_first_example_raises():
+    rules = [{
+        "agent": "developer", "tier": "required", "orchestrator_only": False,
+        "keywords": ["Bugfix"], "examples": [""],
+    }]
+    with pytest.raises(SyncError, match="developer"):
+        render_routing_lines(rules, [], [])
 
 
 def test_render_routing_lines_flag_order_and_name_only_flag():
@@ -247,7 +272,7 @@ def test_compact_default_renders_lines_instead_of_tool_json():
     dev_line = next(line for line in body.splitlines() if line.startswith("developer|"))
     assert dev_line == (
         "developer|req|Bugfix;Implementierung;Code schreiben;small refactor"
-        "|Implementiere das Feature X./Fixe den Bug in cache.py."
+        "|Implementiere das Feature X."
     )
 
 
