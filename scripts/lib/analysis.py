@@ -176,12 +176,14 @@ def analyze_project(root: Path) -> dict[str, list[str]]:
         Dependency dict as returned by FileAffinityAnalyzer.get_file_dependencies().
     """
     analyzer = FileAffinityAnalyzer(root)
-    py_files = [
-        str(f.relative_to(root))
-        for f in root.rglob("*.py")
-        if not any(part.startswith(".") for part in f.parts)
-        and "__pycache__" not in f.parts
-    ]
+    py_files = []
+    for f in root.rglob("*.py"):
+        rel_parts = f.relative_to(root).parts
+        if any(part.startswith(".") for part in rel_parts):
+            continue
+        if "__pycache__" in rel_parts:
+            continue
+        py_files.append(str(f.relative_to(root)))
     return analyzer.get_file_dependencies(py_files)
 
 

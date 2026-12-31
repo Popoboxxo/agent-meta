@@ -199,8 +199,9 @@ def check_refs(refs: List[dict], repo: Repo, issue_runner: Optional[Callable]) -
                 # prose mentions may name planned files; only Frische/Modify/Delete are hard errors
                 out.append(_f("FILE_MISSING", "ERROR" if r["strict"] else "WARN", ref, ln,
                               "not in tree at ref"))
-            elif r["lines"] and (content := repo.lines(ref)) is not None and r["lines"][0] > len(content):
-                out.append(_f("LINE_OUT_OF_RANGE", "WARN", "%s:%d" % (ref, r["lines"][0]), ln,
+            elif r["lines"] and (content := repo.lines(ref)) is not None and max(r["lines"]) > len(content):
+                end_line = max(r["lines"])
+                out.append(_f("LINE_OUT_OF_RANGE", "WARN", "%s:%d" % (ref, end_line), ln,
                               "file has %d lines" % len(content)))
         elif k == "symbol":
             out.extend(_check_symbol(r, repo))

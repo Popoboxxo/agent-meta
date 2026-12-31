@@ -562,12 +562,12 @@ def parse_frontmatter_file(path: Path) -> dict:
         return {}
     return _parse_frontmatter_yaml(text)
 
-@lru_cache(maxsize=None)
+@lru_cache(maxsize=1024)
 def _parse_frontmatter_yaml(content: str) -> dict:
     """Parse YAML frontmatter into a dict. Returns {} on failure or missing yaml.
 
     Pure function of ``content`` (a str) — cached per distinct content value
-    for the process lifetime. A full multi-provider sync/render re-reads the
+    in a bounded LRU cache. A full multi-provider sync/render re-reads the
     same set of agent template files once per provider; this was ~290 redundant
     YAML frontmatter parses per two-provider render before caching (#553).
     """
@@ -591,8 +591,8 @@ def parse_frontmatter_text(content: str) -> dict:
     frontmatter block, its YAML is malformed, parses to a non-mapping value,
     or PyYAML is unavailable. Thin public alias over the cached
     `_parse_frontmatter_yaml` core — results are cached per distinct content
-    value for the process lifetime (existing #553 contract; large files are
-    held by the cache — intentional, see the core's docstring).
+    value in a bounded LRU cache (existing #553 contract, see the core's
+    docstring).
     """
     return _parse_frontmatter_yaml(content)
 

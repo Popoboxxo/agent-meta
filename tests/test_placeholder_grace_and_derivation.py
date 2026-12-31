@@ -111,6 +111,12 @@ def test_escaped_placeholder_is_exempt_in_both_modes(monkeypatch):
     assert rendered == "docs: {{SOME_VAR}}"
 
 
+def test_escape_sentinel_collision_in_input_is_preserved():
+    literal = "\x00ESC\x000\x00ESC\x00"
+    rendered, _log = _render("keep " + literal + " and {{%ESCAPED%}}")
+    assert rendered == "keep " + literal + " and {{ESCAPED}}"
+
+
 def test_grace_window_reads_version_data(tmp_path):
     """Inside/outside is decided by ``<root>/VERSION`` against the window."""
     (tmp_path / "VERSION").write_text("9.9.9\n", encoding="utf-8")

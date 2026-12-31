@@ -543,6 +543,51 @@ class TestExportSkillPackMiniRepo:
         with pytest.raises(ValueError, match="source tree"):
             hermes_export.export_skill_pack(mini_meta, mini_meta)
 
+    def test_refuses_source_tree_subdirectory_output(
+        self, mini_meta: Path
+    ) -> None:
+        with pytest.raises(ValueError, match="source tree"):
+            hermes_export.export_skill_pack(
+                mini_meta, mini_meta / "agents" / "nested"
+            )
+
+    @pytest.mark.parametrize(
+        "subtree",
+        ["agents", "scripts", "rules", "config", "snippets", "hooks", "commands"],
+    )
+    def test_refuses_source_subtree_output(
+        self, mini_meta: Path, subtree: str
+    ) -> None:
+        with pytest.raises(ValueError, match="source tree"):
+            hermes_export.export_skill_pack(
+                mini_meta, mini_meta / subtree / "pack"
+            )
+
+    def test_allows_repo_scratch_tmp_output(
+        self, mini_meta: Path
+    ) -> None:
+        out = mini_meta / ".tmp" / "hermes-skillpack"
+        summary = hermes_export.export_skill_pack(mini_meta, out)
+        assert summary["roles"]
+        assert (out / "manifest.yaml").is_file()
+
+    def test_refuses_source_tree_relative_output(
+        self, mini_meta: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.chdir(mini_meta.parent)
+        with pytest.raises(ValueError, match="source tree"):
+            hermes_export.export_skill_pack(
+                mini_meta, Path("meta") / "agents" / "nested"
+            )
+
+    def test_refuses_source_tree_symlink_output(
+        self, mini_meta: Path, tmp_path: Path
+    ) -> None:
+        link = tmp_path / "source-link"
+        link.symlink_to(mini_meta / "agents", target_is_directory=True)
+        with pytest.raises(ValueError, match="source tree"):
+            hermes_export.export_skill_pack(mini_meta, link)
+
     def test_invalid_root_raises_file_not_found(self, tmp_path: Path) -> None:
         with pytest.raises(FileNotFoundError, match="agents/1-generic"):
             hermes_export.export_skill_pack(tmp_path / "nope", tmp_path / "pack")

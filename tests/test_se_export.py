@@ -478,3 +478,25 @@ class TestGitHubIssuesAdapter:
         flat = " ".join(create_cmd)
         assert "--milestone" in flat
         assert "v1.0" in flat
+
+
+def test_load_project_yaml_requires_pyyaml_without_json_fallback(
+    tmp_path: Path, monkeypatch: Any, caplog: Any
+) -> None:
+    import importlib.util
+    import logging
+
+    script = Path(__file__).resolve().parent.parent / "scripts" / "se-export.py"
+    spec = importlib.util.spec_from_file_location("se_export_cli_test", script)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    monkeypatch.setattr(module, "_YAML_AVAILABLE", False)
+
+    path = tmp_path / "project.yaml"
+    path.write_text("{}", encoding="utf-8")  # valid JSON too: must not fall back
+    with caplog.at_level(logging.ERROR):
+        with pytest.raises(SystemExit) as excinfo:
+            module._load_project_yaml(path)
+    assert excinfo.value.code == 1
+    assert "PyYAML" in caplog.text

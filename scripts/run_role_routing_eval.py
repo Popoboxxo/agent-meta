@@ -20,7 +20,8 @@ single-class Deepseek run is possible; such a baseline is written with
 ``evidence.status = not-evidenced`` because AC-02 requires at least two model
 classes. Two or more classes are fully supported by repeating the flag.
 
-Exit codes: 0 run/estimate ok, 1 error, 2 awaiting approval, 3 skipped by user.
+Exit codes: 0 run/estimate ok, 1 error, 2 validation/argument error, tmp-sink
+pin error or awaiting approval, 3 skipped by user.
 """
 from __future__ import annotations
 
@@ -772,17 +773,17 @@ def parse_model_classes(
                     )
                 )
         classes = [item for item in classes if item["provider"] in providers_filter]
+    if require_explicit_models and (not specs or not classes):
+        raise ValueError(
+            "a paid run requires --model-class NAME=PROVIDER/MODEL so the "
+            "baseline records the model IDs"
+        )
     if not classes:
         selected = list(providers_filter) or available
         classes = [
             {"name": provider, "provider": provider, "model_id": "default"}
             for provider in selected
         ]
-    if require_explicit_models and not specs:
-        raise ValueError(
-            "a paid run requires --model-class NAME=PROVIDER/MODEL so the "
-            "baseline records the model IDs"
-        )
     names = [item["name"] for item in classes]
     if len(names) != len(set(names)):
         raise ValueError("duplicate --model-class names: {}".format(", ".join(names)))
@@ -876,8 +877,6 @@ def call_provider(
             errors="replace",
             timeout=timeout,
         )
-    except subprocess.TimeoutExpired:
-        raise
     except OSError as exc:
         raise ProviderError("cannot start provider '{}': {}".format(provider, exc))
     if proc.returncode != 0:

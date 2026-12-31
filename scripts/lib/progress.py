@@ -370,12 +370,15 @@ LOCK_DELAY = 0.1
 def _warn(log: object, message: str) -> None:
     """Emit ``message`` through ``log.warning`` when ``log`` provides it.
 
-    Never raises: a missing or minimal log object simply swallows the
-    warning. The message text is the stable, greppable contract.
+    ``log=None`` falls back to the module logger so a warning is never
+    swallowed; a minimal log object without ``warning`` is ignored. Never
+    raises. The message text is the stable, greppable contract.
     """
     warning = getattr(log, "warning", None)
     if callable(warning):
         warning(message)
+    elif log is None:
+        _logger.warning(message)
 
 
 def _now_iso() -> str:

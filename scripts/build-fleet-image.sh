@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/usr/bin/env bash
 # Build the agent-meta fleet image reproducibly.
 #
 # SOURCE_DATE_EPOCH comes from the last commit date (git %ct), a fixed input:
@@ -10,7 +10,7 @@
 # (unpack conflict). The working pattern exports a docker-format tar with
 # rewritten timestamps and loads that tar afterwards. `--provenance=false`
 # keeps the iidfile stable across builds.
-set -eu
+set -euo pipefail
 
 IMAGE_TAG="${FLEET_IMAGE_TAG:-agent-meta-fleet:local}"
 VERIFY=0

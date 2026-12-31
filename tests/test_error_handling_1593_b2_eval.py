@@ -192,6 +192,34 @@ def test_tmp_sink_env_uses_injected_root(tmp_path, monkeypatch):
 # --- 7. known error classes only; programming errors propagate -------------
 
 
+def test_parse_model_classes_rechecks_explicit_models_after_filter(tmp_path):
+    eval_dir = tmp_path / "eval"
+    eval_dir.mkdir()
+    (eval_dir / "provider-a.sh").write_text("#!/bin/sh\n", encoding="utf-8")
+    (eval_dir / "provider-b.sh").write_text("#!/bin/sh\n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="requires --model-class"):
+        runner.parse_model_classes(
+            ["m=a/model"],
+            providers_filter=["b"],
+            eval_dir=eval_dir,
+            require_explicit_models=True,
+        )
+
+    classes = runner.parse_model_classes(
+        ["m=a/model"],
+        providers_filter=["b"],
+        eval_dir=eval_dir,
+        require_explicit_models=False,
+    )
+    assert classes == [{"name": "b", "provider": "b", "model_id": "default"}]
+
+
+def test_main_rejects_invalid_date_with_exit_code_2(capsys):
+    assert runner.main(["--date", "not-a-date"]) == 2
+    assert "--date" in capsys.readouterr().err
+
+
 def test_run_class_only_absorbs_known_errors(tmp_path, monkeypatch):
     monkeypatch.setattr(runner, "_tmp_sink_env", lambda base=None, root=None: dict(base or {}))
 

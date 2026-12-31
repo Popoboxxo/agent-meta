@@ -428,3 +428,28 @@ def test_bad_registry_version_rejected(registry, ctx):
     doc = copy.deepcopy(registry)
     doc["registry-version"] = 2
     assert validate_registry(doc, ctx)
+
+
+def test_registry_errors_include_entry_context(registry, ctx):
+    doc = copy.deepcopy(registry)
+    doc["registry-version"] = 2
+    assert any(
+        e.startswith("registry:") and "registry-version" in e
+        for e in validate_registry(doc, ctx)
+    )
+
+    doc = copy.deepcopy(registry)
+    doc["issues"].append(copy.deepcopy(doc["issues"][0]))
+    duplicate_index = len(doc["issues"]) - 1
+    assert any(
+        f"issues[{duplicate_index}]" in e and "duplicate id" in e
+        for e in validate_registry(doc, ctx)
+    )
+
+    doc = copy.deepcopy(registry)
+    doc["issues"].append("not-a-mapping")
+    bad_index = len(doc["issues"]) - 1
+    assert any(
+        f"issues[{bad_index}]" in e and "entry not a mapping" in e
+        for e in validate_registry(doc, ctx)
+    )
