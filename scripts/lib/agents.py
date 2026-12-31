@@ -426,7 +426,6 @@ def build_routing_tool_definition(
 # under ``compact``. The IC-04 "single-source" clause is revisable only after the
 # 2f eval, so it is intentionally not implemented here.
 
-
 def _routing_line_flags(rule: dict, name_only_agents: set[str]) -> str:
     """Flags only when non-default, fixed order: ``req``, ``rec``, ``orch-only``,
     ``name-only``, ``prio:<N>``; empty renders as the empty field (``||``)."""

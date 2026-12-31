@@ -37,13 +37,13 @@ Tier = `model` aus `config/role-defaults.yaml`. Die Provider-Experten `claude-`,
 | **ai-governance-engineer** | powerful | 1.0.3 | Modellrisiko-Governance (Risikoklassifikation, Model Card, Bias, EU AI Act/NIST RMF, De... |
 | **ai-observability-engineer** | balanced | 1.0.3 | Agenten-spezifische SLIs (Task Success, Reasoning Quality, Approval Rate, Kosten/Drift) |
 | **ai-security-guardian** | powerful | 1.5.3 | KI-spezifische Sicherheitsrisiken: halluzinierte Deps, fabrizierte IAM, unsichere Defaults |
-| **api-specialist** | balanced | 1.8.1 | OpenAPI/Contract-First API Design, Schnittstellen-Spezifikationen. |
+| **api-specialist** | balanced | 1.8.2 | OpenAPI/Contract-First API Design, Schnittstellen-Spezifikationen. |
 | **app-lifecycle-governor** | balanced | 1.5.2 | App-Lifecycle-Governance: Ownership, SLA, Data-Classification, Deprecation |
 | **backend-reviewer** | balanced | 1.4.2 | Backend-Domain-Review: API-Contracts, Silent Failures, Concurrency, Middleware-Ketten. |
 | **bug-feature-analyzer** | fast | 1.7.0 | Issue-Triage: Eingehende Bug-Meldungen und Feature-Requests analysieren und k... |
 | **chaos-engineer** | balanced | 1.0.2 | Failure injection with hypothesis, steady-state and kill switch — never production by d... |
 | **claude-expert** | powerful | 1.5.1 | Absoluter Analyse-Experte für die Plattform Claude Code: Funktionsweise, Konf... |
-| **code-reviewer** | powerful | 1.9.7 | Clean Code Gatekeeper: Blast-Radius-Analyse, SOLID/DRY Prüfung, Code-Qualität... |
+| **code-reviewer** | powerful | 1.9.8 | Clean Code Gatekeeper: Blast-Radius-Analyse, SOLID/DRY Prüfung, Code-Qualität... |
 | **concept-architect** | powerful | 1.5.0 | Systemdesign für komplexe Änderungen: Komponenten, Schnittstellen, Trade-offs |
 | **concept-reviewer** | powerful | 1.11.0 | Konzept-Critic: reviewt Design-Docs und Konzepte auf Vollständigkeit, Logik, ... |
 | **concept-specifier** | balanced | 1.7.0 | Technische Spezifikationen aus Anforderungen und Codebase-Kontext — implementiert nicht |
@@ -58,13 +58,13 @@ Tier = `model` aus `config/role-defaults.yaml`. Die Provider-Experten `claude-`,
 | **dependency-auditor** | balanced | 1.8.2 | Supply-Chain-Hygiene: SBOM-Analyse, Lizenz-Kompatibilität, Version-Drift und ... |
 | **design-system-architect** | balanced | 0.6.2 | Design-System-Schema → echte Token-Artefakte, Farbharmonie, Variant-Contracts. |
 | **developer** | balanced | 4.11.0 | Feature-Implementierung und Bugfixes |
-| **devops-engineer** | fast | 1.8.2 | CI/CD, Infrastructure as Code, Kubernetes, Observability. |
+| **devops-engineer** | fast | 1.8.3 | CI/CD, Infrastructure as Code, Kubernetes, Observability. |
 | **docker** | fast | 1.10.1 | Dev-Stack verwalten, Test-Stack starten, Binary-Management, Dockerfiles erste... |
 | **documenter** | fast | 1.11.4 | CODEBASE_OVERVIEW, ARCHITECTURE, README, Erkenntnisse pflegen |
 | **e2e-tester** | balanced | 1.7.3 | E2E-Tests, visuelle Regression und Accessibility-Audits via Playwright |
 | **effort-estimator** | fast | 1.4.1 | Schätzt Aufwände für Entwicklungsaufgaben basierend auf Task-Typ und LLM-Kali... |
 | **explorer** | fast | 1.6.0 | Codebase-Recherche, Dependency- und Impact-Mapping, Datei- und Symbol-Suche (read-o... |
-| **export-manager** | fast | 1.6.0 | Target-agnostischer Output-Router: Markdown, Confluence, Jira-Xray, Notion. |
+| **export-manager** | fast | 1.6.1 | Target-agnostischer Output-Router: Markdown, Confluence, Jira-Xray, Notion. |
 | **feedback** | nano | 1.8.2 | Projekt-Feedback standardisieren: Bugs, Features, Verbesserungen als GitHub I... |
 | **fraud-risk-assessor** | powerful | 1.1.0 | Assesses occupational fraud risk and appraises the anti-fraud program across det... |
 | **frontend-component-engineer** | balanced | 0.7.0 | Screen-Spec + Token-Contract → produktionsreife UI-Komponenten. |
@@ -73,7 +73,7 @@ Tier = `model` aus `config/role-defaults.yaml`. Die Provider-Experten `claude-`,
 | **git** | nano | 2.3.2 | Commits, Branches, Tags, Push/Pull und alle Git-Operationen |
 | **ideation** | balanced | 1.17.0 | Neue Ideen explorieren, Vision schärfen, Übergabe an requirements |
 | **incident-responder** | balanced | 1.6.4 | Live-Incident-Koordination: korreliert Logs und Metriken, führt Runbook-Schri... |
-| **intern-developer** | nano | 1.2.0 | [EASTER EGG / GAG] Der übereifrige Praktikant |
+| **intern-developer** | nano | 1.2.1 | [EASTER EGG / GAG] Der übereifrige Praktikant |
 | **junior-developer** | fast | 1.8.3 | Triviale Code-Änderungen (≤2 Dateien, kein Architektur-Impact) |
 | **knowledge-curator** | balanced | 1.4.2 | Strategische Knowledge-Engine-Steuerung: Schema-Evolution, Wiki-Strukturierun... |
 | **knowledge-gardener** | nano | 1.4.1 | Kleinteilige Wiki-Pflege: Links reparieren, Tags harmonisieren, Frontmatter e... |
@@ -92,7 +92,7 @@ Tier = `model` aus `config/role-defaults.yaml`. Die Provider-Experten `claude-`,
 | **opencode-expert** | balanced | 1.5.1 | Absoluter Analyse-Experte für die Plattform Opencode: Funktionsweise, Konfigu... |
 | **openscad-developer** | balanced | 1.6.0 | Parametrische 3D-Modelle in OpenSCAD generieren, Render-Inspect-Refine via MC... |
 | **orchestrator** | balanced | 8.27.0 | Einstiegspunkt für alle Entwicklungsaufgaben |
-| **performance-optimizer** | powerful | 1.8.0 | Big-O Bottleneck-Identifikation und datengetriebene Performance-Optimierung. |
+| **performance-optimizer** | powerful | 1.8.1 | Big-O Bottleneck-Identifikation und datengetriebene Performance-Optimierung. |
 | **planner** | balanced | 1.11.0 | Umsetzungsplanung |
 | **plugin-lifecycle-manager** | fast | 1.0.0 | Plugin lifecycle: status, plan, provision, update, doctor |
 | **principal-developer** | max | 1.6.2 | Last-Resort-Eskalationsstufe |
@@ -117,7 +117,7 @@ Tier = `model` aus `config/role-defaults.yaml`. Die Provider-Experten `claude-`,
 | **test-executor** | nano | 1.3.2 | Bestehende Test-Suiten ausführen — kein Test-Design, kein Code-Schreiben |
 | **tester** | fast | 2.10.6 | TDD, Test-Suite ausführen, Testabdeckung sichern |
 | **ui-reviewer** | balanced | 1.4.2 | UI-Review: Design-Token-Conformance, Layout-Konsistenz, Interaction-States, i18n-Readin... |
-| **ui-ux-designer** | balanced | 1.6.3 | UI-Spezifikationen, Mockups und Design-Systeme erstellen. |
+| **ui-ux-designer** | balanced | 1.6.4 | UI-Spezifikationen, Mockups und Design-Systeme erstellen. |
 | **ux-researcher** | balanced | 1.0.3 | User research discipline: past behaviour over opinion, sample and bias stated, findings... |
 | **validator** | balanced | 4.9.1 | Code gegen REQs prüfen, DoD-Checkliste, Traceability-Audit |
 
@@ -125,14 +125,14 @@ Tier = `model` aus `config/role-defaults.yaml`. Die Provider-Experten `claude-`,
 
 | Agent | Tier | Version | Beschreibung |
 |-------|------|---------|--------------|
-| **se-architect** | powerful | 2.2.3 | Zerlegt Blackboxes in Whiteboxes nach strengen Architekturgesetzen (CQRS, Ort... |
+| **se-architect** | powerful | 2.2.4 | Zerlegt Blackboxes in Whiteboxes nach strengen Architekturgesetzen (CQRS, Ort... |
 | **se-component-requirements** | balanced | 1.2.3 | L3-Component-Requirements pro Leaf-Component (Issue |
-| **se-critic** | powerful | 2.2.3 | Prüft Architekturentscheidungen iterativ auf Vollständigkeit, Konsistenz und ... |
+| **se-critic** | powerful | 2.2.4 | Prüft Architekturentscheidungen iterativ auf Vollständigkeit, Konsistenz und ... |
 | **se-developer** | balanced | 1.9.0 | Standard SE-Leaf-Implementierung (2-4 Interfaces) mit strikter Interface-Disz... |
 | **se-integration-and-test-manager** | balanced | 2.2.6 | V&V-Orchestrator: Bestimmt Integrationsstrategie und koordiniert Test-Ebenen. |
 | **se-interface-mgr** | fast | 1.11.4 | Verwaltet und validiert alle Schnittstellenverträge domänenübergreifend. |
 | **se-junior-developer** | fast | 1.8.5 | Triviale SE-Leaf-Implementierung (0-1 Interfaces, kein cross-cutting) |
-| **se-requirements** | balanced | 2.3.1 | Nimmt Stakeholder-Bedürfnisse auf und erstellt das formale L1-Blackbox-Requir... |
+| **se-requirements** | balanced | 2.3.2 | Nimmt Stakeholder-Bedürfnisse auf und erstellt das formale L1-Blackbox-Requir... |
 | **se-senior-developer** | powerful | 1.8.5 | Komplexe SE-Leaf-Implementierung (5+ Interfaces, cross-cutting, boundary-leve... |
 | **se-termination** | fast | 1.12.4 | Entscheidet deterministisch, ob der L3-Component-Leaf-Node erreicht wurde. |
 | **se-test-engineer** | balanced | 1.7.1 | Entwickelt MBSE-Testmodelle und entwirft Integrationstests für den rechten V-... |

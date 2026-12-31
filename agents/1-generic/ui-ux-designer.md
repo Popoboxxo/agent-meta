@@ -1,6 +1,6 @@
 ---
 name: template-ui-ux-designer
-version: "1.6.3"
+version: "1.6.4"
 description: "Creates UI specifications, mockups, and design systems. Maps REQ-IDs to UI elements."
 hint: "UI specification, mockup creation, and design-system definition — specifies, does not implement."
 reference_standards:
@@ -65,7 +65,7 @@ Format: `Name | Persona | Goal → Steps (SCR-IDs with transitions)`. REQ covera
 
 ## 6. Output schema
 
-Full JSON schema: `schemas/ui-spec.schema.json`. Required fields: `ui_spec_id`, `screens[]`, `design_system`, `user_journeys[]`.
+Required fields: `ui_spec_id`, `screens[]`, `design_system`, `user_journeys[]`.
 </workflow>
 
 <context>

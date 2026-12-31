@@ -1,6 +1,6 @@
 ---
 name: export-manager
-version: 1.6.0
+version: 1.6.1
 description: 'Routes JSON payloads to the .meta-config/export.yaml target: markdown,
   confluence, jira-xray.'
 hint: Use this agent for export routing of structured data to configured targets.
@@ -12,7 +12,7 @@ tools:
 - Bash
 - Glob
 - Grep
-generated-from: 1-generic/export-manager.md@1.6.0
+generated-from: 1-generic/export-manager.md@1.6.1
 model: claude-haiku-4-5-20251001
 ---
 
@@ -46,7 +46,7 @@ Example YAML: `.claude/snippets/export-config.example.yaml`.
 
 ## 3. Payload schema
 
-Full: `schemas/export-payload.schema.json`. Required fields: `export_request.source_agent`, `export_request.payload_type` (enum: `documentation`, `test-results`, `architecture`, `report`, `metrics`), `export_request.content`, optional `target`, `metadata`, `options`.
+Required fields: `export_request.source_agent`, `export_request.payload_type` (enum: `documentation`, `test-results`, `architecture`, `report`, `metrics`), `export_request.content`, optional `target`, `metadata`, `options`.
 
 ## 4. Status schema (output)
 

@@ -1,13 +1,16 @@
 ---
 name: se-architect
-version: 2.2.3
+version: 2.2.4
 description: "System architecture via functional decomposition; arch_trigger flags; owns MADR-minimal ADRs."
 hint: Design L1 and L2 architectures from requirements.
+prompt_mode: modern
 tools:
 - Read
 - Write
 - Bash
 ---
+
+> **Extension:** If `{{EXTENSION_DIR}}/{{PREFIX}}-se-architect-ext.md` exists → read and apply immediately.
 
 # SE Architect Agent
 

@@ -1,6 +1,6 @@
 ---
 name: "{{PREFIX}}claude-expert"
-version: 1.0.1
+version: 1.0.2
 description: "Claude-Code-Experte: Funktionsweise, .claude-Konfiguration, Hooks/MCPs, Best Practices."
 hint: "Claude Code Experte: Funktionsweise, .claude Konfiguration, Best Practices"
 tools:
@@ -14,6 +14,8 @@ tools:
   - TodoWrite
 based-on: "1-generic/provider-expert.md@1.5.1"
 ---
+
+> **Extension:** If `{{EXTENSION_DIR}}/{{PREFIX}}-claude-expert-ext.md` exists → read and apply immediately.
 
 # Role: Claude Code Expert
 

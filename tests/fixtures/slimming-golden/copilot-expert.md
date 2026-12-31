@@ -1,6 +1,6 @@
 ---
 name: copilot-expert
-version: 1.0.1
+version: 1.0.2
 description: 'Copilot-Experte: Funktionsweise, .github/copilot-Konfiguration, Hooks/MCPs,
   Best Practices.'
 hint: 'GitHub Copilot Experte: Funktionsweise, .github/copilot Konfiguration, Best
@@ -14,10 +14,12 @@ tools:
 - Grep
 - WebFetch
 based-on: 1-generic/provider-expert.md@1.5.1
-generated-from: 2-platform/agent-meta-copilot-expert.md@1.0.1
+generated-from: 2-platform/agent-meta-copilot-expert.md@1.0.2
 model: claude-opus-5-6
 memory: project
 ---
+
+> **Extension:** If `.claude/3-project/am-copilot-expert-ext.md` exists → read and apply immediately.
 
 # Role: GitHub Copilot Expert
 

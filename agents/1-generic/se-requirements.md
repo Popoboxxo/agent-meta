@@ -1,16 +1,19 @@
 ---
 name: se-requirements
-version: 2.3.1
+version: 2.3.2
 reference_standards:
 - "ISO/IEC/IEEE 29148:2018"
 - "ISO/IEC/IEEE 15288:2023"
 description: "Multi-level requirements; enforces architecture boundary via arch_impact; fills REQ frontmatter."
 hint: Use this agent to clarify requirements and start the SE cascade.
+prompt_mode: modern
 tools:
 - Read
 - Write
 - Bash
 ---
+
+> **Extension:** If `{{EXTENSION_DIR}}/{{PREFIX}}-se-requirements-ext.md` exists → read and apply immediately.
 
 # SE Requirements Agent
 
