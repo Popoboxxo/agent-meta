@@ -110,9 +110,7 @@ def add_skill(
 
     # Capture current commit for pinning
     actual_commit = get_skill_commit(agent_meta_root, local_path)
-    short_commit = (
-        str(actual_commit)[:8] if actual_commit is not None else "unknown"
-    )
+    short_commit = str(actual_commit)[:8] if actual_commit else "unknown"
 
     raw.setdefault("repos", {})[submodule_name] = {
         "repo": repo_url,

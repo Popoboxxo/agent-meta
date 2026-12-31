@@ -551,6 +551,26 @@ class TestExportSkillPackMiniRepo:
                 mini_meta, mini_meta / "agents" / "nested"
             )
 
+    @pytest.mark.parametrize(
+        "subtree",
+        ["agents", "scripts", "rules", "config", "snippets", "hooks", "commands"],
+    )
+    def test_refuses_source_subtree_output(
+        self, mini_meta: Path, subtree: str
+    ) -> None:
+        with pytest.raises(ValueError, match="source tree"):
+            hermes_export.export_skill_pack(
+                mini_meta, mini_meta / subtree / "pack"
+            )
+
+    def test_allows_repo_scratch_tmp_output(
+        self, mini_meta: Path
+    ) -> None:
+        out = mini_meta / ".tmp" / "hermes-skillpack"
+        summary = hermes_export.export_skill_pack(mini_meta, out)
+        assert summary["roles"]
+        assert (out / "manifest.yaml").is_file()
+
     def test_refuses_source_tree_relative_output(
         self, mini_meta: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:

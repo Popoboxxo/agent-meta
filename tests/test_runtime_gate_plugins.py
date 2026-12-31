@@ -124,7 +124,12 @@ def test_unlink_oserror_during_prune_warns_without_crashing(
 
     assert target.is_file()
     assert any("could not remove stale" in w for w in log.warnings)
-    assert not (project_root / ".opencode/plugins/.agent-meta-managed").exists()
+    # A failed unlink must neither claim a DELETE nor drop the still-present
+    # file from the managed index.
+    assert not any("DELETE" in action for action in log.actions)
+    index = project_root / ".opencode/plugins/.agent-meta-managed"
+    assert index.is_file()
+    assert target.name in index.read_text(encoding="utf-8")
 
 
 def test_unknown_protocol_or_missing_template_warns_without_write(

@@ -279,40 +279,6 @@ def test_generate_skips_rule_file_for_provider_without_rules(tmp_path):
     assert not (project_root / ".claude" / "rules" / "tool-graphify.md").exists()
 
 
-def test_embedded_rule_channel_requires_has_rules_false(tmp_path):
-    agent_meta_root = tmp_path / "agent-meta"
-    project_root = tmp_path / "project"
-    _write_framework_registry(agent_meta_root, {
-        "graphify": {"enabled-by-default": True, "rule-content": "body"},
-    })
-    _write(
-        agent_meta_root / "config" / "provider-capabilities.yaml",
-        yaml.dump({
-            "capabilities": {
-                "Synthetic": {
-                    "has_rules": True,
-                    "skills_dir": ".synth/skills",
-                    "rules_read_channels": ["skills"],
-                },
-            },
-        }),
-    )
-    provider_config = {
-        "Synthetic": {"has_rules": True, "skills_dir": ".synth/skills"},
-    }
-    config = {"rules": {"tool-graphify": {"embed": False}}}
-
-    generate_external_tool_artifacts(
-        agent_meta_root, project_root, config, provider_config, SyncLog(),
-        dry_run=False, provider="Synthetic",
-    )
-
-    assert (project_root / ".claude" / "rules" / "tool-graphify.md").exists()
-    assert not (
-        project_root / ".synth" / "skills" / "tool-graphify" / "SKILL.md"
-    ).exists()
-
-
 # ---------------------------------------------------------------------------
 # permitted-injections validation
 # ---------------------------------------------------------------------------

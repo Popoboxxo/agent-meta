@@ -72,7 +72,7 @@ def test_build_script_uses_docker_tar_output_not_load_flag():
     assert "--no-cache" in text  # verify mode builds twice without cache
 
 
-def test_build_script_is_posix_shell_valid():
+def test_build_script_is_bash_valid():
     result = subprocess.run(
         ["bash", "-n", str(_SCRIPT)], capture_output=True, text=True, timeout=30,
     )

@@ -572,38 +572,49 @@ def sync_runtime_gate_plugins(
         # Capability off -> remove the previously managed artifact.
         prune_managed = True
 
+    # Names whose removal failed keep their index entry: the file is still
+    # present on disk and must stay tracked for the next sync run.
+    failed_removals: Set[str] = set()
     if prune_managed and target_dir.is_dir():
         for name in sorted(previously_managed - now_managed):
             stale = safe_path(target_dir, name)
             if not stale.is_file():
+                continue
+            if dry_run:
+                log.action(
+                    "DELETE",
+                    str(stale.relative_to(project_root)),
+                    "runtime-gate plugin removed (capability off)",
+                )
+                # #1475/B4: model the removal so a measuring caller sees it.
+                from .io import record_pending_removal  # noqa: PLC0415 - cycle
+
+                record_pending_removal(stale)
+                continue
+            try:
+                stale.unlink()
+            except OSError as exc:
+                log.warning(
+                    f"runtime-gate plugin: could not remove stale "
+                    f"{stale}: {exc}"
+                )
+                failed_removals.add(name)
                 continue
             log.action(
                 "DELETE",
                 str(stale.relative_to(project_root)),
                 "runtime-gate plugin removed (capability off)",
             )
-            if dry_run:
-                # #1475/B4: model the removal so a measuring caller sees it.
-                from .io import record_pending_removal  # noqa: PLC0415 - cycle
 
-                record_pending_removal(stale)
-            else:
-                try:
-                    stale.unlink()
-                except OSError as exc:
-                    log.warning(
-                        f"runtime-gate plugin: could not remove stale "
-                        f"{stale}: {exc}"
-                    )
-
+    kept_managed = now_managed | failed_removals
     if dry_run:
         # #1475/B2: record the index the run would have written.
         from .io import record_pending  # noqa: PLC0415 - avoids a cycle
 
-        if now_managed:
+        if kept_managed:
             record_pending(
                 managed_index_path,
-                "\n".join(sorted(now_managed)) + "\n",
+                "\n".join(sorted(kept_managed)) + "\n",
             )
         elif managed_index_path.exists():
             # #1475/D3: the real run UNLINKS the index, so model exactly that.
@@ -611,10 +622,10 @@ def sync_runtime_gate_plugins(
             # state -- one step away from what the run does.
             record_pending_removal(managed_index_path)
         return
-    if now_managed:
+    if kept_managed:
         managed_index_path.parent.mkdir(parents=True, exist_ok=True)
         managed_index_path.write_text(
-            "\n".join(sorted(now_managed)) + "\n", encoding="utf-8"
+            "\n".join(sorted(kept_managed)) + "\n", encoding="utf-8"
         )
     elif managed_index_path.exists():
         try:

@@ -625,12 +625,21 @@ def export_skill_pack(
         )
     resolved_root = Path(agent_meta_root).resolve()
     resolved_output = Path(output_dir).resolve()
-    protected = (resolved_root, resolved_root / "agents")
-    if any(
-        resolved_output == protected_root
-        or protected_root in resolved_output.parents
-        for protected_root in protected
-    ):
+    # The repo's own scratch directory (.tmp/) is the documented export
+    # target (docs/howto/hermes-skill-pack.md). Everything else inside the
+    # checkout -- the root itself and every source subtree (agents/, rules/,
+    # scripts/, config/, ...) -- stays protected; paths outside the repo are
+    # allowed unconditionally.
+    scratch_root = resolved_root / ".tmp"
+    inside_repo = (
+        resolved_output == resolved_root
+        or resolved_root in resolved_output.parents
+    )
+    in_scratch = (
+        resolved_output == scratch_root
+        or scratch_root in resolved_output.parents
+    )
+    if inside_repo and not in_scratch:
         raise ValueError(
             f"Refusing to export into the source tree: {output_dir}"
         )

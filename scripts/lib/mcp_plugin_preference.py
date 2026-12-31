@@ -139,7 +139,7 @@ def active_plugin_file(
     if not prefix:
         return None
     ids = enabled_plugin_ids(provider_cfg, home)
-    if ids is None:
+    if not ids:
         return None
     if not any(plugin_id.startswith(prefix) for plugin_id in ids):
         return None

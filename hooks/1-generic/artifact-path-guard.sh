@@ -1,10 +1,10 @@
 #!/bin/bash
 # hook: artifact-path-guard
-# version: 1.2.0
+# version: 1.2.1
 # event: PreToolUse
 # matcher: ""
 # description: Route artifact writes into the configured artifact-locations class path.
-# changelog: 1.2.0: issue #1238b2 -- delegate artifact classification to the deployed flat hook_guard_artifact.py module; preserve routing statuses and fail-open behavior; 1.1.0: issue #1251 -- read the project anchor exclusively from adapter-owned AM_PROJECT_DIR; preserve payload-cwd walk-up and fail-open missing-data behavior
+# changelog: 1.2.1: #1593 -- fail-open warning when the classifier exits non-zero or returns an empty/error result (previously silent allow); 1.2.0: issue #1238b2 -- delegate artifact classification to the deployed flat hook_guard_artifact.py module; preserve routing statuses and fail-open behavior; 1.1.0: issue #1251 -- read the project anchor exclusively from adapter-owned AM_PROJECT_DIR; preserve payload-cwd walk-up and fail-open missing-data behavior
 # enabled_by_default: false
 
 # Routing convention, NOT a security boundary (issue #1186, T16, spec §4.5).

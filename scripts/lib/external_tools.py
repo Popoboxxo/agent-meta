@@ -286,7 +286,7 @@ def generate_external_tool_artifacts(
         # protection), so there is no file work here at all.
         return
     _caps = merged_caps(provider, provider_config, load_provider_capabilities(agent_meta_root))
-    if not pc.get("has_rules") and lazy_skill_channel(_caps) and skills_dir_rel:
+    if lazy_skill_channel(_caps) and skills_dir_rel:
         embedded_rules_channel_dir = project_root / skills_dir_rel
         if not dry_run:
             embedded_rules_channel_dir.mkdir(parents=True, exist_ok=True)
