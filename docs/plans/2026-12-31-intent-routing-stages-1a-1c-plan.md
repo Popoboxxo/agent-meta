@@ -389,8 +389,8 @@ def test_size_class_only_change_fails_check(tmp_path): ...   # no model_range ->
 
 **Agent:** `documenter` · **Depends on:** 8 · **Files:** Modify: `docs/api/admin-ui-reference.md` (Abschnitt „Routing“, `help-id: project_instance-routing`), `CHANGELOG.md` (`[Unreleased]`)
 
-- [ ] **Step 1:** Referenz: Felder mit Grenzen, neue Routen, „Sync nötig“, geänderte Vorschau. Sprache der Datei beibehalten.
-- [ ] **Step 2:** CHANGELOG: Migration mit Übergangsfrist (Altschlüssel, ungültige Werte), sofortige Fehler, entfernte Schalter.
+- [x] **Step 1:** Referenz: Felder mit Grenzen, neue Routen, „Sync nötig“, geänderte Vorschau. Sprache der Datei beibehalten.
+- [x] **Step 2:** CHANGELOG: Migration mit Übergangsfrist (Altschlüssel, ungültige Werte), sofortige Fehler, entfernte Schalter.
 - [ ] **Step 3:** `python3 scripts/sync.py --validate` → keine neuen Befunde gegenüber `main`.
 - [ ] **Step 4:** Commit-Vorschlag: `docs(routing): document override validation and preview`
 
