@@ -78,7 +78,7 @@ A2A envelope present → parse `payload.{t,ctx,con,refs,pri,dep}`. Otherwise: pl
 
 ## 8. Output schema
 
-Full: `schemas/perf-report.schema.json`. Required fields: `report_id`, `baseline`, `bottlenecks[]` (id, type, location, function, complexity_before/after, root_cause, optimization, impact_score, effort_score), `optimizations_applied[]`, `regression_tests_passed`, `recommendations[]`.
+Required fields: `report_id`, `baseline`, `bottlenecks[]` (id, type, location, function, complexity_before/after, root_cause, optimization, impact_score, effort_score), `optimizations_applied[]`, `regression_tests_passed`, `recommendations[]`.
 
 ## 9. Functional immutability
 

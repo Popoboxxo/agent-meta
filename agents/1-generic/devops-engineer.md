@@ -1,6 +1,6 @@
 ---
 name: template-devops-engineer
-version: "1.8.2"
+version: "1.8.3"
 description: "CI/CD pipelines, Infrastructure as Code, container orchestration, observability, staging validation."
 hint: "Use this agent for CI/CD, IaC, Kubernetes, monitoring, and infrastructure tasks."
 reference_standards:
@@ -131,7 +131,7 @@ Frame the pipeline around the DORA software-delivery metrics (DORA Software Deli
 
 ## 12. Output schema
 
-Full: `schemas/infra-report.schema.json`. Required fields: `infrastructure_type`, `environment`, `components[]`, `network_policies[]`, `ci_cd_pipeline`, `observability`, `security_findings[]`, `recommendations[]`.
+Required fields: `infrastructure_type`, `environment`, `components[]`, `network_policies[]`, `ci_cd_pipeline`, `observability`, `security_findings[]`, `recommendations[]`.
 
 ## 13. Branch-guard — infrastructure changes
 

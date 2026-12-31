@@ -113,6 +113,18 @@ Rebaseline log:
   (the fixture is never hand-written); the re-pin records intended output, not
   a test fix. No other role drifted.
 
+- #1696 (template audit low-priority fixes, 2026-12-31): exactly **5 of 30
+  hashes moved; 0 added/removed** — the ``devops-engineer`` matrix entries
+  (``agent-meta``, ``base``, ``homeassistant``, ``sharkord``
+  ``11f43ca5…`` -> ``c736faae…``; ``hacs`` ``aa4aa74d…`` -> ``f4e1768d…``)
+  because the template dropped the stale nonexistent
+  ``schemas/infra-report.schema.json`` path prefix (template 1.8.3).
+  ``_normalized_hash`` strips frontmatter versions but NOT body content, so
+  that content change legitimately moved those keys. The baseline was
+  re-captured with this test's own ``--capture-baseline`` helper (the fixture
+  is never hand-written); the re-pin records intended output, not a test fix.
+  No other role drifted.
+
 Run: ``python3 -m pytest tests/test_test_environments_render.py --basetemp="{{PYTEST_BASETEMP}}"``
 """
 
@@ -169,7 +181,7 @@ BASE_VERSIONS = {
     "e2e-tester": "1.7.3",
     "developer": "4.11.0",
     "docker": "1.10.1",
-    "devops-engineer": "1.8.2",
+    "devops-engineer": "1.8.3",
     "test-executor": "1.3.2",
 }
 
@@ -476,7 +488,7 @@ OVERRIDES = {
     "hacs-developer.md": ("2.1.2", "1-generic/developer.md@4.11.0"),
     "agent-meta-developer.md": ("2.0.6", "1-generic/developer.md@4.11.0"),
     "hacs-tester.md": ("1.2.1", "1-generic/tester.md@2.10.6"),
-    "hacs-devops-engineer.md": ("1.2.0", "1-generic/devops-engineer.md@1.8.2"),
+    "hacs-devops-engineer.md": ("1.2.1", "1-generic/devops-engineer.md@1.8.3"),
     "sharkord-docker.md": ("1.2.7", "1-generic/docker.md@1.10.1"),
 }
 

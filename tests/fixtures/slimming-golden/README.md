@@ -820,3 +820,25 @@ keeps the source-template line-duplication ratchet green).
 tokens, the `model:` pins, the other 53 goldens, `_GOLDEN_ROLE_COUNT` (58) and
 the normalization table are unchanged. `_GOLDEN_CORPUS_SHA256` and the AC-T4
 digest follow.
+
+## Diff manifest — #1696 audit low-priority fixes (2026-12-31)
+
+**Reason:** issue #1696 — audit P2/low findings on fifteen templates and a
+patch version bump on each. Nine templates gain the canonical English
+extension-hook line as the first block after the frontmatter
+(`intern-developer` 1.2.0 -> 1.2.1; `se-architect` 2.2.3 -> 2.2.4;
+`se-critic` 2.2.3 -> 2.2.4; `se-requirements` 2.3.1 -> 2.3.2; the five
+provider experts `claude-expert`, `continue-expert`, `copilot-expert`,
+`gemini-expert`, `opencode-expert` each 1.0.1 -> 1.0.2; L0-078, L0-117,
+L0-123, L0-138, L0-167, L0-173, L0-179, L0-185, L0-195). Six templates drop
+only the stale nonexistent `schemas/*.json` path prefix while keeping the
+required-fields sentence (`api-specialist` 1.8.1 -> 1.8.2; `code-reviewer`
+1.9.7 -> 1.9.8; `devops-engineer` 1.8.2 -> 1.8.3; `export-manager` 1.6.0 ->
+1.6.1; `performance-optimizer` 1.8.0 -> 1.8.1; `ui-ux-designer` 1.6.3 ->
+1.6.4; L0-419..L0-423, L0-425). The three `se-*` templates also gain
+`prompt_mode: modern` (L0-021, L0-023, L0-028); they are inactive here and
+have no golden. Twelve goldens moved — frontmatter `version:` /
+`generated-from:` pins plus the exact rendered body change (extension line
+inserted / stale prefix removed). The frozen meta tokens, the `model:` pins,
+the other 46 goldens, `_GOLDEN_ROLE_COUNT` (58) and the normalization table
+are unchanged. `_GOLDEN_CORPUS_SHA256` and the AC-T4 digest follow.

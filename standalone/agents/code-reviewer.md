@@ -127,7 +127,7 @@ Determine how the reviewed code was produced and gate review depth accordingly (
 
 ## 9. Output schema
 
-Full: `schemas/code-review.schema.json` (sync-generated). Required fields: `review_id`, `review_scope`, `changed_files[]`, `clean_code_findings[]`, `blast_radius`, `quality_ratings`, `verdict`, `blockers[]`, `recommendations[]`.
+Required fields: `review_id`, `review_scope`, `changed_files[]`, `clean_code_findings[]`, `blast_radius`, `quality_ratings`, `verdict`, `blockers[]`, `recommendations[]`.
 
 Finding schema: `id · severity · file:line · rule_id · confidence · evidence(snippet) · fix`. Every finding MUST cite a `rule_id` from the active rules index; no finding without file:line + evidence(snippet).
 

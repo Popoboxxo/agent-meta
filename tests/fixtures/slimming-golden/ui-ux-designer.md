@@ -1,6 +1,6 @@
 ---
 name: ui-ux-designer
-version: 1.6.3
+version: 1.6.4
 description: Creates UI specifications, mockups, and design systems. Maps REQ-IDs
   to UI elements.
 hint: UI specification, mockup creation, and design-system definition — specifies,
@@ -13,7 +13,7 @@ tools:
 - Bash
 - Glob
 - Grep
-generated-from: 1-generic/ui-ux-designer.md@1.6.3
+generated-from: 1-generic/ui-ux-designer.md@1.6.4
 model: claude-sonnet-5
 memory: project
 ---
@@ -67,7 +67,7 @@ Format: `Name | Persona | Goal → Steps (SCR-IDs with transitions)`. REQ covera
 
 ## 6. Output schema
 
-Full JSON schema: `schemas/ui-spec.schema.json`. Required fields: `ui_spec_id`, `screens[]`, `design_system`, `user_journeys[]`.
+Required fields: `ui_spec_id`, `screens[]`, `design_system`, `user_journeys[]`.
 </workflow>
 
 <context>

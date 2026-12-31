@@ -1,6 +1,6 @@
 ---
 name: "{{PREFIX}}copilot-expert"
-version: 1.0.1
+version: 1.0.2
 description: "Copilot-Experte: Funktionsweise, .github/copilot-Konfiguration, Hooks/MCPs, Best Practices."
 hint: "GitHub Copilot Experte: Funktionsweise, .github/copilot Konfiguration, Best Practices"
 tools:
@@ -14,6 +14,8 @@ tools:
   - TodoWrite
 based-on: "1-generic/provider-expert.md@1.5.1"
 ---
+
+> **Extension:** If `{{EXTENSION_DIR}}/{{PREFIX}}-copilot-expert-ext.md` exists → read and apply immediately.
 
 # Role: GitHub Copilot Expert
 

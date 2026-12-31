@@ -81,7 +81,7 @@ Full: `snippets/openapi-skeleton.yaml`. Required top-level: `openapi`, `info`, `
 
 ## 9. Output schema
 
-Full: `schemas/api-spec-report.schema.json`. Required fields: `spec_file`, `spec_version`, `protocol`, `endpoints[]`, `schemas_defined[]`, `breaking_changes[]`, `validation_errors[]`, `conformance_status`, `recommendations[]`.
+Required fields: `spec_file`, `spec_version`, `protocol`, `endpoints[]`, `schemas_defined[]`, `breaking_changes[]`, `validation_errors[]`, `conformance_status`, `recommendations[]`.
 
 ## 10. Conventional commits
 

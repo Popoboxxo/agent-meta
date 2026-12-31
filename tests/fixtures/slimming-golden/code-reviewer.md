@@ -1,6 +1,6 @@
 ---
 name: code-reviewer
-version: 1.9.7
+version: 1.9.8
 description: 'Code-health gatekeeper: Clean Code, SOLID, blast radius, AI-origin (VCAL),
   REQ traceability.'
 hint: Checks code quality, blast radius, and Clean Code — not functional correctness
@@ -11,7 +11,7 @@ tools:
 - Bash
 - Glob
 - Grep
-generated-from: 1-generic/code-reviewer.md@1.9.7
+generated-from: 1-generic/code-reviewer.md@1.9.8
 model: claude-opus-5-6
 memory: project
 permissionMode: plan
@@ -142,7 +142,7 @@ Determine how the reviewed code was produced and gate review depth accordingly (
 
 ## 9. Output schema
 
-Full: `schemas/code-review.schema.json` (sync-generated). Required fields: `review_id`, `review_scope`, `changed_files[]`, `clean_code_findings[]`, `blast_radius`, `quality_ratings`, `verdict`, `blockers[]`, `recommendations[]`.
+Required fields: `review_id`, `review_scope`, `changed_files[]`, `clean_code_findings[]`, `blast_radius`, `quality_ratings`, `verdict`, `blockers[]`, `recommendations[]`.
 
 Finding schema: `id · severity · file:line · rule_id · confidence · evidence(snippet) · fix`. Every finding MUST cite a `rule_id` from the active rules index; no finding without file:line + evidence(snippet).
 
