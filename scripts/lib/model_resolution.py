@@ -296,6 +296,20 @@ def resolve_effective_routing_scope(
     return effective
 
 
+def _role_apply_allowlist(role: str, project_config: object, provider: str) -> bool:
+    """Effective allowlist application for ``role`` (IC-1).
+
+    Worker roles and pool views always apply the allowlist (``True``); the
+    orchestrator role applies it only when ``apply-to-orchestrator`` is literal
+    ``True`` for ``provider`` (default ``False``, D4).
+    """
+    if role == ORCHESTRATOR_ROLE:
+        return resolve_source_allowlist(project_config or {}, provider)[
+            "apply-to-orchestrator"
+        ]
+    return True
+
+
 # Local delegation policy defaults (SPEC-local-model-routing, IC-1; D3/D9/D10).
 _LOCAL_DELEGATION_MODES = frozenset({"off", "allowlist", "all-workers"})
 _LOCAL_DELEGATION_MAX_TASK_SIZES = frozenset({"S", "M"})
@@ -803,6 +817,96 @@ def resolve_model_collectors(
     }
 
 
+def _mapping_values(block: object) -> set[str]:
+    """String values of a mapping block (defensive, empty for non-mappings)."""
+    if not isinstance(block, dict):
+        return set()
+    return {value for value in block.values() if isinstance(value, str) and value}
+
+
+def _classify_model_source(
+    provider: str,
+    provider_config: dict,
+    project_config: dict,
+    model_or_token: object,
+) -> str | None:
+    """Classify a model ID or token into its routing source class (IC-1).
+
+    * source token (``free``/``preferred``/``local``) -> itself;
+    * tier name or legacy alias (``haiku``/``sonnet``/``opus``) -> ``"tiers"``;
+    * concrete ID -> membership in the provider pools in conservative order
+      ``free`` -> ``preferred`` -> ``local``;
+    * else a mapping target in ``model-tiers`` / the active preset /
+      ``provider-tier-overrides`` -> ``"tiers"``;
+    * else ``None`` (unclassified).
+
+    Defensive and provider-agnostic: never raises, raw pool membership ignores
+    ignore flags (the class is a property of the model ID, not of the current
+    allowlist/ignore state).
+    """
+    try:
+        if not isinstance(model_or_token, str) or not model_or_token:
+            return None
+        token = model_or_token
+        if token in _SOURCE_TOKENS:
+            return token
+        if token in _KNOWN_TIERS or token in _CLAUDE_ALIASES:
+            return "tiers"
+
+        providers = provider_config if isinstance(provider_config, dict) else {}
+        project = project_config if isinstance(project_config, dict) else {}
+        candidates = {token}
+        try:
+            candidates.add(apply_model_format(token, providers, provider))
+        except Exception:  # noqa: BLE001 - classification never raises
+            pass
+
+        collectors = resolve_model_collectors(
+            provider, providers, project, apply_allowlist=False
+        )
+        for pool in ("free", "preferred", "local"):
+            pool_models = {
+                entry.get("model")
+                for entry in collectors.get(pool) or []
+                if isinstance(entry, dict) and entry.get("model")
+            }
+            if candidates.intersection(pool_models):
+                return pool
+
+        registry_entry = providers.get(provider)
+        registry_tiers = (
+            registry_entry.get("model-tiers")
+            if isinstance(registry_entry, dict)
+            else None
+        )
+        pto = project.get("provider-tier-overrides")
+        project_tiers = pto.get(provider) if isinstance(pto, dict) else None
+        mapping_values: set[str] = set()
+        mapping_values |= _mapping_values(registry_tiers)
+        mapping_values |= _mapping_values(project_tiers)
+        preset_data = _active_preset_data_for(project, _FRAMEWORK_ROOT)
+        if isinstance(preset_data, dict):
+            mapping_values |= _mapping_values(preset_data.get("tiers"))
+            mapping_values |= _mapping_values(preset_data.get("mapping"))
+            preset_providers = preset_data.get("providers")
+            if isinstance(preset_providers, dict):
+                preset_entry = preset_providers.get(provider)
+                if isinstance(preset_entry, dict):
+                    mapping_values |= _mapping_values(preset_entry.get("tiers"))
+
+        mapped_candidates = set(mapping_values)
+        for value in mapping_values:
+            try:
+                mapped_candidates.add(apply_model_format(value, providers, provider))
+            except Exception:  # noqa: BLE001 - classification never raises
+                pass
+        if candidates.intersection(mapped_candidates):
+            return "tiers"
+        return None
+    except Exception:  # noqa: BLE001 - classification never raises
+        return None
+
+
 def _active_collector_models(collectors: dict, source: str) -> list[str]:
     """Model IDs of an active (not ignored, non-empty) collector list."""
     if (collectors.get("ignore") or {}).get(source):
@@ -943,21 +1047,27 @@ def _warn_source_unmapped(
 def _collector_fallback(
     provider: str, provider_config: dict, project_config: dict, role: str,
     log: Optional["SyncLog"] = None,
+    *, apply_allowlist: bool = True,
 ) -> str:
     """Cost-safe collector fallback when no routing-effective tier exists (IC-4).
 
     Only called when ``has_routing_effective_tiers()`` is false. The first
     active free entry wins over preferred (Q2); an ignored or empty list is
-    skipped. Never returns a model for a pinned orchestrator. A
+    skipped (allowlist-excluded sources yield no candidates, no new fallback is
+    added). Never returns a model for a pinned orchestrator. A
     security-critical role without ``allow-free-for-security`` stays empty and
     emits ``model-routing.security-free-blocked``.
     """
     project_config = project_config or {}
-    scope = resolve_routing_scope(project_config, provider)
+    scope = resolve_effective_routing_scope(
+        project_config, provider, apply_allowlist=apply_allowlist
+    )
     if role == ORCHESTRATOR_ROLE and scope["model"]:
         return ""
 
-    collectors = resolve_model_collectors(provider, provider_config or {}, project_config)
+    collectors = resolve_model_collectors(
+        provider, provider_config or {}, project_config, apply_allowlist=apply_allowlist
+    )
     candidates = _active_collector_models(collectors, "free") + _active_collector_models(
         collectors, "preferred"
     )
@@ -981,6 +1091,8 @@ def _resolve_orchestrator_pin(
     provider: str,
     provider_config: dict,
     log: Optional["SyncLog"] = None,
+    *,
+    apply_allowlist: bool | None = None,
 ) -> str | None:
     """Stage 0 of the model resolution (IC-4): the orchestrator model pin.
 
@@ -989,24 +1101,34 @@ def _resolve_orchestrator_pin(
     (``provider-overrides.<P>.model`` > ``orchestrator.model``) is resolved as a
     tier, legacy alias or concrete model ID, independently of ``ignore-tiers``
     and of the collector fallback, and bypasses ``model-override-all`` /
-    ``model-inherit-main-chat``.
+    ``model-inherit-main-chat``. When the allowlist is applied to the
+    orchestrator (``apply-to-orchestrator: true``), a pin into an
+    allowlist-excluded source or tier path is rejected.
 
     Raises :class:`SyncError` when the pin resolves to ``""``
-    (``orchestrator-model.unresolved``) or selects an ignored collector
-    (``orchestrator-model.ignored-source``). This is defense-in-depth for
-    callers outside ``load_config`` (unit tests, admin server); the load-time
-    owner of the error codes stays the IC-5 validation.
+    (``orchestrator-model.unresolved``) or selects an ignored collector or
+    allowlist-excluded tier path (``orchestrator-model.ignored-source``). This
+    is defense-in-depth for callers outside ``load_config`` (unit tests, admin
+    server); the load-time owner of the error codes stays the IC-5 validation.
     """
     if role != ORCHESTRATOR_ROLE:
         return None
     project_config = project_config or {}
-    pin = str(resolve_routing_scope(project_config, provider).get("model") or "")
+    if apply_allowlist is None:
+        apply_allowlist = _role_apply_allowlist(role, project_config, provider)
+    scope = resolve_effective_routing_scope(
+        project_config, provider, apply_allowlist=apply_allowlist
+    )
+    pin = str(scope.get("model") or "")
     if not pin:
         return None
     provider_config = provider_config or {}
 
     if pin in _SOURCE_TOKENS:
-        collectors = resolve_model_collectors(provider, provider_config, project_config)
+        collectors = resolve_model_collectors(
+            provider, provider_config, project_config,
+            apply_allowlist=apply_allowlist,
+        )
         if (collectors.get("ignore") or {}).get(pin):
             raise SyncError(
                 f"orchestrator-model.ignored-source: orchestrator pin '{pin}' "
@@ -1014,7 +1136,10 @@ def _resolve_orchestrator_pin(
             )
         # Collector entries already carry the provider model-format (IC-4), so
         # no second application is needed on this path.
-        resolved = _resolve_tier_to_model(pin, provider, provider_config, project_config)
+        resolved = _resolve_tier_to_model(
+            pin, provider, provider_config, project_config,
+            apply_allowlist=apply_allowlist,
+        )
         if not resolved:
             raise SyncError(
                 f"orchestrator-model.unresolved: orchestrator pin '{pin}' "
@@ -1024,7 +1149,20 @@ def _resolve_orchestrator_pin(
             log.debug(f"{provider}/{role}", f"Orchestrator pin '{pin}' resolved to: {resolved}")
         return resolved
 
-    resolved = _resolve_tier_to_model(pin, provider, provider_config, project_config)
+    # A tier/legacy-alias pin is rejected when the applied allowlist excludes
+    # the tier path (explicit ignore-tiers keeps its existing pin behavior).
+    if (pin in _KNOWN_TIERS or pin in _CLAUDE_ALIASES) and apply_allowlist:
+        allowed = resolve_source_allowlist(project_config, provider)["allowed-sources"]
+        if allowed is not None and "tiers" not in allowed:
+            raise SyncError(
+                f"orchestrator-model.ignored-source: orchestrator pin '{pin}' "
+                f"selects an ignored tier source for provider '{provider}'"
+            )
+
+    resolved = _resolve_tier_to_model(
+        pin, provider, provider_config, project_config,
+        apply_allowlist=apply_allowlist,
+    )
     if not resolved:
         raise SyncError(
             f"orchestrator-model.unresolved: orchestrator pin '{pin}' resolves "
@@ -1043,6 +1181,8 @@ def resolve_model(
     provider: str = "Claude",
     provider_config: dict | None = None,
     log: Optional["SyncLog"] = None,
+    *,
+    apply_allowlist: bool | None = None,
 ) -> str:
     """Resolve the model ID for a role and provider, then apply ``model-format``.
 
@@ -1056,23 +1196,35 @@ def resolve_model(
       ``""`` so no ``model:`` field is injected;
     * the provider's ``model-format`` is applied exactly once via
       :func:`apply_model_format`.
+
+    ``apply_allowlist`` defaults to the role-aware view: worker roles apply the
+    model-source allowlist, the orchestrator role only when
+    ``apply-to-orchestrator`` is true.
     """
+    if apply_allowlist is None:
+        apply_allowlist = _role_apply_allowlist(role, project_config, provider)
     pin_resolved = _resolve_orchestrator_pin(
-        role, project_config, provider, provider_config or {}, log
+        role, project_config, provider, provider_config or {}, log,
+        apply_allowlist=apply_allowlist,
     )
     if pin_resolved is not None:
         return pin_resolved
     resolved = _resolve_model_raw(
         role, project_config, agent_meta_root,
         provider=provider, provider_config=provider_config, log=log,
+        apply_allowlist=apply_allowlist,
     )
     # Under ignore-tiers the raw resolver owes a final value (concrete ID,
     # collector model or "") and the tier re-resolution is skipped (IC-4).
-    ignore_tiers = bool(resolve_routing_scope(project_config or {}, provider)["ignore-tiers"])
+    scope = resolve_effective_routing_scope(
+        project_config or {}, provider, apply_allowlist=apply_allowlist
+    )
+    ignore_tiers = bool(scope["ignore-tiers"])
     if resolved in _KNOWN_TIERS and not ignore_tiers:
         tier_token = resolved
         resolved = _resolve_tier_to_model(
-            resolved, provider, provider_config or {}, project_config
+            resolved, provider, provider_config or {}, project_config,
+            apply_allowlist=apply_allowlist,
         )
         if resolved in _KNOWN_TIERS:
             _emit_warning(
@@ -1244,6 +1396,8 @@ def _resolve_model_raw(
     provider: str = "Claude",
     provider_config: dict | None = None,
     log: Optional["SyncLog"] = None,
+    *,
+    apply_allowlist: bool | None = None,
 ) -> str:
     """Resolve the raw (pre-``model-format``) model ID for a role and provider.
 
@@ -1283,7 +1437,12 @@ def _resolve_model_raw(
     explicit_empty = False
 
     provider_config = provider_config or {}
-    scope = resolve_routing_scope(project_config or {}, provider)
+    project_config = project_config or {}
+    if apply_allowlist is None:
+        apply_allowlist = _role_apply_allowlist(role, project_config, provider)
+    scope = resolve_effective_routing_scope(
+        project_config, provider, apply_allowlist=apply_allowlist
+    )
     ignore_tiers = bool(scope["ignore-tiers"])
     allow_local_for_security = bool(scope.get("allow-local-for-security"))
 
@@ -1305,7 +1464,8 @@ def _resolve_model_raw(
                 _warn_security_local_blocked(log, provider, role)
                 return ""
             resolved_all = _resolve_tier_to_model(
-                token, provider, provider_config, project_config
+                token, provider, provider_config, project_config,
+                apply_allowlist=apply_allowlist,
             )
             if not resolved_all:
                 if token == "local":
@@ -1396,7 +1556,8 @@ def _resolve_model_raw(
             _warn_security_local_blocked(log, provider, role)
             return ""
         resolved = _resolve_tier_to_model(
-            tier_or_id, provider, provider_config, project_config
+            tier_or_id, provider, provider_config, project_config,
+            apply_allowlist=apply_allowlist,
         )
         if not resolved:
             # Never a silent "": an empty result here means no model: field is
@@ -1433,7 +1594,10 @@ def _resolve_model_raw(
     # 4. ignore-tiers: preset resolution, provider tier overrides and the
     # se-focus upgrade are dropped; the tier token is not resolved (IC-4).
     if ignore_tiers:
-        return _collector_fallback(provider, provider_config, project_config, role, log)
+        return _collector_fallback(
+            provider, provider_config, project_config, role, log,
+            apply_allowlist=apply_allowlist,
+        )
 
     # 3. Apply SE Focus and Presets
     preset_name = project_config.get("tier-preset", "Normal") or "Normal"
@@ -1530,7 +1694,8 @@ def _resolve_model_raw(
 
     # Resolve tier to provider-specific model ID
     resolved = _resolve_tier_to_model(
-        mapped_tier, provider, provider_config, project_config
+        mapped_tier, provider, provider_config, project_config,
+        apply_allowlist=apply_allowlist,
     )
     if resolved:
         if log:
@@ -1540,8 +1705,14 @@ def _resolve_model_raw(
     # Nothing mapped. Without routing-effective tiers the collectors take over
     # (never a silent ""); with tiers effective a single unmapped tier stays ""
     # and is reported instead of silently downgrading to the free pool (IC-4).
-    if not has_routing_effective_tiers(provider, provider_config, project_config):
-        fallback = _collector_fallback(provider, provider_config, project_config, role, log)
+    if not has_routing_effective_tiers(
+        provider, provider_config, project_config,
+        apply_allowlist=apply_allowlist,
+    ):
+        fallback = _collector_fallback(
+            provider, provider_config, project_config, role, log,
+            apply_allowlist=apply_allowlist,
+        )
         if explicit_override and base_tier and not fallback:
             # An explicit per-role tier that maps to nothing is never silent.
             _warn_unmapped_tier(log, base_tier, provider, role)
