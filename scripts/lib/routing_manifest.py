@@ -17,8 +17,6 @@ from __future__ import annotations
 
 import copy
 import difflib
-import re
-import unicodedata
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -35,6 +33,13 @@ from .io import load_yaml_file
 from .pipelines import load_quality_pipelines
 from .providers import load_providers_config, resolve_providers
 from .role_config import _DEFAULT_SECURITY_CRITICAL_ROLES, load_roles_config
+from .routing_text import (
+    _bounded_text_problem,
+    _shown,
+    _yaml_list,
+    match_triggers,
+    text_problem,
+)
 from .skills import load_external_skills_config
 
 INTENTS_FILE = "config/routing/intents.yaml"
@@ -66,9 +71,6 @@ _BOOLEAN_FIELDS = ("orchestrator_only", "direct_dispatch", "parallel")
 # Entry field -> key under ``routing_patterns``; all others live in ``routing``.
 _PATTERN_KEYS = {"triggers": "keywords", "examples": "examples"}
 
-_FORBIDDEN_CATEGORIES = ("Cc", "Cf", "Zl", "Zp")
-_FORBIDDEN_CHARACTERS = "|`<>{}"
-
 
 @dataclass(frozen=True)
 class RoutingModel:
@@ -90,35 +92,6 @@ class RoutingModel:
 # ---------------------------------------------------------------------------
 # Entry validation
 # ---------------------------------------------------------------------------
-
-def _shown(value: object) -> str:
-    """Escaped, shortened form of a value for messages."""
-    return f"{value!r:.80}"
-
-
-def text_problem(text: str, *, allow_semicolon: bool = False) -> str | None:
-    """Return why ``text`` must not reach a routing line (IC-7), else ``None``."""
-    if not text.strip():
-        return "must not be empty"
-    if text != text.strip():
-        return f"{_shown(text)} has leading or trailing whitespace"
-    forbidden = _FORBIDDEN_CHARACTERS + ("" if allow_semicolon else ";")
-    for char in text:
-        if char in forbidden or unicodedata.category(char) in _FORBIDDEN_CATEGORIES:
-            return f"{_shown(text)} contains the forbidden character {char!r}"
-    return None
-
-
-def _bounded_text_problem(
-    value: object, low: int, high: int, *, allow_semicolon: bool = False
-) -> str | None:
-    if not isinstance(value, str):
-        return f"expected text, got {_shown(value)}"
-    problem = text_problem(value, allow_semicolon=allow_semicolon)
-    if problem is None and not low <= len(value) <= high:
-        return f"{_shown(value)} must have {low}-{high} characters"
-    return problem
-
 
 def _examples_problem(value: object) -> str | None:
     if isinstance(value, Mapping):
@@ -208,7 +181,7 @@ def _entry_findings(
 
 
 def _message(code: str, source: str, path: str, text: str) -> str:
-    return f"{code}: {source}: {path}: {text}"
+    return "\\n".join(f"{code}: {source}: {path}: {text}".splitlines())  # one line per finding
 
 
 def _join(path: str, field: str) -> str:
@@ -232,35 +205,6 @@ def validate_routing_entry(
     """
     return [_message(code, kind, _join(path, field), text)
             for field, code, text in _entry_findings(entry, kind, intents)]
-
-
-# ---------------------------------------------------------------------------
-# Trigger comparison (IC-9)
-# ---------------------------------------------------------------------------
-
-def _words(text: str) -> list[str]:
-    words = []
-    for word in re.split(r"[\s/-]+", text.casefold()):
-        punctuation = "".join(c for c in word if unicodedata.category(c).startswith("P"))
-        words.append(word.strip(punctuation) if punctuation else word)
-    return [word for word in words if word]
-
-
-def _contains_run(outer: list[str], inner: list[str]) -> bool:
-    return bool(inner) and any(
-        outer[start:start + len(inner)] == inner for start in range(len(outer)))
-
-
-def match_triggers(left: str, right: str) -> str | None:
-    """Return the strongest overlap: ``"exact"``, ``"token"``, ``"substring"``, ``None``."""
-    if left.casefold() == right.casefold():
-        return "exact"
-    a, b = _words(left), _words(right)
-    if _contains_run(a, b) or _contains_run(b, a):
-        return "token"
-    if any((len(x) >= 4 and x in y) or (len(y) >= 4 and y in x) for x in a for y in b):
-        return "substring"
-    return None
 
 
 # ---------------------------------------------------------------------------
@@ -322,12 +266,14 @@ class _Resolver:
 
     def __init__(self, root: Path, config: Mapping[str, Any], active_set: ActiveSet) -> None:
         self.root = root
-        self.config = config
+        self.config = _mapping(config)
         self.active_set = active_set
         self.violations: set[str] = set()
         self.warnings: set[str] = set()
         self.notes: set[str] = set()
         self.sources: dict[str, str] = {}
+        if not isinstance(config, Mapping):
+            self._violation(_INVALID, "config", f"expected a mapping, got {_shown(config)}")
         self.framework, self.protected = self._load_framework()
         self.intents = self._load_intents()
         self.roles: dict[str, Mapping[str, Any]] = dict(self.framework)
@@ -349,7 +295,7 @@ class _Resolver:
         critical = _mapping(policy).get("security-critical-roles")
         if not isinstance(critical, list):
             critical = _DEFAULT_SECURITY_CRITICAL_ROLES
-        return roles, {role: _triggers(roles[role]) for role in critical if role in roles}
+        return roles, {r: _triggers(roles[r]) for r in critical if isinstance(r, str) and r in roles}
 
     def _load_intents(self) -> Mapping:
         try:
@@ -374,8 +320,13 @@ class _Resolver:
 
     def check_pipeline_signals(self) -> None:
         project = _mapping(self.config.get("quality-pipelines"))
-        blocks: list[tuple[str, str, Any]] = [
-            ("framework", "quality_pipelines", load_quality_pipelines(str(self.root)))]
+        try:
+            framework = load_quality_pipelines(str(self.root))
+        except Exception as error:  # noqa: BLE001 - reported, the resolver never raises
+            framework = {}
+            self.violations.add(_message(
+                "routing.missing-entry", "framework", "config/role-defaults.yaml", str(error)))
+        blocks: list[tuple[str, str, Any]] = [("framework", "quality_pipelines", framework)]
         blocks += [("project", f"quality-pipelines.{key}", project.get(key))
                    for key in ("overrides", "custom-pipelines")]
         for source, prefix, pipelines in blocks:
@@ -415,7 +366,9 @@ class _Resolver:
                     self._violation(_NOT_ALLOWED, f"{path}.{key}", "only 'format' is allowed here")
 
     def apply_overrides(self) -> None:
-        overrides = self.config.get("routing-overrides") or {}
+        overrides = self.config.get("routing-overrides")
+        if overrides is None:
+            return
         if not isinstance(overrides, Mapping):
             self._violation(_INVALID, "routing-overrides",
                             f"expected a mapping, got {_shown(overrides)}")
@@ -430,20 +383,22 @@ class _Resolver:
                 self._check_format(path, value)
             elif key == "detail-file":
                 if not isinstance(value, bool):
-                    self._warning(_INVALID, path, f"expected true or false, got {_shown(value)}")
+                    self._warning(_INVALID, path,
+                                  f"expected true or false, got {_shown(value)}{_GRACE_HINT}")
             elif key == "table-in-orchestrator":
                 self._warning(_DEPRECATED, path, f"has no effect, remove it{_GRACE_HINT}")
             elif key == "pipelines":
                 self._warning(_DEPRECATED, path, self._pipelines_replacement(value) + _GRACE_HINT)
             elif key != "roles":
                 self._violation(_NOT_ALLOWED, path, "key is unknown or not allowed here")
-        self._apply_role_overrides(overrides.get("roles") or {})
+        if overrides.get("roles") is not None:
+            self._apply_role_overrides(overrides["roles"])
 
     @staticmethod
     def _pipelines_replacement(value: object) -> str:
         moved = [
             f"quality-pipelines.overrides.{name}.signal_keywords: "
-            f"[{', '.join(str(signal) for signal in pipeline['signal_keywords'])}]"
+            f"{_yaml_list(pipeline['signal_keywords'])}"
             for name, pipeline in _mapping(value).items()
             if isinstance(_mapping(pipeline).get("signal_keywords"), list)
         ]

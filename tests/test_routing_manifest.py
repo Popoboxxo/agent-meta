@@ -6,10 +6,12 @@ as far as stage 1a goes: framework roles plus ``routing-overrides``.
 from __future__ import annotations
 
 import copy
+import shutil
 import sys
 from pathlib import Path
 
 import pytest
+import yaml
 
 _ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_ROOT / "scripts"))
@@ -487,3 +489,126 @@ def test_malformed_config_never_raises(config):
     for messages in (model.violations, model.warnings, model.notes):
         assert list(messages) == sorted(set(messages))
         assert all(m.startswith("routing.") and m.count(": ") >= 3 for m in messages)
+
+
+# --- the resolver never raises ---------------------------------------------
+
+def _resolve_against(root: Path, config) -> rm.RoutingModel:
+    active = compute_active_set({}, _ROOT, _ROOT / ".tmp" / "no-project", warn_sink=[])
+    return rm.resolve_routing_model(root, root, config, active)
+
+
+def _framework_root(tmp_path: Path, role_defaults) -> Path:
+    """A minimal framework root with the shipped intents and the given role-defaults."""
+    (tmp_path / "config" / "routing").mkdir(parents=True)
+    shutil.copy(_ROOT / rm.INTENTS_FILE, tmp_path / rm.INTENTS_FILE)
+    (tmp_path / "config" / "role-defaults.yaml").write_text(
+        yaml.safe_dump(role_defaults), encoding="utf-8")
+    return tmp_path
+
+
+@pytest.mark.parametrize("config", [None, [], "x"])
+def test_non_mapping_config_is_reported_not_raised(config):
+    model = _resolve_against(_ROOT, config)
+    assert _codes(model.violations) == ["routing.invalid-entry"]
+    assert "config: expected a mapping" in model.violations[0]
+
+
+@pytest.mark.parametrize("content", [b"- x\n", b"roles: \xff\n"], ids=["list", "not-utf-8"])
+def test_unusable_role_defaults_is_reported_not_raised(tmp_path, content):
+    root = _framework_root(tmp_path, {})
+    (root / "config" / "role-defaults.yaml").write_bytes(content)
+    model = _resolve_against(root, {})
+    assert set(_codes(model.violations)) == {"routing.missing-entry"}
+
+
+def test_non_text_entry_in_security_critical_roles_is_skipped(tmp_path):
+    root = _framework_root(tmp_path, {
+        "roles": {"tester": {"routing_patterns": {"keywords": ["Test"]}}},
+        "tier-override-policy": {"security-critical-roles": [{"a": 1}, "tester"]},
+    })
+    model = _resolve_against(root, {})
+    assert model.violations == ()
+
+
+# --- replacement text, message shape ---------------------------------------
+
+@pytest.mark.parametrize("signals", [["fix, now", "C: drive", "ok"], ["a\nb", '"q"', "ü ]"], ["\x7f\x85\u2028\u2029 \U0001f600"]])
+def test_pipelines_replacement_is_valid_yaml(signals):
+    warning = resolve(pipelines={"quick-fix": {"signal_keywords": signals}}).warnings[0]
+    snippet = warning.split("replace it with ", 1)[1].removesuffix(rm._GRACE_HINT)
+    assert yaml.safe_load(snippet) == {
+        "quality-pipelines.overrides.quick-fix.signal_keywords": signals}
+
+
+def test_role_key_with_a_newline_stays_on_one_line():
+    violation = resolve(roles={"te\nster": {}}).violations[0]
+    assert len(violation.splitlines()) == 1
+
+
+# --- rules that must not silently disappear --------------------------------
+
+def test_invalid_framework_entry_is_a_violation(tmp_path):
+    root = _framework_root(tmp_path, {"roles": {"tester": {"routing": {"priority": 0}}}})
+    violations = _resolve_against(root, {}).violations
+    assert _codes(violations) == ["routing.invalid-entry"]
+    assert ": framework: roles.tester.priority: " in violations[0]
+
+
+def test_forbidden_framework_pipeline_signal_is_a_violation(tmp_path):
+    root = _framework_root(tmp_path, {
+        "roles": {"tester": {}},
+        "quality_pipelines": {"quick-fix": {"signal_keywords": ["a|b"]}},
+    })
+    violations = _resolve_against(root, {}).violations
+    assert _codes(violations) == ["routing.invalid-entry"]
+    assert ": framework: quality_pipelines.quick-fix.signal_keywords: " in violations[0]
+
+
+def test_substring_only_match_on_a_protected_trigger_is_silent():
+    assert rm.match_triggers("Securit", "Security") == "substring"
+    assert resolve(roles={"tester": {"triggers": ["Securit"]}}).warnings == ()
+
+
+def test_protected_role_is_not_compared_with_its_own_triggers():
+    own = _FRAMEWORK["security-auditor"]["routing_patterns"]["keywords"]
+    assert any(rm.match_triggers("Security Check", t) == "token" for t in own)
+    triggers = [*own, "Security Check"]
+    assert resolve(roles={"security-auditor": {"triggers": triggers}}).warnings == ()
+
+
+def test_wrong_detail_file_type_warns_and_rejects_a_save():
+    model = resolve(**{"detail-file": "no"})
+    assert not model.violations
+    assert _codes(model.warnings) == ["routing.invalid-entry"]
+    assert "routing-overrides.detail-file: " in model.warnings[0]
+    assert model.warnings[0].endswith("(ignored for now, will become an error)")
+    assert rm.routing_write_errors(model) == list(model.warnings)
+
+
+@pytest.mark.parametrize("value", [[], "", 0, False, "x"])
+@pytest.mark.parametrize("config_of,bucket,path", [
+    (lambda v: {"routing-overrides": v}, "violations", "routing-overrides: "),
+    (lambda v: {"routing-overrides": {"roles": v}}, "warnings", "routing-overrides.roles: "),
+    (lambda v: {"provider-overrides": {"P": {"routing-overrides": v}}}, "violations",
+     "provider-overrides.P.routing-overrides: "),
+])
+def test_non_mapping_block_is_reported(config_of, bucket, path, value):
+    messages = getattr(resolve_config(config_of(value)), bucket)
+    assert _codes(messages) == ["routing.invalid-entry"]
+    assert path + "expected a mapping" in messages[0]
+
+
+def test_every_trigger_is_validated():
+    model = resolve(roles={"tester": {"triggers": ["ok", "a;b"]}})
+    assert _codes(model.warnings) == ["routing.invalid-entry"]
+
+
+def test_priority_above_the_range_is_rejected():
+    model = resolve(roles={"tester": {"priority": 101}})
+    assert _codes(model.warnings) == ["routing.invalid-entry"]
+
+
+def test_grace_warning_says_it_will_become_an_error():
+    warning = resolve(roles={"tester": {"priority": 0}}).warnings[0]
+    assert warning.endswith("(ignored for now, will become an error)")
