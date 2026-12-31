@@ -1181,8 +1181,6 @@ def resolve_model(
     provider: str = "Claude",
     provider_config: dict | None = None,
     log: Optional["SyncLog"] = None,
-    *,
-    apply_allowlist: bool | None = None,
 ) -> str:
     """Resolve the model ID for a role and provider, then apply ``model-format``.
 
@@ -1197,12 +1195,10 @@ def resolve_model(
     * the provider's ``model-format`` is applied exactly once via
       :func:`apply_model_format`.
 
-    ``apply_allowlist`` defaults to the role-aware view: worker roles apply the
-    model-source allowlist, the orchestrator role only when
-    ``apply-to-orchestrator`` is true.
+    Model-source allowlist application is role-aware: worker roles apply the
+    allowlist, the orchestrator role only when ``apply-to-orchestrator`` is true.
     """
-    if apply_allowlist is None:
-        apply_allowlist = _role_apply_allowlist(role, project_config, provider)
+    apply_allowlist = _role_apply_allowlist(role, project_config, provider)
     pin_resolved = _resolve_orchestrator_pin(
         role, project_config, provider, provider_config or {}, log,
         apply_allowlist=apply_allowlist,
@@ -1212,7 +1208,6 @@ def resolve_model(
     resolved = _resolve_model_raw(
         role, project_config, agent_meta_root,
         provider=provider, provider_config=provider_config, log=log,
-        apply_allowlist=apply_allowlist,
     )
     # Under ignore-tiers the raw resolver owes a final value (concrete ID,
     # collector model or "") and the tier re-resolution is skipped (IC-4).
@@ -1396,8 +1391,6 @@ def _resolve_model_raw(
     provider: str = "Claude",
     provider_config: dict | None = None,
     log: Optional["SyncLog"] = None,
-    *,
-    apply_allowlist: bool | None = None,
 ) -> str:
     """Resolve the raw (pre-``model-format``) model ID for a role and provider.
 
@@ -1427,6 +1420,9 @@ def _resolve_model_raw(
     skipped when an explicit override applies, when ``ignore-tiers`` disables
     the tier path, when the tier is a concrete model ID, or when the role has
     no size class/bracket.
+
+    Model-source allowlist application is role-aware: worker roles apply the
+    allowlist, the orchestrator role only when ``apply-to-orchestrator`` is true.
     """
 
     tier_or_id = ""
@@ -1438,8 +1434,7 @@ def _resolve_model_raw(
 
     provider_config = provider_config or {}
     project_config = project_config or {}
-    if apply_allowlist is None:
-        apply_allowlist = _role_apply_allowlist(role, project_config, provider)
+    apply_allowlist = _role_apply_allowlist(role, project_config, provider)
     scope = resolve_effective_routing_scope(
         project_config, provider, apply_allowlist=apply_allowlist
     )

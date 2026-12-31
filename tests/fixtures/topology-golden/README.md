@@ -327,3 +327,9 @@ equality-compared orchestrator goldens and the
 template render; the diff is exactly those lines plus the release pins (and
 the Opencode provenance comment). The a2a-delegation-gates fixtures and
 `schema-property-paths.json` are unchanged.
+
+Rebaseline (#1776 model source allowlist, 2026-12-31): the schema gains the two
+additive orchestrator properties `allowed-sources` and `apply-to-orchestrator`;
+`schema-property-paths.json` records `orchestrator.allowed-sources` and
+`orchestrator.apply-to-orchestrator`. No template/render bytes change; the
+orchestrator goldens are unchanged.
