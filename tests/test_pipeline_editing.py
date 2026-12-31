@@ -448,6 +448,125 @@ def test_lost_comment_needs_allow_lossy(api: Api):
 
 
 # --------------------------------------------------------------------------- #
+# Reordered and awkwardly named entries (issue #1852)                         #
+# --------------------------------------------------------------------------- #
+
+def _framework_doc(api: Api) -> dict:
+    return yaml.safe_load(api.framework.read_text(encoding="utf-8"))
+
+
+def _assert_stored(api: Api, key: str, value, before: dict) -> None:
+    """The file holds exactly ``value`` in ``key``, once, and nothing else changed."""
+    text = api.framework.read_text(encoding="utf-8")
+    assert sum(line.startswith(f"{key}:") for line in text.splitlines()) == 1
+    assert _framework_doc(api) == {**before, key: value}
+
+
+def _put_pairs(api: Api, pairs: list) -> None:
+    status, reply = api("PUT", "/api/reflection-pairs?allow_lossy=1", {"reflection_pairs": pairs})
+    assert status == 200, reply
+
+
+@pytest.mark.parametrize("reorder", [
+    lambda pairs: [pairs[1], pairs[0], *pairs[2:]],
+    lambda pairs: pairs[::-1],
+], ids=["swap", "reverse"])
+def test_reordered_reflection_pairs_are_stored_as_requested(api: Api, reorder):
+    before, pairs = _framework_doc(api), reorder(api.pairs())
+    _put_pairs(api, pairs)
+    _assert_stored(api, "reflection_pairs", pairs, before)
+
+
+def test_renaming_unused_pair_twice_does_not_duplicate_entries(api: Api):
+    before, pairs = _framework_doc(api), api.pairs()
+    pair = next(p for p in pairs if not admin_server.pair_users(before, {}, p["id"]))
+    for new_id in ("renamed", "renamed-again"):
+        pair["id"] = new_id
+        _put_pairs(api, pairs)
+        _assert_stored(api, "reflection_pairs", pairs, before)
+
+
+def test_pipeline_name_with_colon_is_quoted(api: Api):
+    before = _framework_doc(api)
+    pipelines = {**api.pipelines(), "a: b": {"stages": [STAGE]}}
+    for _ in range(2):
+        status, reply = api("PUT", "/api/pipelines?allow_lossy=1", {"pipelines": pipelines})
+        assert status == 200, reply
+        _assert_stored(api, "quality_pipelines", pipelines, before)
+
+
+def test_reordered_pipelines_do_not_duplicate_keys(api: Api):
+    before = _framework_doc(api)
+    pipelines = dict(reversed(list(api.pipelines().items())))
+    pipelines["docs-update"] = {**pipelines["docs-update"], "description": "changed"}
+    status, reply = api("PUT", "/api/pipelines?allow_lossy=1", {"pipelines": pipelines})
+    assert status == 200, reply
+    _assert_stored(api, "quality_pipelines", pipelines, before)
+    names = [line for line in api.framework.read_text(encoding="utf-8").splitlines()
+             if line == "  docs-update:"]
+    assert len(names) == 1
+
+
+def test_saving_into_an_inline_empty_section_does_not_append_a_second_one(api: Api):
+    api.framework.write_text(
+        "version: 1\nquality_pipelines: {}\nreflection_pairs: []\nroles: {}\n", encoding="utf-8")
+    pair = {"id": "p", "generator": "developer", "critic": "code-reviewer"}
+    status, reply = api("POST", "/api/reflection-pairs", pair)
+    assert status == 200, reply
+    _assert_stored(api, "reflection_pairs", [pair],
+                   {"version": 1, "quality_pipelines": {}, "roles": {}})
+
+
+# --------------------------------------------------------------------------- #
+# dry_run and save options on the other write routes (issue #1853)            #
+# --------------------------------------------------------------------------- #
+
+NEW_PAIR = {"id": "new-pair", "generator": "developer", "critic": "code-reviewer"}
+
+
+@pytest.mark.parametrize("method, path, body", [
+    ("PUT", SECTION_URL, {"section": "environments", "data": {"A": "b"}}),
+    ("PUT", "/api/config/project", {"project": {"name": "other"}}),
+    ("PUT", "/api/config/role-defaults", {"roles": {}}),
+    ("PUT", "/api/submodule-protection", {"enabled": False}),
+    ("DELETE", "/api/environments/A", None),
+    ("POST", "/api/backups/create", {}),
+    ("POST", "/api/config-audit/apply", {}),
+])
+def test_unsupported_dry_run_is_400_and_writes_nothing(api: Api, method, path, body):
+    api.write_project("project:\n  name: demo\nenvironments:\n  A: b\n")
+    before = api.snapshot()
+    for query in ("?dry_run=1", "?dry_run=true", "?dry_run="):
+        status, reply = api(method, path + query, body)
+        assert status == 400 and "dry_run" in reply["detail"], reply
+    assert api.snapshot() == before
+
+
+def test_post_reflection_pair_honours_save_options(api: Api):
+    before = api.snapshot()
+    status, reply = api("POST", "/api/reflection-pairs?dry_run=1", NEW_PAIR)
+    assert status == 200 and "+- id: new-pair" in reply["diff"].splitlines(), reply
+    status, reply = api("POST", f"/api/reflection-pairs?base_hash={'0' * 64}", NEW_PAIR)
+    assert (status, reply["error"]) == (409, "stale")
+    assert api.snapshot() == before
+    status, reply = api(
+        "POST", f"/api/reflection-pairs?base_hash={_sha(api.framework)}", NEW_PAIR)
+    assert status == 200 and NEW_PAIR in api.pairs(), reply
+
+
+def test_post_reflection_pair_accepts_allow_lossy(api: Api):
+    text = api.framework.read_text(encoding="utf-8")
+    api.framework.write_text(
+        text.replace("- id: dev-review-loop\n", "- id: dev-review-loop\n  # why\n"),
+        encoding="utf-8")
+    changed = {**api.pairs()[0], "max_iterations": 9}
+    status, reply = api("POST", "/api/reflection-pairs", changed)
+    assert (status, reply["error"]) == (409, "lossy")
+    assert api("POST", "/api/reflection-pairs?allow_lossy=1", changed)[0] == 200
+    assert api.pairs()[0] == changed
+
+
+# --------------------------------------------------------------------------- #
 # Write boundary                                                              #
 # --------------------------------------------------------------------------- #
 
@@ -478,4 +597,20 @@ def test_fleet_still_cannot_write_quality_pipelines(api: Api):
         "base_sha256": _sha(api.project),
         "ops": [{"op": "set", "path": "quality-pipelines", "value": {}}]})
     assert result["status"] == "error" and result["error"]["code"] == "invalid_args"
+    assert api.snapshot() == before
+
+
+def test_deleting_an_anchor_that_a_later_section_uses_is_400_and_file_identical(api: Api):
+    """Dropping ``&iters`` leaves ``*iters`` undefined; the fresh dump must not be written."""
+    text = api.framework.read_text(encoding="utf-8")
+    anchored = text.replace(
+        "  generator: se-test-engineer\n  critic: se-testreviewer\n  max_iterations: 3\n",
+        "  generator: se-test-engineer\n  critic: se-testreviewer\n  max_iterations: &iters 3\n", 1)
+    assert anchored != text
+    api.framework.write_text(anchored + "spare: *iters\n", encoding="utf-8")
+    pairs = [p for p in api.pairs() if p["id"] != "se-test-loop"]
+    before = api.snapshot()
+    status, reply = api("PUT", "/api/reflection-pairs?allow_lossy=1",
+                        {"reflection_pairs": pairs})
+    assert (status, reply["error"]) == (400, "bad_request"), reply
     assert api.snapshot() == before

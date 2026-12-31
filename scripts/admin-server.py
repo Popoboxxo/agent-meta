@@ -3835,6 +3835,48 @@ def _section_header_re(key: str) -> "re.Pattern[str]":
     )
 
 
+def _parses_to(text: str, key: str, expected: dict) -> bool:
+    """Whether ``text`` is the document ``expected`` with unique keys in section ``key``.
+
+    The loader keeps the last of two equal keys, so a duplicated block is
+    invisible in the parsed document.
+    """
+    try:
+        if yaml_safe_load(text) != expected:
+            return False
+        root = yaml.compose(text, Loader=yaml.SafeLoader)
+    except yaml.YAMLError:
+        return False
+    names = [name.value for top, node in root.value
+             if top.value == key and isinstance(node, yaml.MappingNode)
+             for name, _ in node.value]
+    return len(names) == len(set(names))
+
+
+def _dump_section_fresh(text: str, key: str, value: Any) -> str:
+    """``text`` with section ``key`` dumped anew; everything else stays as it is.
+
+    The section is located by the YAML parser, so inline forms (``key: []``) are
+    replaced too. Trailing blank and column-0 comment lines head the next
+    section and are kept.
+    """
+    snippet = yaml.dump(
+        {key: value}, default_flow_style=False, allow_unicode=True, sort_keys=False)
+    root = yaml.compose(text, Loader=yaml.SafeLoader)
+    names = [name for name, _ in root.value] if root else []
+    for index, name in enumerate(names):
+        if name.value != key:
+            continue
+        start = name.start_mark.index
+        end = names[index + 1].start_mark.index if index + 1 < len(names) else len(text)
+        lines = text[start:end].splitlines(keepends=True)
+        keep = len(lines)
+        while keep and (not lines[keep - 1].strip() or lines[keep - 1].startswith("#")):
+            keep -= 1
+        return text[:start] + snippet + "".join(lines[keep:]) + text[end:]
+    return text.rstrip("\n") + "\n\n" + snippet
+
+
 class RoleDefaultsEditor:
     """Formatting-preserving editor for ``config/role-defaults.yaml``, shared by
     :class:`PipelineService` and :class:`ReflectionService` (issue #572).
@@ -4244,7 +4286,11 @@ class RoleDefaultsEditor:
         return snippet
 
     def render_section(self, key: str, value: Any) -> tuple[str, str]:
-        """Return ``(current text, text with section key replaced)``; writes nothing."""
+        """Return ``(current text, text with section key replaced)``; writes nothing.
+
+        The formatting-preserving splice is only used when its result parses back
+        to the requested document; otherwise the section is dumped anew (#1852).
+        """
         path = self._ctx.role_defaults_path()
         original_text = path.read_text(encoding="utf-8") if path.exists() else ""
         text = original_text.replace("\r\n", "\n")
@@ -4257,20 +4303,21 @@ class RoleDefaultsEditor:
             return text, text
 
         match = _section_header_re(key).search(text)
-        if not match:
-            snippet = yaml.dump(
-                {key: value},
-                default_flow_style=False,
-                allow_unicode=True,
-                sort_keys=False,
-            )
-            return text, text.rstrip("\n") + "\n\n" + snippet
-        section_start = match.start()
-        section_end = match.end()
-        header = text[section_start : match.start("body")]
-        body_lines = match.group("body").splitlines(keepends=True)
-        new_body = self._build_role_defaults_section_body(key, value, body_lines)
-        return text, text[:section_start] + header + new_body + text[section_end:]
+        if match and isinstance(parsed_original, dict):
+            body_lines = match.group("body").splitlines(keepends=True)
+            new_body = self._build_role_defaults_section_body(key, value, body_lines)
+            spliced = text[:match.start("body")] + new_body + text[match.end():]
+            if _parses_to(spliced, key, {**parsed_original, key: value}):
+                return text, spliced
+        fresh = _dump_section_fresh(text, key, value)
+        expected = {**parsed_original, key: value} if isinstance(parsed_original, dict) else {key: value}
+        if not _parses_to(fresh, key, expected):
+            # e.g. an anchor that a later section aliases was inside the replaced section
+            raise SaveRejectedError(
+                400, "bad_request",
+                f"cannot write {key}: the result would not load "
+                "(a YAML anchor used elsewhere would be removed)")
+        return text, fresh
 
     def save_checked(self, key: str, change: Callable[[Any], Any], *,
                      base_hash: str | None = None, dry_run: bool = False,
@@ -6604,6 +6651,7 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         handler = self._resolve_route(path, {}, self._DELETE_PREFIX_ROUTES)
         if handler is None:
             raise FileNotFoundError(path)
+        self._guard_dry_run(path)
         return handler()
 
     def _save_options(self) -> dict:
@@ -6620,6 +6668,24 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
                 raise ValueError(f"'{flag}' must be 0 or 1")
             options[flag] = value in ("1", "true")
         return options
+
+    def _reject_dry_run(self) -> None:
+        """HTTP 400 for ``dry_run`` on a route that would write anyway (#1853)."""
+        query = parse_qs(urlparse(getattr(self, "path", "")).query, keep_blank_values=True)
+        if query.get("dry_run", ["0"])[-1].lower() not in ("0", "false"):
+            raise ValueError("dry_run is not supported on this route; nothing was written")
+
+    def _guard_dry_run(self, path: str) -> None:
+        """Central guard of all write methods; only the listed paths preview."""
+        # The section route decides by body, in _write_project_section().
+        if path == "/api/config/project/section" or path.startswith(
+                ("/api/pipelines", "/api/reflection-pairs")):
+            return
+        # Outside super_admin the write is refused anyway: keep that HTTP 403.
+        if (path == "/api/config/role-defaults"
+                and self.__class__.config_manager.mode != "super_admin"):
+            return
+        self._reject_dry_run()
 
     def _route_delete_pipeline(self, name: str) -> None:
         return self._send_json(
@@ -6651,6 +6717,7 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         handler = self._resolve_route(path, self._PUT_EXACT_ROUTES, self._PUT_PREFIX_ROUTES)
         if handler is None:
             raise FileNotFoundError(path)
+        self._guard_dry_run(path)
         return handler()
 
     def _route_put_config(self, key: str) -> None:
@@ -6768,6 +6835,7 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
 
     def _dispatch_post(self) -> None:
         path = urlparse(self.path).path.rstrip("/") or "/"
+        self._guard_dry_run(path)
         handler = self._resolve_route(path, self._POST_EXACT_ROUTES, ())
         if handler is not None:
             return handler()
@@ -7091,7 +7159,8 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             if not isinstance(value, str) or not value.strip():
                 raise ValueError("id, generator and critic are required")
         pair_id = self._reflection_service().ensure_pair_id(body)
-        result = self._reflection_service().write_reflection_pair(pair_id, body)
+        result = self._reflection_service().write_reflection_pair(
+            pair_id, body, **self._save_options())
         return self._send_json(result)
 
     @staticmethod
@@ -8681,6 +8750,7 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             options["allow_lossy"] = options["allow_lossy"] or allow_lossy
             return self._send_json(
                 self._pipeline_service().write_project_pipelines(data, **options))
+        self._reject_dry_run()
         if section == "provider-isolation":
             # ''/None = unset (enabled default). Never persist the empty string;
             # schema allows only "disabled" or an absent key (#1715).

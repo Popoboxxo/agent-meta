@@ -589,7 +589,7 @@ def test_custom_pipeline_with_framework_name_is_notice_not_error(): ...
 - [x] **Step 4:** Hash über den Dateiinhalt (`hashlib.sha256`). Prüfung und Schreiben laufen unter einem Lock, weil der Server Anfragen parallel bearbeitet: für `project.yaml` das vorhandene `_PROJECT_CONFIG_WRITE_LOCK` (1952), für `role-defaults.yaml` ein entsprechendes, falls dort noch keines greift. Diff mit `difflib`. Für verlorene Kommentare `assert_roundtrip_preserved` (`lib/yaml_roundtrip.py:276`) sowie `roundtrip_guard` und `allow_lossy` von `ConfigManager.write` (2126) nutzen; deren Ausnahme hier auf 409 `lossy` abbilden.
 - [x] **Step 5:** `quality-pipelines` in `PROJECT_WRITABLE_SECTIONS` aufnehmen, die zwei Bestandstests anpassen. Keine Fleet-Freigabe für den Abschnitt.
 - [x] **Step 6:** `python3 -m pytest tests/test_pipeline_editing.py tests/test_admin_server.py` → PASS.
-- [ ] **Step 7:** Commit-Vorschlag: `feat(admin): validate pipeline writes and protect used entries`
+- [x] **Step 7:** Commit-Vorschlag: `feat(admin): validate pipeline writes and protect used entries`
 
 ### Task 19: Pipeline-Editor vervollständigen
 
