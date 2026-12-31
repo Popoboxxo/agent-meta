@@ -312,6 +312,68 @@ def test_strict_mode_dispatched_subagent_with_git_sentinel_can_mutate():
     assert result.returncode == 0
 
 
+def test_strict_mode_bash_block_hints_user_approved_command_fallback(tmp_path):
+    """Issue #1722: strict main-chat Bash gets a message-only hint to hand the
+    exact user-approved command to the user instead of retrying; still exit 2."""
+    _strict_project(tmp_path, "orchestrator:\n  mode: strict\n")
+    result = _run_with(_bash_payload("git push origin refs/tags/v1.2.3"), tmp_path)
+    assert result.returncode == 2, result.stderr
+    assert "STRICT MODE" in result.stderr
+    assert "user approved this exact command" in result.stderr
+    assert "do not retry" in result.stderr
+    assert "their own terminal" in result.stderr
+
+
+def test_strict_mode_non_bash_block_has_no_bash_fallback_hint(tmp_path):
+    """The fallback hint is Bash-only; Write/Edit strict blocks stay unchanged."""
+    _strict_project(tmp_path, "orchestrator:\n  mode: strict\n")
+    result = _run_with(_MAIN_THREAD_WRITE, tmp_path)
+    assert result.returncode == 2, result.stderr
+    assert "STRICT MODE" in result.stderr
+    assert "user approved this exact command" not in result.stderr
+
+
+def test_strict_main_thread_sentinel_still_blocked_with_hint(tmp_path):
+    """Issue #1722 does not change the #1151 sentinel rule: a main-thread
+    sentinel is still ignored (exit 2); the block only adds the hint."""
+    hook = _rendered_guard(tmp_path, "true")
+    project = tmp_path / "strict-project"
+    _strict_project(project, "orchestrator:\n  mode: strict\n")
+    payload = _bash_payload("#agent-meta:agent=git\ngit push origin refs/tags/v1.2.3")
+    payload["cwd"] = project.as_posix()
+    result = _run_rendered(hook, payload)
+    assert result.returncode == 2, result.stderr
+    assert "ignored on the main thread" in result.stderr
+    assert "user approved this exact command" in result.stderr
+
+
+def test_main_chat_git_mutation_block_hints_user_approved_command_fallback(tmp_path):
+    """Issue #1722: the main-chat git-mutation block names the git role and
+    the user terminal handback; exit 2 still enforced."""
+    _strict_project(tmp_path, "orchestrator:\n  strict: false\n")
+    payload = _bash_payload("git push origin refs/tags/v1.2.3")
+    result = _run_with(payload, tmp_path)
+    assert result.returncode == 2, result.stderr
+    assert "Direct git mutations are forbidden in the main chat" in result.stderr
+    assert "Git writes belong to the `git` agent" in result.stderr
+    assert "user approved this exact command" in result.stderr
+    assert "do not retry" in result.stderr
+    assert "their own terminal" in result.stderr
+
+
+def test_subagent_git_mutation_block_has_no_main_chat_fallback_hint(tmp_path):
+    """The handback hint is limited to the main-chat branch; the subagent
+    mutation message stays unchanged."""
+    _strict_project(tmp_path, "orchestrator:\n  strict: false\n")
+    payload = _bash_payload("git push origin refs/tags/v1.2.3")
+    payload["agent_id"] = "subagent-123"
+    result = _run_with(payload, tmp_path)
+    assert result.returncode == 2, result.stderr
+    assert "forbidden for this subagent" in result.stderr
+    assert "user approved this exact command" not in result.stderr
+    assert "their own terminal" not in result.stderr
+
+
 def _subagent_push_payload(tmp_path, command: str) -> dict:
     """Synthetic subagent Bash payload in a non-strict scratch project (nothing runs)."""
     project = tmp_path / "p"

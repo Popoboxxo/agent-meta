@@ -168,7 +168,7 @@ def test_hacs_override(tmp_path):
     # One beta format only: vX.Y.Zb<N>, never the generic -beta.N.
     assert "vX.Y.Zb<N>" in text
     assert not re.search(r"-(alpha|beta|rc)\b", text)
-    assert 'based-on: "1-generic/release.md@1.15.0"' in (
+    assert 'based-on: "1-generic/release.md@1.16.0"' in (
         REPO_ROOT / "agents/2-platform/hacs-release.md"
     ).read_text(encoding="utf-8")
 
@@ -207,4 +207,4 @@ def test_template_versions():
         ver("agents/1-generic/release.md"),
         ver("agents/2-platform/hacs-release.md"),
         ver("agents/2-platform/sharkord-release.md"),
-    ) == ("1.15.0", "1.4.0", "1.4.0")
+    ) == ("1.16.0", "1.4.1", "1.4.1")

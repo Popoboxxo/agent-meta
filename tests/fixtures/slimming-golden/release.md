@@ -1,6 +1,6 @@
 ---
 name: release
-version: 1.15.0
+version: 1.16.0
 description: Manage versioning, changelogs, build processes and GitHub releases.
 hint: Versioning, changelog, build artifact, create GitHub release
 prompt_mode: modern
@@ -11,7 +11,7 @@ tools:
 - Edit
 - Glob
 - Grep
-generated-from: 1-generic/release.md@1.15.0
+generated-from: 1-generic/release.md@1.16.0
 model: claude-haiku-5-5
 ---
 
@@ -188,6 +188,8 @@ gh pr list --base main --search "merged:>YYYY-MM-DDTHH:MM:SSZ" --json number,tit
 4. Create the GitHub release: `gh release create <tag> --verify-tag --title "<tag>" --notes-file <CHANGELOG section>`, plus `--prerelease` for every pre-release tag. The title is exactly the tag, no suffix text. If a hook or workflow already created it, verify instead of creating
 5. Optional: attach build artifacts
 6. Verify the release (checklist row "Release verified")
+
+**Tag-push denial fallback (ADR 0026):** if a harness or guard denies the `git` agent's tag push, do not retry and do not route the push through another role. Return `STATUS: partial` with the created tag and the exact command for the user to run in their own terminal: `git push origin refs/tags/<tag>`.
 
 **Optional hardening (hint only):** a GitHub tag ruleset and Immutable Releases protect published tags. The repository owner enables them; never change repository settings yourself. With Immutable Releases, attach assets to a draft first, then publish.
 

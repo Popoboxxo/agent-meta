@@ -116,6 +116,8 @@ gh pr list --base main --search "merged:>YYYY-MM-DDTHH:MM:SSZ" --json number,tit
 5. Optional: attach build artifacts
 6. Verify the release (checklist row "Release verified")
 
+**Tag-push denial fallback (ADR 0026):** if a harness or guard denies the `git` agent's tag push, do not retry and do not route the push through another role. Return `STATUS: partial` with the created tag and the exact command for the user to run in their own terminal: `git push origin refs/tags/<tag>`.
+
 **Optional hardening (hint only):** a GitHub tag ruleset and Immutable Releases protect published tags. The repository owner enables them; never change repository settings yourself. With Immutable Releases, attach assets to a draft first, then publish.
 
 For any release pull request, the body follows Rule `pr-template`: read the effective PR template, fill every section, keep the checkboxes, link the issue with `Closes #n`, and pass the body via `--body-file <path>` — never a heredoc.

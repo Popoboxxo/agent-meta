@@ -779,3 +779,14 @@ tokens, the `model:` pin, `_GOLDEN_ROLE_COUNT` (58) and the normalization
 table are unchanged. `compact-golden` and the topology orchestrator goldens
 carry the same template delta. `_GOLDEN_CORPUS_SHA256` and the AC-T4 digest
 follow.
+
+## Diff manifest — #1722 tag-push denial handback (2026-12-31)
+
+**Reason:** issue #1722 / ADR 0026 — `release.md` `1.15.0 -> 1.16.0` and
+`git.md` `2.3.1 -> 2.3.2` gain the message-only `Tag-push denial fallback
+(ADR 0026)` paragraph (`STATUS: partial` + exact
+`git push origin refs/tags/<tag>` command for the user, no retry, no other
+role) plus their version pins. Only the `release.md` and `git.md` goldens
+changed; the frozen meta tokens, the `model:` pin, the other 56 goldens,
+`_GOLDEN_ROLE_COUNT` (58) and the normalization table are unchanged.
+`_GOLDEN_CORPUS_SHA256` and the AC-T4 digest follow.
