@@ -2108,7 +2108,7 @@ def _project_config_for_init(project_root: Path) -> dict:
             continue
         try:
             loaded = load_config(path)
-        except SystemExit:
+        except (SystemExit, OSError, ValueError, SyncError):
             return {}
         return loaded if isinstance(loaded, dict) else {}
     return {}

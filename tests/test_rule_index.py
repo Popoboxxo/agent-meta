@@ -249,7 +249,7 @@ def test_cleanup_fail_soft_unlink_continues_with_remaining_files(project_root, m
     assert not removable.exists()
     assert any("could not delete" in warning and "locked.md" in warning
                for warning in log.warnings)
-    assert [action[1] for action in log.actions] == ["agents/locked.md", "agents/other.md"]
+    assert [action[1] for action in log.actions] == ["agents/other.md"]
 
 
 def test_cleanup_backup_is_byte_exact_for_crlf(project_root):

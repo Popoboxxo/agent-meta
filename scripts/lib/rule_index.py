@@ -155,7 +155,6 @@ def cleanup_stale_managed_files(
         if not stale_path.exists():
             continue
         rel = _relative_posix(stale_path, project_root)
-        log.action("DELETE", rel, reason)
         backup_path = stale_path.with_name(f"{stale_name}.sync-backup-{ts}")
         if dry_run:
             # #1475: a dry run must model the removal, not only the writes --
@@ -164,6 +163,7 @@ def cleanup_stale_managed_files(
             from .io import record_pending_removal  # noqa: PLC0415 - cycle
 
             record_pending_removal(stale_path)
+            log.action("DELETE", rel, reason)
             if backup:
                 backups.append(_relative_posix(backup_path, project_root))
             continue
@@ -193,6 +193,7 @@ def cleanup_stale_managed_files(
                 f"{type(exc).__name__}: {exc} — file left in place"
             )
             continue
+        log.action("DELETE", rel, reason)
     return backups
 
 
