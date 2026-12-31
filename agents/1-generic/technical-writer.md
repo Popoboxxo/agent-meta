@@ -1,6 +1,6 @@
 ---
 name: template-technical-writer
-version: "0.4.2"
+version: "1.0.0"
 description: "External docs: API references, getting-started guides, SDK docs, tutorials, CLI help."
 hint: "Externe Doku: API-Referenz, Getting-Started, SDK-Docs, Tutorials, CLI-Help, User-Release-Notes, Microcopy — für externe Entwickler und Endnutzer"
 prompt_mode: modern

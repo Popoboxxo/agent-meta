@@ -1,6 +1,6 @@
 ---
 name: template-frontend-component-engineer
-version: "0.7.0"
+version: "1.0.0"
 description: "Builds UI components from screen spec and token contract: props, state, a11y. No WCAG audit."
 hint: "Screen-Spec + Token-/Variant-Contract → produktionsreife UI-Komponenten: Props-Contract, State-Matrix (loading/error/empty/success), A11y-Baseline (kein Audit), Motion aus Tokens, Mobile-first, Test-Grundgerüst."
 reference_standards:

@@ -1,6 +1,6 @@
 ---
 name: data-engineer
-version: 0.7.4
+version: 1.0.0
 description: ETL/ELT pipelines, schema migration, data-quality checks, lineage, monitoring.
 hint: 'Data-Pipelines: ETL/ELT, Schema-Migration (Datenebene), Data-Quality, Lineage,
   Pipeline-Monitoring, Streaming/Batch — übergibt Pipeline-Spec an developer'
@@ -12,7 +12,7 @@ tools:
 - Edit
 - Glob
 - Grep
-generated-from: 1-generic/data-engineer.md@0.7.4
+generated-from: 1-generic/data-engineer.md@1.0.0
 model: claude-sonnet-5-6
 memory: project
 ---

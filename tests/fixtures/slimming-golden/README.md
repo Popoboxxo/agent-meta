@@ -889,3 +889,24 @@ set, re-pinned to the current render) and `developer-tiers/orchestrator-section4
 `ac01` (10 keys), `standalone` (1 file), `sync` (`orchestrator` hash entries) and
 the AC-T4 digest of this tree (`_FIXTURE_TREES`) re-pinned with the same reason.
 `_GOLDEN_CORPUS_SHA256` follows the README row.
+
+## Diff manifest — #1696 audit template version stabilization (2026-12-31)
+
+**Reason:** issue #1696 — the ten remaining legacy pre-1.0 templates are
+stabilized from 0.x to 1.0.0 (`accessibility-specialist` 0.6.3 -> 1.0.0;
+`copyeditor` 0.5.3 -> 1.0.0; `data-engineer` 0.7.4 -> 1.0.0;
+`design-system-architect` 0.6.2 -> 1.0.0; `frontend-component-engineer`
+0.7.0 -> 1.0.0; `product-manager` 0.4.3 -> 1.0.0; `proofreader` 0.5.3 ->
+1.0.0; `refactoring-specialist` 0.5.3 -> 1.0.0; `sre-engineer` 0.7.2 ->
+1.0.0; `technical-writer` 0.4.2 -> 1.0.0; L0-005..L0-009, L0-018..L0-020,
+L0-035..L0-036). They are the Jul/Aug-2026 pre-1.0 legacy cohort created at
+0.1.0, with no experimental/draft/beta marker in template, docs or
+role-defaults, all active production roles, and no 2-platform `based-on` pin
+references any of them. Seven goldens moved — the frontmatter `version:`
+(`1.0.0`) and `generated-from:` (`@1.0.0`) pins only
+(`accessibility-specialist`, `data-engineer`, `design-system-architect`,
+`frontend-component-engineer`, `product-manager`, `refactoring-specialist`,
+`technical-writer`); `copyeditor`, `proofreader` and `sre-engineer` are
+inactive here and have no golden. The frozen meta tokens, the `model:` pins,
+the other 51 goldens, `_GOLDEN_ROLE_COUNT` (58) and the normalization table
+are unchanged. `_GOLDEN_CORPUS_SHA256` and the AC-T4 digest follow.

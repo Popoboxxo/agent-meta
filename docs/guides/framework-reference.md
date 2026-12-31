@@ -31,7 +31,7 @@ Tier = `model` aus `config/role-defaults.yaml`. Die Provider-Experten `claude-`,
 
 | Agent | Tier | Version | Beschreibung |
 |-------|------|---------|--------------|
-| **accessibility-specialist** | balanced | 0.6.3 | WCAG 2.1/2.2 Compliance-Audit, ARIA-Checks, Keyboard-Navigation, Screenreader... |
+| **accessibility-specialist** | balanced | 1.0.0 | WCAG 2.1/2.2 Compliance-Audit, ARIA-Checks, Keyboard-Navigation, Screenreader... |
 | **agent-meta-manager** | fast | 2.5.0 | agent-meta verwalten: Upgrade, Sync, Feedback, projektspezifische Agenten anl... |
 | **agent-meta-scout** | fast | 1.5.2 | Claude-Ökosystem scouten: neue Skills, Rollen, Rules und Patterns entdecken |
 | **ai-governance-engineer** | powerful | 1.0.3 | Modellrisiko-Governance (Risikoklassifikation, Model Card, Bias, EU AI Act/NIST RMF, De... |
@@ -51,12 +51,12 @@ Tier = `model` aus `config/role-defaults.yaml`. Die Provider-Experten `claude-`,
 | **continue-expert** | powerful | 1.5.1 | Absoluter Analyse-Experte für die Plattform Continue: Funktionsweise, Konfigu... |
 | **control-framework-assessor** | powerful | 1.2.0 | Assesses governance, risk and control processes against a named framework (COSO... |
 | **copilot-expert** | powerful | 1.5.1 | Absoluter Analyse-Experte für die Plattform GitHub Copilot: Funktionsweise, K... |
-| **copyeditor** | balanced | 0.5.3 | Lektorat: Stil, Satzbau, Wortwiederholungen, roter Faden, inhaltliche Konsistenz. |
-| **data-engineer** | balanced | 0.7.4 | ETL/ELT-Pipelines, Schema-Migration (Datenebene), Data-Quality-Checks, Lineag... |
+| **copyeditor** | balanced | 1.0.0 | Lektorat: Stil, Satzbau, Wortwiederholungen, roter Faden, inhaltliche Konsistenz. |
+| **data-engineer** | balanced | 1.0.0 | ETL/ELT-Pipelines, Schema-Migration (Datenebene), Data-Quality-Checks, Lineag... |
 | **database-engineer** | powerful | 1.4.3 | Relationales Schema-Design, Datenbank-Migrationen, Query-Optimierung und Inde... |
 | **database-reviewer** | powerful | 1.5.2 | Datenbank-Domain-Review: Migration-Safety, N+1, Injection-Vektoren, Indexing, Transakti... |
 | **dependency-auditor** | balanced | 1.8.2 | Supply-Chain-Hygiene: SBOM-Analyse, Lizenz-Kompatibilität, Version-Drift und ... |
-| **design-system-architect** | balanced | 0.6.2 | Design-System-Schema → echte Token-Artefakte, Farbharmonie, Variant-Contracts. |
+| **design-system-architect** | balanced | 1.0.0 | Design-System-Schema → echte Token-Artefakte, Farbharmonie, Variant-Contracts. |
 | **developer** | balanced | 4.11.0 | Feature-Implementierung und Bugfixes |
 | **devops-engineer** | fast | 1.8.3 | CI/CD, Infrastructure as Code, Kubernetes, Observability. |
 | **docker** | fast | 1.10.1 | Dev-Stack verwalten, Test-Stack starten, Binary-Management, Dockerfiles erste... |
@@ -67,7 +67,7 @@ Tier = `model` aus `config/role-defaults.yaml`. Die Provider-Experten `claude-`,
 | **export-manager** | fast | 1.6.1 | Target-agnostischer Output-Router: Markdown, Confluence, Jira-Xray, Notion. |
 | **feedback** | nano | 1.8.2 | Projekt-Feedback standardisieren: Bugs, Features, Verbesserungen als GitHub I... |
 | **fraud-risk-assessor** | powerful | 1.1.0 | Assesses occupational fraud risk and appraises the anti-fraud program across det... |
-| **frontend-component-engineer** | balanced | 0.7.0 | Screen-Spec + Token-Contract → produktionsreife UI-Komponenten. |
+| **frontend-component-engineer** | balanced | 1.0.0 | Screen-Spec + Token-Contract → produktionsreife UI-Komponenten. |
 | **frontend-reviewer** | balanced | 1.4.2 | Frontend-Domain-Review: Komponenten, State, SSR/Hydration, Browser-APIs, Render-Perform... |
 | **gemini-expert** | balanced | 1.5.1 | Absoluter Analyse-Experte für die Plattform Gemini (Antigravity): Funktionswe... |
 | **git** | nano | 2.3.2 | Commits, Branches, Tags, Push/Pull und alle Git-Operationen |
@@ -97,13 +97,13 @@ Tier = `model` aus `config/role-defaults.yaml`. Die Provider-Experten `claude-`,
 | **plugin-lifecycle-manager** | fast | 1.0.0 | Plugin lifecycle: status, plan, provision, update, doctor |
 | **principal-developer** | max | 1.6.2 | Last-Resort-Eskalationsstufe |
 | **privacy-compliance-officer** | balanced | 1.0.1 | GDPR and AI-Act obligations: legal basis, minimisation, retention, transparency, oversight |
-| **product-manager** | balanced | 0.4.3 | Strategisches Produkt-Management: Backlog, User-Stories, Sprint-Planung, Prio... |
+| **product-manager** | balanced | 1.0.0 | Strategisches Produkt-Management: Backlog, User-Stories, Sprint-Planung, Prio... |
 | **prompt-engineer** | balanced | 1.11.1 | Der ultimative Experte für Prompt-Engineering |
 | **prompt-governor** | balanced | 1.5.5 | Prompt-Governance: PromptBOM, Audit-Trail, Provenance, Banned-Patterns |
-| **proofreader** | balanced | 0.5.3 | Korrektorat: reine Fehlerkorrektur — Rechtschreibung, Grammatik, Zeichensetzung. |
+| **proofreader** | balanced | 1.0.0 | Korrektorat: reine Fehlerkorrektur — Rechtschreibung, Grammatik, Zeichensetzung. |
 | **rag-engineer** | balanced | 1.0.3 | RAG/Retrieval-Pipelines (Chunking, Embeddings, hybride Suche, Reranking, Retrieval-Eval) |
 | **red-team-agent** | balanced | 1.0.0 | Adversarial prompt red-teaming against own systems: injection, jailbreak, tool misuse |
-| **refactoring-specialist** | balanced | 0.5.3 | Systematische großflächige Code-Transformation mit Sicherheitsnetz: Strangler... |
+| **refactoring-specialist** | balanced | 1.0.0 | Systematische großflächige Code-Transformation mit Sicherheitsnetz: Strangler... |
 | **release** | fast | 1.16.0 | Versioning, Changelog, Build-Artifact, GitHub Release erstellen |
 | **reproducible-builds-engineer** | balanced | 1.0.2 | Build determinism and provenance: double-build byte compare, SBOM, non-determinism sources |
 | **requirements** | fast | 1.10.3 | Anforderungen aufnehmen, REQ-IDs vergeben, REQUIREMENTS.md pflegen |
@@ -111,8 +111,8 @@ Tier = `model` aus `config/role-defaults.yaml`. Die Provider-Experten `claude-`,
 | **secrets-manager** | balanced | 1.0.0 | Secret lifecycle: creation, storage, rotation, revocation, leak handling — references only |
 | **security-auditor** | powerful | 2.8.3 | Sicherheits-Audit: OWASP, Secrets, Dependencies, Supply-Chain |
 | **senior-developer** | powerful | 1.11.3 | Komplexe Features, Architektur-Entscheidungen, schwierige Bugs, Cross-Cutting... |
-| **sre-engineer** | balanced | 0.7.2 | Proaktive Reliability-Disziplin: SLI/SLO-Definition, Error-Budgets, Capacity-... |
-| **technical-writer** | fast | 0.4.2 | Externe entwickler- und nutzergerichtete Doku: API-Referenzen, Getting-Starte... |
+| **sre-engineer** | balanced | 1.0.0 | Proaktive Reliability-Disziplin: SLI/SLO-Definition, Error-Budgets, Capacity-... |
+| **technical-writer** | fast | 1.0.0 | Externe entwickler- und nutzergerichtete Doku: API-Referenzen, Getting-Starte... |
 | **template-auditor** | fast | 1.2.0 | Read-only Audit der Agenten-Definitionen — Findings statt Fixes |
 | **test-executor** | nano | 1.3.2 | Bestehende Test-Suiten ausführen — kein Test-Design, kein Code-Schreiben |
 | **tester** | fast | 2.10.6 | TDD, Test-Suite ausführen, Testabdeckung sichern |

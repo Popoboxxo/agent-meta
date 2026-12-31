@@ -969,7 +969,10 @@ def test_all_prose_matches_golden(tmp_path):
 # Issue #1696 audit prompt_mode fixes: seven knowledge-* goldens (version pins
 # plus `prompt_mode: modern`), the in-corpus reason log and the README
 # diff-manifest entry move the corpus; reviewed pin advance.
-_GOLDEN_CORPUS_SHA256 = "4b3699e05f9a6f3f7c9a404d033f606ba6701817d0f7bc1629d9475894bc4958"
+# Issue #1696 audit template version stabilization: seven goldens
+# (0.x -> 1.0.0 version/generated-from pins only), the in-corpus reason log and
+# the README diff-manifest entry move the corpus; reviewed pin advance.
+_GOLDEN_CORPUS_SHA256 = "a308a52ac5f3acd56db8437fbd3a0045e2fc9dd52beed02311afaef65b06f82d"
 
 
 def _golden_corpus_paths():

@@ -1,6 +1,6 @@
 ---
 name: refactoring-specialist
-version: 0.5.3
+version: 1.0.0
 description: 'Large-scale refactoring with safety nets: Strangler Fig, incremental
   steps, legacy modernization.'
 hint: 'Systematische Transformation: Strangler Fig, inkrementelles Refactoring, Legacy-Modernisierung,
@@ -13,7 +13,7 @@ tools:
 - Edit
 - Glob
 - Grep
-generated-from: 1-generic/refactoring-specialist.md@0.5.3
+generated-from: 1-generic/refactoring-specialist.md@1.0.0
 model: claude-sonnet-5-6
 memory: project
 ---
