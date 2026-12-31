@@ -588,7 +588,13 @@ def sync_runtime_gate_plugins(
 
                 record_pending_removal(stale)
             else:
-                stale.unlink()
+                try:
+                    stale.unlink()
+                except OSError as exc:
+                    log.warning(
+                        f"runtime-gate plugin: could not remove stale "
+                        f"{stale}: {exc}"
+                    )
 
     if dry_run:
         # #1475/B2: record the index the run would have written.
@@ -611,4 +617,10 @@ def sync_runtime_gate_plugins(
             "\n".join(sorted(now_managed)) + "\n", encoding="utf-8"
         )
     elif managed_index_path.exists():
-        managed_index_path.unlink()
+        try:
+            managed_index_path.unlink()
+        except OSError as exc:
+            log.warning(
+                f"runtime-gate plugin: could not remove managed index "
+                f"{managed_index_path}: {exc}"
+            )

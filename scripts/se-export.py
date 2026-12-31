@@ -35,7 +35,8 @@ from scripts.lib.se_export import get_adapter
 def _load_project_yaml(config_path: Path) -> dict:
     """Load project.yaml and return its parsed content.
 
-    Falls back to JSON if pyyaml is not available (unlikely in practice).
+    YAML configs require PyYAML; a missing dependency is an explicit error
+    rather than a silent JSON fallback. JSON configs use the stdlib parser.
 
     Args:
         config_path: Path to project.yaml (or .json).
@@ -50,9 +51,18 @@ def _load_project_yaml(config_path: Path) -> dict:
         logging.error("Config file not found: %s", config_path)  # noqa: LOG015
         sys.exit(1)
 
+    suffix = config_path.suffix.lower()
+    if suffix in (".yaml", ".yml") and not _YAML_AVAILABLE:
+        logging.error(
+            "Cannot parse YAML config file %s: PyYAML is not installed "
+            "(install the PyYAML dependency or pass a .json config).",
+            config_path,
+        )  # noqa: LOG015
+        sys.exit(1)
+
     text = config_path.read_text(encoding="utf-8")
     try:
-        if _YAML_AVAILABLE and config_path.suffix in (".yaml", ".yml"):
+        if suffix in (".yaml", ".yml"):
             return yaml_safe_load(text) or {}
         return json.loads(text)
     except Exception as exc:  # noqa: BLE001

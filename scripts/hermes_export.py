@@ -623,7 +623,14 @@ def export_skill_pack(
         raise FileNotFoundError(
             f"Not an agent-meta root (missing {generic_dir}): {agent_meta_root}"
         )
-    if output_dir in (agent_meta_root, agent_meta_root / "agents"):
+    resolved_root = Path(agent_meta_root).resolve()
+    resolved_output = Path(output_dir).resolve()
+    protected = (resolved_root, resolved_root / "agents")
+    if any(
+        resolved_output == protected_root
+        or protected_root in resolved_output.parents
+        for protected_root in protected
+    ):
         raise ValueError(
             f"Refusing to export into the source tree: {output_dir}"
         )

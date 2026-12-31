@@ -83,11 +83,17 @@ if [ -z "$PY" ]; then
   exit 0
 fi
 RESULT="$("$PY" "$SCRIPT_DIR/lib/hook_guard_artifact.py" "$DATA_FILE" "$FILE_PATH" "$ROOT" "$MARKERS")"
+RC=$?
+if [ "$RC" -ne 0 ] || [ -z "$RESULT" ]; then
+  echo "artifact-path-guard: WARN: classifier failed (exit $RC, empty/error result); allowing (fail-open)" >&2
+  exit 0
+fi
 
 case "$RESULT" in
   ALLOW)   exit 0 ;;
   WARN:*)  echo "${RESULT#WARN:}" >&2;  exit 0 ;;
   BLOCK:*) echo "${RESULT#BLOCK:}" >&2; exit 2 ;;
   FAIL:*)  echo "${RESULT#FAIL:}" >&2;  exit 0 ;;
-  *)       exit 0 ;;   # unknown status -> fail open
+  *)       echo "artifact-path-guard: WARN: unexpected classifier status '$RESULT'; allowing (fail-open)" >&2
+           exit 0 ;;   # unknown status -> fail open
 esac

@@ -127,8 +127,14 @@ def classify_handback(
             violation = None
         return HandbackVerdict(state, pending, violation)
     # No usable marker: legacy semantics (IC-6) plus the orphan signal when a
-    # PENDING_REPORTS line exists without HANDOFF_STATE. A present but
+    # PENDING_REPORTS line exists without HANDOFF_STATE. A single present but
     # unrecognized HANDOFF_STATE value degrades here on purpose (OQ-9
-    # tolerant parser): it is treated like an absent marker, never raised on
-    # and never mapped to an invented violation value.
-    return HandbackVerdict("legacy", pending, "orphan-pending" if pending > 0 else None)
+    # tolerant parser): it is treated like an absent marker, never raised on.
+    # Contradictory HANDOFF_STATE values are still reported as ambiguous.
+    if pending > 0:
+        violation = "orphan-pending"
+    elif ambiguous:
+        violation = "ambiguous-state"
+    else:
+        violation = None
+    return HandbackVerdict("legacy", pending, violation)

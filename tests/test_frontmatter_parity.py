@@ -26,6 +26,7 @@ sys.path.insert(0, str(REPO_ROOT / "scripts"))
 import yaml  # noqa: E402  (test env always has PyYAML; parity for the no-yaml path is n/a here)
 
 from lib.frontmatter import (  # noqa: E402
+    _parse_frontmatter_yaml,
     parse_frontmatter_text,
     split_frontmatter,
     strip_frontmatter,
@@ -315,3 +316,9 @@ def test_ideation_maps_task_sizes_to_classes():
     text = (REPO_ROOT / "agents" / "1-generic" / "ideation.md").read_text(encoding="utf-8")
     for marker in ("Bounded", "Architectural", "Spike", "S/M/L/XL"):
         assert marker in text
+
+
+def test_frontmatter_yaml_cache_is_bounded():
+    info = _parse_frontmatter_yaml.cache_info()
+    assert info.maxsize is not None
+    assert 0 < info.maxsize <= 1024

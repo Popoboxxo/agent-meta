@@ -180,6 +180,15 @@ def test_merge_without_scope_warns_and_writes_nothing(tmp_path):
     assert not (tmp_path / "runs").exists()
 
 
+def test_merge_without_scope_warns_via_logger_when_log_is_none(tmp_path, caplog):
+    caplog.set_level(logging.WARNING)
+    assert progress.merge_progress(
+        tmp_path, [ProgressEvent(task_id="task-1")],
+        progress_root=tmp_path,
+    ) == 0
+    assert any("progress: no scope" in message for message in caplog.messages)
+
+
 def test_newer_schema_refuses_write_and_keeps_file(tmp_path, caplog):
     target = _store(tmp_path)
     target.parent.mkdir(parents=True)

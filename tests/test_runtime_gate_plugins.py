@@ -104,6 +104,29 @@ def test_plugin_rollback_when_has_plugins_false(tmp_path: Path) -> None:
     assert any("DELETE" in action for action in log.actions)
 
 
+def test_unlink_oserror_during_prune_warns_without_crashing(
+    tmp_path: Path, monkeypatch
+) -> None:
+    project_root = tmp_path / "project"
+    _sync(project_root, _pc())
+    target = project_root / _PLUGIN_REL
+    assert target.is_file()
+
+    original_unlink = Path.unlink
+
+    def _raising_unlink(self, *args, **kwargs):
+        if self.resolve() == target.resolve():
+            raise PermissionError("locked")
+        return original_unlink(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "unlink", _raising_unlink)
+    log = _sync(project_root, _pc(has_plugins=False))
+
+    assert target.is_file()
+    assert any("could not remove stale" in w for w in log.warnings)
+    assert not (project_root / ".opencode/plugins/.agent-meta-managed").exists()
+
+
 def test_unknown_protocol_or_missing_template_warns_without_write(
     tmp_path: Path,
 ) -> None:

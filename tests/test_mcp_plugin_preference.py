@@ -121,6 +121,13 @@ def test_enabled_plugin_ids_ignores_disabled_entries(tmp_path):
     assert active_plugin_file(_server(), _provider_cfg(), tmp_path) is None
 
 
+def test_enabled_plugin_ids_empty_set_is_detectable_not_none(tmp_path):
+    _write_plugins(tmp_path, value=False)
+    ids = enabled_plugin_ids(_provider_cfg(), tmp_path)
+    assert ids is not None and ids == set()
+    assert active_plugin_file(_server(), _provider_cfg(), tmp_path) is None
+
+
 def test_defective_plugin_file_is_undetectable(tmp_path):
     for index, content in enumerate(
         ("not json", "[1, 2]", '{"enabledPlugins": []}', '{"enabledPlugins": "x"}')

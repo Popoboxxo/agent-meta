@@ -341,6 +341,33 @@ def test_fail_open_on_corrupt_json(project):
     assert "fail-open" in lines[0].lower()
 
 
+@pytest.mark.parametrize("exit_code", [1, 0])
+def test_fail_open_warns_when_classifier_fails(project, tmp_path, exit_code):
+    fake_bin = tmp_path / "fake-bin"
+    fake_bin.mkdir()
+    real_python = shutil.which("python3") or sys.executable
+    wrapper = fake_bin / "python3"
+    wrapper.write_text(
+        "#!/bin/sh\n"
+        'case "$1" in\n'
+        f"  *hook_guard_artifact.py) exit {exit_code} ;;\n"
+        "esac\n"
+        f'exec "{real_python}" "$@"\n',
+        encoding="utf-8",
+    )
+    wrapper.chmod(0o755)
+
+    result = _run(
+        project,
+        "docs/reviews/x.md",
+        extra_env={
+            "PATH": str(fake_bin) + os.pathsep + os.environ.get("PATH", "")
+        },
+    )
+    assert result.returncode == 0
+    assert "fail-open" in _combined(result).lower()
+
+
 # ---------------------------------------------------------------------------
 # 14. Shared helpers are used, not duplicated (#1151)
 # ---------------------------------------------------------------------------

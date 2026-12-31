@@ -334,7 +334,26 @@ def hook_state(project_root: Optional[Path]) -> str:
         text = target.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return "unreadable"
-    return "ours" if HOOK_MARKER in text else "foreign"
+    return "ours" if _has_hook_marker(text) else "foreign"
+
+
+def _has_hook_marker(text: str) -> bool:
+    """True when a line is the managed-hook marker comment itself.
+
+    The marker must stand alone or be followed by whitespace on its own
+    comment line — a foreign hook that merely mentions the marker inside a
+    command or a longer comment is not classified as ours.
+    """
+    marker_len = len(HOOK_MARKER)
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped == HOOK_MARKER:
+            return True
+        if stripped.startswith(HOOK_MARKER):
+            rest = stripped[marker_len:]
+            if rest and rest[0].isspace():
+                return True
+    return False
 
 
 def _sh_quote(value: object) -> str:

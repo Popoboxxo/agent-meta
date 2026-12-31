@@ -288,6 +288,24 @@ def test_legacy_report_keeps_todays_final_semantics():
     assert verdict == HandbackVerdict(state="legacy", pending_reports=0, violation=None)
 
 
+def test_legacy_report_with_contradictory_states_is_ambiguous():
+    verdict = classify_handback(
+        "HANDOFF_STATE: waiting-ish\nHANDOFF_STATE: final-ish"
+    )
+    assert verdict == HandbackVerdict(
+        state="legacy", pending_reports=0, violation="ambiguous-state"
+    )
+
+
+def test_legacy_ambiguous_state_prefers_orphan_pending():
+    verdict = classify_handback(
+        "HANDOFF_STATE: waiting-ish\nHANDOFF_STATE: final-ish\nPENDING_REPORTS: 2"
+    )
+    assert verdict == HandbackVerdict(
+        state="legacy", pending_reports=2, violation="orphan-pending"
+    )
+
+
 def test_blocked_does_not_mask_pending_workers():
     """IC-1: blocked stays terminal, but final is invalid while reports are open."""
     verdict = classify_handback(

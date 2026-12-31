@@ -257,6 +257,20 @@ def test_hook_state_treats_symlink_as_foreign_even_with_marker(tmp_path):
     assert secret_scan.hook_state(tmp_path) == "foreign"
 
 
+def test_hook_state_marker_fragment_in_foreign_hook_is_foreign(tmp_path):
+    _init_repo(tmp_path)
+    target = secret_scan.hook_target(tmp_path)
+    assert target is not None
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(
+        '#!/bin/sh\n'
+        f'echo "{secret_scan.HOOK_MARKER}"\n'
+        f"{secret_scan.HOOK_MARKER}-not-managed\n",
+        encoding="utf-8",
+    )
+    assert secret_scan.hook_state(tmp_path) == "foreign"
+
+
 @pytest.mark.parametrize("mode", ["manual", "off"])
 def test_manual_and_off_do_not_write_through_symlink(tmp_path, mode):
     _init_repo(tmp_path)

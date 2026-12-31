@@ -143,6 +143,14 @@ def test_shared_runtime_gate_vars_returns_weakest_bundle():
     assert bundle["GATE_ADVISORY"] == "false"
 
 
+def test_shared_runtime_gate_vars_unwraps_capabilities_document():
+    provider_config = {"PermOnly": {}}
+    wrapped = {"capabilities": {"PermOnly": {"runtime_gate": "permission"}}}
+    bundle = shared_runtime_gate_vars(["PermOnly"], provider_config, wrapped, {})
+    assert bundle["ENFORCEMENT_TIER"] == "permission"
+    assert bundle["GATE_PARTIAL"] == "true"
+
+
 def test_shared_runtime_gate_vars_failsafe_never_raises():
     """AC-02: missing/non-dict entries degrade to advisory, never KeyError."""
     provider_config, capabilities = _synthetic_registry()
