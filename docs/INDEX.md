@@ -143,7 +143,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [plans/2026-12-29-hermes-repo-scoped-activation-plan.md](plans/2026-12-29-hermes-repo-scoped-activation-plan.md) | Hermes repo-scoped agent-meta activation — Umsetzungsplan / implementation plan | Draft for review (docs-only) | 2026-12-29 |
 | [plans/2026-12-29-model-inherit-scope-plan.md](plans/2026-12-29-model-inherit-scope-plan.md) | model-inherit-main-chat Scope (off\|all\|orchestrator) Implementation Plan | geplant | 2026-12-29 |
 | [plans/archive/2026-12-30-status-command-plan.md](plans/archive/2026-12-30-status-command-plan.md) | Agent-Status-Reporter (`/status` + `sync.py --agent-status`) Implementation Plan | complete (2026-12-30) | 2026-12-30 |
-| [plans/2026-12-31-model-source-allowlist-plan.md](plans/2026-12-31-model-source-allowlist-plan.md) | Model Source Allowlist Implementation Plan | complete (2026-12-31) | 2026-12-31 |
+| [plans/archive/2026-12-31-model-source-allowlist-plan.md](plans/archive/2026-12-31-model-source-allowlist-plan.md) | Model Source Allowlist Implementation Plan | complete (2026-12-31) | 2026-12-31 |
 
 ### 2026-09
 
