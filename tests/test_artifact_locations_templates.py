@@ -106,7 +106,7 @@ def test_read_ok_ratchet_is_exactly_two_lines():
     assert len(hits) == 2, f"read-ok ratchet is shrink-only, found: {hits}"
     assert {path for path, _ in hits} == {"agents/1-generic/knowledge-migrator.md"}
     marked = {lineno for _, lineno in hits}
-    expected = {39, 50}
+    expected = {40, 51}
     assert marked == expected, (
         f"read-ok markers moved: expected lines {sorted(expected)}, "
         f"found {sorted(marked)}"
