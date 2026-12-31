@@ -78,11 +78,21 @@ def test_based_on_stale_compares_versions_as_exact_strings(tmp_path):
     assert len(check_based_on_stale(root)) == 1
 
 
+def _with_routing_config(root: Path) -> Path:
+    """Copy the framework files build_variables needs for its routing model."""
+    for name in ("role-defaults.yaml", "routing/intents.yaml"):
+        target = root / "config" / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes((ROOT / "config" / name).read_bytes())
+    return root
+
+
 def test_builder_known_set_real_repo_clean():
     assert _ph.check_builder_known_set(ROOT) == []
 
 
 def test_builder_known_set_unregistered_builder_var_is_error(tmp_path, monkeypatch):
+    _with_routing_config(tmp_path)
     monkeypatch.setattr(
         _ph, "BUILDERS",
         list(_ph.BUILDERS) + [lambda cfg, root, proj: {"BRAND_NEW_VAR": "x"}],
@@ -95,6 +105,7 @@ def test_builder_known_set_unregistered_builder_var_is_error(tmp_path, monkeypat
 
 
 def test_builder_known_set_unsupplied_template_placeholder_is_error(tmp_path):
+    _with_routing_config(tmp_path)
     (tmp_path / "agents" / "1-generic").mkdir(parents=True)
     (tmp_path / "agents" / "1-generic" / "a.md").write_text(
         "---\nname: a\n---\nUse {{NOT_A_BUILDER_VAR}} and {{PREFIX}}.\n",
@@ -127,6 +138,7 @@ def test_skill_wrapper_and_mcp_guardrails_are_families_not_ratchet():
 
 
 def test_builder_known_set_scans_snippets_too(tmp_path):
+    _with_routing_config(tmp_path)
     (tmp_path / "snippets" / "x").mkdir(parents=True)
     (tmp_path / "snippets" / "x" / "s.md").write_text(
         "Use {{NOT_A_BUILDER_VAR}} here.\n", encoding="utf-8")
@@ -142,6 +154,7 @@ def test_builder_known_set_skips_unreadable_template_with_warning(tmp_path):
     ``*.md``, portable and root-proof, unlike ``chmod``) and a
     ``UnicodeDecodeError`` (invalid UTF-8 bytes).
     """
+    _with_routing_config(tmp_path)
     template_dir = tmp_path / "agents" / "1-generic"
     template_dir.mkdir(parents=True)
     (template_dir / "dir.md").mkdir()
