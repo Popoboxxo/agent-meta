@@ -1,9 +1,10 @@
 ---
 name: se-verifier
-version: 1.8.3
+version: 1.8.4
 description: "Multi-level verification L1-Ln against architecture specs and interfaces; persists report."
 hint: Use this agent to verify integrated systems against their specifications on
   all architecture levels (L1 through Ln).
+prompt_mode: modern
 tools:
 - Read
 - Bash

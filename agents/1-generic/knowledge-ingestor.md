@@ -1,8 +1,9 @@
 ---
 name: template-knowledge-ingestor
-version: "1.6.2"
+version: "1.6.3"
 description: "Sources einlesen, Key Info extrahieren, Wiki-Seiten und Cross-References pflegen."
 hint: "Sources verarbeiten, Wiki-Seiten schreiben, Cross-References pflegen"
+prompt_mode: modern
 tools:
   - Read
   - Write

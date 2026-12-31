@@ -1,8 +1,9 @@
 ---
 name: template-knowledge-gardener
-version: "1.4.1"
+version: "1.4.2"
 description: "Kleinteilige Wiki-Pflege: Links reparieren, Tags harmonisieren, Frontmatter, Typos."
 hint: "Wiki-Pflege: Links, Tags, Frontmatter, Typos, Timestamps"
+prompt_mode: modern
 tools:
   - Read
   - Write

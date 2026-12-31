@@ -1,8 +1,9 @@
 ---
 name: template-mammouth-expert
-version: "2.0.0"
+version: "2.0.1"
 description: "Provider-analysis expert: config and adaptation best practices from overrides and registries."
 hint: "Provider expert: how the target platform works, configuration directory, best practices for optimal agent-meta adaptation"
+prompt_mode: modern
 tools:
   - Bash
   - Read

@@ -721,6 +721,26 @@ Golden rebaseline log (the frozen set is edited only with a documented reason):
   normalization table are unchanged. `_GOLDEN_CORPUS_SHA256` and the AC-T4
   digest follow (diff manifest entry in `tests/fixtures/slimming-golden/README.md`).
 
+* #1696 (audit prompt_mode fixes, 2026-12-31, nineteen templates patch-bumped):
+  the 19 remaining templates gain `prompt_mode: modern` (`knowledge-curator`
+  1.4.2 -> 1.4.3, `knowledge-gardener` 1.4.1 -> 1.4.2, `knowledge-indexer`
+  1.4.1 -> 1.4.2, `knowledge-ingestor` 1.6.2 -> 1.6.3, `knowledge-linter`
+  1.3.1 -> 1.3.2, `knowledge-migrator` 1.5.3 -> 1.5.4, `knowledge-querier`
+  1.5.2 -> 1.5.3, `mammouth-expert` 2.0.0 -> 2.0.1,
+  `se-component-requirements` 1.2.3 -> 1.2.4, `se-developer` 1.9.0 -> 1.9.1,
+  `se-integration-and-test-manager` 2.2.6 -> 2.2.7, `se-interface-mgr` 1.11.4
+  -> 1.11.5, `se-junior-developer` 1.8.5 -> 1.8.6, `se-senior-developer`
+  1.8.5 -> 1.8.6, `se-termination` 1.12.4 -> 1.12.5, `se-test-engineer` 1.7.1
+  -> 1.7.2, `se-testreviewer` 1.6.1 -> 1.6.2, `se-validator` 1.7.6 -> 1.7.7,
+  `se-verifier` 1.8.3 -> 1.8.4; L0-010..L0-017, L0-022, L0-024..L0-027,
+  L0-029..L0-034). Seven goldens changed (frontmatter pins plus the
+  `prompt_mode: modern` line); `mammouth-expert` renders its 2-platform
+  override and the `se-*` templates are inactive here (no golden). The frozen
+  meta tokens, the `model:` pins, the other 51 goldens, `_GOLDEN_ROLE_COUNT`
+  (58) and the normalization table are unchanged. `_GOLDEN_CORPUS_SHA256` and
+  the AC-T4 digest follow (diff manifest entry in
+  `tests/fixtures/slimming-golden/README.md`).
+
 The gate is network-free, writes nothing into the repository (the render target
 is a pytest ``tmp_path``) and renders the corpus once per module (~5s).
 """

@@ -1,8 +1,9 @@
 ---
 name: se-interface-mgr
-version: 1.11.4
+version: 1.11.5
 description: "Signal flow and deterministic synchronization across systems; persists the interface registry."
 hint: Manages generic signal flow, deterministic sync across systems
+prompt_mode: modern
 tools:
 - Read
 - Write

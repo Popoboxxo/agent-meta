@@ -1,8 +1,9 @@
 ---
 name: se-senior-developer
-version: 1.8.5
+version: 1.8.6
 description: Implements complex SE leaf nodes. Pre-analyzes interfaces before coding. Persists output.
 hint: "Complex SE leaf nodes: cross-cutting, boundary, security/performance-critical, 5+ interfaces."
+prompt_mode: modern
 tools:
 - Read
 - Write

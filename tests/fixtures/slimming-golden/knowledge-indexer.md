@@ -1,14 +1,15 @@
 ---
 name: knowledge-indexer
-version: 1.4.1
+version: 1.4.2
 description: Pflegt index.md (Content-Katalog, OKF §6) und log.md (Event-Log, OKF
   §7) im Knowledge Wiki.
 hint: index.md und log.md pflegen — nur als Delegationsziel anderer Knowledge-Agenten
+prompt_mode: modern
 tools:
 - Read
 - Write
 - Edit
-generated-from: 1-generic/knowledge-indexer.md@1.4.1
+generated-from: 1-generic/knowledge-indexer.md@1.4.2
 model: claude-haiku-4-5-20251001
 ---
 
