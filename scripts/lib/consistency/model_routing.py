@@ -32,6 +32,9 @@ Check IDs (spec IC-9)::
     delegation.spawn-limits.clamped  explicit class cap above the global ceiling
     model-routing.prompt-budget       pool block over the IC-6 budget
     model-routing.summary            INFO line per provider
+    model-source-allowlist.inherit-shadow allowlist present while inherit active
+    model-source-allowlist.unclassified-override override-all literal unclassified
+    model-source-allowlist.literal-override per-role literal in excluded source
     model-range.preset-gap           bracket bound missing from active preset
     model-range.inert                model_range set, no active role has size_class
     model-range.summary              INFO line: clamped roles and used brackets
@@ -42,10 +45,15 @@ from __future__ import annotations
 from pathlib import Path
 
 from ..io import load_yaml_file
-from ..model_resolution import _model_range_preset_tiers, _role_size_class
+from ..model_resolution import (
+    _classify_model_source,
+    _model_range_preset_tiers,
+    _role_size_class,
+)
 from ..providers import load_provider_capabilities, resolve_providers
 from ..roles import (
     ORCHESTRATOR_ROLE,
+    _FRAMEWORK_ROOT,
     _active_preset_data,
     _security_critical_roles,
     _tiers_defined,
@@ -99,6 +107,11 @@ CHECK_DELEGATION_SUMMARY = "delegation.summary"
 CHECK_SPAWN_LIMITS_CLAMPED = "delegation.spawn-limits.clamped"
 CHECK_PROMPT_BUDGET = "model-routing.prompt-budget"
 CHECK_SUMMARY = "model-routing.summary"
+CHECK_SOURCE_ALLOWLIST_INHERIT_SHADOW = "model-source-allowlist.inherit-shadow"
+CHECK_SOURCE_ALLOWLIST_UNCLASSIFIED_OVERRIDE = (
+    "model-source-allowlist.unclassified-override"
+)
+CHECK_SOURCE_ALLOWLIST_LITERAL_OVERRIDE = "model-source-allowlist.literal-override"
 CHECK_MODEL_RANGE_PRESET_GAP = "model-range.preset-gap"
 CHECK_MODEL_RANGE_INERT = "model-range.inert"
 CHECK_MODEL_RANGE_SUMMARY = "model-range.summary"
@@ -120,6 +133,8 @@ _ROUTING_PROJECT_KEYS = frozenset({
     "ignore-free",
     "ignore-preferred",
     "ignore-local",
+    "allowed-sources",
+    "apply-to-orchestrator",
     "allow-free-for-security",
     "allow-local-for-security",
     "free-models",
@@ -845,8 +860,17 @@ def _check_provider(
     entry = provider_config.get(provider)
     entry = entry if isinstance(entry, dict) else {}
     scope = resolve_routing_scope(config, provider)
+    explicit_ignore = {
+        "tiers": bool(scope.get("ignore-tiers")),
+        "free": bool(scope.get("ignore-free")),
+        "preferred": bool(scope.get("ignore-preferred")),
+        "local": bool(scope.get("ignore-local")),
+    }
     collectors = resolve_model_collectors(provider, provider_config, config)
     ignore = collectors.get("ignore") or {}
+    allowlist_meta = collectors.get("allowlist") or {}
+    allowed = allowlist_meta.get("allowed")
+    allowlist_excluded = set(allowlist_meta.get("excluded") or [])
     free_entries = [
         item for item in collectors.get("free") or [] if item.get("model")
     ]
@@ -896,9 +920,13 @@ def _check_provider(
             "'orchestrator-decides' override.",
         )
 
-    # 3. Ignore flags while the routing mode is static.
+    # 3. Ignore flags while the routing mode is static. Provenance: only the
+    # EXPLICIT scope flags count; allowlist-derived exclusion is reported via
+    # model-routing.summary instead of as an ignore flag.
     ignore_flags = [
-        flag for flag, source in _IGNORE_SOURCES.items() if ignore.get(source)
+        flag
+        for flag, source in _IGNORE_SOURCES.items()
+        if explicit_ignore.get(source)
     ]
     if mode != "orchestrator-decides" and ignore_flags:
         add(
@@ -910,17 +938,19 @@ def _check_provider(
             "'orchestrator-decides'.",
         )
 
-    # 4. Ignore flag hiding a non-empty source.
+    # 4. Ignore flag hiding a non-empty source (explicit flags only).
     dead: list[str] = []
-    if ignore.get("tiers") and _tiers_defined(provider, provider_config, config):
+    if explicit_ignore.get("tiers") and _tiers_defined(
+        provider, provider_config, config
+    ):
         dead.append("ignore-tiers (tier mappings exist)")
-    if ignore.get("free") and free_entries:
+    if explicit_ignore.get("free") and free_entries:
         dead.append(f"ignore-free (free-models: {len(free_entries)} entries)")
-    if ignore.get("preferred") and preferred_entries:
+    if explicit_ignore.get("preferred") and preferred_entries:
         dead.append(
             f"ignore-preferred (preferred-models: {len(preferred_entries)} entries)"
         )
-    if ignore.get("local") and local_entries:
+    if explicit_ignore.get("local") and local_entries:
         dead.append(f"ignore-local (local-models: {len(local_entries)} entries)")
     if dead:
         add(
@@ -1081,6 +1111,82 @@ def _check_provider(
             "Remove the inherit flag or the collector lists, whichever is intended.",
         )
 
+    # 6b. Model source allowlist checks (skip entirely when not configured).
+    if allowed is not None:
+        inherit_block = config.get("model-inherit-main-chat")
+        if isinstance(inherit_block, dict) and inherit_block.get(provider):
+            add(
+                CHECK_SOURCE_ALLOWLIST_INHERIT_SHADOW,
+                "model-inherit-main-chat is active while the source allowlist is "
+                "configured; the model is inherited at runtime and is not "
+                "governed by the allowlist.",
+                "Remove the inherit flag or accept that the runtime-inherited "
+                "model bypasses the allowlist.",
+            )
+
+        override_all = config.get("model-override-all")
+        override_token = (
+            override_all.get(provider) if isinstance(override_all, dict) else None
+        )
+        if override_token and (
+            _classify_model_source(
+                provider, provider_config, config, override_token
+            )
+            is None
+        ):
+            add(
+                CHECK_SOURCE_ALLOWLIST_UNCLASSIFIED_OVERRIDE,
+                f"model-override-all.{provider} literal {override_token!r} "
+                "cannot be classified into a routing source; the allowlist "
+                "cannot govern it.",
+                "Use a source token, tier alias or known pool model, or review "
+                "the literal against the allowlist manually.",
+            )
+
+        literal_roles: set[str] = set()
+
+        def _collect_literal(role: object, token: object) -> None:
+            if _classify_model_source(
+                provider, provider_config, config, token
+            ) in allowlist_excluded:
+                literal_roles.add(str(role))
+
+        model_overrides = config.get("model-overrides")
+        if isinstance(model_overrides, dict):
+            provider_model_overrides = model_overrides.get(provider)
+            if isinstance(provider_model_overrides, dict):
+                for role, token in provider_model_overrides.items():
+                    _collect_literal(role, token)
+            for role, token in model_overrides.items():
+                if isinstance(token, str):
+                    _collect_literal(role, token)
+        tier_overrides = config.get("tier-overrides")
+        if isinstance(tier_overrides, dict):
+            for role, token in tier_overrides.items():
+                _collect_literal(role, token)
+        loader = globals().get("load_roles_config")
+        if callable(loader):
+            try:
+                roles_cfg = loader(_FRAMEWORK_ROOT)
+            except Exception:  # noqa: BLE001 - consistency stays fail-soft
+                roles_cfg = {}
+            roles_map = (
+                roles_cfg.get("roles") if isinstance(roles_cfg, dict) else None
+            )
+            if isinstance(roles_map, dict):
+                for role, entry in roles_map.items():
+                    if isinstance(entry, dict):
+                        _collect_literal(role, entry.get("model"))
+        if literal_roles:
+            add(
+                CHECK_SOURCE_ALLOWLIST_LITERAL_OVERRIDE,
+                "explicit static per-role assignment(s) resolve into "
+                "allowlist-excluded source(s): "
+                f"roles: {', '.join(sorted(literal_roles))}",
+                "Review the per-role literals; the allowlist only compiles "
+                "source exclusions and does not block explicit role literals.",
+            )
+
     # 7. "free" is a user declaration, not a price proof.
     priced: list[str] = []
     for item in free_entries:
@@ -1136,10 +1242,15 @@ def _check_provider(
             runtime = "static"
         else:
             runtime = "effective" if effective else "degraded"
+        summary_message = (
+            f"routing={mode or 'static'}, sources={','.join(sources) or 'none'}, "
+            f"runtime={runtime}, pin={pin or 'none'}"
+        )
+        if allowed is not None:
+            summary_message += f" allowlist={','.join(allowed)}"
         add(
             CHECK_SUMMARY,
-            f"routing={mode or 'static'}, sources={','.join(sources) or 'none'}, "
-            f"runtime={runtime}, pin={pin or 'none'}",
+            summary_message,
             severity=Severity.INFO,
         )
 
