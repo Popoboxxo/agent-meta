@@ -138,6 +138,8 @@
     "model-source-preference",
     "orchestrator",
     "orchestrator.allow-local-for-security",
+    "orchestrator.allowed-sources",
+    "orchestrator.apply-to-orchestrator",
     "orchestrator.checkpointing",
     "orchestrator.delegation",
     "orchestrator.delegation.local-max-files",

@@ -1,8 +1,8 @@
 ---
 name: sharkord-release
-version: "1.4.1"
+version: "1.4.2"
 based-on: "1-generic/release.md@1.16.0"
-description: "Sharkord-Plattform Release-Agent. Baut auf template-release auf. Konsolidiert alle Erfahrungen aus sharkord-vid-with-friends und sharkord-hero-introducer: Versionierung, Bun-Build, Artifact-Packaging, GitHub Release via gh CLI, Required Binaries, Windows PATH-Fix."
+description: "Sharkord-Plattform Release-Agent: Versionierung, Bun-Build, Artifact-Packaging, GitHub Release via gh CLI, Required Binaries, Windows PATH-Fix."
 hint: "Sharkord Plugin Release: Bun-Build, ZIP/TAR, GitHub Release via gh CLI"
 tools:
   - Bash
@@ -264,6 +264,14 @@ REQ-Referenz (`REQ-<AREA>-<NN>`) im Release-Commit setzen.
 - KEIN Release-Tag ohne vorherigen Push des Commits
 - KEIN falscher Asset-Name — Sharkord erkennt Plugin am Dateinamen!
 - KEINE Version bauen bevor `package.json` aktualisiert wurde
+
+## Output contract
+
+```
+STATUS: done|partial|failed
+RESULT: <1-2 Sätze: Ergebnis>
+ARTIFACTS: <erzeugte Dateien/Report-Pfade, sonst leer>
+```
 
 ## Sprache
 

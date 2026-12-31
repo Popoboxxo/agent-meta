@@ -44,6 +44,10 @@ _LOCAL_KEYS = (
     "local-workers",
     "local-delegation",
 )
+_ALLOWLIST_KEYS = (
+    "allowed-sources",
+    "apply-to-orchestrator",
+)
 _LEGACY_KEYS = (
     "model-routing",
     "model",
@@ -171,7 +175,9 @@ def _seam_vars(
 def test_task_7_driver_seam(tmp_path):
     """Driver seam: additive keys, driven predicate, provider merge, BC, D10/D11."""
     # Additive driver key extension; D10/D11 contribute no new driver key.
-    assert set(_MODEL_ROUTING_DRIVER_KEYS) == set(_LEGACY_KEYS) | set(_LOCAL_KEYS)
+    assert set(_MODEL_ROUTING_DRIVER_KEYS) == (
+        set(_LEGACY_KEYS) | set(_LOCAL_KEYS) | set(_ALLOWLIST_KEYS)
+    )
     assert "runtime-instructions" not in _MODEL_ROUTING_DRIVER_KEYS
     assert "spawn-limits" not in _MODEL_ROUTING_DRIVER_KEYS
     assert "delegation" not in _MODEL_ROUTING_DRIVER_KEYS

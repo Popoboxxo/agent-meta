@@ -1,6 +1,7 @@
 # Model Source Allowlist — Spec
 
-> Status: Entwurf (2026-12-31)
+> Status: APPROVED (2026-12-31)
+> Freigabe: 2026-12-31 (User) — Q1–Q8 wie empfohlen entschieden (alle A), bindend.
 > Datum: 2026-12-31
 > Issue: #1776
 > Design: `docs/specs/2026-12-31-model-source-allowlist-design.md` (D1–D8, bindende Entscheidungen)
@@ -99,7 +100,7 @@ def resolve_model_collectors(provider: str, provider_config: dict,
 def _resolve_tier_to_model(tier_or_alias, provider, provider_config,
                            project_config=None, *, apply_allowlist: bool = True) -> str
 def _collector_fallback(provider, provider_config, project_config, role,
-                        log=None, *, apply_allowlist: bool = True) -> str
+                        log=None, *, apply_allowlist: bool | None = None) -> str
 def has_routing_effective_tiers(provider, provider_config, project_config,
                                 *, apply_allowlist: bool = True) -> bool
 ```
@@ -202,14 +203,16 @@ Erweiterung von `_validate_model_routing(config, config_path, provider_config, a
 18. Consistency: allowlist-abgeleitete Ignore erzeugen kein `model-routing.ignore-static`/`model-routing.ignore-dead` als explizite Flags; `model-routing.summary` nennt die Allowlist; `model-source-allowlist.literal-override` warnt bei Per-Rolle-Literalen aus exkludierten Pools.
 19. Admin-UI: General- und Provider-Panel editieren beide Keys mit der dokumentierten Unset-/Inherit-Semantik; kein Haken ⇒ Key entfernt; nie leeres Array; unbekannte Keys überleben Round-Trip.
 20. Admin-Server-Guard: ungültige `allowed-sources` (`[]`, unbekanntes Token, falscher Flag-Typ) → HTTP 400 mit passendem Code-Text, `project.yaml` byte-unverändert; gültiger Write persistiert.
-21. Schema: `orchestrator.allowed-sources` und `provider-overrides.<P>.allowed-sources` sind array/null mit enum `tiers|free|preferred|local`, `uniqueItems`, `minItems: 1`, Default `null`; `apply-to-orchestrator` boolean Default `false` in beiden Scopes.
+21. Schema: `orchestrator.allowed-sources` und `provider-overrides.<P>.allowed-sources` sind array/null mit enum `tiers|free|preferred|local`, `uniqueItems`, `minItems: 1`; `apply-to-orchestrator` ist boolean. Die Defaults (`allowed-sources: null`, `apply-to-orchestrator: false`) gelten nur für den GLOBALEN Scope; der Provider-Override-Scope trägt keinen Schema-Default und erbt pro Key (explizites Provider-`allowed-sources: null` setzt die globale Liste auf unbeschränkt zurück; explizites `false` überschreibt ein globales `true`).
 22. D10: bei exkludiertem `local` bleibt eine Runtime-Lokaldelegations-Instruktion mit bestehendem `ignored-local` abgelehnt; keine §4b-Textänderung, keine neue BC-Ausnahme.
 23. Doku: `docs/api/admin-ui-reference.md`, `templates/configs/agent-meta.config.example.yaml`, `CHANGELOG.md` beschreiben Keys, Semantik und Modi (local-only/free-only/local+free); `docs/INDEX.md` listet Design, Spec und Plan.
 24. Provider-agnostisch (kein `if provider == …`), stdlib + PyYAML, OMR-Freeze unberührt (`_TIER_SEQUENCE`, `_KNOWN_TIERS`, `tier-presets.yaml`, `model_range`, `tier_override`, `model-tiers`, `model-aliases`).
 
 ## Offene Fragen (Q-Liste mit Empfehlung)
 
-| ID | Frage | Empfehlung (Default im Spec-Entwurf) |
+**Q1–Q8 sind mit der Freigabe 2026-12-31 wie empfohlen entschieden (bindend).**
+
+| ID | Frage | Entscheidung (2026-12-31, User: wie empfohlen) |
 |---|---|---|
 | Q1 | Quellklassen und Token-Raum: nur `tiers\|free\|preferred\|local`? Kein `paid`/`cloud`, kein `all`? | Ja, genau vier Tokens; abwesend/`null` = unbeschränkt; `paid`/`cloud`/`all` → `allowed-sources.unknown-source`. Preis-/Katalogklassifikation ist nicht Routing-Schicht (#1609/#1720). |
 | Q2 | `allowed-sources` ↔ `ignore-*`: harter Konflikt oder Schnittmenge? | Im selben Scope harter Fehler `allowed-sources.ignore-conflict` (jedes gesetzte `ignore-*` neben `allowed-sources`); über Scopes Schnittmenge. |

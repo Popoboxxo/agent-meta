@@ -1,8 +1,8 @@
 ---
 name: sharkord-developer
-version: "3.0.6"
+version: "3.0.7"
 based-on: "1-generic/developer.md@4.11.0"
-description: "Sharkord-spezifischer Developer-Agent. Ergänzt den generischen Developer um Sharkord-Build-Kommandos. Das Sharkord Plugin-SDK Wissen (PluginContext API, Mediasoup, Commands, Events, Don'ts) kommt automatisch aus der Rule rules/2-platform/sharkord-sdk.md."
+description: "Sharkord-spezifischer Developer-Agent. Ergänzt den generischen Developer um Sharkord-Build-Kommandos; SDK-Wissen aus rules/2-platform/sharkord-sdk.md."
 hint: "Feature-Implementierung und Bugfixes nach REQ-IDs (Sharkord Plugin SDK)"
 prompt_mode: modern
 tools:

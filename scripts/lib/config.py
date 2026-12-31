@@ -2940,6 +2940,16 @@ _ROUTING_IGNORE_FLAGS = (
     "ignore-local",
 )
 
+#: Model source allowlist vocabulary and the ignore keys a same-scope conflict
+#: is checked against (SPEC-model-source-allowlist, IC-3).
+_ALLOWLIST_SOURCES = ("tiers", "free", "preferred", "local")
+_ALLOWLIST_IGNORE_KEYS = (
+    "ignore-tiers",
+    "ignore-free",
+    "ignore-preferred",
+    "ignore-local",
+)
+
 #: Keys whose presence in the *project* turns on the empty-pool check; registry
 #: defaults alone never trigger it (IC-5).
 _ROUTING_PROJECT_KEYS = frozenset(
@@ -2950,6 +2960,8 @@ _ROUTING_PROJECT_KEYS = frozenset(
         "ignore-free",
         "ignore-preferred",
         "ignore-local",
+        "allowed-sources",
+        "apply-to-orchestrator",
         "allow-free-for-security",
         "allow-local-for-security",
         "free-models",
@@ -3714,6 +3726,7 @@ def _validate_model_routing(
     only to know whether a security-critical role is active). Data-driven: no
     provider name is branched on.
     """
+    from .model_resolution import _classify_model_source, resolve_source_allowlist
     from .roles import (
         _CLAUDE_ALIASES,
         _KNOWN_TIERS,
@@ -3765,6 +3778,75 @@ def _validate_model_routing(
                 "model-routing.flag-type",
                 f"{label}.allow-local-for-security: expected a boolean, got "
                 f"{scope['allow-local-for-security']!r}",
+            )
+        if "allowed-sources" in scope:
+            raw_allowed = scope.get("allowed-sources")
+            if raw_allowed is not None:
+                if not isinstance(raw_allowed, list):
+                    error(
+                        "allowed-sources.invalid",
+                        f"{label}.allowed-sources: expected a list or null, got "
+                        f"{raw_allowed!r}",
+                    )
+                else:
+                    if not raw_allowed:
+                        error(
+                            "allowed-sources.empty",
+                            f"{label}.allowed-sources: must not be empty; omit "
+                            "the key or use null for unrestricted",
+                        )
+                    invalid_reasons: list[str] = []
+                    unknown_tokens: list[str] = []
+                    seen_entries: list[object] = []
+                    has_non_string = False
+                    has_duplicate = False
+                    for entry in raw_allowed:
+                        if entry in seen_entries:
+                            has_duplicate = True
+                        else:
+                            seen_entries.append(entry)
+                        if not isinstance(entry, str):
+                            has_non_string = True
+                            continue
+                        if (
+                            entry not in _ALLOWLIST_SOURCES
+                            and entry not in unknown_tokens
+                        ):
+                            unknown_tokens.append(entry)
+                    if has_non_string:
+                        invalid_reasons.append("all entries must be strings")
+                    if has_duplicate:
+                        invalid_reasons.append("duplicate entries are not allowed")
+                    if invalid_reasons:
+                        error(
+                            "allowed-sources.invalid",
+                            f"{label}.allowed-sources: "
+                            + "; ".join(invalid_reasons),
+                        )
+                    if unknown_tokens:
+                        error(
+                            "allowed-sources.unknown-source",
+                            f"{label}.allowed-sources: unknown source token(s) "
+                            f"{', '.join(repr(t) for t in unknown_tokens)}; "
+                            "allowed tokens are "
+                            + ", ".join(_ALLOWLIST_SOURCES),
+                        )
+            colliding = [
+                key for key in _ALLOWLIST_IGNORE_KEYS if key in scope
+            ]
+            if colliding:
+                error(
+                    "allowed-sources.ignore-conflict",
+                    f"{label}: 'allowed-sources' conflicts with same-scope "
+                    "ignore key(s): " + ", ".join(colliding),
+                )
+        if "apply-to-orchestrator" in scope and not isinstance(
+            scope.get("apply-to-orchestrator"), bool
+        ):
+            error(
+                "allowed-sources.flag-type",
+                f"{label}.apply-to-orchestrator: expected a boolean, got "
+                f"{scope.get('apply-to-orchestrator')!r}",
             )
         if "local-workers" in scope:
             if label == "orchestrator":
@@ -3850,6 +3932,12 @@ def _validate_model_routing(
         collectors = resolve_model_collectors(provider, provider_config, config)
         ignore = collectors.get("ignore") or {}
         local_active = not ignore.get("local") and bool(collectors.get("local"))
+        allow = resolve_source_allowlist(config, provider)
+        allowed = allow.get("allowed-sources")
+        apply_orch = bool(allow.get("apply-to-orchestrator"))
+
+        def _excluded_by_allowlist(src: str) -> bool:
+            return allowed is not None and src not in allowed
 
         if decides and override_all_active:
             error(
@@ -3864,7 +3952,25 @@ def _validate_model_routing(
                 f"with 'model-inherit-main-chat.{provider}: true'",
             )
 
+        if override_all_active:
+            token = str(override_all.get(provider))
+            src = _classify_model_source(
+                provider, provider_config, config, token
+            )
+            if src is not None and _excluded_by_allowlist(src):
+                error(
+                    "allowed-sources.override-all-conflict",
+                    f"{provider}: 'model-override-all.{provider}' = {token!r} "
+                    f"selects source {src!r}, which the allowlist excludes",
+                )
+
         # --- Orchestrator pin: conflicts, resolution, ignored source, double pin.
+        # The pin is governed by the orchestrator-scope ignore view (explicit
+        # flags plus the allowlist only when apply-to-orchestrator is true).
+        orch_collectors = resolve_model_collectors(
+            provider, provider_config, config, apply_allowlist=apply_orch
+        )
+        orch_ignore = orch_collectors.get("ignore") or {}
         pin = str(scope.get("model") or "")
         if pin:
             if override_all_active or inherit_active:
@@ -3876,13 +3982,27 @@ def _validate_model_routing(
                     f"{provider}: the orchestrator pin {pin!r} conflicts with "
                     f"'{conflicting}'",
                 )
-            if pin in _SOURCE_TOKENS and ignore.get(pin):
+            if pin in _SOURCE_TOKENS and orch_ignore.get(pin):
                 error(
                     "orchestrator-model.ignored-source",
                     f"{provider}: the orchestrator pin {pin!r} selects an "
                     "ignored collector",
                 )
-            elif not _resolve_tier_to_model(pin, provider, provider_config, config):
+            elif (
+                pin in _KNOWN_TIERS or pin in _CLAUDE_ALIASES
+            ) and apply_orch and allowed is not None and "tiers" not in allowed:
+                error(
+                    "orchestrator-model.ignored-source",
+                    f"{provider}: the orchestrator pin {pin!r} selects an "
+                    "ignored tier path",
+                )
+            elif not _resolve_tier_to_model(
+                pin,
+                provider,
+                provider_config,
+                config,
+                apply_allowlist=apply_orch,
+            ):
                 error(
                     "orchestrator-model.unresolved",
                     f"{provider}: the orchestrator pin {pin!r} resolves to no "
@@ -3954,6 +4074,9 @@ def _validate_model_routing(
 
         # --- local-workers validation (per targeted provider).
         if resolve_local_workers(config, provider):
+            explicit_ignore_local = bool(
+                resolve_routing_scope(config, provider).get("ignore-local")
+            )
             if override_all_active:
                 error(
                     "local-workers.override-all-conflict",
@@ -3966,13 +4089,19 @@ def _validate_model_routing(
                     f"{provider}: local-workers conflicts with "
                     f"'model-inherit-main-chat.{provider}: true'",
                 )
-            if ignore.get("local"):
+            if _excluded_by_allowlist("local") and not explicit_ignore_local:
+                error(
+                    "allowed-sources.local-workers-conflict",
+                    f"{provider}: local-workers is enabled while the allowlist "
+                    "excludes the local source",
+                )
+            if explicit_ignore_local:
                 error(
                     "local-workers.ignored-local",
                     f"{provider}: local-workers is enabled while the local "
                     "collector is ignored",
                 )
-            elif not local_active:
+            elif not local_active and not _excluded_by_allowlist("local"):
                 error(
                     "local-workers.unresolved",
                     f"{provider}: local-workers is enabled but no active local "

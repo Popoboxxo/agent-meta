@@ -6,7 +6,7 @@ pipeline_stages:
 ---
 # Model Source Allowlist Implementation Plan
 
-> Status: geplant (Entwurf; Umsetzung erst nach `Status: APPROVED` der Spec)
+> Status: IN PROGRESS (2026-12-31)
 > Datum: 2026-12-31
 > Issue: #1776
 > Klasse: L (Bounded, 9–20 Dateien; Review-Loop)
@@ -110,11 +110,12 @@ Maximale Batch-Größe 3 ≤ `max-parallel-agents: 4` (Projekt-Config). Disjunkt
 **PR:** PR-1
 **Review-Findings:** —
 **Verification:** `pytest tests/test_model_source_allowlist_schema.py → rot vor Implementierung, danach grün (Schema-Properties vorhanden, Enum/Defaults geprüft)`; `python3 scripts/sync.py --validate → rc 0`
-- [ ] Step 1: Roten Test schreiben (Properties fehlen / Enum-Weite / Defaults)
-- [ ] Step 2: Schema-Properties ergänzen
-- [ ] Step 3: Tests grün
-- [ ] Step 4: `python3 scripts/sync.py --validate` rc 0
-- [ ] Step 5: Commit `feat: add model source allowlist schema keys`
+- verified: `pytest tests/test_model_source_allowlist_schema.py` → 4 passed; `python3 scripts/sync.py --validate` → rc 0
+- [x] Step 1: Roten Test schreiben (Properties fehlen / Enum-Weite / Defaults)
+- [x] Step 2: Schema-Properties ergänzen
+- [x] Step 3: Tests grün
+- [x] Step 4: `python3 scripts/sync.py --validate` rc 0
+- [x] Step 5: Commit `feat: add model source allowlist schema keys`
 
 ### Task task-2: Resolver-Kern
 
@@ -128,11 +129,12 @@ Maximale Batch-Größe 3 ≤ `max-parallel-agents: 4` (Projekt-Config). Disjunkt
 **PR:** PR-1
 **Review-Findings:** —
 **Verification:** `pytest tests/test_model_source_allowlist_resolver.py → rot vor Implementierung, danach grün`; `pytest tests/test_orchestrator_model_routing.py tests/test_local_model_routing_resolver.py → pass (keine Regression)`; `python3 scripts/sync.py --validate → rc 0`
-- [ ] Step 1: Roten Test schreiben (Allowlist → ignore-Map, Provider-Ersetzung, Per-Key-Inherit, BC `None`, defensive Normalisierung)
-- [ ] Step 2: Konstanten + `resolve_source_allowlist` + `resolve_effective_routing_scope` + Collector-Metadaten implementieren
-- [ ] Step 3: Tests grün; bestehende Resolver-Tests grün
-- [ ] Step 4: `python3 scripts/sync.py --validate` rc 0
-- [ ] Step 5: Commit `feat: add model source allowlist resolver`
+- verified: `pytest tests/test_model_source_allowlist_resolver.py` → 35 passed; `pytest tests/test_orchestrator_model_routing.py tests/test_orchestrator_model_routing_config.py tests/test_local_model_routing_resolver.py tests/test_local_model_routing_validation.py tests/test_local_model_routing_scenarios.py tests/test_local_model_routing_local_policy.py` → 106 passed; `python3 scripts/sync.py --validate` → rc 0
+- [x] Step 1: Roten Test schreiben (Allowlist → ignore-Map, Provider-Ersetzung, Per-Key-Inherit, BC `None`, defensive Normalisierung)
+- [x] Step 2: Konstanten + `resolve_source_allowlist` + `resolve_effective_routing_scope` + Collector-Metadaten implementieren
+- [x] Step 3: Tests grün; bestehende Resolver-Tests grün
+- [x] Step 4: `python3 scripts/sync.py --validate` rc 0
+- [x] Step 5: Commit `feat: add model source allowlist resolver`
 
 ### Task task-3: Rollenabhängige Anwendung
 
@@ -146,11 +148,12 @@ Maximale Batch-Größe 3 ≤ `max-parallel-agents: 4` (Projekt-Config). Disjunkt
 **PR:** PR-1
 **Review-Findings:** —
 **Verification:** `pytest tests/test_model_source_allowlist_orchestrator_scope.py → rot vor Implementierung, danach grün`; `pytest tests/test_local_model_routing_scenarios.py tests/test_orchestrator_model_routing.py → pass`; `python3 scripts/sync.py --validate → rc 0`
-- [ ] Step 1: Roten Test schreiben (Pin mit `apply-to-orchestrator` false/true, Tier-Pin bei exkludiertem `tiers`, Worker-Fallback ohne exkludierte Quelle, A2A-`resolve_model_override`-Ablehnung, Klassifikationshelfer)
-- [ ] Step 2: Rollen-Plumbing + `_classify_model_source` implementieren
-- [ ] Step 3: Tests grün; bestehende Szenario-/Routing-Tests grün
-- [ ] Step 4: `python3 scripts/sync.py --validate` rc 0
-- [ ] Step 5: Commit `feat: apply allowlist to orchestrator and worker resolution`
+- verified: `pytest tests/test_model_source_allowlist_orchestrator_scope.py` → 35 passed; `pytest` P1 + Regression (9 Dateien) → 180 passed; `python3 scripts/sync.py --validate` → rc 0; `python3 scripts/consistency-check.py` → rc 0
+- [x] Step 1: Roten Test schreiben (Pin mit `apply-to-orchestrator` false/true, Tier-Pin bei exkludiertem `tiers`, Worker-Fallback ohne exkludierte Quelle, A2A-`resolve_model_override`-Ablehnung, Klassifikationshelfer)
+- [x] Step 2: Rollen-Plumbing + `_classify_model_source` implementieren
+- [x] Step 3: Tests grün; bestehende Szenario-/Routing-Tests grün
+- [x] Step 4: `python3 scripts/sync.py --validate` rc 0
+- [x] Step 5: Commit `feat: apply allowlist to orchestrator and worker resolution`
 
 ### Task task-4: Last-Validierung
 
@@ -164,11 +167,12 @@ Maximale Batch-Größe 3 ≤ `max-parallel-agents: 4` (Projekt-Config). Disjunkt
 **PR:** PR-2
 **Review-Findings:** —
 **Verification:** `pytest tests/test_model_source_allowlist_validation.py → rot vor Implementierung, danach grün`; `pytest tests/test_local_model_routing_validation.py tests/test_local_model_routing_admin_guard.py → pass`; `python3 scripts/sync.py --validate → rc 0`
-- [ ] Step 1: Roten Test je Fehlercode + Same-Scope-Konflikt + Cross-Scope-Schnittmenge + `model-override-all`-Konflikt + Pin-Fälle schreiben
-- [ ] Step 2: Konstanten und Prüfungen implementieren (Findings sammeln, `exit 1`)
-- [ ] Step 3: Tests grün; bestehende Validierungs-/Guard-Tests grün
-- [ ] Step 4: `python3 scripts/sync.py --validate` rc 0
-- [ ] Step 5: Commit `feat: validate model source allowlist config`
+- verified: `pytest tests/test_model_source_allowlist_validation.py` → 14 passed; `pytest` P1 + Validierung (5 dateien) → 97 passed; Regression (6 dateien) → 74 passed; `python3 scripts/sync.py --validate` → rc 0
+- [x] Step 1: Roten Test je Fehlercode + Same-Scope-Konflikt + Cross-Scope-Schnittmenge + `model-override-all`-Konflikt + Pin-Fälle schreiben
+- [x] Step 2: Konstanten und Prüfungen implementieren (Findings sammeln, `exit 1`)
+- [x] Step 3: Tests grün; bestehende Validierungs-/Guard-Tests grün
+- [x] Step 4: `python3 scripts/sync.py --validate` rc 0
+- [x] Step 5: Commit `feat: validate model source allowlist config`
 
 ### Task task-5: Consistency
 
@@ -182,11 +186,12 @@ Maximale Batch-Größe 3 ≤ `max-parallel-agents: 4` (Projekt-Config). Disjunkt
 **PR:** PR-2
 **Review-Findings:** —
 **Verification:** `pytest tests/test_model_source_allowlist_consistency.py → rot vor Implementierung, danach grün`; `pytest tests/test_local_model_routing_consistency.py tests/test_orchestrator_model_routing_consistency.py → pass`; `python3 scripts/consistency-check.py → rc 0 (keine neuen Findings im Repo)`
-- [ ] Step 1: Roten Test schreiben (kein Flag-Finding für Allowlist-Ignore, Summary-Erweiterung, drei WARN-Checks, kein Finding ohne neue Keys)
-- [ ] Step 2: Implementieren
-- [ ] Step 3: Tests grün; bestehende Consistency-Tests grün
-- [ ] Step 4: `python3 scripts/consistency-check.py` rc 0
-- [ ] Step 5: Commit `feat: add model source allowlist consistency checks`
+- verified: `pytest tests/test_model_source_allowlist_consistency.py` → 6 passed; `pytest tests/test_local_model_routing_consistency.py tests/test_orchestrator_model_routing_consistency.py` → 20 passed; `python3 scripts/consistency-check.py` → rc 0
+- [x] Step 1: Roten Test schreiben (kein Flag-Finding für Allowlist-Ignore, Summary-Erweiterung, drei WARN-Checks, kein Finding ohne neue Keys)
+- [x] Step 2: Implementieren
+- [x] Step 3: Tests grün; bestehende Consistency-Tests grün
+- [x] Step 4: `python3 scripts/consistency-check.py` rc 0
+- [x] Step 5: Commit `feat: add model source allowlist consistency checks`
 
 ### Task task-6: Driver-Seam
 
@@ -200,11 +205,12 @@ Maximale Batch-Größe 3 ≤ `max-parallel-agents: 4` (Projekt-Config). Disjunkt
 **PR:** PR-2
 **Review-Findings:** —
 **Verification:** `pytest tests/test_model_source_allowlist_driver.py → rot vor Implementierung, danach grün`; `pytest tests/test_local_model_routing_driver.py tests/test_local_model_routing_render.py → pass`; `python3 scripts/sync.py --validate → rc 0`
-- [ ] Step 1: Roten Test schreiben (Driver-Key gesetzt → Pool-Block listet nur erlaubte Quellen; ohne Key byte-identischer Pool-Block)
-- [ ] Step 2: `_MODEL_ROUTING_DRIVER_KEYS` erweitern
-- [ ] Step 3: Tests grün; bestehende Driver-/Render-Tests grün
-- [ ] Step 4: `python3 scripts/sync.py --validate` rc 0
-- [ ] Step 5: Commit `feat: drive pool flags for source allowlist`
+- verified: `pytest tests/test_model_source_allowlist_driver.py` → 8 passed; `pytest tests/test_local_model_routing_driver.py tests/test_local_model_routing_render.py` → 33 passed; P2 gesamt (3 dateien) → 28 passed; Regression (6 dateien) → 74 passed; `python3 scripts/sync.py --validate` → rc 0
+- [x] Step 1: Roten Test schreiben (Driver-Key gesetzt → Pool-Block listet nur erlaubte Quellen; ohne Key byte-identischer Pool-Block)
+- [x] Step 2: `_MODEL_ROUTING_DRIVER_KEYS` erweitern
+- [x] Step 3: Tests grün; bestehende Driver-/Render-Tests grün
+- [x] Step 4: `python3 scripts/sync.py --validate` rc 0
+- [x] Step 5: Commit `feat: drive pool flags for source allowlist`
 
 ### Task task-7: Admin-UI-Panels + Guard-Tests
 

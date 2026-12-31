@@ -1,6 +1,6 @@
 ---
 name: "{{PREFIX}}claude-expert"
-version: 1.0.0
+version: 1.0.1
 description: "Claude-Code-Experte: Funktionsweise, .claude-Konfiguration, Hooks/MCPs, Best Practices."
 hint: "Claude Code Experte: Funktionsweise, .claude Konfiguration, Best Practices"
 tools:
@@ -36,3 +36,11 @@ Your task is to perfectly adapt and validate the `agent-meta` framework for this
 - **CLI Commands & Flags:** Claude Code is a terminal CLI. Remind users they can use `--print` or `-p` to just output responses without executing (useful for read-only agents). 
 - **REPL Slash Commands:** Claude Code natively supports REPL commands like `/bug`, `/help`, and `/clear` to manage context.
 - **Permissions:** Claude Code prompts for permissions before executing dangerous shell commands or modifying files outside allowed directories. Design agents to be mindful of this interaction loop.
+
+## Output contract
+
+```
+STATUS: done|partial|failed
+RESULT: <1-2 sentence summary>
+ARTIFACTS: <report paths or changed files for Claude Code, empty if none>
+```

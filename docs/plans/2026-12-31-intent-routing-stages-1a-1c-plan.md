@@ -383,7 +383,7 @@ def test_size_class_only_change_fails_check(tmp_path): ...   # no model_range ->
 - [x] **Step 3:** AC-30: je bearbeitbarem Feld `in_sync` vor der Änderung, nach dem Speichern und nach dem Sync. Eigene Fälle für Werte ohne Wirkung: `format: auto` → `compact` und `direct_dispatch` bei `direct-dispatch-enabled: false`.
 - [x] **Step 4:** AC 1–10, 12 (`format`), 15 (Zeilen 1a), 28 (Zuwachs 0), 29–33 je einem Testnamen zuordnen; Lücken melden, nicht verschweigen.
 - [x] **Step 5:** `python3 -m pytest tests/test_routing_manifest.py tests/test_admin_routing_api.py tests/test_routing_detail_file.py tests/test_context_budgets.py tests/test_import_acyclicity.py` → PASS.
-- [ ] **Step 6:** Commit-Vorschlag: `test(routing): cover override acceptance criteria`
+- [x] **Step 6:** Commit-Vorschlag: `test(routing): cover override acceptance criteria`
 
 ### Task 9: Doku und CHANGELOG für 1a
 
@@ -391,8 +391,8 @@ def test_size_class_only_change_fails_check(tmp_path): ...   # no model_range ->
 
 - [x] **Step 1:** Referenz: Felder mit Grenzen, neue Routen, „Sync nötig“, geänderte Vorschau. Sprache der Datei beibehalten.
 - [x] **Step 2:** CHANGELOG: Migration mit Übergangsfrist (Altschlüssel, ungültige Werte), sofortige Fehler, entfernte Schalter.
-- [ ] **Step 3:** `python3 scripts/sync.py --validate` → keine neuen Befunde gegenüber `main`.
-- [ ] **Step 4:** Commit-Vorschlag: `docs(routing): document override validation and preview`
+- [x] **Step 3:** `python3 scripts/sync.py --validate` → keine neuen Befunde gegenüber `main`.
+- [x] **Step 4:** Commit-Vorschlag: `docs(routing): document override validation and preview`
 
 ### Task 10: Commits, Push und PR für 1a
 
