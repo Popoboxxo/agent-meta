@@ -126,10 +126,10 @@ Tier = `model` aus `config/role-defaults.yaml`. Die Provider-Experten `claude-`,
 | Agent | Tier | Version | Beschreibung |
 |-------|------|---------|--------------|
 | **se-architect** | powerful | 2.2.4 | Zerlegt Blackboxes in Whiteboxes nach strengen Architekturgesetzen (CQRS, Ort... |
-| **se-component-requirements** | balanced | 1.2.4 | L3-Component-Requirements pro Leaf-Component (Issue |
+| **se-component-requirements** | balanced | 1.2.5 | L3-Component-Requirements pro Leaf-Component (Issue |
 | **se-critic** | powerful | 2.2.4 | Prüft Architekturentscheidungen iterativ auf Vollständigkeit, Konsistenz und ... |
 | **se-developer** | balanced | 1.9.1 | Standard SE-Leaf-Implementierung (2-4 Interfaces) mit strikter Interface-Disz... |
-| **se-integration-and-test-manager** | balanced | 2.2.7 | V&V-Orchestrator: Bestimmt Integrationsstrategie und koordiniert Test-Ebenen. |
+| **se-integration-and-test-manager** | balanced | 2.2.8 | V&V-Orchestrator: Bestimmt Integrationsstrategie und koordiniert Test-Ebenen. |
 | **se-interface-mgr** | fast | 1.11.5 | Verwaltet und validiert alle Schnittstellenverträge domänenübergreifend. |
 | **se-junior-developer** | fast | 1.8.6 | Triviale SE-Leaf-Implementierung (0-1 Interfaces, kein cross-cutting) |
 | **se-requirements** | balanced | 2.3.2 | Nimmt Stakeholder-Bedürfnisse auf und erstellt das formale L1-Blackbox-Requir... |
