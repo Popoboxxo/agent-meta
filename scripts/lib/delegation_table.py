@@ -7,6 +7,14 @@ from typing import TYPE_CHECKING, Any
 
 from .roles import load_roles_config, resolve_active_roles
 
+
+def _table_cell(value: object) -> str:
+    """Render a value as a single Markdown table cell (no pipes/newlines)."""
+    text = str(value)
+    for newline in ("\r\n", "\r", "\n"):
+        text = text.replace(newline, " ")
+    return text.replace("|", "\\|")
+
 if TYPE_CHECKING:
     from .active_set import ActiveSet
 
@@ -508,13 +516,24 @@ def get_intent_routing_table(
     ]
 
     has_entries = False
-    for pipeline_name in sorted((pipelines or {}).keys()):
-        pipeline_info = pipelines[pipeline_name]
-        signal_keywords = pipeline_info.get("signal_keywords", [])
-        if not signal_keywords:
+    pipeline_map = pipelines if isinstance(pipelines, Mapping) else {}
+    for pipeline_name in sorted(pipeline_map.keys()):
+        pipeline_info = pipeline_map[pipeline_name]
+        if not isinstance(pipeline_info, Mapping):
             continue
-        keywords_str = ", ".join(signal_keywords)
-        table_lines.append(f"| {keywords_str} | → Pipeline: `{pipeline_name}` | pipeline | no |")
+        signal_keywords = pipeline_info.get("signal_keywords", [])
+        if not isinstance(signal_keywords, list):
+            continue
+        keywords = [
+            keyword.strip() for keyword in signal_keywords
+            if isinstance(keyword, str) and keyword.strip()
+        ]
+        if not keywords:
+            continue
+        keywords_str = ", ".join(keywords)
+        table_lines.append(
+            f"| {_table_cell(keywords_str)} | → Pipeline: "
+            f"`{_table_cell(pipeline_name)}` | pipeline | no |")
         has_entries = True
 
     if not has_entries and not (required or recommended):

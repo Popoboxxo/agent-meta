@@ -15,7 +15,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
 from lib.commands import _add_frontmatter_field
-from lib.frontmatter import parse_frontmatter_file
+from lib.frontmatter import extract_frontmatter_field, parse_frontmatter_file
 from lib.rules import _build_always_apply_frontmatter
 
 
@@ -43,6 +43,16 @@ def test_parse_frontmatter_file_malformed_yaml_returns_empty_dict(tmp_path):
 
 def test_parse_frontmatter_file_missing_file_returns_empty_dict(tmp_path):
     assert parse_frontmatter_file(tmp_path / "does-not-exist.md") == {}
+
+
+def test_extract_frontmatter_field_ignores_body_only_field():
+    content = "No frontmatter here.\n\ndescription: body example\n"
+    assert extract_frontmatter_field(content, "description") is None
+
+
+def test_extract_frontmatter_field_reads_only_frontmatter_block():
+    content = "---\ndescription: real\n---\ndescription: body example\n"
+    assert extract_frontmatter_field(content, "description") == "real"
 
 
 # --- commands._add_frontmatter_field ----------------------------------------

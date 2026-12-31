@@ -191,9 +191,11 @@ def extract_frontmatter_field(content: str, field: str) -> str | None:
 
     # Scan only the frontmatter block: a body line that merely looks like the
     # field (e.g. a fenced example) must never be read as metadata. Content
-    # without any frontmatter keeps the historic whole-text fallback.
+    # without any frontmatter has no fields to return.
     fm_block, _body = _split_frontmatter(content)
-    search_text = fm_block or content
+    if not fm_block:
+        return None
+    search_text = fm_block
 
     # First try: quoted value that may span multiple lines (YAML block scalar after yaml.dump)
     # Matches: field: "...\n  ..." collecting continuation lines indented with 2+ spaces
