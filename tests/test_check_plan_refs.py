@@ -70,6 +70,14 @@ def test_line_out_of_range(tmp_path, repo, capsys):
     assert rc == 0 and _classes(data) == ["LINE_OUT_OF_RANGE"]
 
 
+def test_range_end_line_out_of_range(tmp_path, repo, capsys):
+    rc, data = _run(
+        tmp_path, repo, "see `docs/a.md:1-99`\n", ["--no-issues"], capsys=capsys
+    )
+    assert rc == 0 and _classes(data) == ["LINE_OUT_OF_RANGE"]
+    assert data["plans"][0]["findings"][0]["ref"] == "docs/a.md:99"
+
+
 def test_symbol_missing_in_named_file(tmp_path, repo, capsys):
     plan = "## Frische-Check-Referenzen\n\n- `scripts/lib/mod.py` (`real_func`, `ghost_func`)\n"
     rc, data = _run(tmp_path, repo, plan, ["--no-issues"], capsys=capsys)

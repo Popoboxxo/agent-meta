@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from scripts.lib import skill_admin
 from scripts.lib.io import SyncError
 from scripts.lib.log import SyncLog
 from scripts.lib.skill_admin import add_skill
@@ -105,4 +106,20 @@ def test_add_skill_raises_sync_error_when_clone_fails(tmp_path, monkeypatch):
     assert "nothing was registered" in message
     # No registry entry may be written for a clone that never happened.
     assert not (tmp_path / "config" / "skills-registry.yaml").exists()
+
+
+@pytest.mark.parametrize("commit_value", ["abc123456", 123456789, None])
+def test_add_skill_normalizes_non_string_commit(tmp_path, monkeypatch, commit_value):
+    _fake_existing_submodule(tmp_path)
+    monkeypatch.setattr(
+        skill_admin, "get_skill_commit", lambda *a, **k: commit_value
+    )
+
+    _run_add_skill(tmp_path, dry_run=False)
+
+    data = yaml.safe_load(
+        (tmp_path / "config" / "skills-registry.yaml").read_text(encoding="utf-8")
+    )
+    assert data["repos"]["some-skill"]["pinned_commit"] == commit_value
+    assert "some-skill" in data["skills"]
 

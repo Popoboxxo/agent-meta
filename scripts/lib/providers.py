@@ -1904,7 +1904,12 @@ def shared_runtime_gate_vars(
     (the historic flag-only fold).
     """
     pcs = provider_config if isinstance(provider_config, dict) else {}
-    caps = capabilities_config if isinstance(capabilities_config, dict) else {}
+    caps_doc = capabilities_config if isinstance(capabilities_config, Mapping) else {}
+    caps = (
+        caps_doc.get("capabilities")
+        if isinstance(caps_doc.get("capabilities"), Mapping)
+        else caps_doc
+    )
     declared = declared_by_user if isinstance(declared_by_user, Mapping) else {}
     try:
         users = list(shared_users) if shared_users else []

@@ -72,13 +72,13 @@ def test_build_script_uses_docker_tar_output_not_load_flag():
     assert "--no-cache" in text  # verify mode builds twice without cache
 
 
-def test_build_script_is_posix_shell_valid():
+def test_build_script_is_bash_valid():
     result = subprocess.run(
-        ["sh", "-n", str(_SCRIPT)], capture_output=True, text=True, timeout=30,
+        ["bash", "-n", str(_SCRIPT)], capture_output=True, text=True, timeout=30,
     )
     assert result.returncode == 0, result.stderr
-    assert _SCRIPT.read_text(encoding="utf-8").startswith("#!/bin/sh")
-    assert "set -eu" in _SCRIPT.read_text(encoding="utf-8")
+    assert _SCRIPT.read_text(encoding="utf-8").startswith("#!/usr/bin/env bash")
+    assert "set -euo pipefail" in _SCRIPT.read_text(encoding="utf-8")
 
 
 def test_docs_document_the_reproducible_workflow():

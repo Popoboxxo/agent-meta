@@ -759,14 +759,23 @@ def summarize_result(raw_output: str, *, max_sentences: int = 3) -> str:
     1. Structured marker first: the ``SUMMARY:`` line of the worker's
        standard output contract. A multi-line SUMMARY block is collected
        until a blank line or the next ``KEY:``-style section marker.
-    2. Fallback: the first ``max_sentences`` sentences of the output
-       (bounded to a soft 400-char cap so a marker-less blob cannot flood
-       the orchestrator context).
+    2. Fallback: the first ``max_sentences`` sentences of the output.
+       Both paths are bounded to ``max_sentences`` sentences and a soft
+       400-char cap so a marker-less or oversized SUMMARY block cannot
+       flood the orchestrator context.
 
     Pure string processing — never touches a checkpoint file.
     """
     if not raw_output:
         return ""
+
+    def _bound(text: str) -> str:
+        sentences = re.split(r"(?<=[.!?])\s+", " ".join(text.split()))
+        summary = " ".join(sentences[:max_sentences]).strip()
+        if len(summary) > _FALLBACK_SUMMARY_MAX_CHARS:
+            summary = summary[:_FALLBACK_SUMMARY_MAX_CHARS].rstrip() + "…"
+        return summary
+
     match = _SUMMARY_MARKER_RE.search(raw_output)
     if match:
         lines: list[str] = []
@@ -784,14 +793,9 @@ def summarize_result(raw_output: str, *, max_sentences: int = 3) -> str:
             if not stripped or _SECTION_MARKER_RE.match(line):
                 break
             lines.append(stripped)
-        return " ".join(lines)
+        return _bound(" ".join(lines))
     # Fallback: first N sentences, bounded.
-    text = " ".join(raw_output.split())
-    sentences = re.split(r"(?<=[.!?])\s+", text)
-    summary = " ".join(sentences[:max_sentences]).strip()
-    if len(summary) > _FALLBACK_SUMMARY_MAX_CHARS:
-        summary = summary[:_FALLBACK_SUMMARY_MAX_CHARS].rstrip() + "…"
-    return summary
+    return _bound(raw_output)
 
 
 # ---------------------------------------------------------------------------

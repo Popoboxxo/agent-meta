@@ -670,6 +670,20 @@ def test_summary_fallback_length_capped():
     assert summary.endswith("…")
 
 
+def test_summary_structured_block_is_bounded():
+    raw = (
+        "SUMMARY: "
+        + " ".join(f"Sentence {index}." for index in range(10))
+        + "\nARTIFACTS: none"
+    )
+    assert summarize_result(raw) == "Sentence 0. Sentence 1. Sentence 2."
+
+    long_raw = "SUMMARY: " + "word " * 300 + "\nARTIFACTS: none"
+    long_summary = summarize_result(long_raw)
+    assert len(long_summary) <= 401
+    assert long_summary.endswith("…")
+
+
 def test_summary_empty_input():
     assert summarize_result("") == ""
 

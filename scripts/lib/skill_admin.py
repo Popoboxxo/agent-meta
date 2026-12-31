@@ -110,6 +110,7 @@ def add_skill(
 
     # Capture current commit for pinning
     actual_commit = get_skill_commit(agent_meta_root, local_path)
+    short_commit = str(actual_commit)[:8] if actual_commit else "unknown"
 
     raw.setdefault("repos", {})[submodule_name] = {
         "repo": repo_url,
@@ -128,13 +129,13 @@ def add_skill(
     }
 
     log.action("UPDATE", EXTERNAL_SKILLS_CONFIG,
-               f"added repo '{submodule_name}' @{actual_commit[:8]}, skill '{skill_name}'")
+               f"added repo '{submodule_name}' @{short_commit}, skill '{skill_name}'")
     if not dry_run:
         if config_path.suffix.lower() in (".yaml", ".yml"):
             _write_yaml(config_path, raw)
         else:
             write_atomic(config_path, json.dumps(raw, indent=2, ensure_ascii=False))
         print(f"  +  {config_path.name} updated")
-        print(f"  i  Repo '{submodule_name}' pinned to commit {actual_commit[:8]}")
+        print(f"  i  Repo '{submodule_name}' pinned to commit {short_commit}")
         print(f"  i  Skill '{skill_name}' added (approved: false) → role: '{role}'")
         print(f"  i  To activate: set enabled: true in .meta-config/project.yaml (or approved: true in registry)")

@@ -1449,8 +1449,11 @@ def substitute(
     project) therefore never warns and never aborts, while a token in live
     output still does.
     """
-    # First pass: protect escaped literals {{%VAR%}} with unique sentinel
+    # First pass: protect escaped literals {{%VAR%}} with a sentinel that
+    # cannot collide with the input text.
     _SENTINEL = "\x00ESC\x00"
+    while _SENTINEL in text:
+        _SENTINEL += "\x00"
     escaped: list[str] = []
 
     def stash_escape(m):

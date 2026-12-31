@@ -413,19 +413,26 @@ def validate_entry(entry, ctx):
 def validate_registry(doc, ctx):
     errors = []
     if not isinstance(doc, dict) or doc.get("registry-version") != 1:
-        return ["registry-version must be 1"]
+        return ["registry: registry-version must be 1"]
     issues = doc.get("issues")
     if not isinstance(issues, list) or not issues:
-        return ["issues must be a non-empty list"]
+        return ["registry: issues must be a non-empty list"]
     if set(doc) - {"registry-version", "issues"}:
-        errors.append(f"unknown top-level keys {sorted(set(doc) - {'registry-version', 'issues'})}")
+        errors.append(
+            f"registry: unknown top-level keys "
+            f"{sorted(set(doc) - {'registry-version', 'issues'})}"
+        )
     seen = set()
-    for entry in issues:
+    for index, entry in enumerate(issues):
+        label = f"issues[{index}]"
         eid = entry.get("id") if isinstance(entry, dict) else None
         if eid in seen:
-            errors.append(f"duplicate id {eid!r}")
+            errors.append(f"{label}: duplicate id {eid!r}")
         seen.add(eid)
-        errors.extend(validate_entry(entry, ctx) if isinstance(entry, dict) else ["entry not a mapping"])
+        if isinstance(entry, dict):
+            errors.extend(f"{label} {error}" for error in validate_entry(entry, ctx))
+        else:
+            errors.append(f"{label}: entry not a mapping")
     return errors
 
 def load_validation_context(agent_meta_root):
