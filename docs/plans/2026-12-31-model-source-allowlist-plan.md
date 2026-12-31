@@ -167,11 +167,12 @@ Maximale Batch-Größe 3 ≤ `max-parallel-agents: 4` (Projekt-Config). Disjunkt
 **PR:** PR-2
 **Review-Findings:** —
 **Verification:** `pytest tests/test_model_source_allowlist_validation.py → rot vor Implementierung, danach grün`; `pytest tests/test_local_model_routing_validation.py tests/test_local_model_routing_admin_guard.py → pass`; `python3 scripts/sync.py --validate → rc 0`
-- [ ] Step 1: Roten Test je Fehlercode + Same-Scope-Konflikt + Cross-Scope-Schnittmenge + `model-override-all`-Konflikt + Pin-Fälle schreiben
-- [ ] Step 2: Konstanten und Prüfungen implementieren (Findings sammeln, `exit 1`)
-- [ ] Step 3: Tests grün; bestehende Validierungs-/Guard-Tests grün
-- [ ] Step 4: `python3 scripts/sync.py --validate` rc 0
-- [ ] Step 5: Commit `feat: validate model source allowlist config`
+- verified: `pytest tests/test_model_source_allowlist_validation.py` → 14 passed; `pytest` P1 + Validierung (5 dateien) → 97 passed; Regression (6 dateien) → 74 passed; `python3 scripts/sync.py --validate` → rc 0
+- [x] Step 1: Roten Test je Fehlercode + Same-Scope-Konflikt + Cross-Scope-Schnittmenge + `model-override-all`-Konflikt + Pin-Fälle schreiben
+- [x] Step 2: Konstanten und Prüfungen implementieren (Findings sammeln, `exit 1`)
+- [x] Step 3: Tests grün; bestehende Validierungs-/Guard-Tests grün
+- [x] Step 4: `python3 scripts/sync.py --validate` rc 0
+- [x] Step 5: Commit `feat: validate model source allowlist config`
 
 ### Task task-5: Consistency
 
@@ -185,11 +186,12 @@ Maximale Batch-Größe 3 ≤ `max-parallel-agents: 4` (Projekt-Config). Disjunkt
 **PR:** PR-2
 **Review-Findings:** —
 **Verification:** `pytest tests/test_model_source_allowlist_consistency.py → rot vor Implementierung, danach grün`; `pytest tests/test_local_model_routing_consistency.py tests/test_orchestrator_model_routing_consistency.py → pass`; `python3 scripts/consistency-check.py → rc 0 (keine neuen Findings im Repo)`
-- [ ] Step 1: Roten Test schreiben (kein Flag-Finding für Allowlist-Ignore, Summary-Erweiterung, drei WARN-Checks, kein Finding ohne neue Keys)
-- [ ] Step 2: Implementieren
-- [ ] Step 3: Tests grün; bestehende Consistency-Tests grün
-- [ ] Step 4: `python3 scripts/consistency-check.py` rc 0
-- [ ] Step 5: Commit `feat: add model source allowlist consistency checks`
+- verified: `pytest tests/test_model_source_allowlist_consistency.py` → 6 passed; `pytest tests/test_local_model_routing_consistency.py tests/test_orchestrator_model_routing_consistency.py` → 20 passed; `python3 scripts/consistency-check.py` → rc 0
+- [x] Step 1: Roten Test schreiben (kein Flag-Finding für Allowlist-Ignore, Summary-Erweiterung, drei WARN-Checks, kein Finding ohne neue Keys)
+- [x] Step 2: Implementieren
+- [x] Step 3: Tests grün; bestehende Consistency-Tests grün
+- [x] Step 4: `python3 scripts/consistency-check.py` rc 0
+- [x] Step 5: Commit `feat: add model source allowlist consistency checks`
 
 ### Task task-6: Driver-Seam
 
@@ -203,11 +205,12 @@ Maximale Batch-Größe 3 ≤ `max-parallel-agents: 4` (Projekt-Config). Disjunkt
 **PR:** PR-2
 **Review-Findings:** —
 **Verification:** `pytest tests/test_model_source_allowlist_driver.py → rot vor Implementierung, danach grün`; `pytest tests/test_local_model_routing_driver.py tests/test_local_model_routing_render.py → pass`; `python3 scripts/sync.py --validate → rc 0`
-- [ ] Step 1: Roten Test schreiben (Driver-Key gesetzt → Pool-Block listet nur erlaubte Quellen; ohne Key byte-identischer Pool-Block)
-- [ ] Step 2: `_MODEL_ROUTING_DRIVER_KEYS` erweitern
-- [ ] Step 3: Tests grün; bestehende Driver-/Render-Tests grün
-- [ ] Step 4: `python3 scripts/sync.py --validate` rc 0
-- [ ] Step 5: Commit `feat: drive pool flags for source allowlist`
+- verified: `pytest tests/test_model_source_allowlist_driver.py` → 8 passed; `pytest tests/test_local_model_routing_driver.py tests/test_local_model_routing_render.py` → 33 passed; P2 gesamt (3 dateien) → 28 passed; Regression (6 dateien) → 74 passed; `python3 scripts/sync.py --validate` → rc 0
+- [x] Step 1: Roten Test schreiben (Driver-Key gesetzt → Pool-Block listet nur erlaubte Quellen; ohne Key byte-identischer Pool-Block)
+- [x] Step 2: `_MODEL_ROUTING_DRIVER_KEYS` erweitern
+- [x] Step 3: Tests grün; bestehende Driver-/Render-Tests grün
+- [x] Step 4: `python3 scripts/sync.py --validate` rc 0
+- [x] Step 5: Commit `feat: drive pool flags for source allowlist`
 
 ### Task task-7: Admin-UI-Panels + Guard-Tests
 

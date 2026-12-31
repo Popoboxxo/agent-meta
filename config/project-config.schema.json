@@ -4124,12 +4124,12 @@
           "uniqueItems": true,
           "minItems": 1,
           "default": null,
-          "description": "Positive model-source allowlist (SPEC-model-source-allowlist IC-2). Absent or null = unrestricted (backward compatible). Canonical modes: local-only = [local], free-only = [free], local+free = [local, free], tiers-only = [tiers]. Sources outside the list compile to ignore-<source>: true. A provider-overrides list replaces this global list wholly."
+          "description": "Positive model-source allowlist (SPEC-model-source-allowlist IC-2). Absent or null = unrestricted (backward compatible). Canonical modes: local-only = [local], free-only = [free], local+free = [local, free], tiers-only = [tiers]. Sources outside the list compile to ignore-<source>: true. A provider-overrides list replaces this global list wholly; at provider scope an explicit null clears/overrides the global list to unrestricted, while an absent provider key inherits the global list."
         },
         "apply-to-orchestrator": {
           "type": "boolean",
           "default": false,
-          "description": "When true the model-source allowlist also applies to the orchestrator's own model resolution (stage-0 pin and orchestrator role; SPEC-model-source-allowlist IC-2/D4). Default false: the allowlist restricts workers and pools only. Provider scope inherits per key; a provider value wins per key."
+          "description": "When true the model-source allowlist also applies to the orchestrator's own model resolution (stage-0 pin and orchestrator role; SPEC-model-source-allowlist IC-2/D4). Default false: the allowlist restricts workers and pools only. Provider scope inherits per key; a provider value wins per key (an explicit false overrides a global true)."
         },
         "allow-free-for-security": {
           "type": "boolean",
@@ -4269,11 +4269,11 @@
                 },
                 "uniqueItems": true,
                 "minItems": 1,
-                "description": "Positive model-source allowlist for this provider only (SPEC-model-source-allowlist IC-2). Replaces the global list wholly (no merge). Absent inherits the global list; absent in both scopes = unrestricted. Same tokens as orchestrator.allowed-sources."
+                "description": "Positive model-source allowlist for this provider only (SPEC-model-source-allowlist IC-2). Replaces the global list wholly (no merge). Absent inherits the global list; absent in both scopes = unrestricted; an explicit null clears/overrides the global list to unrestricted. Same tokens as orchestrator.allowed-sources."
               },
               "apply-to-orchestrator": {
                 "type": "boolean",
-                "description": "Apply the model-source allowlist to the orchestrator's own model resolution for this provider only (IC-2/D4). Provider value wins per key; absent inherits the global value (default false)."
+                "description": "Apply the model-source allowlist to the orchestrator's own model resolution for this provider only (IC-2/D4). Provider value wins per key (an explicit false overrides a global true); absent inherits the global value (default false)."
               },
               "allow-local-for-security": {
                 "type": "boolean",
