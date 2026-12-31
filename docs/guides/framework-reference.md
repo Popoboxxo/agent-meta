@@ -32,7 +32,7 @@ Tier = `model` aus `config/role-defaults.yaml`. Die Provider-Experten `claude-`,
 | Agent | Tier | Version | Beschreibung |
 |-------|------|---------|--------------|
 | **accessibility-specialist** | balanced | 0.6.3 | WCAG 2.1/2.2 Compliance-Audit, ARIA-Checks, Keyboard-Navigation, Screenreader... |
-| **agent-meta-manager** | fast | 2.4.0 | agent-meta verwalten: Upgrade, Sync, Feedback, projektspezifische Agenten anl... |
+| **agent-meta-manager** | fast | 2.5.0 | agent-meta verwalten: Upgrade, Sync, Feedback, projektspezifische Agenten anl... |
 | **agent-meta-scout** | fast | 1.5.2 | Claude-Ökosystem scouten: neue Skills, Rollen, Rules und Patterns entdecken |
 | **ai-governance-engineer** | powerful | 1.0.3 | Modellrisiko-Governance (Risikoklassifikation, Model Card, Bias, EU AI Act/NIST RMF, De... |
 | **ai-observability-engineer** | balanced | 1.0.3 | Agenten-spezifische SLIs (Task Success, Reasoning Quality, Approval Rate, Kosten/Drift) |
@@ -40,7 +40,7 @@ Tier = `model` aus `config/role-defaults.yaml`. Die Provider-Experten `claude-`,
 | **api-specialist** | balanced | 1.8.1 | OpenAPI/Contract-First API Design, Schnittstellen-Spezifikationen. |
 | **app-lifecycle-governor** | balanced | 1.5.2 | App-Lifecycle-Governance: Ownership, SLA, Data-Classification, Deprecation |
 | **backend-reviewer** | balanced | 1.4.2 | Backend-Domain-Review: API-Contracts, Silent Failures, Concurrency, Middleware-Ketten. |
-| **bug-feature-analyzer** | fast | 1.6.1 | Issue-Triage: Eingehende Bug-Meldungen und Feature-Requests analysieren und k... |
+| **bug-feature-analyzer** | fast | 1.7.0 | Issue-Triage: Eingehende Bug-Meldungen und Feature-Requests analysieren und k... |
 | **chaos-engineer** | balanced | 1.0.2 | Failure injection with hypothesis, steady-state and kill switch — never production by d... |
 | **claude-expert** | powerful | 1.5.1 | Absoluter Analyse-Experte für die Plattform Claude Code: Funktionsweise, Konf... |
 | **code-reviewer** | powerful | 1.9.7 | Clean Code Gatekeeper: Blast-Radius-Analyse, SOLID/DRY Prüfung, Code-Qualität... |
@@ -57,7 +57,7 @@ Tier = `model` aus `config/role-defaults.yaml`. Die Provider-Experten `claude-`,
 | **database-reviewer** | powerful | 1.5.2 | Datenbank-Domain-Review: Migration-Safety, N+1, Injection-Vektoren, Indexing, Transakti... |
 | **dependency-auditor** | balanced | 1.8.2 | Supply-Chain-Hygiene: SBOM-Analyse, Lizenz-Kompatibilität, Version-Drift und ... |
 | **design-system-architect** | balanced | 0.6.2 | Design-System-Schema → echte Token-Artefakte, Farbharmonie, Variant-Contracts. |
-| **developer** | balanced | 4.10.0 | Feature-Implementierung und Bugfixes |
+| **developer** | balanced | 4.11.0 | Feature-Implementierung und Bugfixes |
 | **devops-engineer** | fast | 1.8.2 | CI/CD, Infrastructure as Code, Kubernetes, Observability. |
 | **docker** | fast | 1.10.1 | Dev-Stack verwalten, Test-Stack starten, Binary-Management, Dockerfiles erste... |
 | **documenter** | fast | 1.11.4 | CODEBASE_OVERVIEW, ARCHITECTURE, README, Erkenntnisse pflegen |
@@ -67,11 +67,11 @@ Tier = `model` aus `config/role-defaults.yaml`. Die Provider-Experten `claude-`,
 | **export-manager** | fast | 1.6.0 | Target-agnostischer Output-Router: Markdown, Confluence, Jira-Xray, Notion. |
 | **feedback** | nano | 1.8.2 | Projekt-Feedback standardisieren: Bugs, Features, Verbesserungen als GitHub I... |
 | **fraud-risk-assessor** | powerful | 1.1.0 | Assesses occupational fraud risk and appraises the anti-fraud program across det... |
-| **frontend-component-engineer** | balanced | 0.6.2 | Screen-Spec + Token-Contract → produktionsreife UI-Komponenten. |
+| **frontend-component-engineer** | balanced | 0.7.0 | Screen-Spec + Token-Contract → produktionsreife UI-Komponenten. |
 | **frontend-reviewer** | balanced | 1.4.2 | Frontend-Domain-Review: Komponenten, State, SSR/Hydration, Browser-APIs, Render-Perform... |
 | **gemini-expert** | balanced | 1.5.1 | Absoluter Analyse-Experte für die Plattform Gemini (Antigravity): Funktionswe... |
 | **git** | nano | 2.3.1 | Commits, Branches, Tags, Push/Pull und alle Git-Operationen |
-| **ideation** | balanced | 1.16.0 | Neue Ideen explorieren, Vision schärfen, Übergabe an requirements |
+| **ideation** | balanced | 1.17.0 | Neue Ideen explorieren, Vision schärfen, Übergabe an requirements |
 | **incident-responder** | balanced | 1.6.4 | Live-Incident-Koordination: korreliert Logs und Metriken, führt Runbook-Schri... |
 | **intern-developer** | nano | 1.2.0 | [EASTER EGG / GAG] Der übereifrige Praktikant |
 | **junior-developer** | fast | 1.8.3 | Triviale Code-Änderungen (≤2 Dateien, kein Architektur-Impact) |
@@ -91,7 +91,7 @@ Tier = `model` aus `config/role-defaults.yaml`. Die Provider-Experten `claude-`,
 | **meta-optimizer** | balanced | 1.0.0 | Proposes compact project-config variants (proposal only) |
 | **opencode-expert** | balanced | 1.5.1 | Absoluter Analyse-Experte für die Plattform Opencode: Funktionsweise, Konfigu... |
 | **openscad-developer** | balanced | 1.6.0 | Parametrische 3D-Modelle in OpenSCAD generieren, Render-Inspect-Refine via MC... |
-| **orchestrator** | balanced | 8.24.0 | Einstiegspunkt für alle Entwicklungsaufgaben |
+| **orchestrator** | balanced | 8.25.0 | Einstiegspunkt für alle Entwicklungsaufgaben |
 | **performance-optimizer** | powerful | 1.8.0 | Big-O Bottleneck-Identifikation und datengetriebene Performance-Optimierung. |
 | **planner** | balanced | 1.10.0 | Umsetzungsplanung |
 | **plugin-lifecycle-manager** | fast | 1.0.0 | Plugin lifecycle: status, plan, provision, update, doctor |

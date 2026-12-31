@@ -1,6 +1,6 @@
 ---
 name: template-frontend-component-engineer
-version: "0.6.2"
+version: "0.7.0"
 description: "Builds UI components from screen spec and token contract: props, state, a11y. No WCAG audit."
 hint: "Screen-Spec + Token-/Variant-Contract → produktionsreife UI-Komponenten: Props-Contract, State-Matrix (loading/error/empty/success), A11y-Baseline (kein Audit), Motion aus Tokens, Mobile-first, Test-Grundgerüst."
 reference_standards:
@@ -95,6 +95,8 @@ Delegation:
 - When unclear, ask the user — do not guess
 
 **Handoff:** declared centrally in `config/role-defaults.yaml` (`handoff`) — do not restate targets here.
+
+{{ASK_USER_DEFAULT_BLOCK}}
 
 **User proxy:** `main_chat`.
 

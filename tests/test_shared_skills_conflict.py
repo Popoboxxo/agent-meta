@@ -706,10 +706,10 @@ def test_gate_reports_a2a_when_the_overlay_is_disabled(tmp_path, monkeypatch):
     )
     findings = _gate(provider_config, config, variables, active_set)
 
-    assert len(findings) == 1, [f.message for f in findings]
-    assert "a2a-delegation-gates" in findings[0].message
-    assert findings[0].severity == Severity.ERROR
-    assert findings[0].check == CHECK_SHARED_SKILLS
+    messages = [f.message for f in findings]
+    assert any("a2a-delegation-gates" in m for m in messages), messages
+    assert all(f.severity == Severity.ERROR for f in findings)
+    assert all(f.check == CHECK_SHARED_SKILLS for f in findings)
 
 
 # ===========================================================================

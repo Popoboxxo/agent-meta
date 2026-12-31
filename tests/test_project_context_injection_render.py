@@ -954,7 +954,10 @@ def test_all_prose_matches_golden(tmp_path):
 # Issue #1674 refused-commit fallback: developer 4.10.0 / orchestrator 8.24.0 move the
 # developer/orchestrator goldens and the in-corpus equivalence-harness reason log;
 # reviewed pin advance.
-_GOLDEN_CORPUS_SHA256 = "70ef083e50b444c4e7c461a25e52399e8d397d683e9cb3a72c823573477388b5"
+# Issue #1767 native ask-user default: the six affected goldens, the in-corpus
+# reason log and the README diff-manifest entry move the corpus; reviewed pin
+# advance.
+_GOLDEN_CORPUS_SHA256 = "3c6f80a3370f1459f5d95384fe88319c0e1c6fb5585ac9e53d2075c045cf4889"
 
 
 def _golden_corpus_paths():

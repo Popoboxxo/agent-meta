@@ -158,3 +158,13 @@ def test_relay_block_requires_waiting_handoff():
 
 def test_envelope_invariant_preserved():
     assert "**Erfinde keinen Tool-Aufruf.**" in SOURCE
+
+
+def test_native_guide_is_generalized_to_every_question():
+    guide = _render_guide(tool="true", relay="true")
+    assert "Für **jede** Rückfrage an den Nutzer" in guide
+    assert "Plain-Text-/Relay-Fallback" in guide
+
+
+def test_ask_user_default_rule_is_referenced_by_guide():
+    assert "ask-user-default" in SOURCE

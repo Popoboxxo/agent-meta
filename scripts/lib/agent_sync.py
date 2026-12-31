@@ -20,7 +20,6 @@ from .artifact_validate import (
     validate_artifact,
     validate_mcp_document,
 )
-from .ask_user import MAX_OPTIONS as ASK_USER_MAX_OPTIONS
 from .consistency.report import Finding, Severity
 from .frontmatter import (
     AGENTS_DIR,
@@ -31,7 +30,6 @@ from .frontmatter import (
     append_frontmatter_tools,
     collect_sources,
     extract_frontmatter_field,
-    load_provider_tools_config,
     target_filename,
 )
 from .generated_file_drift import (
@@ -895,22 +893,13 @@ def _build_provider_vars(
         [t for t in _declared_wc if isinstance(t, str) and t]
         if isinstance(_declared_wc, list) else []
     )
-    # Ask-user surface (issue #1113, IC-1/IC-2): the native tool name and
-    # option limit are provider data from provider-tools.yaml -- never a
-    # provider literal. A missing entry keeps the fail-safe defaults.
-    _ask_user_mapping = load_provider_tools_config(agent_meta_root).get("ask_user_tool") or {}
-    _ask_user_entry = (
-        _ask_user_mapping.get(provider)
-        if isinstance(_ask_user_mapping.get(provider), dict) else {}
-    )
-    _ask_user_raw_max = _ask_user_entry.get("max_options", 4)
-    _ask_user_max = (
-        _ask_user_raw_max
-        if isinstance(_ask_user_raw_max, int)
-        and not isinstance(_ask_user_raw_max, bool)
-        and _ask_user_raw_max > 0
-        else 4
-    )
+    # Ask-user surface (issue #1113, IC-1/IC-2; #1767 shared default): the
+    # native tool name/limit and the directive block come from the shared
+    # provider-data seam -- never a provider literal. A missing entry keeps
+    # the fail-safe fallback-only defaults.
+    from .ask_user_render import ask_user_render_vars
+
+    _ask_user_vars = ask_user_render_vars(agent_meta_root, provider)
     provider_vars = {
         'EXTENSION_DIR': pc.get('extension_dir', f".{provider.lower()}/3-project"),
         'SNIPPETS_DIR': pc.get('snippets_dir', f".{provider.lower()}/snippets"),
@@ -938,13 +927,11 @@ def _build_provider_vars(
         # unless the harness registers route_intent as a callable tool
         # (provider-capabilities.yaml route_intent_tool, live-proof only).
         'ROUTE_INTENT_CALLABLE': 'true' if _ds_engine.has_route_intent_tool(provider) else 'false',
-        # Ask-user surface (issue #1113, IC-2): the capability gates ONLY the
-        # native tool; the relay channel stays enabled for every provider
-        # (degradation path). Name and limit come from provider-tools.yaml.
-        'ASK_USER_TOOL_ENABLED': 'true' if _ds_engine.has_ask_user_tool(provider) else 'false',
-        'ASK_USER_TOOL_NAME': _ask_user_entry.get('name') or '',
-        'ASK_USER_MAX_OPTIONS': str(min(ASK_USER_MAX_OPTIONS, _ask_user_max)),
-        'ASK_USER_RELAY_ENABLED': 'true',
+        # Ask-user surface (issue #1113, IC-2; #1767): capability gates ONLY
+        # the native tool; the relay channel stays enabled for every provider
+        # (degradation path). Values and the shared directive block come from
+        # ask_user_render (provider-tools.yaml + capability).
+        **_ask_user_vars,
         # SUBAGENT_BACKGROUND_ALWAYS (issue #1414): capability flag
         # ``subagent-background: always`` -> dispatch never blocks, reports
         # arrive later as their own turn. Fail-safe false (absent/other = never).

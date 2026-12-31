@@ -143,7 +143,8 @@ Normativ nur bei aktiviertem Spec/Plan-Workflow.
   Die bestehende Konvention des Plan-Verzeichnisses bleibt maßgeblich.
 - Modus `archive.mode`:
   - `auto` → Stage `archive`; `archive.agent` ist Config-Wert, ausgeführt über die Pipeline. Kein direkter Dispatch.
-  - `ask` → Rückfrage; erst nach Zustimmung archivieren.
+  - `ask` → Rückfrage; erst nach Zustimmung archivieren. Fragen an den Nutzer folgen
+    `ask-user-default` (natives Frage-Tool zuerst, Plain Text/Relay nur als Fallback).
   - `off` → nichts.
 - `archive.agent`: `documenter` (Default, KE-unabhängig) bzw. `knowledge-ingestor` bei
   KE-Route (`index.mode: knowledge-engine`).

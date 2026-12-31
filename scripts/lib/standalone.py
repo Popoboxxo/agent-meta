@@ -340,6 +340,7 @@ _CONDITIONAL_FALSE_FLAGS: dict[str, str] = {
     "ASK_USER_TOOL_NAME": "",
     "ASK_USER_MAX_OPTIONS": "4",
     "ASK_USER_RELAY_ENABLED": "false",
+    "ASK_USER_DEFAULT_BLOCK": "",
     # Progress-report variant of the checkpointing snippet (#1279): standalone
     # has no provider surface, so it renders the baseline variant.
     "PAL_PROGRESS_REPORT": "false",

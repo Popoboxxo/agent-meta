@@ -82,7 +82,16 @@ erfunden. Der bestehende Fail-safe in
 bei `false` oder `UNVERIFIED` ⇒ `deny`. Der Post-Render-Gate gleicht Deklaration und
 gerendertes Artefakt ab und liefert bei Abweichung ein Finding mit Rolle, Datei und Mode.
 
-### Ask-User-Capability (#1113)
+### Ask-User-Capability (#1113) und Native-Default (#1767)
+
+**Default-Regel:** Jede Frage an den Menschen nutzt zuerst das native Frage-Tool des
+aktiven Providers (Rule `ask-user-default`, Snippet `snippets/agents/ask-user-default.md`).
+Plain Text bzw. der fenced `ask-user`-Relay-Block ist nur der einmalige Fallback, wenn
+die Capability `ask_user_tool` fehlt/`false` ist oder die Session das Tool nicht anbietet
+(Subagent-Position, headless/nicht-interaktiv, verweigert, auto-dismissed, leer). Die
+Tool-Namen werden ausschließlich aus `config/provider-tools.yaml` / der Capability
+injiziert; kein generisches Template nennt einen Provider-Literal. Ein fehlender
+Capability-Eintrag fällt sicher auf den Fallback zurück.
 
 `ask_user_tool` beschreibt die Provider-**Surface**, nicht die Rolle: **kann** das Harness
 ein natives strukturiertes Frage-Tool anbieten? `true` heißt nicht „immer aufrufbar" —
@@ -111,7 +120,12 @@ Degradationsregeln:
 - **Subagent-Position:** In gespawnten Subagenten ist das native Tool nicht verfügbar. Das
   Template versucht es dort nie, sondern nutzt sofort den Relay-Block.
 - Ein fehlgeschlagener, verweigerter, auto-dismissed oder leerer nativer Aufruf führt zu
-  genau **einer** Degradation: kein Retry, kein Warten, kein Polling, keine erfundene Antwort.
+  genau **einer** Degradation: kein Retry, kein Warten, kein Polling, keine erfundene Antwort,
+  kein erfundener Tool-Aufruf. Die gemeinsame Rule `ask-user-default` gilt für alle Rollen
+  und die sie referenzierenden Rules (`brainstorming-gate`, `spec-plan-workflow`,
+  `lifecycle-tasks`, `plan-ledger`); in der Default-Preset wird sie wie
+  `agent-memory-boundary` über den Datei-Kanal (`SKILL.md` + Lazy-Pointer) ausgeliefert,
+  damit die geteilte `AGENTS.md` unter dem Codex-Hard-Cap bleibt.
 - Der Relay-Block beendet den Turn; die Antwort kommt als neue Nutzer-Nachricht. Nur bei
   Background-Dispatch-Providern endet der Turn mit `HANDOFF_STATE: waiting` (AC-1176-2);
   synchron ist der Relay-Block die Turn-Antwort ohne Waiting-Platzhalter (#506).

@@ -1,6 +1,6 @@
 ---
 name: template-ideation
-version: "1.16.0"
+version: "1.17.0"
 description: "Use when an idea needs scoping and thoughts need sorting before a concept or REQ exists."
 hint: "Nutze ideation zum Scopen einer rohen Idee, bevor ein Konzept oder REQ existiert."
 prompt_mode: modern
@@ -73,6 +73,8 @@ Dateizahl bleibt als zusätzliches Signal erhalten.
 Fragen werden **einzeln** gestellt (nicht als Fragenkatalog); Lösungen werden als
 **2–3 Ansätze mit Trade-offs** gegenübergestellt; das Design wird abschnittsweise
 abgenommen.
+
+{{ASK_USER_DEFAULT_BLOCK}}
 
 ## 5. Sort & structure
 

@@ -1,7 +1,7 @@
 ---
 name: developer
-version: 2.0.5
-based-on: 1-generic/developer.md@4.10.0
+version: 2.0.6
+based-on: 1-generic/developer.md@4.11.0
 description: 'agent-meta-Developer: Schichten-Architektur, Platzhalter-Lifecycle,
   Python-Module, Rollen-Anlegen.'
 hint: Feature-Implementierung und Bugfixes im agent-meta Framework (Python, Markdown,
@@ -14,7 +14,7 @@ tools:
 - Edit
 - Glob
 - Grep
-generated-from: 2-platform/agent-meta-developer.md@2.0.5
+generated-from: 2-platform/agent-meta-developer.md@2.0.6
 model: claude-sonnet-5-6
 ---
 

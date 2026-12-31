@@ -1,6 +1,6 @@
 ---
 name: frontend-component-engineer
-version: 0.6.2
+version: 0.7.0
 description: 'Builds UI components from screen spec and token contract: props, state,
   a11y. No WCAG audit.'
 hint: 'Screen-Spec + Token-/Variant-Contract → produktionsreife UI-Komponenten: Props-Contract,
@@ -14,7 +14,7 @@ tools:
 - Edit
 - Glob
 - Grep
-generated-from: 1-generic/frontend-component-engineer.md@0.6.2
+generated-from: 1-generic/frontend-component-engineer.md@0.7.0
 model: claude-sonnet-5-6
 memory: project
 ---
@@ -112,6 +112,9 @@ Delegation:
 - When unclear, ask the user — do not guess
 
 **Handoff:** declared centrally in `config/role-defaults.yaml` (`handoff`) — do not restate targets here.
+
+**User questions — native tool first (rule `ask-user-default`):** Ask the human through the session's native ask-user tool `AskUserQuestion` by default (max. 4 options; one question per call; canonical limits: `header` ≤ 12, `question` ≤ 500, `label` ≤ 80, `description` ≤ 200). If the session does not offer the tool (subagent position, headless/non-interactive), do not attempt it. Plain text is fallback only.
+**Fallback (one-shot):** If the native tool is unavailable, denied, auto-dismissed or empty, degrade exactly once to plain text or the relay block — no retry, no polling/waiting, no invented answer, no fabricated tool call.
 
 **User proxy:** `main_chat`.
 

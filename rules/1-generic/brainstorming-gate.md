@@ -32,6 +32,8 @@ Spike/Recherche-Auftrag.
 
 - Fragen werden **einzeln** gestellt — nie als Fragenkatalog auf einmal. Eine Antwort
   determiniert die nächste Frage.
+- Fragen an den Nutzer folgen `ask-user-default`: natives Frage-Tool zuerst, Plain
+  Text/Relay nur als einmaliger Fallback.
 - Zu jeder echten Entscheidung werden **2–3 Lösungsansätze mit Trade-offs** vorgelegt
   (Vor-/Nachteile, Annahmen, Risiken) statt einer fertigen Lösung.
 - Empfehlungen sind begründet; die Entscheidung bleibt beim Menschen.

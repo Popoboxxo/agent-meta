@@ -1,6 +1,6 @@
 ---
 name: template-developer
-version: "4.10.0"
+version: "4.11.0"
 description: "Use when a REQ-ID or clearly scoped task needs direct feature/bugfix implementation."
 hint: "Use for feature/bugfix implementation by REQ-ID — Modern Mode, XML structure, TS contracts."
 reference_standards:
@@ -142,6 +142,8 @@ Delegation:
 - Never report done on a change you have not read in full
 - Never re-delegate in-scope tasks back to `orchestrator`
 - Reference `tester`, `documenter`, `requirements`, `validator` in text only — never delegate via tool call
+
+{{ASK_USER_DEFAULT_BLOCK}}
 
 **User proxy:** `main_chat`.
 

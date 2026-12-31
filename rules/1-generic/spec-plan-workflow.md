@@ -87,6 +87,8 @@ keine Security boundary (Convention boundary = fail-closed nur gegen akzidentell
 - Plan-Umsetzungsstand: im selben PR wie die dokumentierte Phase committen und nur getrackte Pfade zitieren (nie `.meta-viz/`-Checkpoints).
 - Fragen werden einzeln gestellt (nicht als Fragenkatalog), Lösungen als 2–3 Ansätze
   mit Trade-offs; das Design wird abschnittsweise abgenommen.
+- Fragen an den Nutzer folgen `ask-user-default`: natives Frage-Tool zuerst, Plain
+  Text/Relay nur als einmaliger Fallback.
 
 ## SE-Abgrenzung
 
