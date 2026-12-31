@@ -1400,7 +1400,10 @@ def test_compact_multi_provider_entry_file_below_hard_cap(measured_compact_multi
 # Re-measured 2026-12-30 for #1767 (native ask-user default): the Codex entry
 # file is 32,481 B (was 32,065 B when #1514 first acknowledged it); the same
 # 32 B render slack below stays in place.
-NEAR_CAP_CODEX_ENTRY_BYTES = 32481
+# Re-measured 2026-12-31 (#1767 hard-cap repair): condensed shared rule prose
+# lowers the Codex entry file to 31,581 B (well below the 32,768 B hard cap);
+# the 32 B render slack stays in place.
+NEAR_CAP_CODEX_ENTRY_BYTES = 31581
 #: Jitter allowance for the render (scratch root path + date stamp). Measured
 #: drift between two --basetemp roots of different lengths
 #: (/var/tmp/pytest-1514g vs /var/tmp/pytest-1514g-longer-basetemp-name): 0 B --

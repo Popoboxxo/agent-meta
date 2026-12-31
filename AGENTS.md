@@ -120,7 +120,7 @@ Kerngrenzen: Indirektion (`eval`, `bash -c`, `xargs`, Interpreter, Variablen-Zie
 
 # Lazy-Loaded Rules
 
-> Nicht immer geladen — bei Bedarf per `Read` öffnen: `.gemini/skills bzw. .opencode/skills/<skill>/SKILL.md` (jeweils).
+Lazy-Regeln per `Read` aus `.gemini/skills bzw. .opencode/skills/<skill>/SKILL.md` laden.
 
 | Skill | Wann |
 |---|---|
@@ -128,7 +128,7 @@ Kerngrenzen: Indirektion (`eval`, `bash -c`, `xargs`, Interpreter, Variablen-Zie
 | admin-ui | Admin-Server/UI betreiben (Lifecycle, Token, Ports) |
 | architecture | Templates/Overrides/Placeholder ändern |
 | artifact-locations | Artefakt-Ausgabeorte: 23 Klassen, Modi, Variablen (bis #1180 manuell) |
-| ask-user-default | Rückfragen an den Nutzer: natives Frage-Tool zuerst, Plain-Text nur als Fallback |
+| ask-user-default | Rückfragen: natives Frage-Tool zuerst, Plain-Text nur als Fallback |
 | doc-index-freshness | docs/-Index pflegen: neue Seite → Index-Zeile, Politik pro Verzeichnis |
 | report-contract | Berichte: Status, Pflichtsektion, Zitat-Lint |
 | worker-liveness | Langlebige Subagent-Dispatches: Stall erkennen, Recovery |
@@ -146,7 +146,7 @@ Kerngrenzen: Indirektion (`eval`, `bash -c`, `xargs`, Interpreter, Variablen-Zie
 | se-cascade-artifact-taxonomy | SE-Artefakte, Ablageorte, Namensregeln |
 | se-cascade-review-lifecycle | Reviews in aktiver SE-Kaskade |
 
-Harte MCP-Tool-Verbote: siehe `mcp-guardrails.md` (always-on).
+Harte MCP-Tool-Verbote: `mcp-guardrails.md` (always-on).
 
 
 
