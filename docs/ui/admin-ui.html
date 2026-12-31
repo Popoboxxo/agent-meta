@@ -5678,7 +5678,10 @@ async function viewPipelines() {
     node.appendChild(taskTa);
 
     // loop-specific controls
-    if (stage.mode === "loop") {
+    if (stage.mode === "loop" && stage.loop_ref) {
+      // loop_ref stages resolve via reflection_pairs; never add an inline `loop` (XOR rule)
+      node.appendChild(el("div", { class: "muted", style: "font-size:11px; margin-top:var(--space-2);" }, ["Loop: " + stage.loop_ref + " (loop_ref)"]));
+    } else if (stage.mode === "loop") {
       stage.loop = stage.loop || {};
       const loop = stage.loop;
       node.appendChild(el("div", { class: "muted", style: "font-size:11px; margin-top:var(--space-2);" }, ["Loop config"]));
