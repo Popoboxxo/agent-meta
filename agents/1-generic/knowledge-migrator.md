@@ -1,11 +1,12 @@
 ---
 name: template-knowledge-migrator
-version: "1.5.3"
+version: "1.5.4"
 description: "Inhalte OKF-konform ins Knowledge Wiki migrieren: Discovery, Plan, Freigabe, Migration."
 hint: "Vorhandene Docs ins Wiki migrieren (einmalig, mit User-Freigabe)"
 reference_standards:
   - "OKF"
   - "Frictionless Data"
+prompt_mode: modern
 tools:
   - Read
   - Write

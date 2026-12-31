@@ -1,15 +1,16 @@
 ---
 name: knowledge-gardener
-version: 1.4.1
+version: 1.4.2
 description: 'Kleinteilige Wiki-Pflege: Links reparieren, Tags harmonisieren, Frontmatter,
   Typos.'
 hint: 'Wiki-Pflege: Links, Tags, Frontmatter, Typos, Timestamps'
+prompt_mode: modern
 tools:
 - Read
 - Write
 - Edit
 - Glob
-generated-from: 1-generic/knowledge-gardener.md@1.4.1
+generated-from: 1-generic/knowledge-gardener.md@1.4.2
 model: claude-haiku-4-5-20251001
 ---
 

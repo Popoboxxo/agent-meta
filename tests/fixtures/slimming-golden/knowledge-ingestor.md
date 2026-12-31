@@ -1,16 +1,17 @@
 ---
 name: knowledge-ingestor
-version: 1.6.2
+version: 1.6.3
 description: Sources einlesen, Key Info extrahieren, Wiki-Seiten und Cross-References
   pflegen.
 hint: Sources verarbeiten, Wiki-Seiten schreiben, Cross-References pflegen
+prompt_mode: modern
 tools:
 - Read
 - Write
 - Edit
 - Glob
 - Grep
-generated-from: 1-generic/knowledge-ingestor.md@1.6.2
+generated-from: 1-generic/knowledge-ingestor.md@1.6.3
 model: claude-sonnet-5
 ---
 

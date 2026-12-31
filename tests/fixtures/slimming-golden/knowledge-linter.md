@@ -1,14 +1,15 @@
 ---
 name: knowledge-linter
-version: 1.3.1
+version: 1.3.2
 description: 'Wiki-Check: Widersprüche, Orphans, veraltete Claims, kaputte Links,
   OKF-Frontmatter.'
 hint: 'Wiki-Healthcheck: 10 Lint-Checks (Karpathy + OKF)'
+prompt_mode: modern
 tools:
 - Read
 - Glob
 - Grep
-generated-from: 1-generic/knowledge-linter.md@1.3.1
+generated-from: 1-generic/knowledge-linter.md@1.3.2
 model: claude-haiku-5-5
 ---
 

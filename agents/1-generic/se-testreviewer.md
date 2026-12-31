@@ -1,9 +1,10 @@
 ---
 name: se-testreviewer
-version: 1.6.1
+version: 1.6.2
 description: "Audits the test strategy: edge cases, boundary value analysis, equivalence classes, flakiness."
 hint: Use this agent to review and audit test models and integration test strategies
   before execution.
+prompt_mode: modern
 tools:
 - Read
 - Glob

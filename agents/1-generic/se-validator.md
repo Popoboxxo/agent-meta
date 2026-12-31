@@ -1,9 +1,10 @@
 ---
 name: se-validator
-version: 1.7.6
+version: 1.7.7
 description: "L1-System-Validierung: E2E User Journeys vs Stakeholder-Bedürfnisse; persistiert Report."
 hint: Validiert das System auf L1-Ebene durch User-Journey-Simulation — ignoriert
   Code, prüft ob der User-Need erfüllt ist.
+prompt_mode: modern
 tools:
 - Read
 - Write

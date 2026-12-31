@@ -75,16 +75,16 @@ Tier = `model` aus `config/role-defaults.yaml`. Die Provider-Experten `claude-`,
 | **incident-responder** | balanced | 1.6.4 | Live-Incident-Koordination: korreliert Logs und Metriken, führt Runbook-Schri... |
 | **intern-developer** | nano | 1.2.1 | [EASTER EGG / GAG] Der übereifrige Praktikant |
 | **junior-developer** | fast | 1.8.3 | Triviale Code-Änderungen (≤2 Dateien, kein Architektur-Impact) |
-| **knowledge-curator** | balanced | 1.4.2 | Strategische Knowledge-Engine-Steuerung: Schema-Evolution, Wiki-Strukturierun... |
-| **knowledge-gardener** | nano | 1.4.1 | Kleinteilige Wiki-Pflege: Links reparieren, Tags harmonisieren, Frontmatter e... |
-| **knowledge-indexer** | nano | 1.4.1 | Pflegt index.md (Content-Katalog, OKF §6) und log.md (Chronologisches Event-L... |
-| **knowledge-ingestor** | balanced | 1.6.2 | Sources einlesen, Key Information extrahieren, Wiki-Seiten erstellen/ aktuali... |
-| **knowledge-linter** | fast | 1.3.1 | Wiki-Gesundheitscheck: Widersprüche, Orphans, veraltete Claims, kaputte Links... |
-| **knowledge-migrator** | balanced | 1.5.3 | Vorhandene Projektinhalte aufräumen und OKF-konform ins Knowledge Wiki migrieren |
-| **knowledge-querier** | fast | 1.5.2 | Fragen gegen das Knowledge Wiki beantworten |
+| **knowledge-curator** | balanced | 1.4.3 | Strategische Knowledge-Engine-Steuerung: Schema-Evolution, Wiki-Strukturierun... |
+| **knowledge-gardener** | nano | 1.4.2 | Kleinteilige Wiki-Pflege: Links reparieren, Tags harmonisieren, Frontmatter e... |
+| **knowledge-indexer** | nano | 1.4.2 | Pflegt index.md (Content-Katalog, OKF §6) und log.md (Chronologisches Event-L... |
+| **knowledge-ingestor** | balanced | 1.6.3 | Sources einlesen, Key Information extrahieren, Wiki-Seiten erstellen/ aktuali... |
+| **knowledge-linter** | fast | 1.3.2 | Wiki-Gesundheitscheck: Widersprüche, Orphans, veraltete Claims, kaputte Links... |
+| **knowledge-migrator** | balanced | 1.5.4 | Vorhandene Projektinhalte aufräumen und OKF-konform ins Knowledge Wiki migrieren |
+| **knowledge-querier** | fast | 1.5.3 | Fragen gegen das Knowledge Wiki beantworten |
 | **llm-evaluator** | powerful | 1.0.3 | Misst Modell-/Agenten-Output gegen Golden Dataset (Rubriken, LLM-as-judge, Regressions-... |
 | **log-analyzer** | fast | 1.7.0 | System- und Applikations-Logs analysieren: Frequency-Clustering, Severity-Kla... |
-| **mammouth-expert** | balanced | 2.0.0 | Absoluter Analyse-Experte für die Plattform Mammouth Code: Funktionsweise, Ko... |
+| **mammouth-expert** | balanced | 2.0.1 | Absoluter Analyse-Experte für die Plattform Mammouth Code: Funktionsweise, Ko... |
 | **memory-architect** | balanced | 1.0.0 | Agent memory architecture: consolidation, retrieval quality, forgetting, write/read sep... |
 | **meta-doctor** | fast | 1.0.0 | Diagnoses the agent-meta installation (reports only to the tmp-sink) |
 | **meta-feedback** | fast | 2.8.0 | Verbesserungsvorschläge für agent-meta als GitHub Issues einreichen |
@@ -126,19 +126,19 @@ Tier = `model` aus `config/role-defaults.yaml`. Die Provider-Experten `claude-`,
 | Agent | Tier | Version | Beschreibung |
 |-------|------|---------|--------------|
 | **se-architect** | powerful | 2.2.4 | Zerlegt Blackboxes in Whiteboxes nach strengen Architekturgesetzen (CQRS, Ort... |
-| **se-component-requirements** | balanced | 1.2.3 | L3-Component-Requirements pro Leaf-Component (Issue |
+| **se-component-requirements** | balanced | 1.2.4 | L3-Component-Requirements pro Leaf-Component (Issue |
 | **se-critic** | powerful | 2.2.4 | Prüft Architekturentscheidungen iterativ auf Vollständigkeit, Konsistenz und ... |
-| **se-developer** | balanced | 1.9.0 | Standard SE-Leaf-Implementierung (2-4 Interfaces) mit strikter Interface-Disz... |
-| **se-integration-and-test-manager** | balanced | 2.2.6 | V&V-Orchestrator: Bestimmt Integrationsstrategie und koordiniert Test-Ebenen. |
-| **se-interface-mgr** | fast | 1.11.4 | Verwaltet und validiert alle Schnittstellenverträge domänenübergreifend. |
-| **se-junior-developer** | fast | 1.8.5 | Triviale SE-Leaf-Implementierung (0-1 Interfaces, kein cross-cutting) |
+| **se-developer** | balanced | 1.9.1 | Standard SE-Leaf-Implementierung (2-4 Interfaces) mit strikter Interface-Disz... |
+| **se-integration-and-test-manager** | balanced | 2.2.7 | V&V-Orchestrator: Bestimmt Integrationsstrategie und koordiniert Test-Ebenen. |
+| **se-interface-mgr** | fast | 1.11.5 | Verwaltet und validiert alle Schnittstellenverträge domänenübergreifend. |
+| **se-junior-developer** | fast | 1.8.6 | Triviale SE-Leaf-Implementierung (0-1 Interfaces, kein cross-cutting) |
 | **se-requirements** | balanced | 2.3.2 | Nimmt Stakeholder-Bedürfnisse auf und erstellt das formale L1-Blackbox-Requir... |
-| **se-senior-developer** | powerful | 1.8.5 | Komplexe SE-Leaf-Implementierung (5+ Interfaces, cross-cutting, boundary-leve... |
-| **se-termination** | fast | 1.12.4 | Entscheidet deterministisch, ob der L3-Component-Leaf-Node erreicht wurde. |
-| **se-test-engineer** | balanced | 1.7.1 | Entwickelt MBSE-Testmodelle und entwirft Integrationstests für den rechten V-... |
-| **se-testreviewer** | powerful | 1.6.1 | Auditiert Teststrategien auf Edge-Cases, Boundary Values, Äquivalenzklassen u... |
-| **se-validator** | powerful | 1.7.6 | L1 System-Validierung: End-to-End User Journeys gegen Stakeholder-Bedürfnisse. |
-| **se-verifier** | balanced | 1.8.3 | Multi-Level Verification (L1-Ln): Prüft integrierte Systeme gegen Architektur... |
+| **se-senior-developer** | powerful | 1.8.6 | Komplexe SE-Leaf-Implementierung (5+ Interfaces, cross-cutting, boundary-leve... |
+| **se-termination** | fast | 1.12.5 | Entscheidet deterministisch, ob der L3-Component-Leaf-Node erreicht wurde. |
+| **se-test-engineer** | balanced | 1.7.2 | Entwickelt MBSE-Testmodelle und entwirft Integrationstests für den rechten V-... |
+| **se-testreviewer** | powerful | 1.6.2 | Auditiert Teststrategien auf Edge-Cases, Boundary Values, Äquivalenzklassen u... |
+| **se-validator** | powerful | 1.7.7 | L1 System-Validierung: End-to-End User Journeys gegen Stakeholder-Bedürfnisse. |
+| **se-verifier** | balanced | 1.8.4 | Multi-Level Verification (L1-Ln): Prüft integrierte Systeme gegen Architektur... |
 <!-- END GENERATED ROLE CATALOG -->
 
 Hinweise:

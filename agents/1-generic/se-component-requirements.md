@@ -1,10 +1,11 @@
 ---
 name: se-component-requirements
-version: 1.2.3
+version: 1.2.4
 reference_standards:
 - "ISO/IEC/IEEE 29148:2018"
 description: "L3 component requirements per leaf from the L2 COMP table: responsibility, REQ-L2 refs, interfaces."
 hint: Materialize L3 component requirements per leaf component after termination (#332)
+prompt_mode: modern
 tools:
 - Read
 - Write
