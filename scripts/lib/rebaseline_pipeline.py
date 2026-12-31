@@ -487,7 +487,7 @@ def run_pipeline(root: Path, options: Any, runner: Any = subprocess.run) -> Pipe
     snap = Snapshot.take(root, base_mod.CLASS_ALLOWLIST)
 
     try:
-        steps = base_mod.run_steps(root, options, runner)
+        steps = list(base_mod.run_steps(root, options, runner))
     except base_mod.RebaselineError as exc:
         snap.restore()
         return PipelineResult(EXIT_USAGE, warnings=warnings + [str(exc)])

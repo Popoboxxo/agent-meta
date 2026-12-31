@@ -57,6 +57,11 @@ def test_declared_paths_parses_plan_declarations():
     ]
 
 
+def test_declared_paths_keeps_bare_path_next_to_backtick_token():
+    assert "scripts/foo.py" in cps.declared_paths(
+        "Files: `see notes` scripts/foo.py")
+
+
 def test_entry_matches_exact_directory_and_glob():
     assert cps.entry_matches("scripts/new.py", "scripts/new.py")
     assert cps.entry_matches("scripts/lib/", "scripts/lib/rules.py")

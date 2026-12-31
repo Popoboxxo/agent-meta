@@ -48,7 +48,8 @@ def declared_paths(text: str) -> list[str]:
         if not _DECL_LINE_RE.match(line):
             continue
         cleaned = line.replace("**", "")
-        tokens = _TICK_RE.findall(cleaned) or _PATHLIKE_RE.findall(cleaned)
+        tokens = _TICK_RE.findall(cleaned)
+        tokens += _PATHLIKE_RE.findall(_TICK_RE.sub(" ", cleaned))
         for token in tokens:
             token = token.strip().strip(",;")
             token = _LINE_REF_RE.sub("", token)

@@ -458,12 +458,12 @@ def _ac_t4_status(root: Path) -> str:
 
 
 def _is_failure(result: Any) -> bool:
-    """Treat a runner result with a non-zero return code as a red detector."""
+    """Non-zero return code is red; unknown/malformed results fail closed."""
     code = getattr(result, "returncode", result)
     try:
         return int(code) != 0
     except (TypeError, ValueError):
-        return False
+        return True
 
 
 _DETECTOR_BASETEMP_SUBDIR = "rebaseline"

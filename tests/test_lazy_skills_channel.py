@@ -31,7 +31,7 @@ from lib import context_report as cr  # noqa: E402
 from lib.active_set import compute_active_set  # noqa: E402
 from lib.consistency import context_budget as cb  # noqa: E402
 from lib.providers import load_provider_capabilities, load_providers_config  # noqa: E402
-from lib.rule_channels import lazy_skill_channel, reads_native_rules  # noqa: E402
+from lib.rule_channels import lazy_skill_channel, reads_native_rules, reads_rule_skills  # noqa: E402
 from lib.rules import collect_rule_sources, provider_opts_skip, resolve_rules, rule_opts_lazy_channel  # noqa: E402
 from lib.skill_channel import provider_supports_skill_channel  # noqa: E402
 from tests.active_set_render import preset_config, synced_projects  # noqa: E402
@@ -130,6 +130,13 @@ def test_classification_uses_channel_data_not_has_rules():
     assert lazy_skill_channel({"has_rules": False, "skills_dir": "s"})
     assert not lazy_skill_channel({"has_rules": True, "skills_dir": "s"})
     assert not lazy_skill_channel({"has_rules": False})
+
+
+def test_invalid_rules_read_channels_scalar_raises():
+    with pytest.raises(ValueError, match=r"rules_read_channels.*str"):
+        reads_native_rules({"has_rules": True, "rules_read_channels": "embedded"})
+    with pytest.raises(ValueError, match=r"rules_read_channels.*str"):
+        reads_rule_skills({"skills_dir": "s", "rules_read_channels": "skills"})
 
 
 def test_module_reads_no_provider_names():

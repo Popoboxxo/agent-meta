@@ -208,6 +208,23 @@ def test_foreign_hook_is_never_overwritten(tmp_path):
     assert any("foreign pre-commit hook" in w for w in warnings)
 
 
+def test_unreadable_hook_is_not_called_foreign_and_is_kept(tmp_path):
+    _init_repo(tmp_path)
+    target = secret_scan.hook_target(tmp_path)
+    assert target is not None
+    target.mkdir(parents=True, exist_ok=True)  # read_text raises OSError
+
+    assert secret_scan.hook_state(tmp_path) == "unreadable"
+    assert secret_scan.install_commit_hook(
+        tmp_path, _REPO_ROOT, "commit", sys.executable) == "foreign-kept"
+    assert target.is_dir()
+
+    warnings = secret_scan.secret_scan_warnings(
+        {"auto_commit": {"secret_scan_mode": "commit"}}, tmp_path)
+    assert any("pre-commit hook cannot be read" in w for w in warnings)
+    assert not any("foreign pre-commit hook" in w for w in warnings)
+
+
 def test_symlink_hook_is_not_written_through(tmp_path):
     _init_repo(tmp_path)
     external = tmp_path / "external-pre-commit"

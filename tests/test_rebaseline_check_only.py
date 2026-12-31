@@ -143,6 +143,26 @@ def test_check_only_standalone_drift_exits_one(rb, pbp, tmp_path, monkeypatch):
     assert result.post == []  # nothing verified in check-only: no POST lines
 
 
+def test_check_only_consumes_iterator_run_steps(rb, pbp, tmp_path, monkeypatch):
+    root = _root(tmp_path)
+    _patch(rb, pbp, monkeypatch, tmp_path, [])
+
+    def iterator_steps(root_, options, runner):
+        yield rb.StepResult(
+            "standalone", 1, "would write 1 file", "ok",
+            files=("standalone/agents/release.md",), keys=("alpha/a.md",),
+        )
+
+    monkeypatch.setattr(rb, "run_steps", iterator_steps)
+
+    result = pbp.run_pipeline(root, {"check_only": True})
+
+    assert result.exit_code == rb.EXIT_DRIFT
+    assert result.changed_files == ["standalone/agents/release.md"]
+    assert result.changed_keys == ["alpha/a.md"]
+    assert len(result.steps) == 1
+
+
 def test_check_only_red_pre_detector_exits_one(rb, pbp, tmp_path, monkeypatch):
     root = _root(tmp_path)
     _patch(
