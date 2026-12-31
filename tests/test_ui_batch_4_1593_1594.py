@@ -498,6 +498,59 @@ def test_routing_view_late_preview_does_not_erase_save_errors():
     assert "nope" in out["box"]
 
 
+def test_routing_view_save_failure_refreshes_the_preview_and_keeps_the_errors():
+    out = _run_view("""
+    const before = calls.post.length;
+    saveError = "invalid 'routing-overrides': routing.invalid-entry: override: "
+      + "routing-overrides.roles.developer.priority: nope";
+    await fire(button(view, "Save"), "click"); await tick();
+    preview = { ...preview, block: "AFTER" };
+    await flush();
+    out.posted = calls.post.length - before;
+    out.block = all(view, n => n.tag === "pre")[0].textContent;
+    const box = byId(view, "routing-developer-priority-finding");
+    out.alert = [box.attrs.role, box.textContent];
+    """)
+    assert out["posted"] == 1
+    assert out["block"] == "AFTER"
+    assert out["alert"][0] == "alert" and "nope" in out["alert"][1]
+
+
+def test_routing_view_reset_buttons_remove_their_draft_keys():
+    out = _run_view("""
+    const git = byId(view, "routing-git-direct_dispatch");
+    git.checked = true; await fire(git, "change");
+    out.gitOn = (await draft()).roles.git.direct_dispatch;
+    await fire(byLabel(view, "Reset Direct dispatch — git"), "click");
+    out.gitReset = (await draft()).roles?.git?.direct_dispatch ?? null;
+    const addr = byId(view, "routing-developer-addressability");
+    addr.value = "name_only"; await fire(addr, "change");
+    out.addr = (await draft()).roles.developer.addressability;
+    await fire(byLabel(view, "Reset Addressability — developer"), "click");
+    out.addrReset = (await draft()).roles.developer.addressability ?? null;
+    const det = byId(view, "routing-detail-file");
+    det.checked = false; await fire(det, "change");
+    out.det = (await draft())["detail-file"] ?? null;
+    await fire(byLabel(view, "Reset Lazy detail file"), "click");
+    out.detReset = (await draft())["detail-file"] ?? "absent";
+    const size = byId(view, "routing-developer-size_class");
+    size.value = "L"; await fire(size, "change");
+    out.size = (await draft()).roles.developer.size_class;
+    await fire(byLabel(view, "Reset Size class — developer"), "click");
+    const afterSize = await draft();
+    out.sizeReset = afterSize.roles.developer.size_class ?? null;
+    out.devTriggers = afterSize.roles.developer.triggers;
+    await fire(byLabel(view, "Reset developer to default"), "click");
+    out.devReset = (await draft()).roles ?? null;
+    """)
+    assert out["gitOn"] is True and out["gitReset"] is None
+    assert out["addr"] == "name_only" and out["addrReset"] is None
+    assert out["det"] is False and out["detReset"] == "absent"
+    assert out["size"] == "L" and out["sizeReset"] is None
+    assert out["devTriggers"] == ["ship"]
+    assert out["devReset"] is None
+
+
 def test_routing_view_remove_is_only_offered_for_removable_keys():
     out = _run_view("""
     const at = (code, path) => `${code}: override: routing-overrides.${path}: text`;

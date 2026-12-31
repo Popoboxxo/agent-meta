@@ -5,6 +5,7 @@ as far as stage 1a goes: framework roles plus ``routing-overrides``.
 """
 from __future__ import annotations
 
+import ast
 import copy
 import json
 import shutil
@@ -696,7 +697,7 @@ _TOP_PROBES = {
 
 def test_schema_and_validator_agree_on_top_level_keys():
     accepted = set()
-    for key in sorted(set(_OVERRIDES_SCHEMA["properties"]) | {"zz-unknown"}):
+    for key in sorted(set(_OVERRIDES_SCHEMA["properties"]) | set(_TOP_PROBES) | {"zz-unknown"}):
         model = resolve_config({"ai-providers": ["Claude"],
                                 "routing-overrides": {key: _TOP_PROBES.get(key, 1)}})
         if rm._NOT_ALLOWED not in _codes(model.violations):
@@ -796,3 +797,16 @@ def test_table_in_orchestrator_and_auto_sync_warn_as_ineffective(tmp_path):
     assert all("has no effect" in w for w in model.warnings)
     # The admin-ui key is no routing value: it must not block a routing save.
     assert [w for w in rm.routing_write_errors(model) if "admin-ui" in w] == []
+
+
+# --- AC-33: routing text carries no provider name ---------------------------
+
+def test_routing_modules_contain_no_provider_name_literal():
+    providers = yaml.safe_load((_ROOT / "config" / "ai-providers.yaml").read_text(encoding="utf-8"))
+    names = set(providers["providers"])
+    assert names
+    for rel in ("scripts/lib/routing_manifest.py", "scripts/lib/routing_text.py"):
+        tree = ast.parse((_ROOT / rel).read_text(encoding="utf-8"), filename=rel)
+        literals = {node.value for node in ast.walk(tree)
+                    if isinstance(node, ast.Constant) and isinstance(node.value, str)}
+        assert not names & literals, (rel, sorted(names & literals))

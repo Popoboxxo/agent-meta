@@ -14,6 +14,7 @@ No LLM call and no network access happens in this module.
 from __future__ import annotations
 
 import importlib.util
+import json
 import shutil
 import subprocess
 import sys
@@ -596,13 +597,29 @@ def _resync(root: Path) -> subprocess.CompletedProcess:
         cwd=root, capture_output=True, text=True, timeout=900)
 
 
+def _provider_with_roster(roster_in_harness: bool) -> str:
+    """First provider (sorted) whose capability flag ``roster_in_harness`` equals *roster_in_harness*."""
+    capabilities = yaml.safe_load(
+        (_PROJECT_ROOT / "config" / "provider-capabilities.yaml")
+        .read_text(encoding="utf-8"))["capabilities"]
+    return next(name for name in sorted(capabilities)
+                if bool((capabilities[name] or {}).get("roster_in_harness")) is roster_in_harness)
+
+
+# name_only_reason is only rendered for providers without the in-harness roster (the roster
+# drops the "name-only" lines), so the reason case runs on such a provider; the roster
+# provider case proves the same save is a no-op there.
+_NAME_ONLY_PRE = {"routing-overrides": {"roles": {"tester": {"addressability": "name_only"}}}}
+_NAME_ONLY_REASON_DATA = {"roles": {"tester": {
+    "addressability": "name_only", "name_only_reason": "Nur ueber das Team"}}}
+
 # (id, pre-config merged before the first sync, routing-section data, in_sync after save)
 # False after save: the value changes the generated output (sync needed); True: no effect.
 _AC30_CASES = [
     ("priority", {}, {"roles": {"developer": {"priority": 70}}}, False),
     ("addressability", {}, {"roles": {"tester": {"addressability": "name_only"}}}, False),
-    ("name_only_reason", {}, {"roles": {"tester": {
-        "addressability": "name_only", "name_only_reason": "Nur ueber das Team"}}}, False),
+    ("name_only_reason", {**_NAME_ONLY_PRE, "ai-providers": [_provider_with_roster(False)]},
+     _NAME_ONLY_REASON_DATA, False),
     ("orchestrator_only", {}, {"roles": {"tester": {"orchestrator_only": True}}}, False),
     ("intents", {}, {"roles": {"developer": {"intents": ["test", "docs"]}}}, False),
     ("size_class", {}, {"roles": {"tester": {"size_class": "XL"}}}, False),
@@ -611,6 +628,9 @@ _AC30_CASES = [
     ("direct_dispatch", {}, {"roles": {"git": {"direct_dispatch": False}}}, False),
     ("format-json", {}, {"format": "json"}, False),
     ("detail-file", {}, {"detail-file": False}, False),
+    ("name_only_reason-roster-provider",
+     {**_NAME_ONLY_PRE, "ai-providers": [_provider_with_roster(True)]},
+     _NAME_ONLY_REASON_DATA, True),
     ("format-auto-to-compact", {}, {"format": "compact"}, True),
     ("direct_dispatch-while-disabled", {"orchestrator": {"direct-dispatch-enabled": False}},
      {"roles": {"git": {"direct_dispatch": False}}}, True),
@@ -640,6 +660,18 @@ def test_in_sync_follows_each_editable_field(
 
     assert _resync(root).returncode == 0, case_id
     assert executor.check()["in_sync"] is True, case_id
+
+
+def test_ac30_cases_cover_every_role_override_key():
+    schema = json.loads((_PROJECT_ROOT / "config" / "project-config.schema.json")
+                        .read_text(encoding="utf-8"))
+    role_keys = schema["properties"]["routing-overrides"]["properties"]["roles"][
+        "additionalProperties"]["properties"]
+    covered = set()
+    for _, _, data, _ in _AC30_CASES:
+        for fields in data.get("roles", {}).values():
+            covered |= set(fields)
+    assert covered == set(role_keys)
 
 
 # --------------------------------------------------------------------------- #

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-3gvuZ3Hw/QXDy+hgMRxxMdWQck3l6LqRDQRvKTxCZFQ=' 'sha256-AVnipv0f3JUCzK5KKh8jjKCPpcV5oVxl7r85YMRupt4='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'self' http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-gL4duKmvnai/0fGAvfJDNhsIHcAMkGdWXNz328H7i+E=' 'sha256-AVnipv0f3JUCzK5KKh8jjKCPpcV5oVxl7r85YMRupt4='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'self' http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>agent-meta Admin UI</title>
 <link rel="icon" type="image/png" href="/favicon.png">
 <style>
@@ -9820,7 +9820,7 @@ async function viewProjectRouting() {
   let previewTimer = null;
   // A response is only shown while nothing newer happened since its request.
   let previewSeq = 0;
-  const schedulePreview = () => {
+  const schedulePreview = (keepFindings) => {
     previewSeq++;
     if (previewTimer) clearTimeout(previewTimer);
     previewTimer = setTimeout(async () => {
@@ -9840,11 +9840,14 @@ async function viewProjectRouting() {
           `${r.bytes} bytes · ${r.tokens_est} tokens (${r.token_basis}) · format: ${r.format}`
           + ` · ${violations.length} violation(s), ${warnings.length} warning(s)`;
         // The preview reports no notes; keep the saved ones while their key is drafted.
-        findings = [...violations, ...warnings, ...(model.notes || []).filter(note => {
-          const path = note.split(": ")[2] || "";
-          return !path.startsWith("routing-overrides.") || draftChain(path);
-        })];
-        paintFindings();
+        // After a failed save the save errors stay until the next edit.
+        if (!keepFindings) {
+          findings = [...violations, ...warnings, ...(model.notes || []).filter(note => {
+            const path = note.split(": ")[2] || "";
+            return !path.startsWith("routing-overrides.") || draftChain(path);
+          })];
+          paintFindings();
+        }
         lintOut.textContent = (r.lint || []).length
           ? (r.lint || []).map(f => `${f.severity} ${f.check}: ${f.message}`).join("\n")
           : "No lint findings.";
@@ -10236,6 +10239,7 @@ async function viewProjectRouting() {
         findings = String(err.message).replace(/^invalid 'routing-overrides': /, "")
           .split(/; (?=routing\.[a-z-]+: )/);
         paintFindings(true);
+        schedulePreview(true);
         return;
       }
       if (editSeq === savedEdit) router.setDirty(false);
@@ -10254,7 +10258,7 @@ async function viewProjectRouting() {
     const o = el("option", { value: p }, [p]);
     providerSel.appendChild(o);
   }
-  providerSel.addEventListener("change", schedulePreview);
+  providerSel.addEventListener("change", () => schedulePreview());
   right.appendChild(a11yField({
     id: "routing-preview-provider", label: "Provider",
     help: "Renders with the selected provider's capabilities (no provider-specific JS).",

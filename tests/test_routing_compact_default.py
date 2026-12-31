@@ -108,7 +108,7 @@ def _tree_hash(root: Path) -> str:
     return digest.hexdigest()
 
 
-@pytest.mark.parametrize("mode", [[], ["--check"], ["--validate-config-only"]])
+@pytest.mark.parametrize("mode", [[], ["--check"], ["--validate"], ["--validate-config-only"]])
 @pytest.mark.parametrize("overrides,needles", [
     ("  format: bogus\n  roles:\n    tseter: {priority: 70}\n",
      ["routing.invalid-entry: override: routing-overrides.format: ",
