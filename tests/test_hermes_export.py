@@ -29,6 +29,7 @@ import pytest
 import yaml
 
 import scripts.hermes_export as hermes_export
+from scripts.lib.roles import load_roles_config
 
 # ---------------------------------------------------------------------------
 # Fixtures / helpers
@@ -904,7 +905,7 @@ class TestRealRepoIntegration:
         assert list(summary["roles"]) == ["developer", "orchestrator"]
 
         manifest = yaml.safe_load(summary["manifest"])
-        roles_cfg = hermes_export.load_roles_config(real_root)["roles"]
+        roles_cfg = load_roles_config(real_root)["roles"]
         for role in ("developer", "orchestrator"):
             entry = manifest["roles"][role]
             # Tier must be the abstract tier from role-defaults (dynamic

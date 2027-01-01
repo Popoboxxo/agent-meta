@@ -202,6 +202,50 @@ def test_capability_no_longer_declares_task_tool():
 # --------------------------------------------------------------------------
 
 
+def _migrate_baseline_routing(root: Path) -> None:
+    """Move 41dd69ac routing data into the current manifest layout.
+
+    The baseline tree predates ``config/routing/manifest.yaml``; the current
+    pipeline validates the framework routing and treats a missing manifest as
+    an error (SPEC-intent-routing-manifest, IC-3). Moving the legacy fields
+    mechanically keeps the baseline routing data intact for the byte
+    comparison without weakening the validation.
+    """
+    manifest_path = root / "config" / "routing" / "manifest.yaml"
+    if manifest_path.exists():
+        return
+    roles_path = root / "config" / "role-defaults.yaml"
+    role_defaults = yaml.safe_load(roles_path.read_text(encoding="utf-8"))
+    intents_path = root / "config" / "routing" / "intents.yaml"
+    old_intents = yaml.safe_load(intents_path.read_text(encoding="utf-8"))["intents"]
+    manifest = {
+        "schema": 1,
+        "intents": {
+            name: str(info.get("zweck", name)) if isinstance(info, dict) else str(info)
+            for name, info in old_intents.items()
+        },
+        "roles": {},
+    }
+    for role, info in (role_defaults.get("roles") or {}).items():
+        if not isinstance(info, dict):
+            continue
+        entry: dict = {}
+        routing = info.get("routing")
+        if isinstance(routing, dict) and "intents" in routing:
+            entry["intents"] = routing.pop("intents")
+        patterns = info.pop("routing_patterns", None)
+        if isinstance(patterns, dict):
+            if patterns.get("keywords"):
+                entry["triggers"] = list(patterns["keywords"])
+            if patterns.get("examples"):
+                entry["examples"] = list(patterns["examples"])
+        if entry:
+            manifest["roles"][role] = entry
+    roles_path.write_text(yaml.safe_dump(role_defaults, sort_keys=False), encoding="utf-8")
+    manifest_path.write_text(yaml.safe_dump(manifest, sort_keys=False), encoding="utf-8")
+    intents_path.unlink()
+
+
 @pytest.fixture(scope="module")
 def baseline_root(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """Full 41dd69ac tree in tmp via `git archive` (no checkout, no repo writes)."""
@@ -215,6 +259,7 @@ def baseline_root(tmp_path_factory: pytest.TempPathFactory) -> Path:
     ).stdout
     with tarfile.open(fileobj=io.BytesIO(archive), mode="r:") as tar:
         tar.extractall(root)
+    _migrate_baseline_routing(root)
     return root
 
 
