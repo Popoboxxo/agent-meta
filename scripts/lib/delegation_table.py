@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from .roles import load_roles_config, resolve_active_roles
+from .routing_source import load_routed_roles
 
 
 def _table_cell(value: object) -> str:
@@ -79,10 +80,13 @@ def _active_role_names(
 
 
 def _has_routing_patterns(role_info: dict) -> bool:
-    """Keyword-addressable per SPEC §3.4: non-empty keywords or examples."""
-    patterns = role_info.get("routing_patterns")
-    patterns = patterns if isinstance(patterns, dict) else {}
-    return bool(patterns.get("keywords") or patterns.get("examples"))
+    """Keyword-addressable per SPEC §3.4: non-empty triggers or examples."""
+    routing = role_info.get("routing")
+    routing = routing if isinstance(routing, dict) else {}
+    legacy = role_info.get("routing_patterns")  # old form of project roles
+    legacy = legacy if isinstance(legacy, dict) else {}
+    return bool(routing.get("triggers") or routing.get("examples")
+                or legacy.get("keywords") or legacy.get("examples"))
 
 
 def _derive_addressability(role_info: dict) -> tuple[str, bool]:
@@ -358,7 +362,7 @@ def get_routing_rules(
         addressability/name_only_reason`` for every target role (sorted by
         ``agent``, including ``name_only`` roles).
     """
-    roles = load_roles_config(agent_meta_root).get("roles", {}) if model is None else model.roles
+    roles = load_routed_roles(agent_meta_root) if model is None else model.roles
     active_names = _active_role_names(
         agent_meta_root,
         config,
@@ -380,14 +384,12 @@ def get_routing_rules(
     rules = []
     for role_name in target_agents:
         role_info = roles.get(role_name) or {}
-        patterns = role_info.get("routing_patterns")
-        patterns = patterns if isinstance(patterns, dict) else {}
         routing = role_info.get("routing")
         routing = routing if isinstance(routing, dict) else {}
-        keywords = patterns.get("keywords")
+        keywords = routing.get("triggers")
         keywords = [str(k) for k in keywords] if isinstance(keywords, list) else []
         examples = _select_examples(
-            patterns.get("examples"), language, role=role_name, info_sink=info_sink
+            routing.get("examples"), language, role=role_name, info_sink=info_sink
         )
         if not keywords and not examples:
             continue

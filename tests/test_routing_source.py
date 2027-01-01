@@ -46,3 +46,11 @@ def test_result_is_a_copy(tmp_path):
     root = _root(tmp_path, "schema: 1\nintents: {}\nroles:\n  a: {triggers: [X1]}\n")
     rs.load_routed_roles(root)["a"]["routing"]["triggers"].append("X2")
     assert rs.load_routed_roles(root)["a"]["routing"]["triggers"] == ["X1"]
+
+
+def test_no_reader_of_the_old_form():
+    """AC-13: only the legacy form of project roles may still be read."""
+    allowed = {"project_roles.py", "delegation_table.py", "routing_source.py"}
+    hits = {path.name for path in (_ROOT / "scripts").rglob("*.py")
+            if "routing_patterns" in path.read_text(encoding="utf-8")}
+    assert hits <= allowed

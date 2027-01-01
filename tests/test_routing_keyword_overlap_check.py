@@ -86,19 +86,19 @@ def test_language_fallback_is_logged_not_rendered():
 
 def test_get_routing_rules_threads_info_sink(monkeypatch):
     import lib.delegation_table as dt
-    real = dt.load_roles_config
+    real = dt.load_routed_roles
 
     def fake(root):
-        cfg = real(root)
-        cfg = dict(cfg)
-        roles = dict(cfg["roles"])
+        roles = real(root)
         dev = dict(roles["developer"])
-        dev["routing_patterns"] = {"keywords": ["k"], "examples": {"Deutsch": ["a"]}}
-        roles["developer"] = dev
-        cfg["roles"] = roles
-        return cfg
+        dev["routing"] = {
+            **(dev.get("routing") or {}),
+            "triggers": ["k"],
+            "examples": {"Deutsch": ["a"]},
+        }
+        return {**roles, "developer": dev}
 
-    monkeypatch.setattr(dt, "load_roles_config", fake)
+    monkeypatch.setattr(dt, "load_routed_roles", fake)
     sink: list = []
     rules = get_routing_rules(_ROOT, {}, {}, language="English", info_sink=sink)
     assert any("routing.examples-language-fallback" in m and "developer" in m for m in sink)

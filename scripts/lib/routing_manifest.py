@@ -23,16 +23,13 @@ from pathlib import Path
 from typing import Any
 
 from .active_set import ActiveSet, role_emitted_for_provider
-from .delegation_table import (
-    _derive_addressability,
-    _has_routing_patterns,
-    _normalize_language,
-)
+from .delegation_table import _derive_addressability, _normalize_language
 from .intent_routing import _VALID_FORMATS, resolve_routing_format
 from .io import load_yaml_file
 from .pipelines import load_quality_pipelines, signal_problems
 from .providers import load_providers_config, resolve_providers
 from .role_config import _DEFAULT_SECURITY_CRITICAL_ROLES, load_roles_config
+from .routing_source import load_routed_roles
 from .routing_text import (
     _bounded_text_problem,
     _shown,
@@ -69,8 +66,8 @@ _FIELDS = {
     "override": _OVERRIDE_FIELDS,
 }
 _BOOLEAN_FIELDS = ("orchestrator_only", "direct_dispatch", "parallel")
-# Entry field -> key under ``routing_patterns``; all others live in ``routing``.
-_PATTERN_KEYS = {"triggers": "keywords", "examples": "examples"}
+# Routing fields that only a keyword-addressable role may carry.
+_DISPATCH_FIELDS = ("triggers", "examples", "not_for")
 
 
 @dataclass(frozen=True)
@@ -78,8 +75,8 @@ class RoutingModel:
     """Effective routing of one project.
 
     ``roles`` maps every framework role to its role-defaults entry with the
-    overrides merged into ``routing`` and ``routing_patterns``, so consumers of
-    ``load_roles_config(...)["roles"]`` can read it unchanged.
+    overrides merged into ``routing``, so consumers of the routed role register
+    can read it unchanged.
     """
 
     roles: Mapping[str, Mapping[str, Any]]
@@ -218,39 +215,28 @@ def _mapping(value: object) -> Mapping:
 
 
 def _flat_entry(role_info: Mapping[str, Any]) -> Any:
-    """One routing entry (IC-4 field names) from today's two role-defaults blocks."""
-    routing = role_info.get("routing") or {}
-    patterns = role_info.get("routing_patterns") or {}
-    for block in (routing, patterns):
-        if not isinstance(block, Mapping):
-            return block  # reported as "expected a mapping"
-    names = {key: field for field, key in _PATTERN_KEYS.items()}
-    return {**routing, **{names.get(key, key): value for key, value in patterns.items()}}
+    """The role's routing block, the entry's fields (IC-4 field names)."""
+    return role_info.get("routing") or {}
 
 
 def _merge_entry(role_info: Mapping[str, Any], entry: Mapping[str, Any]) -> dict:
     """Return a copy of ``role_info`` with the entry's fields replaced."""
-    merged = dict(role_info)
-    routing = dict(_mapping(role_info.get("routing")))
-    patterns = dict(_mapping(role_info.get("routing_patterns")))
-    for field, value in entry.items():
-        if field in _PATTERN_KEYS:
-            patterns[_PATTERN_KEYS[field]] = copy.deepcopy(value)
-        else:
-            routing[field] = copy.deepcopy(value)
-    merged["routing"], merged["routing_patterns"] = routing, patterns
+    routing = {**_mapping(role_info.get("routing")), **copy.deepcopy(dict(entry))}
+    merged = {**role_info, "routing": routing}
     if _derive_addressability(merged)[0] == "name_only":
-        merged["routing_patterns"] = {}
+        for field in _DISPATCH_FIELDS:
+            routing.pop(field, None)
     return merged
 
 
 def _is_unreachable_keyword_role(role_info: dict) -> bool:
     if _derive_addressability(role_info)[0] != "keyword":
         return False
-    examples = role_info["routing_patterns"].get("examples")
+    routing = _mapping(role_info.get("routing"))
+    examples = routing.get("examples")
     if isinstance(examples, Mapping) and not any(examples.values()):
-        role_info = {"routing_patterns": {**role_info["routing_patterns"], "examples": None}}
-    return not _has_routing_patterns(role_info)
+        routing = {**routing, "examples": None}
+    return not (routing.get("triggers") or routing.get("examples"))
 
 
 def _has_dispatch_texts(routing: Mapping[str, Any]) -> bool:
@@ -259,8 +245,8 @@ def _has_dispatch_texts(routing: Mapping[str, Any]) -> bool:
 
 
 def _triggers(role_info: Mapping[str, Any]) -> list[str]:
-    keywords = _mapping(role_info.get("routing_patterns")).get("keywords")
-    return [k for k in keywords if isinstance(k, str)] if isinstance(keywords, list) else []
+    triggers = _mapping(role_info.get("routing")).get("triggers")
+    return [t for t in triggers if isinstance(t, str)] if isinstance(triggers, list) else []
 
 
 class _Resolver:
@@ -286,8 +272,8 @@ class _Resolver:
     def _load_framework(self) -> tuple[dict, dict[str, list[str]]]:
         """Return the framework roles and the triggers of the protected roles."""
         try:
-            data = load_roles_config(self.root)
-            roles, policy = data["roles"], data["tier-override-policy"]
+            roles = load_routed_roles(self.root)
+            policy = load_roles_config(self.root).get("tier-override-policy") or {}
             problem = "" if roles else "no roles found"
         except Exception as error:  # noqa: BLE001 - reported, the resolver never raises
             roles, policy, problem = {}, {}, str(error)
@@ -471,7 +457,7 @@ class _Resolver:
         merged = _merge_entry(base, accepted)
         if accepted and _is_unreachable_keyword_role(merged):
             text = "a keyword role needs at least one trigger or example"
-            if not rejected & set(_PATTERN_KEYS):
+            if not rejected & set(_DISPATCH_FIELDS):
                 self._violation(_INVALID, path, text)
                 return False
             # Its own triggers are in the grace period, so the consequence is too.
@@ -482,7 +468,7 @@ class _Resolver:
             return False
 
         if _derive_addressability(merged)[0] == "name_only":
-            for field in _PATTERN_KEYS:
+            for field in _DISPATCH_FIELDS:
                 self.sources.pop(f"{role}.{field}", None)
                 if accepted.pop(field, None):
                     self.notes.add(_message(_NO_EFFECT, "override", f"{path}.{field}",

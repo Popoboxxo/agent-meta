@@ -473,13 +473,13 @@ def check_unresolved_placeholder(project_root: Path, active_providers: Sequence[
 def check_keyword_overlap(project_root: Path, active_providers: Sequence[str],
                           capabilities: Mapping[str, Mapping], active_set) -> list:
     """IC-29 (INFO): keywords shared by >= 2 roles of ``ActiveSet.routable``."""
-    from ..roles import load_roles_config
+    from ..routing_source import load_routed_roles
 
-    roles = load_roles_config(_AGENT_META_ROOT).get("roles") or {}
+    roles = load_routed_roles(_AGENT_META_ROOT) or {}
     owners: dict = {}
     for role in sorted(frozenset(active_set.routable)):
-        patterns = (roles.get(role) or {}).get("routing_patterns") or {}
-        for kw in patterns.get("keywords") or []:
+        routing = (roles.get(role) or {}).get("routing") or {}
+        for kw in routing.get("triggers") or []:
             owners.setdefault(str(kw).strip().casefold(), set()).add(role)
     def _priority_note(rs: set) -> str:
         # #1086h: informational only -- no resolution happens here.

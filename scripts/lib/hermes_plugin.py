@@ -387,19 +387,19 @@ def build_hermes_routes(
     provider: str = "", log: SyncLog | None = None,
 ) -> list[HermesRoute]:
     """One :class:`HermesRoute` per role, sorted by role (AC-8, AC-18)."""
-    from .roles import load_roles_config  # noqa: PLC0415
+    from .routing_source import load_routed_roles  # noqa: PLC0415
 
     agent_meta_root = Path(agent_meta_root)
-    roles_cfg = load_roles_config(agent_meta_root)
+    roles_cfg = {"roles": load_routed_roles(agent_meta_root)}
     routes: list[HermesRoute] = []
     for role in sorted(roles):
         entry = _role_entry(role, roles_cfg)
         tier = resolve_hermes_route_tier(
             role, config, agent_meta_root, provider=provider, log=log,
         )
-        patterns = entry.get("routing_patterns")
-        patterns = patterns if isinstance(patterns, dict) else {}
-        keywords = tuple(str(keyword) for keyword in (patterns.get("keywords") or []))
+        routing = entry.get("routing")
+        routing = routing if isinstance(routing, dict) else {}
+        keywords = tuple(str(keyword) for keyword in (routing.get("triggers") or []))
         routes.append(
             HermesRoute(
                 role=role,

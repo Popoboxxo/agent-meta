@@ -25,9 +25,11 @@ from lib.delegation_table import get_routing_rules
 from lib.intent_routing import _VALID_FORMATS
 from lib.model_resolution import _model_range_bracket
 from lib.role_config import load_roles_config
+from lib.routing_source import load_routed_roles
 from lib.tier_mapping import MODEL_RANGE_DEFAULT
 
 _FRAMEWORK = load_roles_config(_ROOT)["roles"]
+_ROUTED = load_routed_roles(_ROOT)
 _PROTECTED = ("security-auditor", "code-reviewer")
 _FORBIDDEN = {
     "Cc": "\n", "Cf": "\u200b", "Zl": "\u2028", "Zp": "\u2029",
@@ -56,7 +58,7 @@ def _routing(model: rm.RoutingModel, role: str) -> dict:
 
 
 def _triggers(model: rm.RoutingModel, role: str) -> list:
-    return model.roles[role]["routing_patterns"].get("keywords", [])
+    return model.roles[role]["routing"].get("triggers", [])
 
 
 def _codes(messages) -> list:
@@ -107,7 +109,8 @@ def test_grace_value_is_ignored_and_warned(field, value, needle):
     assert model.sources["tester.name_only_reason"] == "override"  # other fields still apply
     assert model.sources.get(f"tester.{field}") != "override"
     baseline = resolve(roles={}).roles["tester"]
-    assert model.roles["tester"]["routing_patterns"] == baseline["routing_patterns"]
+    assert _routing(model, "tester").get("triggers") == baseline["routing"].get("triggers")
+    assert _routing(model, "tester").get("examples") == baseline["routing"].get("examples")
     assert _routing(model, "tester").get(field) == baseline["routing"].get(field)
     assert rm.routing_write_errors(model)
 
@@ -148,7 +151,8 @@ def test_orchestrator_override_never_becomes_effective():
     assert not model.violations
     assert _codes(model.warnings) == ["routing.invalid-entry"] * 2
     assert _routing(model, "orchestrator")["addressability"] == "excluded"
-    assert not (model.roles["orchestrator"].get("routing_patterns") or {})
+    assert not (_routing(model, "orchestrator").get("triggers")
+                or _routing(model, "orchestrator").get("examples"))
     assert _routing(model, "orchestrator")["size_class"] == "L"  # drives the model bracket
     assert "orchestrator" not in model.targets
 
@@ -200,8 +204,8 @@ def test_valid_value_for_each_schema_key_changes_the_resolved_role(field):
     baseline = resolve(roles={}).roles["tester"]
     assert (model.violations, model.warnings) == ((), ())
     assert model.sources[f"tester.{field}"] == "override"
-    changed = (model.roles["tester"]["routing"], model.roles["tester"]["routing_patterns"])
-    assert changed != (baseline["routing"], baseline["routing_patterns"])
+    changed = model.roles["tester"]["routing"]
+    assert changed != baseline["routing"]
 
 
 def test_size_class_override_moves_the_model_bracket_with_model_range():
@@ -223,8 +227,8 @@ def test_triggers_and_examples_replace_the_whole_list(examples):
     triggers = ["ab", "x" * 60]
     model = resolve(roles={"tester": {"triggers": triggers, "examples": examples}})
     assert (model.violations, model.warnings) == ((), ())
-    assert model.roles["tester"]["routing_patterns"] == {
-        "keywords": triggers, "examples": examples}
+    assert model.roles["tester"]["routing"]["triggers"] == triggers
+    assert model.roles["tester"]["routing"]["examples"] == examples
     assert model.sources["tester.triggers"] == model.sources["tester.examples"] == "override"
     assert model.sources["developer.triggers"] == "framework"
 
@@ -238,7 +242,8 @@ def test_direct_dispatch_true_is_valid_with_owner_texts():
 def test_name_only_drops_triggers_and_examples():
     model = resolve(roles={"tester": {"addressability": "name_only"}})
     assert (model.violations, model.warnings) == ((), ())
-    assert not model.roles["tester"]["routing_patterns"]
+    routing = model.roles["tester"]["routing"]
+    assert not (routing.get("triggers") or routing.get("examples"))
     assert "tester.triggers" not in model.sources
 
 
@@ -490,7 +495,7 @@ def test_shipped_framework_data_has_no_findings():
     model = resolve(roles={})
     assert (model.violations, model.warnings) == ((), ())
     assert model.notes == ()
-    assert model.roles == _FRAMEWORK
+    assert model.roles == _ROUTED
     assert "override" not in model.sources.values()
 
 

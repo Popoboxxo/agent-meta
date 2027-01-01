@@ -783,12 +783,11 @@ def _routing_overlap_findings(roles: dict, routable: frozenset, root: Path) -> l
     from types import SimpleNamespace
     from unittest.mock import patch
 
-    from lib import roles as roles_lib
+    from lib import routing_source as routing_source_lib
     from lib.consistency import active_set_refs
 
-    injected = {"roles": roles}
     with _ROUTING_OVERLAP_LOCK, patch.object(
-        roles_lib, "load_roles_config", lambda _root: injected
+        routing_source_lib, "load_routed_roles", lambda _root: roles
     ):
         return active_set_refs.check_keyword_overlap(
             root, [], {}, SimpleNamespace(routable=routable))
@@ -3405,12 +3404,12 @@ class RoutingService:
     def get_model(self) -> dict:
         """Effective routing model with a per-field ``default``/``override`` map."""
         from lib.pipelines import apply_overrides, load_quality_pipelines
-        from lib.roles import load_roles_config
+        from lib.routing_source import load_routed_roles
 
         config, problems = self._effective_config({})
         _active, model = self._resolve(config)
         root = self._ctx.agent_meta_root()
-        framework = load_roles_config(root).get("roles", {})
+        framework = load_routed_roles(root)
         overrides = config.get("routing-overrides")
         overrides = overrides if isinstance(overrides, dict) else {}
         source = {field: "override" if field in overrides else "default"
@@ -3419,30 +3418,26 @@ class RoutingService:
         roles: dict = {}
         for name, info in model.roles.items():
             routing = info.get("routing") or {}
-            patterns = info.get("routing_patterns") or {}
             base = framework.get(name, {}).get("routing") or {}
-            base_patterns = framework.get(name, {}).get("routing_patterns") or {}
-            base_examples = base_patterns.get("examples") or base.get("examples")
+            base_examples = base.get("examples")
             if isinstance(base_examples, dict):
                 base_examples = any(base_examples.values())
             roles[name] = {
                 "addressability": routing.get("addressability") or (
-                    "keyword" if patterns.get("keywords") else "name_only"),
+                    "keyword" if routing.get("triggers") else "name_only"),
                 "intents": list(routing.get("intents") or []),
-                "triggers": list(patterns.get("keywords") or routing.get("triggers") or []),
+                "triggers": list(routing.get("triggers") or []),
                 "size_class": routing.get("size_class") or "M",
                 "priority": routing.get("priority"),
                 "direct_dispatch": bool(routing.get("direct_dispatch", False)),
                 "orchestrator_only": bool(routing.get("orchestrator_only", False)),
                 "parallel": bool(routing.get("parallel", False)),
                 # A list, or a mapping de/en of lists.
-                "examples": copy.deepcopy(
-                    patterns.get("examples") or routing.get("examples") or []),
+                "examples": copy.deepcopy(routing.get("examples") or []),
                 "description": str(info.get("description") or ""),
                 # The effective lists are empty for name_only roles; the UI
                 # still has to offer the way back to "keyword".
-                "framework_patterns": bool(base_patterns.get("keywords")
-                                           or base.get("triggers") or base_examples),
+                "framework_patterns": bool(base.get("triggers") or base_examples),
                 "direct_dispatch_available": bool(
                     base.get("direct_dispatch_operation")
                     and base.get("direct_dispatch_condition")),
@@ -8989,8 +8984,8 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         _ensure_scripts_on_path(self.__class__.root)
         from lib.config import _normalize_null_blocks, _normalize_routing_format
         from lib.io import SyncError  # type: ignore[import]
-        from lib.roles import load_roles_config
         from lib.routing_manifest import routing_write_errors
+        from lib.routing_source import load_routed_roles
 
         states = []
         try:
@@ -9019,14 +9014,14 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             raise ValueError("invalid 'routing-overrides': " + "; ".join(rejected))
 
         root = self._service_context().agent_meta_root()
-        framework = load_roles_config(root).get("roles", {})
+        framework = load_routed_roles(root)
         role_overrides = (new.get("routing-overrides") or {}).get("roles")
         effective = copy.deepcopy(framework)
         for name, changes in (role_overrides if isinstance(role_overrides, dict) else {}).items():
             triggers = changes.get("triggers") if isinstance(changes, dict) else None
             # Unknown roles and non-lists can only be stored grace values here.
             if name in effective and isinstance(triggers, list):
-                effective[name].setdefault("routing_patterns", {})["keywords"] = [
+                effective[name].setdefault("routing", {})["triggers"] = [
                     t for t in triggers if isinstance(t, str)]
         baseline = _routing_overlap_tokens(framework, frozenset(framework), root)
         after = _routing_overlap_tokens(effective, frozenset(effective), root)
