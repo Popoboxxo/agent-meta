@@ -2,7 +2,7 @@
 
 Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-plan-workflow` (`.meta-config/project.yaml`, Schlüssel `fallback-index`).
 
-- Stand: 2027-01-01 — 750 Dateien unter `docs/`, davon 653 Markdown-Dateien.
+- Stand: 2027-01-01 — 752 Dateien unter `docs/`, davon 655 Markdown-Dateien.
 - Pflege: neue Datei unter `docs/` -> hier eintragen. Titel, Status und Datum nur aus dem Dateikopf übernehmen; fehlender Status = „—“.
 - Weitere Übersichten: [plans/README.md](plans/README.md), [concepts/archive/README.md](concepts/archive/README.md).
 - `knowledge/wiki/index.md` ist ein separater (Wiki-)Index und hier nicht enthalten.
@@ -519,7 +519,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [adr/0025-commit-sentinel-refusal-fallback.md](adr/0025-commit-sentinel-refusal-fallback.md) | ADR 0025: Abgelehnter Sentinel-Commit — dokumentierter Fallback über die `git`-Rolle | Accepted | 2026-12-30 |
 | [adr/0026-user-approved-release-command-main-chat.md](adr/0026-user-approved-release-command-main-chat.md) | ADR 0026: Nutzer-freigegebener Release-Befehl im strict Main Chat — dokumentierter Fallback statt Guard-Lockerung | Accepted | 2026-12-31 |
 
-## reviews (31)
+## reviews (33)
 
 | Datei | Titel | Status | Datum |
 |---|---|---|---|
@@ -554,6 +554,8 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [reviews/2026-12-17-family-layer-877-review.md](reviews/2026-12-17-family-layer-877-review.md) | Concept Review — Domain-Cluster und Familien-Layer (#877) (`2026-12-14-domain-clusters-and-family-layer-877-concept.md`) | CHANGES_REQUESTED | 2026-12-17 |
 | [reviews/2026-12-17-family-layer-877-review-round2.md](reviews/2026-12-17-family-layer-877-review-round2.md) | Concept Review — Domain-Cluster und Familien-Layer (#877) — Runde 2 (`2026-12-14-domain-clusters-and-family-layer-877-concept.md`, Rev. 2) | APPROVED | 2026-12-17 |
 | [reviews/2026-12-29-model-inherit-scope-spec-review.md](reviews/2026-12-29-model-inherit-scope-spec-review.md) | Concept Review: model-inherit-main-chat Scope (orchestrator-only) | — | 2026-12-29 |
+| [reviews/2027-01-01-intent-routing-plans-review-r2.md](reviews/2027-01-01-intent-routing-plans-review-r2.md) | Review Runde 2 — Intent-Routing Plan-Satz Etappen 2–9 | APPROVED | 2027-01-01 |
+| [reviews/2027-01-01-intent-routing-plans-review.md](reviews/2027-01-01-intent-routing-plans-review.md) | Review — Intent-Routing Plan-Satz Etappen 2–9 | CHANGES_REQUESTED | 2027-01-01 |
 
 ## guides (37)
 
