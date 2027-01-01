@@ -3301,60 +3301,34 @@ class _NullDeactivationLog:
     def note(self, *a: Any) -> None: ...
 
 
-def _admin_collision_errors(root: Path, config: dict, model, active_set) -> list[str]:
+def _admin_collision_errors(root: Path, config: dict, model, active_set,
+                            stock=None) -> list[str]:
     """ERROR findings of the ``admin`` collision surface (IC-9, AC-26)."""
     from lib.consistency import routing_collisions
     from lib.consistency.report import Severity
 
     return [finding.message for finding in routing_collisions.project_collision_findings(
-        root, config, model, active_set, surface="admin")
+        root, config, model, active_set, surface="admin", stock=stock)
         if finding.severity == Severity.ERROR]
 
 
-def _project_collision_hints(root: Path, config: dict, model, active_set) -> list[dict]:
-    """Collision hints of the project for model and preview (IC-9, IC-11)."""
-    from dataclasses import replace
+def _project_collision_hints(root: Path, config: dict, model, active_set,
+                             stock=None) -> list[dict]:
+    """Collision hints of the project for model and preview (IC-9, IC-11).
 
+    Scope, stock filter and severity come from ``routing_collisions`` — the
+    same evaluation as the lint and the write guard.
+    """
     from lib.consistency import routing_collisions as rc
     from lib.pipelines import effective_signal_pipelines
 
-    targets = set(model.targets)
-    scoped = replace(model, roles={
-        name: info for name, info in model.roles.items() if name in targets})
-    pipelines = effective_signal_pipelines(root, config, active_set)
-    stock = {rc._stock_key(item) for item in rc._framework_stock(root)}
-    by_pair: dict[str, list] = {}
-    for entry in rc._project_entries(config):
-        by_pair.setdefault(str(entry.get("pair") or ""), []).append(entry)
-    severity = rc._SEVERITY["admin"]
-    hints = []
-    for collision in rc.find_collisions(scoped, pipelines):
-        if all(rc._stock_key(side) in stock
-               for side in (collision.left, collision.right)):
-            continue
-        matching = by_pair.get(collision.pair) or []
-        if matching:
-            entry = matching[0]
-            backed = bool(entry.get("resolved_by")) and rc.is_resolved(
-                collision, entry, scoped)
-            level = "INFO" if backed else "ERROR"
-        else:
-            level = severity[collision.rule] or "INFO"
-        resolvable = next(
-            (kind for kind in ("not_for", "priority")
-             if rc.is_resolved(collision, {"resolved_by": kind}, scoped)),
-            "accepted")
-        hints.append({
-            "pair": collision.pair,
-            "rule": collision.rule,
-            "left": list(collision.left),
-            "right": list(collision.right),
-            "severity": level,
-            "resolvable_by": resolvable,
-        })
-    rank = {"ERROR": 0, "WARNING": 1, "INFO": 2}
-    hints.sort(key=lambda hint: (rank.get(hint["severity"], 3), hint["pair"]))
-    return hints
+    return rc.collision_hints(
+        model,
+        effective_signal_pipelines(root, config, active_set),
+        rc.project_collision_entries(config),
+        stock=rc.framework_stock(root) if stock is None else stock,
+        surface="admin",
+    )
 
 
 class RoutingService:
@@ -3528,10 +3502,12 @@ class RoutingService:
                 # Same lookup as agent_sync; unknown or disabled provider -> "".
                 block = variables["_INTENT_ROUTING_TOOL_DEFS"].get(provider, "")
                 from lib.consistency import routing_collisions
+                stock = routing_collisions.framework_stock(root)
                 lint = [{"severity": f.severity.value, "check": f.check, "message": f.message}
                         for f in routing_collisions.project_collision_findings(
-                            root, config, model, active, surface="admin")]
-                collisions = _project_collision_hints(root, config, model, active)
+                            root, config, model, active, surface="admin", stock=stock)]
+                collisions = _project_collision_hints(
+                    root, config, model, active, stock=stock)
         except (SystemExit, SyncError) as exc:
             violations.append(str(exc) if isinstance(exc, SyncError) else
                               "config: project configuration is invalid, see the server log")
@@ -9119,13 +9095,15 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         if rejected:
             raise ValueError(f"invalid '{changed}': " + "; ".join(rejected))
 
+        from lib.consistency import routing_collisions
         root = self._service_context().agent_meta_root()
-        known = set(_admin_collision_errors(root, old, old_model, old_active))
+        stock = routing_collisions.framework_stock(root)
+        known = set(_admin_collision_errors(root, old, old_model, old_active, stock))
         introduced = [message for message in _admin_collision_errors(
-            root, new, new_model, new_active) if message not in known]
+            root, new, new_model, new_active, stock) if message not in known]
         if introduced:
             pairs = sorted({hint["pair"] for hint in _project_collision_hints(
-                root, new, new_model, new_active) if hint["severity"] == "ERROR"})
+                root, new, new_model, new_active, stock) if hint["severity"] == "ERROR"})
             detail = "; ".join(introduced)
             if pairs:
                 detail += " (" + ", ".join(pairs) + ")"

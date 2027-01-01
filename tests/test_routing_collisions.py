@@ -190,7 +190,8 @@ def test_openscad_developer_has_no_exact_collisions():
     assert exact == []
 
 
-def test_effective_signal_pipelines_matches_catalog_filter():
+def test_effective_signal_pipelines_pins_the_repo_pipeline_set():
+    """Pin the effective pipeline set of this repo (names and sizes) explicitly."""
     from lib.active_set import compute_active_set
     from lib.pipelines import effective_signal_pipelines
 
@@ -198,5 +199,117 @@ def test_effective_signal_pipelines_matches_catalog_filter():
 
     config = gen.load_project_config(gen.DEFAULT_PROJECT_CONFIG)
     active = compute_active_set(config, _ROOT, _ROOT, warn_sink=[])
-    assert effective_signal_pipelines(_ROOT, config, active) == (
-        gen.filter_effective_pipelines(_ROOT, config))
+    effective = effective_signal_pipelines(_ROOT, config, active)
+    assert sorted(effective) == [
+        "bugfix", "concept-development", "concept-driven-dev", "docs-update",
+        "feature-lifecycle", "quick-fix", "refactor"]
+    assert {name: len(pipeline["signal_keywords"])
+            for name, pipeline in effective.items()} == {
+        "bugfix": 3, "concept-development": 4, "concept-driven-dev": 4,
+        "docs-update": 4, "feature-lifecycle": 7, "quick-fix": 3, "refactor": 4}
+
+
+def test_duplicate_triggers_of_one_owner_yield_one_pair():
+    model = _model(a=["Docs"], b=["docs", "Docs", "DOCS"])
+    assert len(rc.find_collisions(model, {})) == 1
+    assert [(f.severity.value, f.check) for f in rc.check_routing_collisions(
+        model, {}, [], surface="validate")] == [("ERROR", "routing.collision")]
+    hints = rc.collision_hints(model, {}, [])
+    assert [hint["pair"] for hint in hints] == ["a:Docs ~ b:docs"]
+
+
+def test_duplicate_project_triggers_report_one_pair():
+    config = _tester("Bugfix", "Bugfix")
+    findings = [f for f in _project_findings(config, "validate")
+                if "'developer':'Bugfix' ~ 'tester':'Bugfix'" in f.message]
+    assert len(findings) == 1
+    assert findings[0].severity is Severity.ERROR
+
+
+@pytest.mark.parametrize("left,right", [
+    ("Docs ~ x", "docs ~ x"),
+    ("sdk:docs", "SDK:docs"),
+])
+def test_pair_text_with_separators_is_matched_as_a_whole_string(left, right):
+    """Review Focus 1: '~' and ':' inside a trigger never split the pair text."""
+    model = _model(a=[left], b=[right])
+    collision = rc.find_collisions(model, {})[0]
+    assert collision.rule == "exact"
+    assert collision.pair == f"a:{left} ~ b:{right}"
+    entry = {"pair": collision.pair, "resolved_by": "accepted", "reason": "bewusst"}
+    assert rc.check_routing_collisions(model, {}, [entry], surface="framework") == []
+    split = {"pair": collision.pair.split(" ~ ")[0], "resolved_by": "accepted",
+             "reason": "bewusst"}
+    assert rc.check_routing_collisions(model, {}, [split], surface="framework") != []
+
+
+def test_stale_baseline_entry_names_the_write_command():
+    """Review Focus 3: the stale-baseline text names the --write command."""
+    findings = rc.check_routing_collisions(
+        _model(a=["X1"]), {}, [{"pair": "a:Old ~ b:old", "resolved_by": "accepted",
+                                "reason": "x"}], surface="framework")
+    stale = [f for f in findings if f.check == rc.CHECK_BASELINE]
+    assert len(stale) == 1
+    assert "python3 scripts/lib/consistency/routing_collisions.py --write" in stale[0].suggestion
+
+
+def test_triple_ownership_needs_three_entries():
+    """Review Focus 4: three owners give three pairs and need three entries."""
+    model = _model(a=["Docs"], b=["docs"], c=["docs"])
+    assert len(rc.find_collisions(model, {})) == 3
+    one = {"pair": "a:Docs ~ b:docs", "resolved_by": "accepted", "reason": "bewusst"}
+    open_pairs = [f for f in rc.check_routing_collisions(
+        model, {}, [one], surface="framework") if f.check == rc.CHECK_COLLISION]
+    assert len(open_pairs) == 2
+    entries = [
+        one,
+        {"pair": "a:Docs ~ c:docs", "resolved_by": "accepted", "reason": "bewusst"},
+        {"pair": "b:docs ~ c:docs", "resolved_by": "accepted", "reason": "bewusst"},
+    ]
+    assert rc.check_routing_collisions(model, {}, entries, surface="framework") == []
+
+
+def test_skill_roles_count_in_framework_scope():
+    """Review Focus 5: skill roles and their triggers belong to the framework scope."""
+    from lib.routing_manifest import framework_routing_model
+
+    model = framework_routing_model(_ROOT)
+    skill_triggers = [
+        (role, trigger) for role in model.skill_targets
+        for trigger in (model.roles[role].get("routing") or {}).get("triggers") or []]
+    assert skill_triggers
+    roles = {role for role, _trigger in skill_triggers}
+    collisions = rc.find_collisions(model, {})
+    assert any(owner in roles
+               for collision in collisions for owner in (collision.left[0], collision.right[0]))
+
+
+def test_duplicate_project_entry_rates_warning_in_lint_and_hint():
+    """Lint and admin hints share one severity evaluation (review MAJOR)."""
+    model = _model(a=["Docs"], b=["docs"])
+    entry = {"pair": "a:Docs ~ b:docs", "resolved_by": "accepted", "reason": "bewusst"}
+    findings = rc.check_routing_collisions(
+        model, {}, [entry, dict(entry)], surface="admin")
+    assert [(f.severity.value, f.check) for f in findings] == [
+        ("WARNING", "routing.collision-baseline")]
+    assert rc.collision_hints(model, {}, [entry, dict(entry)])[0]["severity"] == "WARNING"
+
+
+def test_entry_for_a_pure_stock_pair_is_named_as_framework_stock():
+    """Review NIT: a stock pair needs no project entry."""
+    model = _model(a=["Docs"], b=["docs"])
+    entries = [{"pair": "a:Docs ~ b:docs", "resolved_by": "accepted", "reason": "x"}]
+    findings = rc.check_routing_collisions(
+        model, {}, entries, surface="validate", stock=[("a", "Docs"), ("b", "docs")])
+    assert len(findings) == 1
+    assert "framework stock pair" in findings[0].message
+    assert "no project entry" in findings[0].message
+
+
+def test_new_framework_pair_suggests_remeasuring_the_baseline():
+    """Review NIT: a new framework pair also points at the measured baseline."""
+    findings = rc.check_routing_collisions(
+        _model(a=["Docs"], b=["docs"]), {}, [], surface="framework")
+    assert len(findings) == 1
+    assert "python3 scripts/lib/consistency/routing_collisions.py --write" in findings[0].suggestion
+    assert "review decision" in findings[0].suggestion

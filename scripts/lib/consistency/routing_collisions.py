@@ -74,11 +74,25 @@ class Collision:
 
 
 def _owned_triggers(model: RoutingModel, pipelines: Mapping[str, Mapping]) -> list[tuple[str, str]]:
-    owned = [(role, trigger) for role, info in model.roles.items()
-             if (info.get("routing") or {}).get("addressability", "keyword") == "keyword"
-             for trigger in (info.get("routing") or {}).get("triggers") or []]
-    return sorted(owned + [(f"pipeline:{name}", signal) for name, pipeline in pipelines.items()
-                           for signal in pipeline.get("signal_keywords") or []])
+    """Every routed trigger per owner, casefold duplicates collapsed once."""
+    owned: list[tuple[str, str]] = []
+    seen: set[tuple[str, str]] = set()
+
+    def _add(owner: str, trigger: str) -> None:
+        key = (owner, trigger.casefold())
+        if key not in seen:
+            seen.add(key)
+            owned.append((owner, trigger))
+
+    for role, info in model.roles.items():
+        if (info.get("routing") or {}).get("addressability", "keyword") != "keyword":
+            continue
+        for trigger in (info.get("routing") or {}).get("triggers") or []:
+            _add(role, trigger)
+    for name, pipeline in pipelines.items():
+        for signal in pipeline.get("signal_keywords") or []:
+            _add(f"pipeline:{name}", signal)
+    return sorted(owned)
 
 
 def find_collisions(model: RoutingModel, pipelines: Mapping[str, Mapping]) -> list[Collision]:
@@ -128,19 +142,25 @@ def _entry_text(pair: str) -> str:
     return f"- {{pair: {_quoted(pair)}}}"
 
 
-def check_routing_collisions(
+@dataclass(frozen=True)
+class _Evaluation:
+    """Collisions in scope, their findings and the entries seen per pair."""
+
+    collisions: list[Collision]
+    items: list[tuple[str, Finding]]
+    by_pair: Mapping[str, list[Mapping[str, str]]]
+    open_counts: Mapping[str, int]
+
+
+def _evaluate_collisions(
     model: RoutingModel,
     pipelines: Mapping[str, Mapping],
     entries: Sequence[Mapping[str, str]],
     *,
     surface: str,
     stock: Collection[tuple[str, str]] = (),
-) -> list[Finding]:
-    """Findings of every collision for one surface (IC-9, AC-23).
-
-    ``stock`` is the known framework text in the project scope; a pair whose
-    both sides are stock belongs to the framework and stays silent here.
-    """
+) -> _Evaluation:
+    """The one place that scopes pairs, filters stock and rates severity (IC-9)."""
     severity = _SEVERITY[surface]
     baseline_severity = Severity(_BASELINE_SEVERITY[surface])
     is_framework = surface == "framework"
@@ -149,10 +169,14 @@ def check_routing_collisions(
     file = BASELINE_RELPATH if is_framework else _PROJECT_FILE
     target = BASELINE_RELPATH if is_framework else _PROJECT_ENTRIES
     stock_keys = {_stock_key(item) for item in stock}
+    all_collisions = find_collisions(model, pipelines)
     collisions = [
-        collision for collision in find_collisions(model, pipelines)
+        collision for collision in all_collisions
         if any(_stock_key(side) not in stock_keys
                for side in (collision.left, collision.right))]
+    stock_pairs = {collision.pair for collision in all_collisions
+                   if all(_stock_key(side) in stock_keys
+                          for side in (collision.left, collision.right))}
     by_pair: dict[str, list[Mapping[str, str]]] = {}
     for entry in entries:
         by_pair.setdefault(str(entry.get("pair") or ""), []).append(entry)
@@ -164,11 +188,15 @@ def check_routing_collisions(
         if not matching:
             level = severity[collision.rule]
             if level:
+                hint = (f"Sharpen one of the triggers or add {_entry_text(collision.pair)}"
+                        f" to {target}")
+                if is_framework:
+                    hint += ("; or measure the baseline with "
+                             "'python3 scripts/lib/consistency/routing_collisions.py --write'"
+                             " (review decision)")
                 items.append((collision.pair, Finding(
                     Severity(level), CHECK_COLLISION, file,
-                    f"{collision.rule} collision: {_pair_text(collision)}",
-                    f"Sharpen one of the triggers or add {_entry_text(collision.pair)}"
-                    f" to {target}")))
+                    f"{collision.rule} collision: {_pair_text(collision)}", hint)))
             continue
         if len(matching) > 1:
             items.append((collision.pair, Finding(
@@ -199,19 +227,90 @@ def check_routing_collisions(
     for pair, matching in by_pair.items():
         if pair in known:
             continue
+        message = (f"entry {_quoted(pair)} names a framework stock pair, which needs"
+                   " no project entry; remove it" if pair in stock_pairs else
+                   f"entry {_quoted(pair)} matches no collision any more; remove it")
         for _entry in matching:
             items.append((pair, Finding(
-                entry_severity, CHECK_BASELINE, file,
-                f"entry {_quoted(pair)} matches no collision any more; remove it",
-                stale_hint)))
-    if is_framework and sum(open_counts.values()):
-        summary = ", ".join(f"{rule} {open_counts[rule]}" for rule in _RULES)
+                entry_severity, CHECK_BASELINE, file, message, stale_hint)))
+    return _Evaluation(collisions, items, by_pair, open_counts)
+
+
+def check_routing_collisions(
+    model: RoutingModel,
+    pipelines: Mapping[str, Mapping],
+    entries: Sequence[Mapping[str, str]],
+    *,
+    surface: str,
+    stock: Collection[tuple[str, str]] = (),
+) -> list[Finding]:
+    """Findings of every collision for one surface (IC-9, AC-23).
+
+    ``stock`` is the known framework text in the project scope; a pair whose
+    both sides are stock belongs to the framework and stays silent here.
+    """
+    result = _evaluate_collisions(
+        model, pipelines, entries, surface=surface, stock=stock)
+    items = list(result.items)
+    if surface == "framework" and sum(result.open_counts.values()):
+        summary = ", ".join(f"{rule} {result.open_counts[rule]}" for rule in _RULES)
         items.append(("", Finding(
-            Severity.INFO, CHECK_COLLISION, file,
+            Severity.INFO, CHECK_COLLISION, BASELINE_RELPATH,
             f"known routing collisions: {summary}",
             "Known pairs show only in this sum line; every new pair is a finding")))
     items.sort(key=lambda item: (_RANK[item[1].severity], item[0], item[1].message))
     return [finding for _pair, finding in items]
+
+
+def collision_hints(
+    model: RoutingModel,
+    pipelines: Mapping[str, Mapping],
+    entries: Sequence[Mapping[str, str]],
+    *,
+    stock: Collection[tuple[str, str]] = (),
+    surface: str = "admin",
+) -> list[dict[str, Any]]:
+    """Collision hints of the project scope for model and preview (IC-9, IC-11).
+
+    Uses the same scope, stock filter and severity evaluation as
+    :func:`check_routing_collisions`, so lint and hints never drift apart. A
+    pair without a finding is ``INFO`` (resolved by an entry, or no finding on
+    this surface). Output per hint: ``pair``, ``rule``, ``left``, ``right``,
+    ``severity`` and ``resolvable_by``.
+    """
+    scoped = _scope_to_targets(model)
+    result = _evaluate_collisions(
+        scoped, pipelines, entries, surface=surface, stock=stock)
+    highest: dict[str, Severity] = {}
+    for pair, finding in result.items:
+        current = highest.get(pair)
+        if current is None or _RANK[finding.severity] < _RANK[current]:
+            highest[pair] = finding.severity
+    severity = _SEVERITY[surface]
+    hints = []
+    for collision in result.collisions:
+        found = highest.get(collision.pair)
+        if found is not None:
+            level = found.value
+        elif result.by_pair.get(collision.pair):
+            level = "INFO"
+        else:
+            level = severity[collision.rule] or "INFO"
+        resolvable = next(
+            (kind for kind in ("not_for", "priority")
+             if is_resolved(collision, {"resolved_by": kind}, scoped)),
+            "accepted")
+        hints.append({
+            "pair": collision.pair,
+            "rule": collision.rule,
+            "left": list(collision.left),
+            "right": list(collision.right),
+            "severity": level,
+            "resolvable_by": resolvable,
+        })
+    rank = {"ERROR": 0, "WARNING": 1, "INFO": 2}
+    hints.sort(key=lambda hint: (rank.get(hint["severity"], 3), hint["pair"]))
+    return hints
 
 
 def _pair_text(collision: Collision) -> str:
@@ -266,11 +365,13 @@ def framework_collision_findings(agent_meta_root: Path) -> list[Finding]:
         entries, surface="framework")
 
 
-def _project_entries(config: Mapping[str, Any]) -> list[Mapping[str, str]]:
+def project_collision_entries(config: Mapping[str, Any]) -> list[Mapping[str, str]]:
     """Read ``routing-overrides.resolved-collisions`` tolerantly (IC-9).
 
-    Shape validation of the entries arrives with the project entry schema; a
-    malformed block never crashes the lint here, it just yields no entries.
+    Tolerant reading for the lint paths: a malformed block yields no entries
+    instead of crashing. The resolver checks the shape on save
+    (``_check_resolved_collisions`` in ``routing_manifest.py``) and reports
+    ``routing.invalid-entry`` there.
     """
     if not isinstance(config, Mapping):
         return []
@@ -283,7 +384,7 @@ def _project_entries(config: Mapping[str, Any]) -> list[Mapping[str, str]]:
     return [entry for entry in raw if isinstance(entry, Mapping)]
 
 
-def _framework_stock(agent_meta_root: Path) -> list[tuple[str, str]]:
+def framework_stock(agent_meta_root: Path) -> list[tuple[str, str]]:
     """Every trigger text the framework owns: roles, fragments and pipeline signals."""
     root = Path(agent_meta_root)
     framework = framework_routing_model(root)
@@ -296,6 +397,15 @@ def _framework_stock(agent_meta_root: Path) -> list[tuple[str, str]]:
     return stock
 
 
+def _scope_to_targets(model: RoutingModel) -> RoutingModel:
+    """Restrict the model to the active target roles (framework roles stay out)."""
+    targets = set(model.targets)
+    if all(name in targets for name in model.roles):
+        return model
+    return replace(model, roles={
+        name: info for name, info in model.roles.items() if name in targets})
+
+
 def project_collision_findings(
     agent_meta_root: Path,
     config: Mapping[str, Any],
@@ -303,23 +413,22 @@ def project_collision_findings(
     active_set,
     *,
     surface: str,
+    stock: Collection[tuple[str, str]] | None = None,
 ) -> list[Finding]:
     """Collision findings of a project for ``validate``, ``sync`` or ``admin`` (IC-9, AC-26).
 
     Only active target roles count; pairs whose both triggers are framework
     stock stay silent, so an override repeating framework triggers never
-    reports against the project.
+    reports against the project. ``stock`` lets a caller that already built
+    the framework text pass it in instead of rebuilding it per call.
     """
     root = Path(agent_meta_root)
-    targets = set(model.targets)
-    scoped = replace(
-        model, roles={name: info for name, info in model.roles.items() if name in targets})
     return check_routing_collisions(
-        scoped,
+        _scope_to_targets(model),
         effective_signal_pipelines(root, config, active_set),
-        _project_entries(config),
+        project_collision_entries(config),
         surface=surface,
-        stock=_framework_stock(root),
+        stock=framework_stock(root) if stock is None else stock,
     )
 
 
