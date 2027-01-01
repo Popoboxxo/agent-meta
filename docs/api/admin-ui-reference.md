@@ -212,7 +212,7 @@ The preview panel renders the routing block of one provider, selected in the **P
 | `pair` | sorted pair text `<owner>:<trigger> ~ <owner>:<trigger>` (pipeline as `pipeline:<name>`) |
 | `rule` | `exact`, `token` or `substring` |
 | `left`, `right` | two-item lists `[owner, trigger]` |
-| `severity` | highest finding of the same check on the `admin` surface: `ERROR` for an unbacked entry or an unbaselined `exact` pair, `WARNING` for duplicate/stale entries and token/substring pairs, `INFO` when an entry resolves the pair |
+| `severity` | highest finding of the same check on the `admin` surface: `ERROR` for an unbacked entry or an unbaselined `exact` pair, `WARNING` for token/substring pairs, `INFO` when an entry resolves the pair (stale or duplicate entries are reported only in `lint`, not in `collisions[]`, because collision hints come from pairs) |
 | `resolvable_by` | first data-backed resolution kind of `not_for`, `priority`, else `accepted` |
 
 A pair without an entry has `severity` `ERROR` for `exact` and `WARNING` for `token`/`substring` (IC-9 admin column).
@@ -292,12 +292,15 @@ The Routing view renders a collision box per role row (`collisionBox(name)` in `
   empties the key is deleted. A withdrawal is only savable together with a trigger change: while the trigger conflict
   itself still exists, removing the entry reopens the ERROR collision and **Save** answers HTTP 400
   (`invalid 'routing-overrides': exact collision …`) — the write guard refuses a newly open ERROR instead of storing it.
-  For an exact pair (`rule: exact`) the button is therefore disabled (`disabled`) and carries a visible and assistive
-  hint (`Change a trigger first to withdraw.`, linked via `aria-describedby` and `title`) — IC-9, F3, AC-32: no
-  control that creates a value the save guard inevitably rejects.
+  For an exact pair (`rule: exact`) the button is therefore semantically disabled (`aria-disabled="true"`, still
+  focusable) and carries a visible and assistive hint (`Change a trigger first to withdraw.`, linked via
+  `aria-describedby` and `title`); a click or Enter does nothing (no `setResolved`, no dialog, no save) — IC-9, F3,
+  AC-32: no control that creates a value the save guard inevitably rejects. For other rules (`token`/`substring`)
+  Withdraw stays operable.
 - Both buttons carry an accessible name (`Accept overlap — <pair>` / `Withdraw acceptance — <pair>`), are reachable by
-  keyboard, and focus returns to the button of the same owner and collision after the dialog and after a withdrawal
-  (`focusControl`); the DOM id carries the owner, so the same pair has one distinct id per owner box.
+  keyboard (Accept is operable; Withdraw for exact pairs is `aria-disabled`), and focus returns to the button of the
+  same owner and collision after the dialog and after a withdrawal (`focusControl`); the DOM id carries the owner,
+  so the same pair has one distinct id per owner box.
 - Edits stay in the browser draft until **Save**; the server's write guard then accepts or rejects with HTTP 400 (see
   above). Only pairs with a project trigger appear — pure framework-stock pairs stay silent in the project scope.
 - There is no `innerHTML` in this view; the box is built with `el(...)`.

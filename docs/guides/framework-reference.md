@@ -611,7 +611,7 @@ routing-overrides:
 
 **Warnung: `--validate` scheitert an eigenen exakten Kollisionen.** Seit Stufe 4 nimmt `--validate` die Kollisionsbefunde der Oberfläche `validate` in die strengen Befunde auf und zählt ERRORs wie die übrigen: eine eigene exakte Kollision endet mit **Exit 1** (ERROR `routing.collision`). Das kann die CI eines Projekts brechen; der Sync läuft weiter (WARNING). Zwei Auswege:
 
-1. **Auflösung eintragen:** passenden Eintrag in `routing-overrides.resolved-collisions` schreiben (Beispiel oben; in der Admin-UI **Accept overlap** mit Pflicht-Begründung, **Withdraw** nimmt sie zurück).
+1. **Auflösung eintragen:** passenden Eintrag in `routing-overrides.resolved-collisions` schreiben (Beispiel oben; in der Admin-UI **Accept overlap** mit Pflicht-Begründung; **Withdraw** nimmt sie für andere Regeln (`token`/`substring`) zurück, für exakte Paare ist der Knopf `aria-disabled` — fokussierbar, löst aber nichts aus, bis ein Trigger geändert ist).
 2. **Trigger ändern oder verzichten:** einen der beiden Trigger schärfen/entfernen oder den neuen Trigger im Projekt nicht aufnehmen (Trigger-Verzicht).
 
 **Orte der Ausgabe.** `python3 scripts/consistency-check.py` prüft das Framework (alle Rollen und Fragmente, auch inaktive; neue Paare als Befund, bekannte als Summenzeile). `python3 scripts/sync.py --validate` und der Sync prüfen das Projekt (Oberflächen `validate` und `sync`). Die Admin-UI zeigt die Hinweise im Routing-Modell unter `collisions` (Feldbeschreibung: `docs/api/admin-ui-reference.md`).
