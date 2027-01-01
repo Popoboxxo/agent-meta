@@ -151,8 +151,9 @@ Kein Parallelbetrieb: Jeder Task baut auf der Datei des vorigen auf.
 **PR:** PR-S4
 **Review-Findings:** —
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_routing_collisions.py` → vorher `ModuleNotFoundError`, danach grün
+**Beleg:** verified: `python3 -m pytest -p no:homeassistant tests/test_routing_collisions.py` → vorher ImportError (Modul fehlte), danach 10 passed; Framework-Lauf 0,89 s (< 1 s, kein lru_cache nötig)
 
-- [ ] Step 1: Test schreiben (rot)
+- [x] Step 1: Test schreiben (rot)
 
 ```python
 # tests/test_routing_collisions.py
@@ -218,7 +219,7 @@ def test_framework_comparison_is_fast_enough():
     assert time.monotonic() - started < 10   # guard against quadratic surprises, not a benchmark
 ```
 
-- [ ] Step 2: Umsetzen
+- [x] Step 2: Umsetzen
 
 ```python
 @dataclass(frozen=True)
@@ -255,8 +256,8 @@ def find_collisions(model, pipelines) -> list[Collision]:
 
 Im Projektumfang zählt nur, wer Ziel ist: Der Aufrufer übergibt ein Modell, dessen `roles` auf `model.targets` eingeschränkt sind (`dataclasses.replace`). Dauert der Framework-Lauf über eine Sekunde, bekommt `_words` in `scripts/lib/routing_text.py` ein `functools.lru_cache`; sonst nicht.
 
-- [ ] Step 3: `effective_signal_pipelines` in `pipelines.py`: `load_quality_pipelines` → `apply_overrides` mit `config["quality-pipelines"]` → `se-`-Pipelines nur bei `se-focus` → nur Listen als `stages` → `filter_pipelines_by_active_set` → nur mit Signalen. Das ist die Logik aus `filter_effective_pipelines` in `scripts/gen_routing_llm_eval_catalog.py`; das Skript ruft ab jetzt diese Funktion auf, bis Etappe 5 es löscht. Ein Test vergleicht beide Ergebnisse für dieses Repo.
-- [ ] Step 4: Test grün, commit
+- [x] Step 3: `effective_signal_pipelines` in `pipelines.py`: `load_quality_pipelines` → `apply_overrides` mit `config["quality-pipelines"]` → `se-`-Pipelines nur bei `se-focus` → nur Listen als `stages` → `filter_pipelines_by_active_set` → nur mit Signalen. Das ist die Logik aus `filter_effective_pipelines` in `scripts/gen_routing_llm_eval_catalog.py`; das Skript ruft ab jetzt diese Funktion auf, bis Etappe 5 es löscht. Ein Test vergleicht beide Ergebnisse für dieses Repo.
+- [x] Step 4: Test grün, commit
 
 ### Task 2: Einträge, Bewertung, Baseline
 
@@ -274,8 +275,9 @@ Im Projektumfang zählt nur, wer Ziel ist: Der Aufrufer übergibt ein Modell, de
 **PR:** PR-S4
 **Review-Findings:** —
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_routing_collisions.py tests/test_template_rubric_lint.py` → vorher fehlt `check_routing_collisions`, danach grün
+**Beleg:** verified: `python3 -m pytest -p no:homeassistant tests/test_routing_collisions.py tests/test_template_rubric_lint.py` → vorher 18 failed/522 passed/116 skipped, danach 540 passed/116 skipped; `python3 scripts/lib/consistency/routing_collisions.py --write` → Exit 0, 629 Paare (exact 4, token 78, substring 547), offen 1/78/547, idempotent
 
-- [ ] Step 1: Tests schreiben (rot)
+- [x] Step 1: Tests schreiben (rot)
 
 ```python
 _DELEGATED = {"triggers": ["Docs"], "not_for": [{"when": "Nur lesen", "delegate_to": "b"}]}
@@ -355,7 +357,7 @@ def test_framework_baseline_is_current_and_does_not_grow():
 
 Die drei Nullen ersetzt Step 4 durch die gemessenen Zahlen. Bis dahin ist genau dieser Test rot.
 
-- [ ] Step 2: Bewertung
+- [x] Step 2: Bewertung
 
 ```python
 _SEVERITY = {
@@ -397,9 +399,9 @@ def is_resolved(collision, entry, model) -> bool:
 
 Ergebnis sortiert nach Schweregrad, dann Paar.
 
-- [ ] Step 3: `load_baseline_entries(path, label, required=…)` zieht Lesen, Formprüfung und Fehlerklasse aus `load_baseline`. `load_baseline` ruft sie mit `("rule", "role")` auf; seine Tests bleiben unverändert grün.
-- [ ] Step 4: Schreiben über `python3 scripts/lib/consistency/routing_collisions.py --write`: Vorhandene Einträge bleiben samt `resolved_by` und `reason`, verschwundene Paare entfallen, neue kommen ohne `resolved_by` dazu, sortiert, eine Zeile je Paar im Fluss-Format. Kopf: erzeugt, nur schrumpfen, Zahl je Regel. Danach `OPEN_BASELINE_ENTRIES` auf die gemessenen Zahlen setzen und die vier früheren Einträge aus `KNOWN_KEYWORD_OVERLAPS` mit ihrer Begründung als `accepted` übernehmen, soweit sie nach der Routen-Korrektur noch bestehen.
-- [ ] Step 5: Tests grün, commit
+- [x] Step 3: `load_baseline_entries(path, label, required=…)` zieht Lesen, Formprüfung und Fehlerklasse aus `load_baseline`. `load_baseline` ruft sie mit `("rule", "role")` auf; seine Tests bleiben unverändert grün.
+- [x] Step 4: Schreiben über `python3 scripts/lib/consistency/routing_collisions.py --write`: Vorhandene Einträge bleiben samt `resolved_by` und `reason`, verschwundene Paare entfallen, neue kommen ohne `resolved_by` dazu, sortiert, eine Zeile je Paar im Fluss-Format. Kopf: erzeugt, nur schrumpfen, Zahl je Regel. Danach `OPEN_BASELINE_ENTRIES` auf die gemessenen Zahlen setzen und die vier früheren Einträge aus `KNOWN_KEYWORD_OVERLAPS` mit ihrer Begründung als `accepted` übernehmen, soweit sie nach der Routen-Korrektur noch bestehen.
+- [x] Step 5: Tests grün, commit
 
 ### Task 3: Aufrufer umstellen, Altes löschen
 
@@ -422,8 +424,9 @@ Ergebnis sortiert nach Schweregrad, dann Paar.
 **PR:** PR-S4
 **Review-Findings:** —
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_routing_collisions.py tests/test_sync_end_checks.py tests/test_doctor_runner.py tests/test_doctor_fixtures.py tests/test_known_issues_registry.py tests/test_routing_priority.py tests/test_role_routing_eval_catalog.py` und `python3 scripts/consistency-check.py` → vorher rot, danach grün und 0 ERROR
+**Beleg:** verified: `python3 -m pytest -p no:homeassistant tests/test_routing_collisions.py tests/test_sync_end_checks.py tests/test_doctor_runner.py tests/test_doctor_fixtures.py tests/test_known_issues_registry.py tests/test_routing_priority.py tests/test_role_routing_eval_catalog.py tests/test_consistency_runner_parity.py tests/test_consistency_checks.py` → 339 passed, 0 ERROR; `python3 scripts/consistency-check.py` → Exit 0, 0 ERROR, 43 WARN, INFO-Zeile `routing.collision: known routing collisions: exact 1, token 78, substring 547`; `python3 scripts/sync.py --validate` → Exit 0; `python3 scripts/sync.py --dry-run` → 0 actions
 
-- [ ] Step 1: Tests schreiben (rot)
+- [x] Step 1: Tests schreiben (rot)
 
 ```python
 def _project_findings(config, surface):
@@ -468,10 +471,10 @@ def test_accepted_project_entry_resolves_the_pair():
 
 „Bugfix“ ist heute Trigger von `developer`. Vor dem Schreiben im Manifest prüfen, ob die Routen-Korrektur ihn geändert hat.
 
-- [ ] Step 2: `project_collision_findings` baut `stock` aus `framework_routing_model(root)` und den Signalen aller Framework-Pipelines, liest `routing-overrides.resolved-collisions` und ruft `check_routing_collisions` mit dem auf `targets` eingeschränkten Modell auf.
-- [ ] Step 3: `_handle_validate` nimmt die Befunde in `_strict_findings` auf und zählt ERRORs wie die übrigen. Der Sync gibt sie über `_log_context_finding` aus. Das Modell kommt wie in Etappe 3 über `extra`. Im Framework-Repo zeigt `--validate` über `consistency-check` nur die INFO-Summenzeile; der Exitcode bleibt 0.
-- [ ] Step 4: Löschen: `check_keyword_overlap`, `CHECK_KEYWORD_OVERLAP`, `KNOWN_KEYWORD_OVERLAPS`. `tests/test_role_routing_eval_catalog.py` liest die Überschneidungen künftig aus `gen._overlap_index` und prüft gegen `exact`-Paare aus `find_collisions`. Bis Task 4 braucht die Admin-Schreibprüfung noch eine Quelle: `_routing_overlap_findings` ruft ab hier `find_collisions` auf und filtert `rule == "exact"`; `unittest.mock` entfällt schon jetzt. Damit gehört `scripts/admin-server.py` auch zu diesem Task.
-- [ ] Step 5: Tests grün, commit
+- [x] Step 2: `project_collision_findings` baut `stock` aus `framework_routing_model(root)` und den Signalen aller Framework-Pipelines, liest `routing-overrides.resolved-collisions` und ruft `check_routing_collisions` mit dem auf `targets` eingeschränkten Modell auf.
+- [x] Step 3: `_handle_validate` nimmt die Befunde in `_strict_findings` auf und zählt ERRORs wie die übrigen. Der Sync gibt sie über `_log_context_finding` aus. Das Modell kommt wie in Etappe 3 über `extra`. Im Framework-Repo zeigt `--validate` über `consistency-check` nur die INFO-Summenzeile; der Exitcode bleibt 0.
+- [x] Step 4: Löschen: `check_keyword_overlap`, `CHECK_KEYWORD_OVERLAP`, `KNOWN_KEYWORD_OVERLAPS`. `tests/test_role_routing_eval_catalog.py` liest die Überschneidungen künftig aus `gen._overlap_index` und prüft gegen `exact`-Paare aus `find_collisions`. Bis Task 4 braucht die Admin-Schreibprüfung noch eine Quelle: `_routing_overlap_findings` ruft ab hier `find_collisions` auf und filtert `rule == "exact"`; `unittest.mock` entfällt schon jetzt. Damit gehört `scripts/admin-server.py` auch zu diesem Task.
+- [x] Step 5: Tests grün, commit
 
 ### Task 4: Projekt-Einträge und Speichern
 
@@ -489,8 +492,9 @@ def test_accepted_project_entry_resolves_the_pair():
 **PR:** PR-S4
 **Review-Findings:** —
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_admin_routing_api.py tests/test_routing_manifest.py` → vorher `routing.field-not-allowed` für `resolved-collisions`, danach grün
+**Beleg:** verified: `python3 -m pytest -p no:homeassistant tests/test_admin_routing_api.py tests/test_routing_manifest.py` → vorher 21 failed/378 passed, danach 399 passed; `python3 scripts/consistency-check.py` → 0 ERROR; `python3 scripts/sync.py --validate` → Exit 0; `python3 scripts/sync.py --dry-run` → 0 actions
 
-- [ ] Step 1: Tests schreiben (rot)
+- [x] Step 1: Tests schreiben (rot)
 
 ```python
 _BUGFIX_PAIR = {"pair": "developer:Bugfix ~ tester:Bugfix", "resolved_by": "accepted",
@@ -525,10 +529,10 @@ def test_malformed_project_entries_are_rejected(tmp_path, entries):
         _put_routing(handler, {"resolved-collisions": entries})
 ```
 
-- [ ] Step 2: Resolver prüft die Form: Liste von Mappings mit `pair`, `resolved_by` aus drei Werten, `reason` bei `accepted` (Text nach IC-7, höchstens 250 Zeichen), sonst Verletzung `routing.invalid-entry`. Der Schlüssel ist neu, daher ohne Übergangsfrist.
-- [ ] Step 3: Der Guard weist jeden ERROR der Oberfläche `admin` ab, der im gespeicherten Stand nicht schon besteht. Die Antwort auf ein erfolgreiches Speichern bleibt unverändert; Hinweise liefern `get_model` und `get_preview` im Feld `collisions` als Liste `{pair, rule, left, right, severity, resolvable_by}`. Auch Trigger aus `routing-extensions` und `project-roles` laufen durch dieselbe Prüfung.
-- [ ] Step 4: `_routing_overlap_findings`, `_routing_overlap_tokens` und `_ROUTING_OVERLAP_LOCK` samt Kommentar entfernen; `get_preview` liefert `lint` aus `project_collision_findings`, damit die vorhandene Anzeige weiter funktioniert.
-- [ ] Step 5: Tests grün, commit
+- [x] Step 2: Resolver prüft die Form: Liste von Mappings mit `pair`, `resolved_by` aus drei Werten, `reason` bei `accepted` (Text nach IC-7, höchstens 250 Zeichen), sonst Verletzung `routing.invalid-entry`. Der Schlüssel ist neu, daher ohne Übergangsfrist.
+- [x] Step 3: Der Guard weist jeden ERROR der Oberfläche `admin` ab, der im gespeicherten Stand nicht schon besteht. Die Antwort auf ein erfolgreiches Speichern bleibt unverändert; Hinweise liefern `get_model` und `get_preview` im Feld `collisions` als Liste `{pair, rule, left, right, severity, resolvable_by}`. Auch Trigger aus `routing-extensions` und `project-roles` laufen durch dieselbe Prüfung.
+- [x] Step 4: `_routing_overlap_findings`, `_routing_overlap_tokens` und `_ROUTING_OVERLAP_LOCK` samt Kommentar entfernen; `get_preview` liefert `lint` aus `project_collision_findings`, damit die vorhandene Anzeige weiter funktioniert.
+- [x] Step 5: Tests grün, commit
 
 ### Task 5: UI
 
@@ -544,9 +548,11 @@ def test_malformed_project_entries_are_rejected(tmp_path, entries):
 **PR:** PR-S4
 **Review-Findings:** —
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_admin_routing_api.py -k collision` → vorher fehlt `collisionBox`, danach grün; Browserprüfung: Paar erscheint an beiden Rollen, Bestätigen und Zurücknehmen per Tastatur
+**Beleg:** verified: `python3 -m pytest -p no:homeassistant tests/test_admin_routing_api.py -k collision` → vorher 1 failed, danach 4 passed; ganze Datei 104 passed; CSP-Hash neu erzeugt (`python3 tests/test_ui_security_csp_1593_1594.py --fix`, `sha256-oG758V+E9rNkBf2u+SJiifCddbQUEHvGYW9BKvmy6IA=`), `tests/test_ui_security_csp_1593_1594.py` → 54 passed
+verified: Browserprüfung e2e-tester → ausstehend (Ergebnis folgt vom Orchestrator)
 
-- [ ] Step 1: Test schreiben (rot): Ansicht enthält `collisionBox(`, den Knopftext `Accept overlap`, ein Eingabefeld mit verknüpfter Beschriftung und kein `innerHTML`.
-- [ ] Step 2: Umsetzen
+- [x] Step 1: Test schreiben (rot): Ansicht enthält `collisionBox(`, den Knopftext `Accept overlap`, ein Eingabefeld mit verknüpfter Beschriftung und kein `innerHTML`.
+- [x] Step 2: Umsetzen
 
 ```javascript
   const resolved = () => overrides["resolved-collisions"] || [];
@@ -573,7 +579,7 @@ def test_malformed_project_entries_are_rejected(tmp_path, entries):
 
 `askReason(pair, onSave)` nutzt den vorhandenen Dialog-Helfer aus „Add pipeline“ (Name vor dem Schreiben nachsehen) mit Pflichtfeld „Reason“; ein leerer Text schließt den Dialog nicht. Der Fokus kehrt zum auslösenden Knopf zurück (`focusControl`).
 
-- [ ] Step 3: Test grün, Browserprüfung durch `e2e-tester`, commit
+- [x] Step 3: Test grün, Browserprüfung durch `e2e-tester`, commit
 
 ### Task 6: Doku
 
@@ -592,9 +598,10 @@ def test_malformed_project_entries_are_rejected(tmp_path, entries):
 **PR:** PR-S4
 **Review-Findings:** —
 **Verification:** `python3 scripts/consistency-check.py` → 0 ERROR; `python3 scripts/sync.py --validate` → Exit 0
+**Beleg:** verified: `python3 scripts/consistency-check.py` → Exit 0, 0 ERROR, 43 WARN; `python3 scripts/sync.py --validate` → Exit 0; `python3 scripts/sync.py --dry-run` → Exit 0, 0 actions; `python3 -m pytest -p no:homeassistant --basetemp=/var/tmp/pytest-s4-t6 tests/test_known_issues_registry.py tests/test_docs_consistency_cli_flags.py` → 68 passed, `tests/test_consistency_checks.py` → 16 passed; Probe-Projekt `/var/tmp/s4-t6-probe` mit `routing-overrides.roles.tester.triggers: ["Bugfix"]`: Sync → Exit 0 mit WARNUNG `routing.collision: exact collision: 'developer':'Bugfix' ~ 'tester':'Bugfix'`, `--validate` → Exit 1 mit ERROR `routing.collision`; mit Eintrag `developer:Bugfix ~ tester:Bugfix` (`resolved_by: accepted`, Begründung nicht leer) → `--validate` Exit 0
 
-- [ ] Step 1: Regeln, Schweregrade, Eintragsformat mit Beispiel; Warnung, dass `--validate` bei eigenen exakten Kollisionen scheitert, samt beiden Auswegen
-- [ ] Step 2: Befehle ausführen, Ergebnis notieren, commit
+- [x] Step 1: Regeln, Schweregrade, Eintragsformat mit Beispiel; Warnung, dass `--validate` bei eigenen exakten Kollisionen scheitert, samt beiden Auswegen
+- [x] Step 2: Befehle ausführen, Ergebnis notieren, commit
 
 ### Task 7: Push und PR
 

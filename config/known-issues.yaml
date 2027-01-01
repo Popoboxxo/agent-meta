@@ -525,7 +525,7 @@ issues:
     detector: {kind: finding-ref, check: routing.collision, source: sync-log}
     severity: INFO
     verified-state: VERIFIED-SOURCE
-    evidence: {kind: source, ref: "tests/test_routing_overlap.py:28 (#779)", date: '2026-10-11'}
+    evidence: {kind: source, ref: "config/routing/collision-baseline.yaml (#779)", date: '2026-10-11'}
     fix-hint: Disambiguate the overlapping routing keywords of the active roles.
     fix-owner: framework-issue
     introduced-in: 2.0.0-beta.1

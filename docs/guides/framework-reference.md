@@ -557,3 +557,61 @@ die geschützte Rolle im Projekt inaktiv ist.
   keine Wrapper-Datei beim Provider hat.
 
 **Sprache der Begriffe.** `triggers` sind kanonisch und sprachneutral: sie sind die einzige Quelle der Routing-Begriffe und werden unverändert durch alle Provider und Sprachen gereicht. Sprachliche Nuance liegt ausschließlich in `examples`: eine Liste ist sprachneutral, ein sprachgetagtes Mapping nutzt die Schlüssel `de` und `en` (Aliase `de` → `deutsch`, `en` → `english`). Der Generator löst die Variante über `COMMUNICATION_LANGUAGE` auf (`_select_examples`, `scripts/lib/delegation_table.py:267`) und fällt bei unbekanntem Schlüssel deterministisch auf die erste Variante zurück (nur Log als INFO `routing.examples-language-fallback`). Die 16 Einträge in `config/routing-language.yaml:keyword_allow` sind die eingefrorene Ist-Menge historisch gewachsener DE-Keywords (Entscheidung D-H3): bestehende DE-Keywords bleiben erlaubt, neue Umlaut- oder Stoppwort-Keywords sind verboten und die Liste darf nur schrumpfen (`PHASE0_ALLOW_MAX = 16`, Ratchet in `tests/test_routing_keywords_language_neutral.py`, Guard in `tests/test_routing_language_guard.py`).
+
+### Kollisionen lesen und lösen
+
+Quelle: `scripts/lib/consistency/routing_collisions.py` (`find_collisions`, `check_routing_collisions`, `is_resolved`), `scripts/lib/routing_text.py` (`match_triggers`); Regeln und Schweregrade: Spec `SPEC-intent-routing-manifest` IC-9.
+
+Verglichen werden Trigger von Keyword-Rollen und Signale aktiver Pipelines, jeweils zwischen **verschiedenen Besitzern** (Rolle gegen Rolle, Rolle gegen Pipeline, Pipeline gegen Pipeline). Datenquelle im Projekt ist das effektive Modell, eingeschränkt auf die aktiven Zielrollen (`model.targets`); Pipelines kommen aus `effective_signal_pipelines`. Besitzer einer Pipeline ist `pipeline:<name>`.
+
+| Regel | Definition (ohne Groß-/Kleinschreibung) | Beispiel |
+|---|---|---|
+| `exact` | gleicher Text | `Docs` ↔ `docs` |
+| `token` | alle Wörter des einen stehen zusammenhängend im anderen; Trennung an Leerzeichen, `-`, `/`; Satzzeichen am Wortrand werden entfernt (`OWASP.` = `OWASP`) | `docs` ↔ `sdk docs` |
+| `substring` | ein einzelnes Wort ab 4 Zeichen steckt in einem Wort des anderen | `design` ↔ `systemdesign` |
+
+Ein Paar zählt nur in der **stärksten** zutreffenden Regel (`exact` vor `token` vor `substring`). Der Paartext `<besitzer>:<trigger> ~ <besitzer>:<trigger>` ist sortiert; `~` und `:` sind reine Trennzeichen des Schlüssels und werden nie zerlegt. Gehört derselbe Trigger drei Rollen, entstehen drei Paare und drei Einträge. Trigger derselben Rolle kollidieren nie; `name_only`-Rollen zählen nicht mit.
+
+**Schweregrade je Oberfläche** (ein Paar ohne Eintrag):
+
+| Regel | Framework (`consistency-check.py`) | Projekt `--validate` | Projekt-Sync | Admin speichern |
+|---|---|---|---|---|
+| `exact` | ERROR | ERROR | WARNING | HTTP 400 (ERROR) |
+| `token` | ERROR | WARNING | INFO | Hinweis (WARNING) |
+| `substring` | WARNING | INFO | keine Meldung | Hinweis (WARNING) |
+
+`substring` geht nie über WARNING hinaus. Ein Sync bricht wegen einer Kollision **nie** ab. Prüf-Kennungen: `routing.collision` (Paar ohne Eintrag) und `routing.collision-baseline` (unbrauchbarer, veralteter oder doppelter Eintrag; im Projekt ohne `resolved_by` oder mit nicht gedecktem `resolved_by`: ERROR in `--validate` und Admin, WARNING im Sync; veraltet oder doppelt im Projekt: WARNING, im Framework ERROR).
+
+**Umfang und Bestand.** Ein Projekt erhält keine Meldung für Paare, deren beide Trigger Bestand sind. Bestand entscheidet sich am **Text**, nicht an der Quelle: ein Override, der Framework-Trigger wiederholt und einen unkritischen ergänzt, erzeugt keinen Befund. Gemeldet wird nur, was mindestens einen eigenen Trigger des Projekts enthält.
+
+**Einträge.** Ein Paar gilt nur als gelöst, wenn es einen eigenen Eintrag mit `resolved_by` hat; Priorität oder `not_for` ohne Eintrag ändern nichts am Befund.
+
+- **Framework:** `config/routing/collision-baseline.yaml`. Gemessener Bestand vom 2027-01-01: **629 Paare** (`exact` 4, `token` 78, `substring` 547), davon offen: `exact` 1, `token` 78, `substring` 547. Bekannte offene Paare erscheinen in `consistency-check.py` nur als eine INFO-Summenzeile (`routing.collision: known routing collisions: exact 1, token 78, substring 547`). Die Datei wird nur geschrieben mit `python3 scripts/lib/consistency/routing_collisions.py --write` (vorhandene Einträge behalten `resolved_by` und `reason`, verschwundene Paare entfallen, neue kommen ohne `resolved_by` dazu; sortiert, eine Zeile je Paar). **Nur schrumpfen** — jede Vergrößerung ist eine Review-Entscheidung (Zahl im Test gepinnt). Fehlt die Baseline, ist das ein ERROR.
+- **Projekt:** `routing-overrides.resolved-collisions` in `.meta-config/project.yaml`. Schlüssel ist neu (Stufe 4), **keine Übergangsfrist**; ein unbekanntes Feld, ein leerer `pair` oder ein ungültiges `resolved_by` ist der sofortige Fehler `routing.invalid-entry` (HTTP 400, Sync-Abbruch).
+
+```yaml
+# .meta-config/project.yaml
+routing-overrides:
+  resolved-collisions:
+    - pair: "developer:Bugfix ~ tester:Bugfix"
+      resolved_by: accepted
+      reason: "tester prüft den Bugfix, developer behebt ihn."
+```
+
+| Feld | Pflicht | Bedeutung |
+|---|---|---|
+| `pair` | ja | sortierter Paartext `<besitzer>:<trigger> ~ <besitzer>:<trigger>`; löst genau dieses eine Paar |
+| `resolved_by` | ja (Projekt) | `accepted`, `not_for` oder `priority` |
+| `reason` | bei `accepted` | 1–250 Zeichen nach IC-7 (Textregeln wie oben; `;` ist hier erlaubt) |
+
+- `accepted` verlangt einen nicht leeren `reason`.
+- `not_for` wird nachgeprüft: zwischen den beiden Besitzern muss ein `not_for`-Fall auf den anderen zeigen.
+- `priority` wird nachgeprüft: die beiden Rollen müssen verschiedene Prioritäten haben; Pipelines haben keine Priorität und sind mit `priority` nicht auflösbar.
+- Ein Eintrag ohne `resolved_by` ist im Projekt ungültig; ein Eintrag mit `resolved_by`, den die Routing-Daten nicht decken, meldet `routing.collision-baseline`. Ein Eintrag ohne zugehöriges Paar (veraltet) oder ein doppelter Eintrag muss entfernt werden.
+
+**Warnung: `--validate` scheitert an eigenen exakten Kollisionen.** Seit Stufe 4 nimmt `--validate` die Kollisionsbefunde der Oberfläche `validate` in die strengen Befunde auf und zählt ERRORs wie die übrigen: eine eigene exakte Kollision endet mit **Exit 1** (ERROR `routing.collision`). Das kann die CI eines Projekts brechen; der Sync läuft weiter (WARNING). Zwei Auswege:
+
+1. **Auflösung eintragen:** passenden Eintrag in `routing-overrides.resolved-collisions` schreiben (Beispiel oben; in der Admin-UI **Accept overlap** mit Pflicht-Begründung, **Withdraw** nimmt sie zurück).
+2. **Trigger ändern oder verzichten:** einen der beiden Trigger schärfen/entfernen oder den neuen Trigger im Projekt nicht aufnehmen (Trigger-Verzicht).
+
+**Orte der Ausgabe.** `python3 scripts/consistency-check.py` prüft das Framework (alle Rollen und Fragmente, auch inaktive; neue Paare als Befund, bekannte als Summenzeile). `python3 scripts/sync.py --validate` und der Sync prüfen das Projekt (Oberflächen `validate` und `sync`). Die Admin-UI zeigt die Hinweise im Routing-Modell unter `collisions` (Feldbeschreibung: `docs/api/admin-ui-reference.md`).

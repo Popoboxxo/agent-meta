@@ -74,6 +74,37 @@ Exit codes of `sync.py`:
 | `--labels --check` | Read-only CI drift gate: exit 1 when the diff has actionable drift, 0 when clean. It never emits a `delete` (`prune` is ignored) and is mutually exclusive with `--labels --apply` — combining them is a usage error (exit 2, no tracker request). |
 | `--explain` (with `--labels`) | Prints the resolved value and its source per axis/value (`<key> <- <source>`) ahead of the diff. Without `--apply`/`--check` no tracker request is made. |
 
+### Trigger collisions in `--validate` (intent routing stage 4)
+
+Since stage 4 of `SPEC-intent-routing-manifest` (IC-9), `--validate` includes the project's trigger collision findings
+of the `validate` surface (`project_collision_findings(..., surface="validate")` in
+`scripts/lib/consistency/routing_collisions.py`, wired in `_handle_validate` in `scripts/lib/cli_commands.py`). Scope:
+the effective model restricted to active target roles (`model.targets`) plus the signals of active pipelines
+(`effective_signal_pipelines`); pairs whose both triggers are framework stock (by text: framework roles and pipeline
+signals) stay silent. Comparison rules and pair text: `exact` (same text), `token` (whole word run), `substring` (word
+of 4+ characters inside a word), strongest rule only; the pair is `<owner>:<trigger> ~ <owner>:<trigger>`, sorted.
+Each rule is documented in `docs/guides/framework-reference.md`, section 7 "Kollisionen lesen und lösen".
+
+| Finding | Code | Severity in `--validate` |
+|---|---|---|
+| own `exact` collision without entry | `routing.collision` | **ERROR** (new in stage 4; exit 1) |
+| own `token` collision without entry | `routing.collision` | WARNING |
+| own `substring` collision without entry | `routing.collision` | INFO |
+| project entry without `resolved_by`, or `resolved_by` not backed by the routing data | `routing.collision-baseline` | ERROR |
+| stale or duplicate project entry | `routing.collision-baseline` | WARNING |
+
+**Migration warning.** An own exact collision now fails `--validate` (exit 1) and can break a project's CI. The sync
+itself never aborts on a collision (`sync` surface: exact WARNING, token INFO, substring none). Two remedies:
+
+1. Add a resolution entry to `routing-overrides.resolved-collisions` (`{pair, resolved_by: accepted|not_for|priority,
+   reason}`; `reason` is required for `accepted`, 1–250 characters; the key is new and has no grace period).
+2. Change or sharpen one of the two triggers, or waive the new trigger (Trigger-Verzicht).
+
+A malformed `resolved-collisions` entry is the immediate error `routing.invalid-entry` (HTTP 400 on save, sync abort).
+In the framework repository `--validate` stays at exit 0; `consistency-check.py` shows only one INFO sum line for the
+known baseline pairs (`config/routing/collision-baseline.yaml`, 629 pairs measured 2027-01-01: exact 4, token 78,
+substring 547; open 1/78/547; regenerate/shrink with `python3 scripts/lib/consistency/routing_collisions.py --write`).
+
 ### PR Templates (Issue #957)
 
 The PR template family is opt-in through the `pr-templates` block in
