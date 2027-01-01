@@ -2,7 +2,7 @@
 
 Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-plan-workflow` (`.meta-config/project.yaml`, Schlüssel `fallback-index`).
 
-- Stand: 2027-01-01 — 736 Dateien unter `docs/`, davon 639 Markdown-Dateien.
+- Stand: 2027-01-01 — 752 Dateien unter `docs/`, davon 655 Markdown-Dateien.
 - Pflege: neue Datei unter `docs/` -> hier eintragen. Titel, Status und Datum nur aus dem Dateikopf übernehmen; fehlender Status = „—“.
 - Weitere Übersichten: [plans/README.md](plans/README.md), [concepts/archive/README.md](concepts/archive/README.md).
 - `knowledge/wiki/index.md` ist ein separater (Wiki-)Index und hier nicht enthalten.
@@ -89,12 +89,26 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [analysis/runbooks/antigravity-runtime-probe.md](analysis/runbooks/antigravity-runtime-probe.md) | Antigravity-Runtime-Runbook — Restgates für einen Hermes-Host (#1432, #860) | WIP — Runbook vollständig; Gates R-1…R-7 auf keinem Host ausgeführt | 2026-12-21 |
 | [analysis/runbooks/hermes-o19-runtime-probe.md](analysis/runbooks/hermes-o19-runtime-probe.md) | Hermes-O19-Runtime-Probe — Runbook (P1–P8, Evidenzpfad, Gate-2-Abnahme) | AUSGEFÜHRT (2026-12-21) — Lauf Hermes 1.0.6, Evidenz `TEILWEISE`/W0b-Freigabe ja | 2026-12-21 |
 
-## plans (157)
+## plans (171)
 
 ### 2027-01
 
 | Datei | Titel | Status | Datum |
 |---|---|---|---|
+| [plans/2027-01-01-intent-routing-stages-2-9-overview-plan.md](plans/2027-01-01-intent-routing-stages-2-9-overview-plan.md) | Intent-Routing Etappen 2 bis 9 Overview Plan | APPROVED (2027-01-01) | 2027-01-01 |
+| [plans/2027-01-01-handover.md](plans/2027-01-01-handover.md) | Übergabe-Prompt Intent-Routing, Fleet und offene Branches | DRAFT | 2027-01-01 |
+| [plans/2027-01-01-intent-routing-stage-2-plan.md](plans/2027-01-01-intent-routing-stage-2-plan.md) | Intent-Routing Etappe 2 (Manifest) Implementation Plan | APPROVED (2027-01-01) | 2027-01-01 |
+| [plans/2027-01-01-intent-routing-stage-3-plan.md](plans/2027-01-01-intent-routing-stage-3-plan.md) | Intent-Routing Etappe 3 (Fragmente) Implementation Plan | APPROVED (2027-01-01) | 2027-01-01 |
+| [plans/2027-01-01-intent-routing-stage-4-plan.md](plans/2027-01-01-intent-routing-stage-4-plan.md) | Intent-Routing Etappe 4 (Kollisions-Lint) Implementation Plan | APPROVED (2027-01-01) | 2027-01-01 |
+| [plans/2027-01-01-intent-routing-stage-5-plan.md](plans/2027-01-01-intent-routing-stage-5-plan.md) | Intent-Routing Etappe 5 (Szenarien und Regelebene) Implementation Plan | APPROVED (2027-01-01) | 2027-01-01 |
+| [plans/2027-01-01-intent-routing-stage-6a-plan.md](plans/2027-01-01-intent-routing-stage-6a-plan.md) | Intent-Routing Etappe 6a (Spezialisten im Review) Implementation Plan | APPROVED (2027-01-01) | 2027-01-01 |
+| [plans/2027-01-01-intent-routing-stage-6b-plan.md](plans/2027-01-01-intent-routing-stage-6b-plan.md) | Intent-Routing Etappe 6b (Umsetzung nach Größe und Komplexität) Implementation Plan | APPROVED (2027-01-01) | 2027-01-01 |
+| [plans/2027-01-01-intent-routing-stage-6c-plan.md](plans/2027-01-01-intent-routing-stage-6c-plan.md) | Intent-Routing Etappe 6c (Skala und Matrix je Projekt) Implementation Plan | APPROVED (2027-01-01) | 2027-01-01 |
+| [plans/2027-01-01-intent-routing-stage-7-plan.md](plans/2027-01-01-intent-routing-stage-7-plan.md) | Intent-Routing Etappe 7 (Inhalte schärfen) Implementation Plan | APPROVED (2027-01-01) | 2027-01-01 |
+| [plans/2027-01-01-intent-routing-stage-8a-plan.md](plans/2027-01-01-intent-routing-stage-8a-plan.md) | Intent-Routing Etappe 8a (Admin-UI: Übersicht, „Wohin?“, Lücken, Regelebene) Implementation Plan | APPROVED (2027-01-01) | 2027-01-01 |
+| [plans/2027-01-01-intent-routing-stage-8b-plan.md](plans/2027-01-01-intent-routing-stage-8b-plan.md) | Intent-Routing Etappe 8b (Admin-UI: Bearbeiten und Speichern) Implementation Plan | APPROVED (2027-01-01) | 2027-01-01 |
+| [plans/2027-01-01-intent-routing-stage-9-plan.md](plans/2027-01-01-intent-routing-stage-9-plan.md) | Intent-Routing Etappe 9 (Simulation mit Modell) Implementation Plan | APPROVED (2027-01-01) | 2027-01-01 |
+| [plans/2027-01-01-intent-routing-preliminary-fixes-plan.md](plans/2027-01-01-intent-routing-preliminary-fixes-plan.md) | Intent-Routing Vorab-PRs V1, V2, V3 Implementation Plan | APPROVED (2027-01-01) | 2027-01-01 |
 | [plans/2027-01-01-intent-routes-correction-plan.md](plans/2027-01-01-intent-routes-correction-plan.md) | Intent-Routen: Korrektur im heutigen Format — Implementation Plan | APPROVED (2027-01-01) | 2027-01-01 |
 
 ### 2026-12
@@ -505,7 +519,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [adr/0025-commit-sentinel-refusal-fallback.md](adr/0025-commit-sentinel-refusal-fallback.md) | ADR 0025: Abgelehnter Sentinel-Commit — dokumentierter Fallback über die `git`-Rolle | Accepted | 2026-12-30 |
 | [adr/0026-user-approved-release-command-main-chat.md](adr/0026-user-approved-release-command-main-chat.md) | ADR 0026: Nutzer-freigegebener Release-Befehl im strict Main Chat — dokumentierter Fallback statt Guard-Lockerung | Accepted | 2026-12-31 |
 
-## reviews (31)
+## reviews (33)
 
 | Datei | Titel | Status | Datum |
 |---|---|---|---|
@@ -540,6 +554,8 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [reviews/2026-12-17-family-layer-877-review.md](reviews/2026-12-17-family-layer-877-review.md) | Concept Review — Domain-Cluster und Familien-Layer (#877) (`2026-12-14-domain-clusters-and-family-layer-877-concept.md`) | CHANGES_REQUESTED | 2026-12-17 |
 | [reviews/2026-12-17-family-layer-877-review-round2.md](reviews/2026-12-17-family-layer-877-review-round2.md) | Concept Review — Domain-Cluster und Familien-Layer (#877) — Runde 2 (`2026-12-14-domain-clusters-and-family-layer-877-concept.md`, Rev. 2) | APPROVED | 2026-12-17 |
 | [reviews/2026-12-29-model-inherit-scope-spec-review.md](reviews/2026-12-29-model-inherit-scope-spec-review.md) | Concept Review: model-inherit-main-chat Scope (orchestrator-only) | — | 2026-12-29 |
+| [reviews/2027-01-01-intent-routing-plans-review-r2.md](reviews/2027-01-01-intent-routing-plans-review-r2.md) | Review Runde 2 — Intent-Routing Plan-Satz Etappen 2–9 | APPROVED | 2027-01-01 |
+| [reviews/2027-01-01-intent-routing-plans-review.md](reviews/2027-01-01-intent-routing-plans-review.md) | Review — Intent-Routing Plan-Satz Etappen 2–9 | CHANGES_REQUESTED | 2027-01-01 |
 
 ## guides (37)
 
