@@ -146,7 +146,7 @@ The Routing view edits `routing-overrides` in `project.yaml` (Roadmap PR 5.4 / P
 | `name_only_reason` | text | 1–250 characters; `;` allowed | Checked for framework entries only: a `name_only` framework role must have it. Overrides are not checked for it. |
 | `size_class` | `S`, `M`, `L`, `XL` | one of these four | Read by the model bracket (`model_range`). For `orchestrator` this is the only field with effect. |
 | `orchestrator_only` | boolean | `true` or `false` | |
-| `intents` | list of intent names | each name must exist in `config/routing/intents.yaml` | Unknown name: WARNING `routing.unknown-intent`. |
+| `intents` | list of intent names | each name must exist in `intents` of `config/routing/manifest.yaml` | Unknown name: WARNING `routing.unknown-intent`. |
 | `direct_dispatch` | boolean | `true` only if the framework role defines both operation and condition text | Otherwise WARNING `routing.invalid-entry`; the field is ignored. |
 
 Fields that exist only in `config/role-defaults.yaml` (`parallel`, `direct_dispatch_order`, `direct_dispatch_operation`, `direct_dispatch_condition`) are rejected in overrides with the immediate error `routing.field-not-allowed`. For `orchestrator`, every field except `size_class` is ignored with a WARNING.
@@ -166,7 +166,8 @@ Each finding is one line `<code>: <source>: <path>: <text>`.
 | `routing-overrides.pipelines.<name>.signal_keywords` | WARNING `routing.deprecated-key`, no effect | `quality-pipelines.overrides.<name>.signal_keywords`; the warning prints the exact list to copy. |
 | `routing-overrides.table-in-orchestrator` | WARNING `routing.deprecated-key`, no effect | Remove the key. |
 | `admin-ui.auto-sync-on-save` | WARNING `config.deprecated-key`, no effect; does not block saves | Remove the key. The **Remove** button in the Routing view deletes it. |
-| `routing-overrides.roles.<role>.size_class` for a project or skill role | WARNING `routing.no-effect`, no effect | `routing.roles.<role>.size_class` (top-level key, read by `_role_size_class` in `scripts/lib/model_resolution.py`). |
+| `routing-overrides.roles.<role>.size_class` for a project or skill role | WARNING `routing.no-effect`, no effect | Remove the entry; a project or skill role cannot be overridden yet. |
+| `routing.roles.<role>.size_class` | WARNING `config.deprecated-key`, deprecated; the override wins over it | `routing-overrides.roles.<role>.size_class` (read by `_role_size_class` in `scripts/lib/model_resolution.py`). |
 
 #### Sync required hint
 

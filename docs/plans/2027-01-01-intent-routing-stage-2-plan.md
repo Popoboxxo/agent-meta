@@ -144,8 +144,9 @@ flowchart TD
 **PR:** PR-S2
 **Review-Findings:** —
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_routing_source.py tests/test_import_acyclicity.py` → vor Schritt 2 `ModuleNotFoundError`, danach grün
+- verified: `python3 -m pytest -p no:homeassistant tests/test_routing_source.py tests/test_import_acyclicity.py` → 11 passed
 
-- [ ] Step 1: Test schreiben (rot)
+- [x] Step 1: Test schreiben (rot)
 
 ```python
 # tests/test_routing_source.py
@@ -198,7 +199,7 @@ def test_result_is_a_copy(tmp_path):
     assert rs.load_routed_roles(root)["a"]["routing"]["triggers"] == ["X1"]
 ```
 
-- [ ] Step 2: Umsetzen
+- [x] Step 2: Umsetzen
 
 ```python
 # scripts/lib/routing_source.py
@@ -257,7 +258,7 @@ def load_routed_roles(agent_meta_root: Path) -> dict[str, dict]:
 
 `load_yaml_file` liefert je Aufruf neue Daten, `load_roles_config` eine Kopie. Ein Cache ist nicht nötig: Ein Sync baut das Modell einmal.
 
-- [ ] Step 3: Solange das Manifest fehlt (bis Task 3), liest `load_routed_roles` die Altform. Dieser Zweig trägt den Kommentar `# removed with the data move` und entfällt in Task 3:
+- [x] Step 3: Solange das Manifest fehlt (bis Task 3), liest `load_routed_roles` die Altform. Dieser Zweig trägt den Kommentar `# removed with the data move` und entfällt in Task 3:
 
 ```python
     if not (Path(agent_meta_root) / MANIFEST_FILE).exists():
@@ -271,8 +272,8 @@ def load_routed_roles(agent_meta_root: Path) -> dict[str, dict]:
         return roles
 ```
 
-- [ ] Step 4: Test grün
-- [ ] Step 5: commit
+- [x] Step 4: Test grün
+- [x] Step 5: commit
 
 ### Task 2: Leser umstellen
 
@@ -296,8 +297,9 @@ def load_routed_roles(agent_meta_root: Path) -> dict[str, dict]:
 **PR:** PR-S2
 **Review-Findings:** —
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_routing_source.py tests/test_routing_manifest.py tests/test_routing_keyword_overlap_check.py tests/test_routing_tool_definitions.py tests/test_hermes_export.py tests/test_admin_routing_api.py tests/test_role_routing_eval_catalog.py tests/test_import_acyclicity.py` → vorher scheitert `test_no_reader_of_the_old_form`, danach grün
+- verified: dieselbe Acht-Datei-Liste → 465 passed
 
-- [ ] Step 1: Statischen Test schreiben (rot, nennt heute sieben Dateien)
+- [x] Step 1: Statischen Test schreiben (rot, nennt heute sieben Dateien)
 
 ```python
 def test_no_reader_of_the_old_form():
@@ -308,7 +310,7 @@ def test_no_reader_of_the_old_form():
     assert hits <= allowed
 ```
 
-- [ ] Step 2: `delegation_table.py`. Der Import von `routing_source` ist auf Modulebene erlaubt, weil `routing_source` nur `io` und `role_config` importiert.
+- [x] Step 2: `delegation_table.py`. Der Import von `routing_source` ist auf Modulebene erlaubt, weil `routing_source` nur `io` und `role_config` importiert.
 
 ```python
 def _has_routing_patterns(role_info: dict) -> bool:
@@ -323,7 +325,7 @@ def _has_routing_patterns(role_info: dict) -> bool:
 
 In `get_routing_rules`: `roles = load_routed_roles(agent_meta_root) if model is None else model.roles`, dann `keywords = routing.get("triggers")` und `_select_examples(routing.get("examples"), …)`. `name_only`-Rollen liefern auch ohne Modell keine Regel, weil sie im Framework keine Trigger tragen.
 
-- [ ] Step 3: `routing_manifest.py`. `_flat_entry(info)` wird zu `info.get("routing") or {}`. `_PATTERN_KEYS` wird zu `_DISPATCH_FIELDS = ("triggers", "examples", "not_for")`.
+- [x] Step 3: `routing_manifest.py`. `_flat_entry(info)` wird zu `info.get("routing") or {}`. `_PATTERN_KEYS` wird zu `_DISPATCH_FIELDS = ("triggers", "examples", "not_for")`.
 
 ```python
 def _merge_entry(role_info: Mapping[str, Any], entry: Mapping[str, Any]) -> dict:
@@ -336,9 +338,9 @@ def _merge_entry(role_info: Mapping[str, Any], entry: Mapping[str, Any]) -> dict
     return merged
 ```
 
-- [ ] Step 4: Die übrigen Leser lesen `routing.triggers` aus `load_routed_roles(root)`. In `admin-server.py` wird die Framework-Seite zu `base = load_routed_roles(root)[name]["routing"]`; `framework_patterns` wird `bool(base.get("triggers") or base_examples)`. `_routing_overlap_findings` tauscht künftig `lib.routing_source.load_routed_roles` aus; der Import in `check_keyword_overlap` bleibt deshalb innerhalb der Funktion. Dieser Austausch entfällt ganz in Etappe 4.
-- [ ] Step 5: Tests grün
-- [ ] Step 6: commit
+- [x] Step 4: Die übrigen Leser lesen `routing.triggers` aus `load_routed_roles(root)`. In `admin-server.py` wird die Framework-Seite zu `base = load_routed_roles(root)[name]["routing"]`; `framework_patterns` wird `bool(base.get("triggers") or base_examples)`. `_routing_overlap_findings` tauscht künftig `lib.routing_source.load_routed_roles` aus; der Import in `check_keyword_overlap` bleibt deshalb innerhalb der Funktion. Dieser Austausch entfällt ganz in Etappe 4.
+- [x] Step 5: Tests grün
+- [x] Step 6: commit
 
 ### Task 3: Daten umziehen
 
@@ -361,8 +363,9 @@ def _merge_entry(role_info: Mapping[str, Any], entry: Mapping[str, Any]) -> dict
 **PR:** PR-S2
 **Review-Findings:** —
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_routing_source.py tests/test_routing_manifest.py tests/test_pipeline_editing.py tests/test_ac01_render_identity.py tests/test_role_addressability_coverage.py tests/test_new_role_checklist_doc.py tests/test_active_role_call_sites.py` → vorher scheitern die neuen Tests, danach grün; `git diff --stat origin/main -- tests/fixtures/ac01-baseline` → leer
+- verified: `python3 -m pytest -p no:homeassistant` mit derselben Sieben-Datei-Liste → 485 passed; `git diff --stat origin/main -- tests/fixtures/ac01-baseline` → leer; AC-14: 16 Intents, 104 Rollen, Rohdiffs nur Sprachschlüssel-Umbenennungen `Deutsch`/`English` → `de`/`en`, normiert 0 Unterschiede; Sync-Notiz: `.meta-config/generated-file-hashes.json` hat zusätzlich 3 Admin-UI-Hashes aktualisiert (vorbestehender Sidecar-Drift auf `main` seit `2555cdd8`; dokumentierte Ausnahme zu Step 7, ohne sie schlägt `--check` fehl)
 
-- [ ] Step 1: Tests schreiben (rot)
+- [x] Step 1: Tests schreiben (rot)
 
 ```python
 def test_framework_manifest_is_complete_and_in_the_right_place():
@@ -397,9 +400,9 @@ def test_intents_moved_completely():
         "meta", "ops", "plan", "review", "security", "spec", "test", "triage"]
 ```
 
-- [ ] Step 2: Vergleichswert festhalten. Vor dem Umzug `{rolle: routing mit Triggern}` aus `load_routed_roles` und `resolve_abstract_tier`-Ergebnisse aller 104 Rollen sowie `_plugin_agent_allowlist(root)` und `_plugin_roles_by_addressability(root, "excluded")` nach `.tmp/routing-before.json` schreiben. Nach dem Umzug erneut lesen und vergleichen. Die Datei wird nicht committet; das Ergebnis steht im PR-Text (AC-14).
-- [ ] Step 3: Umzug je Rolle: `keywords` → `triggers`, `examples` unverändert, Sprachschlüssel `Deutsch`/`English` → `de`/`en`, dazu `routing.priority` und `routing.intents`. Reihenfolge der Rollen wie in `role-defaults.yaml`. Der Kopf des Manifests nennt beide Dateien und wer welche Felder besitzt.
-- [ ] Step 4: Ortsprüfung
+- [x] Step 2: Vergleichswert festhalten. Vor dem Umzug `{rolle: routing mit Triggern}` aus `load_routed_roles` und `resolve_abstract_tier`-Ergebnisse aller 104 Rollen sowie `_plugin_agent_allowlist(root)` und `_plugin_roles_by_addressability(root, "excluded")` nach `.tmp/routing-before.json` schreiben. Nach dem Umzug erneut lesen und vergleichen. Die Datei wird nicht committet; das Ergebnis steht im PR-Text (AC-14).
+- [x] Step 3: Umzug je Rolle: `keywords` → `triggers`, `examples` unverändert, Sprachschlüssel `Deutsch`/`English` → `de`/`en`, dazu `routing.priority` und `routing.intents`. Reihenfolge der Rollen wie in `role-defaults.yaml`. Der Kopf des Manifests nennt beide Dateien und wer welche Felder besitzt.
+- [x] Step 4: Ortsprüfung
 
 ```python
 def manifest_location_findings(
@@ -432,7 +435,7 @@ def manifest_location_findings(
     return findings
 ```
 
-- [ ] Step 5: Resolver. `_load_framework` nutzt `load_routed_roles`, `_load_intents` die `intents` des Manifests; `INTENTS_FILE` entfällt. `check_framework` meldet die Ortsbefunde als Verletzung. `_load_intents` und `_load_framework` fangen `SyncError` weiterhin ab und melden den enthaltenen Text, ohne das Präfix zu verdoppeln.
+- [x] Step 5: Resolver. `_load_framework` nutzt `load_routed_roles`, `_load_intents` die `intents` des Manifests; `INTENTS_FILE` entfällt. `check_framework` meldet die Ortsbefunde als Verletzung. `_load_intents` und `_load_framework` fangen `SyncError` weiterhin ab und melden den enthaltenen Text, ohne das Präfix zu verdoppeln.
 
 ```python
 def framework_routing_model(agent_meta_root: Path) -> RoutingModel:
@@ -446,9 +449,9 @@ def framework_routing_model(agent_meta_root: Path) -> RoutingModel:
 
 `compute_active_set` wird in der Funktion importiert, falls sonst ein Zyklus entsteht.
 
-- [ ] Step 6: Tests und Regelzeile umstellen. `test_name_only_roles_have_no_routing_patterns` heißt künftig `test_name_only_roles_have_no_triggers`; Regel und `tests/test_new_role_checklist_doc.py` nennen denselben Namen. Tests mit eigener Kopie des Framework-Verzeichnisses brauchen jetzt auch `config/routing/manifest.yaml`: bekannt sind `tests/test_pipeline_editing.py` (Fixture `api`), `tests/test_placeholder_grace_and_derivation.py:350`, `tests/test_template_integrity_checks.py:83`, `tests/test_routing_manifest.py:556`. Weitere findet `git grep -ln "role-defaults.yaml" -- tests`.
-- [ ] Step 7: `python3 scripts/sync.py` im Repo ausführen; `git status --short` darf nur die Regeldatei-Kopien aus der geänderten Konventionsregel zeigen. Das ist die dokumentierte Ausnahme von AC-13: die gerenderten Agenten- und Baseline-Dateien (`tests/fixtures/ac01-baseline`) bleiben byteidentisch, nur die Kopien der geänderten Regel (`rules/2-platform/agent-meta-conventions.md`) ändern sich.
-- [ ] Step 8: Tests grün, commit
+- [x] Step 6: Tests und Regelzeile umstellen. `test_name_only_roles_have_no_routing_patterns` heißt künftig `test_name_only_roles_have_no_triggers`; Regel und `tests/test_new_role_checklist_doc.py` nennen denselben Namen. Tests mit eigener Kopie des Framework-Verzeichnisses brauchen jetzt auch `config/routing/manifest.yaml`: bekannt sind `tests/test_pipeline_editing.py` (Fixture `api`), `tests/test_placeholder_grace_and_derivation.py:350`, `tests/test_template_integrity_checks.py:83`, `tests/test_routing_manifest.py:556`. Weitere findet `git grep -ln "role-defaults.yaml" -- tests`.
+- [x] Step 7: `python3 scripts/sync.py` im Repo ausführen; `git status --short` darf nur die Regeldatei-Kopien aus der geänderten Konventionsregel zeigen. Das ist die dokumentierte Ausnahme von AC-13: die gerenderten Agenten- und Baseline-Dateien (`tests/fixtures/ac01-baseline`) bleiben byteidentisch, nur die Kopien der geänderten Regel (`rules/2-platform/agent-meta-conventions.md`) ändern sich.
+- [x] Step 8: Tests grün, commit
 
 `tests/test_project_role_active_set.py` und `tests/test_project_role_render_matrix.py` nutzen die Altform für Projektrollen. Sie bleiben hier unverändert grün; Etappe 3 ergänzt sie.
 
@@ -471,8 +474,9 @@ def framework_routing_model(agent_meta_root: Path) -> RoutingModel:
 **PR:** PR-S2
 **Review-Findings:** —
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_routing_manifest.py tests/test_routing_lines_compact.py tests/test_routing_detail_file.py tests/test_sync_end_checks.py tests/test_ac01_render_identity.py` → vorher `routing.field-not-allowed` für `not_for`, danach grün
+- verified: `python3 -m pytest -p no:homeassistant` mit derselben Fünf-Datei-Liste → 324 passed; `scripts/lib/routing_manifest.py` 597 Zeilen; Zusatz-Fix `a7b34a20` (`fix: keep ineffective routing overrides inert`): `tests/test_admin_routing_api.py` 74 passed, `tests/test_ui_batch_4_1593_1594.py` 80 passed, `tests/test_routing_manifest.py tests/test_routing_detail_file.py` 262 passed
 
-- [ ] Step 1: Tests schreiben (rot)
+- [x] Step 1: Tests schreiben (rot)
 
 ```python
 NOT_FOR = [{"when": "Bug nur melden", "delegate_to": "feedback"}]
@@ -537,7 +541,7 @@ def test_not_for_is_a_fifth_field_only_when_set():
         "developer|req|Bugfix|Baue X.|not:Bug nur melden>feedback;Nur planen\n")
 ```
 
-- [ ] Step 2: Validator. `not_for` kommt in `_OVERRIDE_FIELDS`.
+- [x] Step 2: Validator. `not_for` kommt in `_OVERRIDE_FIELDS`.
 
 ```python
 def _not_for_problem(value: object) -> str | None:
@@ -556,7 +560,7 @@ def _not_for_problem(value: object) -> str | None:
 
 `_entry_findings` bekommt den Parameter `known_targets` und meldet je unbekanntem Ziel `("not_for", "routing.unknown-delegate", …)` mit dem ähnlichsten Namen (`difflib`). Der Aufrufer übergibt `bekannte Rollen und "pipeline:<name>" ohne die Rolle selbst und ohne "orchestrator"`. Dadurch braucht es keine Sonderfälle. Im Override gilt `routing.unknown-delegate` als Verletzung ohne Frist, `routing.invalid-entry` bleibt in der Frist.
 
-- [ ] Step 3: Zyklus, geprüft auf dem Endstand nach `apply_overrides`
+- [x] Step 3: Zyklus, geprüft auf dem Endstand nach `apply_overrides`
 
 ```python
 def find_not_for_cycles(
@@ -582,11 +586,11 @@ def find_not_for_cycles(
     return sorted(cycles)
 ```
 
-- [ ] Step 4: Ausgabe. In `get_routing_rules`: Ein Ziel bleibt, wenn es eine aktive Keyword-Rolle ist oder `pipeline:<name>` in den übergebenen Pipelines mit Signalen steht. Sonst entfällt nur `delegate_to`. Alle entfallenen Ziele ergeben genau eine INFO-Zeile in `info_sink`. `rule["not_for"]` fehlt ohne Fälle; damit bleibt auch das JSON-Format byteidentisch. Ist `info_sink` nicht gesetzt, entsteht keine Meldung.
-- [ ] Step 5: `scripts/lib/sync_pipeline.py:2948` schreibt heute alle `info_messages` mit dem Code `routing.examples-language-fallback`. Beginnt eine Meldung mit einem anderen `routing.`-Code, nimmt der Schreiber den Teil vor dem ersten `": "`. Der Test liegt neben `test_stage_drains_info_messages` in `tests/test_sync_end_checks.py:155`.
-- [ ] Step 6: `routing-details.md` bekommt die Zeilen `not_for`, `orchestrator_only` und `sources`. **Nur wenn** `not_for` oder eine Quelle ungleich `framework` vorliegt, sonst ist die Ausgabe nicht byteidentisch (AC-13). `orchestrator_only` erscheint nur bei `true` und gemeinsam mit einer dieser zwei Angaben. Die volle Form ohne Bedingung kommt in Etappe 3 (dort sind Änderungen an der Detaildatei erlaubt).
-- [ ] Step 7: Schema ergänzen; `_EFFECT_VALUES` in `tests/test_routing_manifest.py` bekommt `"not_for": [{"when": "Nur ausführen", "delegate_to": "test-executor"}]` (AC-1). Der Test `test_role_key_that_is_not_allowed_is_an_error` verliert den Fall `not_for`.
-- [ ] Step 8: Tests grün, commit
+- [x] Step 4: Ausgabe. In `get_routing_rules`: Ein Ziel bleibt, wenn es eine aktive Keyword-Rolle ist oder `pipeline:<name>` in den übergebenen Pipelines mit Signalen steht. Sonst entfällt nur `delegate_to`. Alle entfallenen Ziele ergeben genau eine INFO-Zeile in `info_sink`. `rule["not_for"]` fehlt ohne Fälle; damit bleibt auch das JSON-Format byteidentisch. Ist `info_sink` nicht gesetzt, entsteht keine Meldung.
+- [x] Step 5: `scripts/lib/sync_pipeline.py:2948` schreibt heute alle `info_messages` mit dem Code `routing.examples-language-fallback`. Beginnt eine Meldung mit einem anderen `routing.`-Code, nimmt der Schreiber den Teil vor dem ersten `": "`. Der Test liegt neben `test_stage_drains_info_messages` in `tests/test_sync_end_checks.py:155`.
+- [x] Step 6: `routing-details.md` bekommt die Zeilen `not_for`, `orchestrator_only` und `sources`. **Nur wenn** `not_for` oder eine Quelle ungleich `framework` vorliegt, sonst ist die Ausgabe nicht byteidentisch (AC-13). `orchestrator_only` erscheint nur bei `true` und gemeinsam mit einer dieser zwei Angaben. Die volle Form ohne Bedingung kommt in Etappe 3 (dort sind Änderungen an der Detaildatei erlaubt).
+- [x] Step 7: Schema ergänzen; `_EFFECT_VALUES` in `tests/test_routing_manifest.py` bekommt `"not_for": [{"when": "Nur ausführen", "delegate_to": "test-executor"}]` (AC-1). Der Test `test_role_key_that_is_not_allowed_is_an_error` verliert den Fall `not_for`.
+- [x] Step 8: Tests grün, commit
 
 ### Task 5: `routing.budget`
 
@@ -603,8 +607,9 @@ def find_not_for_cycles(
 **PR:** PR-S2
 **Review-Findings:** —
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_context_budgets.py -k routing_budget` → vorher `ImportError`, danach grün
+- verified: `python3 -m pytest -p no:homeassistant tests/test_context_budgets.py -k routing_budget` → 2 passed; volle `tests/test_context_budgets.py` → 18 passed
 
-- [ ] Step 1: Test schreiben (rot)
+- [x] Step 1: Test schreiben (rot)
 
 ```python
 def test_routing_budget_names_the_five_longest_lines():
@@ -630,7 +635,7 @@ def test_routing_budget_framework_lines_stay_within_the_mean():
     assert routing_budget_warning(render_routing_lines(rules, [], [])) is None
 ```
 
-- [ ] Step 2: Umsetzen
+- [x] Step 2: Umsetzen
 
 ```python
 ROUTING_LINE_MEAN_BYTES = 140
@@ -649,8 +654,8 @@ def routing_budget_warning(block: str) -> str | None:
             + ", ".join(f"{role} ({sizes[role]})" for role in longest))
 ```
 
-- [ ] Step 3: In `build_variables` je Provider mit Kompaktformat aufrufen, Meldungen als Menge sammeln, an `unmapped` anhängen. Nichts wird gekürzt. Bei `format: json` erfolgt keine Prüfung, weil es dort keine Zeilen gibt.
-- [ ] Step 4: Tests grün, commit
+- [x] Step 3: In `build_variables` je Provider mit Kompaktformat aufrufen, Meldungen als Menge sammeln, an `unmapped` anhängen. Nichts wird gekürzt. Bei `format: json` erfolgt keine Prüfung, weil es dort keine Zeilen gibt.
+- [x] Step 4: Tests grün, commit
 
 ### Task 6: Vorrang von `size_class`
 
@@ -667,8 +672,9 @@ def routing_budget_warning(block: str) -> str | None:
 **PR:** PR-S2
 **Review-Findings:** —
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_routing_manifest.py -k size_class` → vorher gewinnt `routing`, danach grün
+- verified: `python3 -m pytest -p no:homeassistant tests/test_routing_manifest.py -k size_class` → 11 passed; volle `tests/test_routing_manifest.py` → 253 passed; `scripts/lib/routing_manifest.py` 596 Zeilen nach dem Helfer-Umzug
 
-- [ ] Step 1: Test schreiben (rot)
+- [x] Step 1: Test schreiben (rot)
 
 ```python
 def test_size_class_override_beats_the_legacy_section():
@@ -683,8 +689,8 @@ def test_size_class_override_beats_the_legacy_section():
     assert "routing-overrides.roles.git.size_class" in warnings[0]
 ```
 
-- [ ] Step 2: Reihenfolge der Schleife auf `("routing-overrides", "routing") if entry else ("routing",)` ändern. `check_deprecated_keys` warnt je Rolle mit `size_class` unter dem obersten Schlüssel `routing`. Der Code ist `config.deprecated-key`, damit ein Altwert nie ein Routing-Speichern abweist (gleiche Regel wie bei `admin-ui.auto-sync-on-save`).
-- [ ] Step 3: Tests grün, commit
+- [x] Step 2: Reihenfolge der Schleife auf `("routing-overrides", "routing") if entry else ("routing",)` ändern. `check_deprecated_keys` warnt je Rolle mit `size_class` unter dem obersten Schlüssel `routing`. Der Code ist `config.deprecated-key`, damit ein Altwert nie ein Routing-Speichern abweist (gleiche Regel wie bei `admin-ui.auto-sync-on-save`).
+- [x] Step 3: Tests grün, commit
 
 Dateihinweis: `routing_manifest.py` gehört in dieser Welle nur Task 6, `config.py` und `intent_routing.py` nur Task 5.
 
@@ -702,8 +708,9 @@ Dateihinweis: `routing_manifest.py` gehört in dieser Welle nur Task 6, `config.
 **PR:** PR-S2
 **Review-Findings:** —
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_pipeline_editing.py -k delegate` → vorher HTTP 200, danach HTTP 409 mit Nutzerpfad
+- verified: `python3 -m pytest -p no:homeassistant tests/test_pipeline_editing.py -k delegate` → 2 passed (rot vorher: HTTP 200); volle `tests/test_pipeline_editing.py` → 197 passed
 
-- [ ] Step 1: Tests schreiben (rot), mit den vorhandenen Helfern der Klasse `Api`
+- [x] Step 1: Tests schreiben (rot), mit den vorhandenen Helfern der Klasse `Api`
 
 ```python
 def test_delegate_users_names_every_entry():
@@ -728,7 +735,7 @@ def test_delegated_custom_pipeline_cannot_be_removed(api: Api):
     assert api.snapshot() == before
 ```
 
-- [ ] Step 2: Umsetzen
+- [x] Step 2: Umsetzen
 
 ```python
 def delegate_users(roles: Any, prefix: str, pipeline: str) -> list[str]:
@@ -745,7 +752,7 @@ def delegate_users(roles: Any, prefix: str, pipeline: str) -> list[str]:
 
 `pipeline_users` ergänzt die Treffer aus `routing-overrides.roles` des Projekts und aus `roles` des Manifests. `_project_save_errors` ergänzt sie beim Wegfall eigener oder abgeschalteter Pipelines. Das Manifest wird über `load_routing_manifest(root)` gelesen; ein unlesbares Manifest ergibt HTTP 400 mit dem Text des Fehlers.
 
-- [ ] Step 3: Tests grün, commit
+- [x] Step 3: Tests grün, commit
 
 ### Task 8: Abnahme, ADR, Doku
 
@@ -765,10 +772,11 @@ def delegate_users(roles: Any, prefix: str, pipeline: str) -> list[str]:
 **PR:** PR-S2
 **Review-Findings:** —
 **Verification:** `python3 scripts/consistency-check.py` → 0 ERROR; `python3 scripts/sync.py --validate` → Exit 0; `python3 scripts/sync.py --check` → Exit 0 direkt nach einem Sync
+- verified: `python3 scripts/consistency-check.py` → Exit 0, 0 ERROR (44 Warnungen); `python3 scripts/sync.py --validate` → Exit 0 (4 Warnungen); `python3 scripts/sync.py --check` → Exit 0 (0 action(s), 506 unchanged, 67 skipped, 10 Warnungen); Probe-Projekt `.tmp/probe-stage2`: `sync.py --config … --init` → Exit 0 (206 action(s), 1 unchanged, 36 skipped), `sync.py --config … --check` → Exit 0 (0 action(s), 185 unchanged, 42 skipped)
 
-- [ ] Step 1: Nächste freie ADR-Nummer prüfen (`ls docs/adr`; 0015 ist laut Complexity-Spec reserviert, 0026 war am 2027-01-01 die höchste)
-- [ ] Step 2: ADR, Index, Referenz, Anleitung, CHANGELOG schreiben. Der CHANGELOG nennt: neuer Ort der Felder, `not_for` in `routing-overrides`, `routing.budget`, `routing.roles.<r>.size_class` veraltet.
-- [ ] Step 3: Die drei Befehle ausführen, Ergebnis in diesen Plan notieren
+- [x] Step 1: Nächste freie ADR-Nummer prüfen (`ls docs/adr`; 0015 ist laut Complexity-Spec reserviert, 0026 war am 2027-01-01 die höchste)
+- [x] Step 2: ADR, Index, Referenz, Anleitung, CHANGELOG schreiben. Der CHANGELOG nennt: neuer Ort der Felder, `not_for` in `routing-overrides`, `routing.budget`, `routing.roles.<r>.size_class` veraltet.
+- [x] Step 3: Die drei Befehle ausführen, Ergebnis in diesen Plan notieren
 - [ ] Step 4: commit
 
 ### Task 9: Push und PR
