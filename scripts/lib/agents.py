@@ -9,6 +9,7 @@ plus the structured intent-routing tool-definition generators (issue #264).
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -505,6 +506,8 @@ def render_routing_lines(
         cases = rule.get("not_for") or []
         if cases:
             for case in cases:
+                if not isinstance(case, Mapping):
+                    continue
                 _guard_routing_text(f"role '{agent}'", str(case.get("when", "")), kind="not_for")
                 if case.get("delegate_to"):
                     _guard_routing_text(
@@ -512,7 +515,7 @@ def render_routing_lines(
             fields.append("not:" + ";".join(
                 f"{case.get('when', '')}>{case.get('delegate_to')}"
                 if case.get("delegate_to") else str(case.get("when", ""))
-                for case in cases))
+                for case in cases if isinstance(case, Mapping)))
         lines.append("|".join(fields))
     for pipeline in sorted(pipelines, key=lambda entry: str(entry.get("pipeline", ""))):
         name = str(pipeline.get("pipeline", ""))

@@ -34,11 +34,12 @@ from .routing_source import (
     load_routing_manifest,
     manifest_location_findings,
 )
-from .routing_text import (  # noqa: F401 - find_not_for_cycles is re-exported
+from .routing_text import (
     _bounded_text_problem, _join, _message, _not_for_problem, _shown, _yaml_list,
-    deprecated_config_keys, find_not_for_cycles, match_triggers, not_for_cycle_messages,
+    deprecated_config_keys, match_triggers, not_for_cycle_messages,
     not_for_delegate_findings,
 )
+from .routing_text import find_not_for_cycles  # noqa: F401 - re-exported
 from .skills import load_external_skills_config
 
 SCHEMA_VERSION = 1
