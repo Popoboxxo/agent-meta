@@ -28,14 +28,14 @@ Kein Punkt ist vollständig behoben. Teilweise: #1857 `dry_run` vor 403 ist für
 
 ## PR #1885
 
-Branch `fix/config-write-lock` (Commit 7390484a), beim Schreiben nicht in `origin/main`. Er ändert `_guard_dry_run` (ruft zuerst das neue `_guard_base_hash`), `_route_put_config`, `CHANGELOG.md` und legt `tests/test_admin_config_write_lock.py` an. Task 8 erst nach dessen Merge; V2 beginnt danach. Zeilennummern in `scripts/admin-server.py` verschieben sich dann: nach Funktionsnamen suchen.
+Branch `fix/config-write-lock` (Commit 7390484a) ist gemergt (PR #1885, `origin/main` 324842ac). Er ändert `_guard_dry_run` (ruft zuerst das neue `_guard_base_hash`), `_route_put_config`, `CHANGELOG.md` und legt `tests/test_admin_config_write_lock.py` an. V2 setzt ihn voraus. Die Zeilennummern in `scripts/admin-server.py` haben sich dadurch verschoben: nach Funktionsnamen suchen.
 
 ## PRs
 
 | | V1 `fix/routing-preview-layout` | V2 `fix/pipeline-config-checks` | V3 `fix/pipeline-editor-a11y` |
 |---|---|---|---|
 | Ziel | #1878, Routing-Ansicht mit Maus bedienbar | Schreibweg meldet statt zu schlucken | Editor per Tastatur und Screenreader, keine stillen Werte |
-| Abhängig | — | #1885 | — (Rebase nach V2/V1, CSP neu) |
+| Abhängig | — | #1885 (gemergt) | — (Rebase nach V2/V1, CSP neu) |
 | Dateien (mit Tests und Doku) | 3 | 10 | 3 |
 | Risiko | gering | mittel (strengere Prüfung, alle POST-Routen) | gering bis mittel |
 | Aufwand (geschätzt) | S, 2–3 Läufe | L, 10–14 Läufe | M, 4–6 Läufe |
@@ -84,7 +84,7 @@ Hinweis zu VE-5 mit A: Ab Task 8 zählt die Schlüsselreihenfolge. Ein Nicht-Tex
 
 | # | Task | Befund | Agent | PR | Depends on | Parallel with | Conflicts with | Commit |
 |---|---|---|---|---|---|---|---|---|
-| 1 | Routing-Tabelle in der Spalte | #1878, R-16 | developer | V1 | — | 12 | 12 | `fix(admin-ui): keep routing table inside its column` |
+| 1 | Routing-Tabelle in der Spalte | #1878, R-16 | developer | V1 | — | — | 12 | `fix(admin-ui): keep routing table inside its column` |
 | 2 | `condition: null` | #1851, R-05 | developer | V2 | — | — | — | `fix: tolerate null pipeline stage condition` |
 | 3 | Steuerzeichen in Warnungen | #1877 | developer | V2 | 2 | — | — | `fix(config): escape control characters in pipeline warnings` |
 | 4 | Stage-Texte einzeilig | R-12 | developer | V2 | 3 | — | — | `fix: render pipeline stage texts on one line` |
@@ -95,7 +95,7 @@ Hinweis zu VE-5 mit A: Ab Task 8 zählt die Schlüsselreihenfolge. Ein Nicht-Tex
 | 9 | Reflexionspaare prüfen | R-06 | developer | V2 | 8 | — | — | `fix(admin): validate reflection pairs on save` |
 | 10 | Vorschau wie Speichern | R-08 | developer | V2 | 9 | — | — | `fix(admin): preview pipelines with the save check` |
 | 11 | Reset während des Speicherns | #1862 | developer | V2 | 10 | — | 12, 13, 14 | `fix(admin-ui): apply reset made during a pipeline save` |
-| 12 | Fokus im Editor | #1879, R-13 | developer | V3 | — | 1 | 1, 11 | `fix(admin-ui): keep focus in the pipeline editor` |
+| 12 | Fokus im Editor | #1879, R-13 | developer | V3 | — | — | 1, 11 | `fix(admin-ui): keep focus in the pipeline editor` |
 | 14 | Gruppenbeschriftung | #1881, R-17 | developer | V3 | 12 | — | 11 | `fix(admin-ui): label pipeline and stage groups` |
 | 13 | Rundenzahl ablehnen | #1880, R-14 | developer | V3 | 14 | — | 11 | `fix(admin-ui): reject invalid max iterations at the field` |
 
@@ -103,16 +103,17 @@ Hinweis zu VE-5 mit A: Ab Task 8 zählt die Schlüsselreihenfolge. Ein Nicht-Tex
 
 | Welle | Tasks | parallel_with | conflicts_with | Batch-Größe |
 |---|---|---|---|---|
-| 1 | 1; 12, 14, 13 (nacheinander) | getrennte Branches | `admin-ui.html`, `CHANGELOG.md`: zweiter Merge rebased | 2 |
-| 2 | 2 bis 11 | — | gemeinsame Dateien, strikt nacheinander | 1 |
+| 1 | 1 | — | 12, 14, 13 (`admin-ui.html`, `CHANGELOG.md`) | 1 |
+| 2 | 12, 14, 13 (nacheinander) | — | 1 (`admin-ui.html`, `CHANGELOG.md`: zweiter Merge rebased), 11 | 1 |
+| 3 | 2 bis 11 | — | gemeinsame Dateien, strikt nacheinander | 1 |
 
 ## Phasen- und PR-Grenzen
 
 | Phase | PR | Tasks | Gate |
 |---|---|---|---|
-| P1 | V1 | 1 | Tests, Browserbeleg, CI |
-| P2 | V2 | 2–11 | alle `Verification:` grün beobachtet, Baseline-Diff leer |
-| P3 | V3 | 12, 14, 13 (in dieser Reihenfolge) | Tests, CSP, Browserbeleg |
+| PV1 | V1 | 1 | Tests, Browserbeleg, CI |
+| PV2 | V2 | 2–11 | alle `Verification:` grün beobachtet, Baseline-Diff leer |
+| PV3 | V3 | 12, 14, 13 (in dieser Reihenfolge) | Tests, CSP, Browserbeleg |
 
 ## Browserprüfung
 
@@ -130,9 +131,9 @@ Wegwerf-Klon: `python3 scripts/admin-server.py --host 127.0.0.1 --port 7562 --ro
 
 **Interfaces:** Consumes: `_css`, `_html`, `_rule` (Testhelfer). Produces: CSS-Regel `.grid-routing > *`. AC-32.
 **Depends on:** —
-**Parallel with:** task-12
+**Parallel with:** —
 **Conflicts with:** task-12 (`admin-ui.html`)
-**Phase:** P1
+**Phase:** PV1
 **PR:** V1
 **Review-Findings:** R-16 fixed
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_ui_responsive_1593.py` → vor Schritt 3 `CSS rule not found: .grid-routing > *`, danach grün
@@ -170,7 +171,7 @@ def test_routing_columns_scroll_instead_of_overlapping():      # #1878
 **Depends on:** —
 **Parallel with:** —
 **Conflicts with:** —
-**Phase:** P2
+**Phase:** PV2
 **PR:** V2
 **Review-Findings:** R-05 fixed
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_pipelines.py` → vor Schritt 3 vier neue Fälle rot (`QUALITY_PIPELINES_ENABLED` fehlt oder ist `"false"`), danach grün
@@ -216,7 +217,7 @@ flag = _mapping(stage.get("condition")).get("dod_flag")
 **Depends on:** task-2
 **Parallel with:** —
 **Conflicts with:** —
-**Phase:** P2
+**Phase:** PV2
 **PR:** V2
 **Review-Findings:** —
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_pipelines.py tests/test_pipeline_active_set_filter.py` → vor Schritt 3 der neue Test rot, danach grün
@@ -267,7 +268,7 @@ for _drop in _drops:
 **Depends on:** task-3
 **Parallel with:** —
 **Conflicts with:** —
-**Phase:** P2
+**Phase:** PV2
 **PR:** V2
 **Review-Findings:** R-12 fixed
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_pipelines.py tests/test_ac01_render_identity.py` → vor Schritt 3 der neue Test rot, danach grün
@@ -333,7 +334,7 @@ und im Zweig `mode == "loop"`
 **Depends on:** task-4
 **Parallel with:** —
 **Conflicts with:** —
-**Phase:** P2
+**Phase:** PV2
 **PR:** V2
 **Review-Findings:** R-07 fixed
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_pipelines.py tests/test_pipeline_editing.py` → vor Schritt 3 der erste neue Test rot, danach grün
@@ -431,7 +432,7 @@ Am Ende von `pipeline_config_notices`
 **Depends on:** task-5
 **Parallel with:** —
 **Conflicts with:** —
-**Phase:** P2
+**Phase:** PV2
 **PR:** V2
 **Review-Findings:** —
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_pipeline_editing.py` → vor Schritt 3 der neue Test rot (400 statt 200), danach grün
@@ -512,7 +513,7 @@ Ende von `_project_save_errors`
 **Depends on:** task-6
 **Parallel with:** —
 **Conflicts with:** —
-**Phase:** P2
+**Phase:** PV2
 **PR:** V2
 **Review-Findings:** —
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_pipeline_editing.py` → vor Schritt 3 vier neue Fälle rot (500), danach grün
@@ -556,7 +557,7 @@ def test_saving_next_to_a_non_string_pipeline_key(api: Api, key):              #
 **Depends on:** task-7, PR #1885
 **Parallel with:** —
 **Conflicts with:** —
-**Phase:** P2
+**Phase:** PV2
 **PR:** V2
 **Review-Findings:** —
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_pipeline_editing.py tests/test_admin_server.py tests/test_admin_config_write_lock.py` → vor Schritt 3 die vier neuen Tests rot, danach grün (die dritte Datei kommt mit #1885)
@@ -683,7 +684,7 @@ def test_deleting_a_pipeline_takes_its_comment_along(api: Api):                #
 **Depends on:** task-8
 **Parallel with:** —
 **Conflicts with:** —
-**Phase:** P2
+**Phase:** PV2
 **PR:** V2
 **Review-Findings:** R-06 fixed
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_pipeline_editing.py` → vor Schritt 3 die neuen Fälle rot (200), danach grün
@@ -791,7 +792,7 @@ Das Ende von `_framework_save_errors` (Stand Task 6) wird
 **Depends on:** task-9
 **Parallel with:** —
 **Conflicts with:** —
-**Phase:** P2
+**Phase:** PV2
 **PR:** V2
 **Review-Findings:** R-08 fixed
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_admin_routing_api.py` → vor Schritt 3 der neue Test rot (`ValueError: invalid 'quality-pipelines'`), danach grün; `test_preview_rejects_foreign_section_and_bad_pipelines` bleibt grün
@@ -833,7 +834,7 @@ def test_preview_accepts_a_stored_value_that_saving_tolerates(tmp_path: Path):  
 **Depends on:** task-10
 **Parallel with:** —
 **Conflicts with:** task-12, task-13, task-14 (`admin-ui.html`)
-**Phase:** P2
+**Phase:** PV2
 **PR:** V2
 **Review-Findings:** —
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_pipeline_editing.py tests/test_ui_security_csp_1593_1594.py` → vor Schritt 3 die beiden neuen Tests rot, danach grün
@@ -905,9 +906,9 @@ def test_reset_made_while_saving_stays_dirty():                                #
 
 **Interfaces:** Consumes: `refresh` (Parameter von `stageCard`/`loopControls`), Testhelfer `_run_editor`, `_ONE`, `byLabel`, `button`, `fire`. Produces: IDs `pl-<n>-<i>-left|right|delete`, `pl-<n>-add`, `pipeline-add`; `refresh(focusId?)`; `focusPipeline(name)`.
 **Depends on:** —
-**Parallel with:** task-1
+**Parallel with:** —
 **Conflicts with:** task-1, task-11 (`admin-ui.html`)
-**Phase:** P3
+**Phase:** PV3
 **PR:** V3
 **Review-Findings:** R-13 fixed
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_ui_batch_4_1593_1594.py tests/test_pipeline_editing.py tests/test_ui_security_csp_1593_1594.py` → vor Schritt 3 die neuen Tests rot (`focused` leer), danach grün
@@ -1017,7 +1018,7 @@ Vor `resetPipeline` der Helfer, dann am Ende beider Callbacks aufrufen
 **Depends on:** task-12
 **Parallel with:** —
 **Conflicts with:** task-11
-**Phase:** P3
+**Phase:** PV3
 **PR:** V3
 **Review-Findings:** R-17 fixed
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_ui_batch_4_1593_1594.py tests/test_ui_security_csp_1593_1594.py` → vor Schritt 3 der neue Test rot, danach grün
@@ -1068,7 +1069,7 @@ def test_pipeline_and_stage_are_labelled_groups():              # #1881
 **Depends on:** task-14
 **Parallel with:** —
 **Conflicts with:** task-11
-**Phase:** P3
+**Phase:** PV3
 **PR:** V3
 **Review-Findings:** R-14 fixed
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_ui_batch_4_1593_1594.py tests/test_pipeline_editing.py tests/test_ui_security_csp_1593_1594.py` → vor Schritt 3 vier neue Fälle rot, danach grün

@@ -24,13 +24,13 @@ klasse: L
 | Punkt | Wert |
 |---|---|
 | Ziel | Szenarien in einem Format, Regelebene mit Trigger-Lage und Baseline, Projekt-Szenarien |
-| Hängt ab von | Etappe 2. Etappe 4 nur für „aufgelöst“; ohne sie zählt jede Mehrdeutigkeit als offen. Routen-Korrektur gemergt, weil sie Fälle und Generator ändert |
+| Hängt ab von | Etappe 2 und Etappe 4 (Etappe 4 liefert `effective_signal_pipelines` und `is_resolved`). Routen-Korrektur gemergt, weil sie Fälle und Generator ändert |
 | PR #1885 | ohne Einfluss |
 | Issues | keins zugeordnet |
 | AC | 28, 33, 46 (ohne Spezialisten), 51 (Validator) |
 | Budget (IC-10) | 0 Bytes |
 | Risiko | gering: nur Test- und Eval-Werkzeuge. Der Umbau der Kataloge kann Fälle verlieren; Task 2 hält ihre IDs fest |
-| Aufwand | L, rund 18 Dateien (drei gelöscht), etwa 10 bis 14 Agentenläufe |
+| Aufwand | L, rund 19 Dateien (drei gelöscht), etwa 10 bis 14 Agentenläufe |
 | Rückweg | Git-Revert |
 
 ## Global Constraints
@@ -55,6 +55,7 @@ klasse: L
 | Modify `scripts/run_role_routing_eval.py` | `accept`, `not`, aktive Ziele, `--check` | 4 |
 | Create `tests/routing-llm-eval/roles/trigger-baseline.yaml` | gemessene Lage | 4 |
 | Modify Tests, README, Doku | Anpassung | 2, 5 |
+| Modify `docs/specs/2026-12-31-intent-routing-manifest-spec.md` | Spec-Nachträge OE-1, OE-3, OE-4, OE-7 | 7 |
 
 **Echte Fundstellen (`origin/main` @ 5d34fc0c):** `compute_case_outcomes` in `scripts/run_role_routing_eval.py:216`, `compute_metrics` `:255`, `build_parser` `:966`, `main` `:1066`, `load_catalog` `:132`; `_contains_run` und `_words` in `scripts/lib/routing_text.py`; Test der Frische des alten Katalogs in `tests/test_agent_eval_framework.py:229`; Eintrag des alten Skripts in `tests/test_runtime_config_readers.py:50`; Test der inaktiven Ziele in `tests/test_error_handling_1593_b2_eval.py:91`.
 
@@ -62,7 +63,7 @@ klasse: L
 
 ## Interfaces
 
-**Konsumiert:** `framework_routing_model`, `resolve_routing_model`, `effective_signal_pipelines`, `is_resolved`, `load_collision_baseline` (Etappe 4, sonst keine Auflösung), `text_problem`.
+**Konsumiert:** `framework_routing_model`, `resolve_routing_model`, `effective_signal_pipelines`, `is_resolved`, `load_collision_baseline` (die drei zuletzt genannten aus Etappe 4), `text_problem`.
 
 **Produziert:**
 
@@ -104,12 +105,12 @@ def compute_metrics(cases, predictions, *, active_targets: Collection[str] | Non
 
 ```mermaid
 flowchart TD
-  W1["Welle 1: Task 1 und 2"] --> W2["Welle 2: Task 3"] --> W3["Welle 3: Task 4"] --> W4["Welle 4: Task 5"] --> W5["Welle 5: Task 6"]
+  W1["Welle 1: Task 1, 2 und 7"] --> W2["Welle 2: Task 3"] --> W3["Welle 3: Task 4"] --> W4["Welle 4: Task 5"] --> W5["Welle 5: Task 6"]
 ```
 
 | Welle | Tasks | parallel_with | conflicts_with | Batch-Größe |
 |---|---|---|---|---|
-| 1 | task-1, task-2 | task-1, task-2 | — | 2 |
+| 1 | task-1, task-2, task-7 | task-1, task-2, task-7 | — | 3 |
 | 2 | task-3 | — | — | 1 |
 | 3 | task-4 | — | — | 1 |
 | 4 | task-5 | — | — | 1 |
@@ -119,7 +120,7 @@ flowchart TD
 
 | Phase | PR | Tasks | Gate |
 |---|---|---|---|
-| P5 | PR-S5, Branch `feat/intent-routing-scenarios` | task-1 bis task-6 | alle `Verification:` grün beobachtet; Lage vorher und heute im PR-Text; offene Befunde: keine |
+| P5 | PR-S5, Branch `feat/intent-routing-scenarios` | task-1 bis task-7 | alle `Verification:` grün beobachtet; Lage vorher und heute im PR-Text; offene Befunde: keine |
 
 ## Task-Übersicht
 
@@ -130,7 +131,8 @@ flowchart TD
 | 3 | Kernfälle aufnehmen | tester | P5 | task-1, task-2 | — | — | `test: add core routing scenarios` |
 | 4 | Runner `--check` und Baseline | developer | P5 | task-3 | — | — | `feat: check routing scenarios without a model` |
 | 5 | Doku | documenter | P5 | task-4 | — | — | `docs: describe routing scenarios` |
-| 6 | Push und PR | git | P5 | task-5 | — | — | — |
+| 6 | Push und PR | git | P5 | task-5, task-7 | — | — | — |
+| 7 | Spec-Nachträge zu OE-1, OE-3, OE-4, OE-7 | developer | P5 | — | task-1, task-2 | — | `docs(spec): record intent routing decisions in the manifest spec` |
 
 ### Task 1: Szenarien und Trigger-Lage
 
@@ -141,7 +143,7 @@ flowchart TD
 - Create: `tests/test_routing_scenarios.py` — Verträge
 **Interfaces:** IC-15, AC-51 (Validator). **Produces:** alles unter „Produziert“ in `routing_scenarios.py`. **Consumes:** `RoutingModel`.
 **Depends on:** —
-**Parallel with:** task-2
+**Parallel with:** task-2, task-7
 **Conflicts with:** —
 **Phase:** P5
 **PR:** PR-S5
@@ -287,9 +289,9 @@ def trigger_situation(task, allowed, triggers):
 - Modify: `tests/routing-llm-eval/roles/catalog.manual.yaml`, `tests/routing-llm-eval/roles/catalog.generated.yaml` — überführte und erzeugte Fälle
 - Delete: `scripts/gen_routing_llm_eval_catalog.py`, `tests/routing-llm-eval/catalog.manual.yaml`, `tests/routing-llm-eval/catalog.generated.yaml` — zweiter Katalog
 - Modify: `tests/test_role_routing_eval_catalog.py`, `tests/test_agent_eval_framework.py`, `tests/test_runtime_config_readers.py`, `.gitattributes` — Anpassung
-**Interfaces:** IC-15 Migration, AC-46 (ein Katalog). **Produces:** Fälle `kp-<pipeline>-NN` und `mp-…`. **Consumes:** `effective_signal_pipelines` (Etappe 4; läuft Etappe 5 vorher, legt dieser Task sie in `scripts/lib/pipelines.py` an).
+**Interfaces:** IC-15 Migration, AC-46 (ein Katalog). **Produces:** Fälle `kp-<pipeline>-NN` und `mp-…`. **Consumes:** `effective_signal_pipelines` (Etappe 4; dieser Task nutzt sie nur).
 **Depends on:** —
-**Parallel with:** task-1
+**Parallel with:** task-1, task-7
 **Conflicts with:** —
 **Phase:** P5
 **PR:** PR-S5
@@ -517,7 +519,7 @@ def test_inactive_dispatch_uses_the_active_targets():
 **Files:**
 - Modify: — (nur Git)
 **Interfaces:** —. **Produces:** PR-S5. **Consumes:** alle Commits.
-**Depends on:** task-5
+**Depends on:** task-5, task-7
 **Parallel with:** —
 **Conflicts with:** —
 **Phase:** P5
@@ -526,6 +528,26 @@ def test_inactive_dispatch_uses_the_active_targets():
 **Verification:** `gh pr checks` → alle Pflichtprüfungen grün
 
 - [ ] Step 1: Branch aktualisieren, Kataloge nach dem Rebase neu erzeugen, pushen, PR mit Vorher/Heute-Tabelle öffnen; kein Merge ohne Freigabe
+
+### Task 7: Spec-Nachträge zu OE-1, OE-3, OE-4, OE-7
+
+**Agent:** developer
+**Files:**
+- Modify: `docs/specs/2026-12-31-intent-routing-manifest-spec.md` — IC-2, AC-46, Stufe 7
+**Interfaces:** IC-2, IC-15, AC-46; OE-1, OE-3, OE-4, OE-7. **Produces:** Spec im Stand der am 2027-01-01 entschiedenen Optionen. **Consumes:** Übersicht, Tabelle der offenen Entscheidungen.
+**Depends on:** —
+**Parallel with:** task-1, task-2
+**Conflicts with:** —
+**Phase:** P5
+**PR:** PR-S5
+**Review-Findings:** M-02 des Reviews `docs/reviews/2027-01-01-intent-routing-plans-review.md`
+**Verification:** `git grep -n "22 überführte" -- docs/specs/2026-12-31-intent-routing-manifest-spec.md` → kein Treffer; `git grep -n "| Security-Audit |" -- docs/specs/2026-12-31-intent-routing-manifest-spec.md` → vor Schritt 4 kein Treffer, danach die neue Tabellenzeile zu Entscheidung 10; `git grep -n "detail_file" -- docs/specs/2026-12-31-intent-routing-manifest-spec.md` → IC-2 nennt das Feld; `git diff --stat -- docs/specs/` → genau eine Datei
+
+- [ ] Step 1: IC-2 um `warnings` und `detail_file` ergänzen (OE-1). Fundstelle: `class RoutingModel` (beim Schreiben nach dem Namen suchen, nicht nach der Zeile).
+- [ ] Step 2: AC-46 auf 21 überführte Fälle ändern und den Grund nennen: `dis-quick-fix-02` entfällt mit der Routen-Korrektur (OE-7). Fundstelle: Aufzählung der Abnahmekriterien, Punkt 46 (heute :1989).
+- [ ] Step 3: Stufe 7: den Satz, `quick-fix` und `bugfix` teilen „Bug fixen“ und „Bug beheben“, prüfen und streichen (OE-3). Revision 14 hat ihn bereits durch „`quick-fix` verliert dabei …“ ersetzt (heute :2182); steht die alte Fassung noch, entfernen.
+- [ ] Step 4: Tabelle zu Entscheidung 10: Zeile `| Security-Audit | security-auditor | not_for an code-reviewer |` ergänzen und den Fall `m-coll-audit-sec-de` und `-en` aus Etappe 7 nennen (OE-4). Den Satz „Zusätzlich zur Tabelle …“ (heute :2184) auf den entschiedenen Stand bringen. AC-27 und OE-3 prüfen: für `quick-fix` und `bugfix` bleibt es ohne Baseline-Eintrag, `code-reviewer` zu `security-auditor` bleibt `resolved_by: accepted` wie in IC-9.
+- [ ] Step 5: Prüfen (Befehle aus `Verification:`), Ergebnis notieren, commit.
 
 ## Review Focus
 
@@ -542,6 +564,7 @@ def test_inactive_dispatch_uses_the_active_targets():
 
 ## Self-Review
 
-- Zehn Pflichtfelder je Task, `Files:` vor `Interfaces:`; Task 1 und 2 haben keine gemeinsame Datei.
-- AC-46 (Regelebene ohne Spezialisten) und AC-51 (Validator) haben je einen Haupttask.
+- Zehn Pflichtfelder je Task, `Files:` vor `Interfaces:`; Task 1, 2 und 7 haben keine gemeinsame Datei.
+- AC-46 (Regelebene ohne Spezialisten) und AC-51 (Validator) haben je einen Haupttask; den Spec-Nachtrag zu AC-46 und den übrigen entschiedenen Optionen führt Task 7 aus.
+- Etappe 5 hängt von Etappe 4 ab (`effective_signal_pipelines`, `is_resolved`); Task 2 legt nichts in `scripts/lib/pipelines.py` an.
 - Nicht geprüft: Wie viele Kernfälle heute irreführend sind (Spec sagt bewusst keinen Wert voraus).

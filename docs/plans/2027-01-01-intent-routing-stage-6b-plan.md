@@ -1,6 +1,6 @@
 ---
 pipeline_stages:
-  implement: 1
+  implement: 2
 status: DRAFT
 date: 2027-01-01
 spec-id: SPEC-intent-routing-manifest
@@ -40,7 +40,7 @@ klasse: XL
 - Anpassung der Skala durch Projekte kommt erst in 6c. Bis dahin ist `routing-extensions.complexity` ein Fehler.
 - Kein LLM-Lauf. Die `rating`-Fälle werden nur formal geprüft.
 - Erzeugte Dateien nur per `python3 scripts/sync.py`. Testaufruf: `python3 -m pytest -p no:homeassistant <Dateien>`.
-- Kein neuer Pin in `tests/test_context_budgets.py` ohne Zustimmung des Nutzers.
+- Kein neuer Pin in `tests/test_context_budgets.py` ohne Zustimmung des Nutzers; Ausnahme: OE-21 B (entschieden 2027-01-01, Pin auf gemessenen Wert anheben).
 
 ## File Structure
 
@@ -55,6 +55,7 @@ klasse: XL
 | Modify `agents/1-generic/{orchestrator,junior-developer,developer,senior-developer,bug-feature-analyzer}.md`, `rules/1-generic/spec-plan-workflow.md` | Texte aus dem Manifest | 6 |
 | Modify `scripts/lib/{variables,rules,standalone,sync_pipeline,cli_commands,external_tools_drift}.py`, `scripts/lib/consistency/placeholders.py` | Variablen, `_rating.md` | 6 |
 | Modify `scripts/lib/routing_scenarios.py`, `scripts/run_role_routing_eval.py`, `tests/routing-llm-eval/roles/catalog.manual.yaml` | Kategorie `rating` | 7 |
+| Modify `tests/test_context_budgets.py` | Pin für `harness-roster` und `always-loaded` auf den gemessenen Wert anheben (OE-21 B) | 6 |
 | Modify Doku, Complexity-Konzept und -Spec, CHANGELOG | Anpassung | 8 |
 
 **Echte Fundstellen (`origin/main` @ 5d34fc0c):** `DEFAULT_TASK_SIZE_LIMITS` `scripts/lib/config.py:208`, `resolve_delegation_limits` `:239`, `TASK_SIZE_*` `:5500-5513`; `resolve_bracket` `scripts/lib/tier_mapping.py:104`; `_bounded_text_problem` `scripts/lib/routing_text.py:33`; `validate_plan_ref` `scripts/lib/pipelines.py:1023`, Text für Plan-Stages `:1638-1656`; `provider_detail_path_vars` `scripts/lib/rules.py:1327`; `strip_inactive_conditional_blocks` `scripts/lib/variables.py:1200`; S-Zeile `agents/1-generic/orchestrator.md:53`, `effort-estimator` `:91-93` und `:151`, §4 `:170-210`; Junior-Tabelle `agents/1-generic/junior-developer.md:34-45`; Senior-Merkmale `agents/1-generic/senior-developer.md:103-110`; `feature-lifecycle` `config/role-defaults.yaml:2784`, `bugfix` `:2876`, `concept-driven-dev` `:2937`, `refactor` `:3010`. Die Zeilenangaben der Spec zu `orchestrator.md` und `pipelines.py` sind älter und stimmen nicht mehr. Nach 6a verschieben sich auch die hier genannten.
@@ -109,6 +110,8 @@ def rating_coverage_gaps(cases: Sequence[Mapping], model) -> list[str]: ...
 6c mischt Projektklassen vor `build_scale`-Nutzern ins Modell, 8a zeigt `complexity` an, 8b nutzt `complexity_findings` zum Schreiben, 9 nutzt `check_rating` und die `rating`-Fälle.
 
 ## Neue offene Entscheidungen
+
+Alle OE-n dieses Abschnitts sind am 2027-01-01 vom Nutzer entschieden (Ergebnis siehe Übersicht: alle A, außer OE-21 = B).
 
 | ID | Widerspruch und Fundort | Optionen | Empfehlung | Etappe | Blockiert Start |
 |---|---|---|---|---|---|
@@ -1235,6 +1238,7 @@ Der Zweig ohne Liste im Renderer bekommt zwei Fälle:
 - Modify: `scripts/lib/config.py`, `scripts/lib/variables.py`, `scripts/lib/rules.py`, `scripts/lib/standalone.py`, `scripts/lib/consistency/placeholders.py` — Variablen anmelden
 - Modify: `scripts/lib/sync_pipeline.py`, `scripts/lib/cli_commands.py`, `scripts/lib/external_tools_drift.py` — `_rating.md` schreiben und erkennen
 - Modify: `tests/test_developer_tiers_gate.py`, `tests/fixtures/developer-tiers/orchestrator-section4-tiers-on.md`, `tests/test_active_set_dangling.py`, `tests/test_model_range_render.py`, `tests/test_opencode_dispatch_form_1344.py`, `tests/test_local_model_routing_threshold_templates.py`, weitere Golden-Dateien — neue Texte
+- Modify: `tests/test_context_budgets.py` — Pin für `harness-roster` und `always-loaded` auf den gemessenen Wert anheben (OE-21 B)
 **Interfaces:** IC-10, IC-12 („Eine Quelle“), IC-13, IC-17, AC-28, AC-38, AC-66, AC-68. **Produces:** Variablen `DEVELOPER_MATRIX`, `COMPLEXITY_DEFAULT`, `COMPLEXITY_FLOOR`, `COMPLEXITY_SHORT`, `STRONGER_CRITERIA`, `RATING_PATH`, Flag `RATING_FILE_ENABLED`. **Consumes:** `render_matrix`, `render_rating`, `extra_files`.
 **Depends on:** task-4, task-5
 **Parallel with:** —
@@ -1382,9 +1386,10 @@ Der Satz zum Principal enthält „ESCALATE-Card“, weil `tests/test_no_role_ro
   - `spec-plan-workflow.md:46`: „Rolle nach Orchestrator §4“.
 - [ ] Step 5: `_rating.md` neben `_selections.md` in `extra_files` übergeben, an denselben drei Stellen wie in 6a. Über 8.500 Bytes meldet der Sync `routing.budget` (WARNING).
 - [ ] Step 6: `python3 scripts/sync.py`, dann messen wie in Task 1. Über 150 Bytes wird in dieser Reihenfolge gekürzt, nach jedem Schritt gemessen: (1) Satzteil zu `quick-fix`, (2) Nebensatz zu F7 nach `_rating.md`, (3) keine Marken je Stage, (4) Einsparung E aus 1b zulasten von Etappe 7, (5) Nutzer entscheidet über einen Pin. Matrix, Lesepflicht, Format, Standard und Untergrenze bleiben immer. Für `harness-roster` und `always-loaded` gilt OE-21 (entschieden: B, höherer Pin).
-- [ ] Step 7: AC-66: `git diff -- .claude/agents` enthält keine geänderte Zeile `model:`.
-- [ ] Step 8: Gepinnte Texte nachziehen: Golden von §4 neu erzeugen und lesen; `tests/test_active_set_dangling.py:315-320` prüft die Matrixzeile statt der alten Tabellenzeilen; `tests/test_model_range_render.py:432-449` und `tests/test_opencode_dispatch_form_1344.py:847-868` verlieren nur den Satz „Tier still in doubt …“; `tests/test_local_model_routing_threshold_templates.py:57` erwartet den neuen Verweis. Weitere Treffer: `git grep -l "Developer tier" -- tests`.
-- [ ] Step 9: Tests grün, commit
+- [ ] Step 7: Reißt der gemessene `harness-roster`- oder `always-loaded`-Wert einen Pin in `tests/test_context_budgets.py`, den betroffenen Pin auf den in Step 6 gemessenen Ist-Wert anheben (OE-21, entschieden: B, höherer Pin). Die Anhebung im PR-Text mit Messwert und Verweis auf OE-21 nennen.
+- [ ] Step 8: AC-66: `git diff -- .claude/agents` enthält keine geänderte Zeile `model:`.
+- [ ] Step 9: Gepinnte Texte nachziehen: Golden von §4 neu erzeugen und lesen; `tests/test_active_set_dangling.py:315-320` prüft die Matrixzeile statt der alten Tabellenzeilen; `tests/test_model_range_render.py:432-449` und `tests/test_opencode_dispatch_form_1344.py:847-868` verlieren nur den Satz „Tier still in doubt …“; `tests/test_local_model_routing_threshold_templates.py:57` erwartet den neuen Verweis. Weitere Treffer: `git grep -l "Developer tier" -- tests`.
+- [ ] Step 10: Tests grün, commit
 
 ### Task 7: `rating`- und `implement`-Fälle
 

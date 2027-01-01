@@ -29,7 +29,7 @@ klasse: L
 | Issues | – |
 | AC | 47, 48, 49, 50, 51 (Wrapper), 52, 74, 28, 33 |
 | Budget (IC-10) | 0 Bytes |
-| Risiko | mittel: Kosten (R-07) und hängende Prozesse. Schutz: Freigabe mit Hash, Obergrenze, Abbruch der Prozessgruppe |
+| Risiko | mittel: Kosten und hängende Prozesse. Schutz: Freigabe mit Hash, Obergrenze, Abbruch der Prozessgruppe |
 | Aufwand | L, rund 14 Dateien, etwa 10 bis 14 Agentenläufe, 8 Tasks |
 | Rückweg | Git-Revert; Läufe liegen nur unter `.tmp/routing-sim/` |
 

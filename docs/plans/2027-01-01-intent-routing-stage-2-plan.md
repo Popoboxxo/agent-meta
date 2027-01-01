@@ -11,7 +11,7 @@ klasse: XL
 > Status: DRAFT
 > Freigabe nur durch den Nutzer. Übersicht, Reihenfolge, offene Entscheidungen (OE-n): `docs/plans/2027-01-01-intent-routing-stages-2-9-overview-plan.md`.
 
-**Goal:** Trigger, Beispiele, Abgrenzungen, Vorrang und Intents aller Framework-Rollen stehen in einer Datei. `not_for` ist nutzbar. Die erzeugten Dateien bleiben byteidentisch.
+**Goal:** Trigger, Beispiele, Abgrenzungen, Vorrang und Intents aller Framework-Rollen stehen in einer Datei. `not_for` ist nutzbar. Die gerenderten Agenten- und Baseline-Dateien bleiben byteidentisch (AC-13); geänderte Kopien der geänderten Konventionsregel sind die dokumentierte Ausnahme (Task 3, Step 7).
 
 **Architecture:** Ein Blattmodul `scripts/lib/routing_source.py` lädt das Manifest und mischt seine Felder in `roles.<r>.routing`. Alle Leser nehmen dieses Ergebnis oder das `RoutingModel`. Der Resolver prüft zusätzlich `not_for`.
 
@@ -25,10 +25,10 @@ klasse: XL
 |---|---|
 | Ziel | eine Quelle für Zuständigkeiten, `not_for` verfügbar, `config/routing/intents.yaml` entfernt |
 | Hängt ab von | 1b (gemergt); Routen-Korrektur (Branch `feat/intent-routes-correction`) muss vorher gemergt sein, sonst zwei Umzüge derselben Zeilen |
-| PR #1885 | nur Task 7 (Admin) fasst dieselbe Datei an; #1885 zuerst mergen |
+| PR #1885 | gemergt (324842ac); nur Task 7 (Admin) fasst dieselbe Datei an |
 | Issues | keins blockiert; #1875 und #1876 vorab (Übersicht) |
 | AC | 1 und 3 für `not_for`, 13, 14, 15 (Zeile `size_class`), 24, 28 (Warnung), 33, 61 für `delegate_to: pipeline:<name>` |
-| Budget (IC-10) | 0 Bytes, byteidentisch |
+| Budget (IC-10) | 0 Bytes; gerenderte Agenten- und Baseline-Dateien byteidentisch, Ausnahme: die Kopien der geänderten Konventionsregel (Task 3, Step 7) |
 | Risiko | mittel: viele Leser und Testdateien; die Ausgabe ist aber vollständig per Hash-Vergleich prüfbar |
 | Aufwand | XL, rund 45 Dateien, etwa 14 bis 18 Agentenläufe (8 Umsetzung, 8 Review, Rest Nacharbeit) |
 | Rückweg | Git-Revert des PR. Wer danach schon `routing-overrides.roles.<r>.not_for` nutzt, muss den Schlüssel entfernen |
@@ -447,7 +447,7 @@ def framework_routing_model(agent_meta_root: Path) -> RoutingModel:
 `compute_active_set` wird in der Funktion importiert, falls sonst ein Zyklus entsteht.
 
 - [ ] Step 6: Tests und Regelzeile umstellen. `test_name_only_roles_have_no_routing_patterns` heißt künftig `test_name_only_roles_have_no_triggers`; Regel und `tests/test_new_role_checklist_doc.py` nennen denselben Namen. Tests mit eigener Kopie des Framework-Verzeichnisses brauchen jetzt auch `config/routing/manifest.yaml`: bekannt sind `tests/test_pipeline_editing.py` (Fixture `api`), `tests/test_placeholder_grace_and_derivation.py:350`, `tests/test_template_integrity_checks.py:83`, `tests/test_routing_manifest.py:556`. Weitere findet `git grep -ln "role-defaults.yaml" -- tests`.
-- [ ] Step 7: `python3 scripts/sync.py` im Repo ausführen; `git status --short` darf nur die Regeldatei-Kopien aus der geänderten Konventionsregel zeigen.
+- [ ] Step 7: `python3 scripts/sync.py` im Repo ausführen; `git status --short` darf nur die Regeldatei-Kopien aus der geänderten Konventionsregel zeigen. Das ist die dokumentierte Ausnahme von AC-13: die gerenderten Agenten- und Baseline-Dateien (`tests/fixtures/ac01-baseline`) bleiben byteidentisch, nur die Kopien der geänderten Regel (`rules/2-platform/agent-meta-conventions.md`) ändern sich.
 - [ ] Step 8: Tests grün, commit
 
 `tests/test_project_role_active_set.py` und `tests/test_project_role_render_matrix.py` nutzen die Altform für Projektrollen. Sie bleiben hier unverändert grün; Etappe 3 ergänzt sie.

@@ -1,6 +1,6 @@
 ---
 pipeline_stages:
-  implement: 1
+  implement: 2
 status: DRAFT
 date: 2027-01-01
 spec-id: SPEC-intent-routing-manifest
@@ -24,9 +24,9 @@ klasse: XL
 |---|---|
 | Ziel | `select: review`, `rework_from`, `_selections.md`, Kontrollskript; `reviewers.yaml` verschwindet |
 | Hängt ab von | 1c (gemergt), 2, 3, 5 sowie V2 und V3. Etappe 4 ist keine Bedingung |
-| PR #1885 | muss gemergt sein: Task 9 nutzt den gesperrten Schreibweg |
+| PR #1885 | gemergt (324842ac): Task 9 nutzt den gesperrten Schreibweg |
 | Issues | keins zugeordnet |
-| AC | 28, 33, 34 (`pick: all`), 35 (`pick: all`), 36, 37 (Fälle 1–5, 13, 17, 18, 21, 22, Migrationsfall), 39, 40, 46 (Reviewer), 53 (Rest), 54, 55, 57–60 (`select`, `rework_from`), 61 (Projekt-Auswahl und fehlende Auswahl), 62, 65 (ohne C4) |
+| AC | 28, 32 (neue Felder und Auswahlprüfung, Task 9), 33, 34 (`pick: all`), 35 (`pick: all`), 36, 37 (Fälle 1–5, 13, 17, 18, 21, 22, Migrationsfall), 39, 40, 46 (Reviewer), 53 (Rest), 54, 55, 57–60 (`select`, `rework_from`), 61 (Projekt-Auswahl und fehlende Auswahl), 62, 65 (ohne C4) |
 | Budget (IC-10) | höchstens 250 Bytes am Orchestrator des engsten Providers |
 | Risiko | hoch: Reviews verhalten sich in Projekten mit aktiven Spezialisten ohne Zutun anders und kosten mehr Läufe. Die Mischregeln für Overrides sind fehleranfällig |
 | Aufwand | XL, rund 32 Dateien, etwa 18 bis 24 Agentenläufe, 11 Tasks |

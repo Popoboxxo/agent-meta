@@ -1,6 +1,6 @@
 ---
 pipeline_stages:
-  implement: 1
+  implement: 2
 status: DRAFT
 date: 2027-01-01
 spec-id: SPEC-intent-routing-manifest
@@ -912,7 +912,7 @@ Nach jedem Speichern zeigt die Ansicht über `renderSyncHint`, ob ein Sync nöti
 | Pipelines | Signale, Stages, Auswahl, Grund für ausgefallene | – | –; Knopf je Stage öffnet `/pipelines` an der Stage über `data-routing-stage` |
 | Gaps and collisions | Kollisionen zuerst; „Open“ springt in die Rollentabelle, dort bestätigt `askReason` aus Etappe 4 | `routing-overrides.resolved-collisions` | – |
 
-Der Knopf „Save“ der vorhandenen Rollentabelle läuft ebenfalls über `confirmPipelineSave` und `/api/routing/project`. `not_for` steht auf `origin/main` nicht in `_OVERRIDE_FIELDS` (`scripts/lib/routing_manifest.py:59`); ist es nach Etappe 2 im Override verboten, ist es im Projekt nur lesbar.
+Der Knopf „Save“ der vorhandenen Rollentabelle läuft ebenfalls über `confirmPipelineSave` und `/api/routing/project`. `not_for` ist im Override seit Etappe 2 erlaubt und im Projekt bearbeitbar.
 
 - [ ] Step 5: Routen und Hilfe-Zuordnung registrieren, Hash setzen, Tests grün, commit
 

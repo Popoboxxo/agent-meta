@@ -1,6 +1,6 @@
 ---
 pipeline_stages:
-  implement: 1
+  implement: 2
 status: DRAFT
 date: 2027-01-01
 spec-id: SPEC-intent-routing-manifest
@@ -24,7 +24,7 @@ klasse: M
 |---|---|
 | Ziel | elf Rollen mit `not_for`, 87 englische Beispiele, aufgelöste Kollisionen, neuer Katalog |
 | Hängt ab von | 2, 4, 5 und 6b (gemergt) |
-| PR #1885 | muss gemergt sein, weil er Trigger und damit Kollisionen ändert |
+| PR #1885 | gemergt (324842ac); er ändert Trigger und damit Kollisionen |
 | Issues | keins zugeordnet |
 | AC | 27, 28, 33 |
 | Budget (IC-10) | höchstens 400 + E Bytes am Orchestrator des engsten Providers |
@@ -80,7 +80,7 @@ Alle OE-n dieses Abschnitts sind am 2027-01-01 vom Nutzer entschieden (Ergebnis 
 | OE-27 | AC-27: „zugehörige Paare haben einen Eintrag mit `resolved_by`“. Nicht jede Zeile hat ein Triggerpaar, und ein Eintrag ohne Paar ist laut IC-9 ein Fehler | A: gemeint sind vorhandene Paare zwischen den zwei Rollen der Zeile. B: für jede Zeile ein Paar erzwingen | **A**: B hieße, Trigger nur für einen Eintrag zu erfinden | 7 | nein |
 | OE-28 | Der PR soll die Trigger-Lage vorher und nachher zeigen. `trigger_situation` wertet nur Trigger aus. `not_for` und Beispiele ändern daran nichts; nur „mehrdeutig, aufgelöst“ steigt | A: diese Zahl zeigen und `irreführend` unverändert lassen. Bleibt ein Kernfall irreführend, steht er als Vorschlag für neue Trigger im PR-Text. B: Trigger hier mit ändern | **A**: Trigger wurden mit #1885 abgestimmt; jede Änderung verschiebt Kollisionen und Budget | 7 | nein |
 
-Schon entschieden vorgeschlagen und hier angewendet, jeweils Option A: OE-2 (Inhalte erst hier), OE-3 (kein Eintrag für `quick-fix` und `bugfix`, solange kein Paar besteht), OE-4 (Zusatzzeile Security-Audit), OE-8 (Verbrauch der Korrektur auf E anrechnen), OE-11 (Erklärung hier). Lehnt der Nutzer OE-4 ab, entfallen der Eintrag bei `code-reviewer`, seine Testzeile und 36 Bytes.
+Schon entschieden vorgeschlagen und hier angewendet, jeweils Option A: OE-2 (Inhalte erst hier), OE-3 (kein Eintrag für `quick-fix` und `bugfix`, solange kein Paar besteht), OE-4 (Zusatzzeile Security-Audit), OE-8 (Verbrauch der Korrektur auf E anrechnen), OE-11 (Erklärung hier). OE-4 ist am 2027-01-01 entschieden (A): der Eintrag bei `code-reviewer` bleibt, ebenso seine Testzeile und die 36 Bytes; die Zusatzzeile Security-Audit trägt Etappe 5, Task 7 in die Spec nach.
 
 ## Parallelisierungs-Matrix
 

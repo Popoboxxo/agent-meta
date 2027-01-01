@@ -25,7 +25,7 @@ klasse: L
 |---|---|
 | Ziel | Fragmente für Skills, Plugins und Projekte mit festem Schema und geschützten Triggern |
 | Hängt ab von | Etappe 2. Vor Beginn: eigenes Issue zu R5 (`AGENT_ALLOWLIST` kennt keine Projektrollen), Task 1 |
-| PR #1885 | muss gemergt sein; Task 6 schreibt denselben Schreibweg (`_locked_project_config`) |
+| PR #1885 | gemergt (324842ac); Task 6 schreibt denselben Schreibweg (`_locked_project_config`) |
 | Issues | #1878 (Vorschau verdeckt Bedienelemente) vorab, weil die Ansicht hier neue Zeilen bekommt |
 | AC | 3 (Zeilen der Stufe), 8, 9, 10 erneut, 15 (Projektrollen-Altform), 16–21, 28, 32 (Funktionen der Stufe), 33 |
 | Budget (IC-10) | höchstens 100 Bytes im engsten Profil |
@@ -56,7 +56,7 @@ klasse: L
 | Modify `config/project-config.schema.json`, `scripts/admin-server.py` | `routing-extensions`, `project-roles.<r>.routing` | 6 |
 | Modify `docs/ui/admin-ui.html` | Herkunft je Feld | 7 |
 | Create `scripts/lib/consistency/routing_fragments_check.py` | alle Fragmente prüfen, fehlende Wrapper melden | 5 |
-| Modify `scripts/consistency-check.py`, `scripts/lib/sync_pipeline.py` | Einhängen der Prüfungen | 5 |
+| Modify `scripts/consistency-check.py`, `scripts/lib/sync_pipeline.py`, `scripts/lib/cli_commands.py` | Einhängen der Prüfungen, Übergabe des Modells | 5 |
 | Modify Doku, `CHANGELOG.md` | Anleitung, Referenz | 8 |
 
 **Echte Fundstellen (`origin/main` @ 5d34fc0c):** `validate_catalog_overrides` in `scripts/lib/plugin_lifecycle.py:244`; Aufrufer `scripts/lib/registry_query.py:101`, `:110`, `scripts/admin-server.py:8858`, `:9453`, `:9477` und `tests/test_plugin_lifecycle_1523.py:217`; `_skill_is_active` in `scripts/lib/skills.py:150`; `resolve_active_mcp_servers` in `scripts/lib/registry_query.py:153`, `resolve_active_external_tools` `:336`; `_report_foreign_role` in `scripts/lib/routing_manifest.py:428`; `_ALLOWED_FIELDS` in `scripts/lib/project_roles.py`; `PROJECT_WRITABLE_SECTIONS` in `scripts/admin-server.py:315`; `projectRole` im Schema bei Zeile 5686.
@@ -538,6 +538,7 @@ def test_file_layer_cannot_open_the_inline_layer(tmp_path):
 - Create: `scripts/lib/consistency/routing_fragments_check.py` — zwei Prüfungen
 - Modify: `scripts/consistency-check.py` — Einhängen in `_model_and_template_checks`
 - Modify: `scripts/lib/sync_pipeline.py` — Einhängen in die Sync-End-Prüfungen
+- Modify: `scripts/lib/cli_commands.py` — übergibt das Modell über `extra` an die Sync-End-Prüfungen (Step 4)
 - Modify: `tests/test_routing_fragments.py`, `tests/test_sync_end_checks.py`, `tests/test_routing_keywords_language_neutral.py` — Fälle
 **Interfaces:** IC-3, IC-6, IC-9 (Sprachregel), AC-17, AC-21. **Produces:** `check_routing_fragments`, `check_routing_targets`. **Consumes:** `collect_sources`, `framework_routing_model`.
 **Depends on:** task-3
@@ -588,7 +589,7 @@ Die Schlüssel `agents_dir` und `agent_ext` vor dem Schreiben gegen `merge_provi
 | `playwright` | e2e-tester | Playwright | — | — | Beitrag |
 | `graphify` | explorer | Graphify | — | — | Beitrag |
 
-Die Inhalte der sieben Skills liegen in externen Repos und wurden nicht gelesen. Die Trigger folgen Name und Beschreibung im Register. Der Nutzer bestätigt sie mit OE-6.
+Die Inhalte der sieben Skills liegen in externen Repos und wurden nicht gelesen. Die Trigger folgen Name und Beschreibung im Register. Die Trigger sind mit OE-6 (entschieden: A) bestätigt.
 
 - [ ] Step 3: `check_routing_fragments(root)` ruft `collect_sources(…, everything=True)` auf und macht aus jedem Fehler einen ERROR, dazu aus Verletzungen von `framework_routing_model`. Aufruf in `_model_and_template_checks` mit `_AGENT_META_ROOT`.
 - [ ] Step 4: `check_routing_targets` bekommt in `sync_pipeline.py` das Modell über das vorhandene Feld `extra` der Prüfliste; die Funktion, die die Liste baut, bekommt dafür den Parameter `model`. Übergeben wird `ctx.variables[ROUTING_MODEL_KEY]` in `scripts/lib/cli_commands.py` beim Aufruf um Zeile 3083; damit gehört `scripts/lib/cli_commands.py` zu den Dateien dieses Tasks. Im Probelauf ohne Schreiben entfällt die Prüfung, weil die Wrapper dort noch fehlen können.

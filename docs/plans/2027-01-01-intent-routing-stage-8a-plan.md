@@ -1,6 +1,6 @@
 ---
 pipeline_stages:
-  implement: 1
+  implement: 2
 status: DRAFT
 date: 2027-01-01
 spec-id: SPEC-intent-routing-manifest
@@ -24,7 +24,7 @@ klasse: L
 |---|---|
 | Ziel | Modul für die Endpunkte, Übersicht, „Wohin?“, Lücken, Regelebene der Simulation |
 | Hängt ab von | 3, 4, 5 und 6a (gemergt). 6b, 6c und 7 sind keine Voraussetzung; fehlt die Skala noch, bleibt das Feld „Complexity“ leer |
-| PR #1885 | muss gemergt sein; er ändert `_guard_dry_run` und `_route_put_config` in derselben Datei |
+| PR #1885 | gemergt (324842ac); er ändert `_guard_dry_run` und `_route_put_config` in derselben Datei |
 | Issues | Teilstück von #1273 |
 | AC | 33, 43, 44, 45 (Zwischenstand), 32 für die Ansichten ohne Schreiben, 28 |
 | Budget (IC-10) | 0 Bytes, keine erzeugte Agentendatei ändert sich |
@@ -814,7 +814,7 @@ Methoden von `RoutingService`:
 
     def _rule_report(self, cases: list, sections: Mapping) -> dict:
         from lib.pipelines import load_quality_pipelines
-        from lib.routing_collisions import load_collision_baseline
+        from lib.consistency.routing_collisions import load_collision_baseline
         from lib.routing_scenarios import check_scenarios
         from lib.routing_source import load_routed_roles
 
@@ -832,7 +832,7 @@ Methoden von `RoutingService`:
                 "cases": dict(report.cases)}
 ```
 
-Hat Etappe 5 die Zusammenstellung für `--check --project` in eine eigene Funktion gelegt, ruft `_rule_report` diese auf, statt sie zu wiederholen. `routing_collisions` liegt laut Plan 4 unter `lib.consistency`; der Import folgt dem Ort, der dort entstanden ist.
+Hat Etappe 5 die Zusammenstellung für `--check --project` in eine eigene Funktion gelegt, ruft `_rule_report` diese auf, statt sie zu wiederholen. `load_collision_baseline` liegt laut Etappe 4 unter `lib.consistency.routing_collisions`.
 
 `get_model` bekommt zwei Felder:
 

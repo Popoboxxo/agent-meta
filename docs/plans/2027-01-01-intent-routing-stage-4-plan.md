@@ -24,8 +24,8 @@ klasse: L
 | Punkt | Wert |
 |---|---|
 | Ziel | Kollisionen je Trigger-Paar finden, bekannte verwalten, neue melden |
-| Hängt ab von | Etappe 2. Empfohlen nach Etappe 3, weil beide `admin-server.py`, `admin-ui.html`, Schema und `sync_pipeline.py` ändern (OE-9). Routen-Korrektur gemergt |
-| PR #1885 | muss gemergt sein |
+| Hängt ab von | Etappe 2; Etappe 3 vor Etappe 4 (OE-9), weil beide `admin-server.py`, `admin-ui.html`, Schema und `sync_pipeline.py` ändern. Routen-Korrektur gemergt |
+| PR #1885 | gemergt (324842ac) |
 | Issues | keins zugeordnet |
 | AC | 22, 23, 25, 26, 28, 32 (Funktionen der Stufe), 33 |
 | Budget (IC-10) | 0 Bytes |
@@ -51,12 +51,12 @@ klasse: L
 | Modify `scripts/lib/consistency/template_rubric.py` | gemeinsames Lesen der Einträge mit Pfad und Feldnamen | 2 |
 | Modify `scripts/lib/pipelines.py` | `effective_signal_pipelines` | 1 |
 | Modify `scripts/consistency-check.py`, `scripts/lib/cli_commands.py`, `scripts/lib/sync_pipeline.py`, `scripts/lib/consistency/active_set_refs.py` | Aufrufer, Ablösung | 3 |
-| Modify `scripts/lib/routing_manifest.py`, `config/project-config.schema.json`, `scripts/admin-server.py`, `docs/ui/admin-ui.html` | `resolved-collisions`, Speichern, Anzeige | 4, 5 |
+| Modify `scripts/lib/routing_manifest.py`, `config/project-config.schema.json`, `scripts/admin-server.py`, `docs/ui/admin-ui.html` | `resolved-collisions`, Speichern, Anzeige | 3, 4, 5 |
 | Modify `config/known-issues.yaml`, Tests, Doku, `CHANGELOG.md` | Ablösung der alten Kennung | 3, 6 |
 
 **Echte Fundstellen (`origin/main` @ 5d34fc0c):** `check_keyword_overlap` in `scripts/lib/consistency/active_set_refs.py:473`, Kennung `CHECK_KEYWORD_OVERLAP` `:58`; eingehängt in `scripts/lib/sync_pipeline.py` (Liste der Sync-End-Prüfungen, um Zeile 3004); `_routing_overlap_findings` in `scripts/admin-server.py:780`; `load_baseline` in `scripts/lib/consistency/template_rubric.py`, `write_baseline` `:429`; `KNOWN_KEYWORD_OVERLAPS` in `tests/test_routing_overlap.py:28`; Eintrag `routing-keyword-overlap-active` in `config/known-issues.yaml:521`; `_handle_validate` in `scripts/lib/cli_commands.py:2467`.
 
-**Gemessener Umfang:** Der Korrekturplan misst nach den Korrekturen 4 exakte, 66 Token- und 426 Teilwort-Paare (vor seiner letzten Überarbeitung, nicht neu gezählt). Die Spec schätzte rund 80 Teilwort-Paare. Task 2 misst verbindlich.
+**Letzter dokumentierter Umfang (überholt):** Der gemergte Korrekturplan (`docs/plans/2027-01-01-intent-routes-correction-plan.md:187`) nennt 4 exakte, 70 Token- und 495 Teilwort-Paare. Die früheren Zahlen 66 und 426 sind laut Korrekturplan überholt. Die Spec schätzte rund 80 Teilwort-Paare. Task 2 misst verbindlich.
 
 ## Interfaces
 
@@ -410,6 +410,7 @@ Ergebnis sortiert nach Schweregrad, dann Paar.
 - Modify: `scripts/lib/sync_pipeline.py` — Prüfliste
 - Modify: `scripts/lib/consistency/active_set_refs.py` — `check_keyword_overlap` und Kennung entfernen
 - Modify: `scripts/lib/routing_manifest.py` — Ladefehler der Einträge
+- Modify: `scripts/admin-server.py` — `_routing_overlap_findings` ruft `find_collisions` auf
 - Modify: `config/known-issues.yaml` — Detektor `{check: routing.collision, source: sync-log}`
 - Modify: `tests/test_routing_keyword_overlap_check.py`, `tests/test_routing_priority.py`, `tests/test_sync_end_checks.py`, `tests/test_doctor_runner.py`, `tests/test_doctor_fixtures.py`, `tests/test_known_issues_registry.py`, `tests/test_role_routing_eval_catalog.py` — neue Kennung
 - Delete: `tests/test_routing_overlap.py` — ersetzt durch Baseline; der OpenSCAD-Fall zieht nach `tests/test_routing_collisions.py`
