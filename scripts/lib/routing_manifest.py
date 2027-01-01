@@ -36,7 +36,8 @@ from .routing_source import (
 )
 from .routing_text import (
     _bounded_text_problem, _not_for_problem, _shown, _yaml_list,
-    find_not_for_cycles, match_triggers, not_for_cycle_messages, not_for_delegate_findings,
+    deprecated_config_keys, find_not_for_cycles, match_triggers, not_for_cycle_messages,
+    not_for_delegate_findings,
 )
 from .skills import load_external_skills_config
 
@@ -374,11 +375,9 @@ class _Resolver:
                         f"got {_shown(value)}{hint}")
 
     def check_deprecated_keys(self) -> None:
-        if "auto-sync-on-save" in _mapping(self.config.get("admin-ui")):
-            # Not a routing.* code: this key must never reject a routing save.
-            self.warnings.add(_message(
-                "config.deprecated-key", "project", "admin-ui.auto-sync-on-save",
-                f"has no effect, remove it{_GRACE_HINT}"))
+        # No routing.* code: a legacy key must never reject a routing save.
+        for path, text in deprecated_config_keys(self.config, _GRACE_HINT):
+            self.warnings.add(_message("config.deprecated-key", "project", path, text))
 
     def check_provider_overrides(self) -> None:
         for provider, block in _mapping(self.config.get("provider-overrides")).items():

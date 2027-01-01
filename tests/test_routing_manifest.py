@@ -219,6 +219,18 @@ def test_size_class_override_moves_the_model_bracket_with_model_range():
     assert resolve(roles={"git": {"size_class": "XL"}}).roles["git"]["routing"]["size_class"] == "XL"
 
 
+def test_size_class_override_beats_the_legacy_section():
+    both = {"model_range": MODEL_RANGE_DEFAULT,
+            "routing": {"roles": {"git": {"size_class": "S"}}},
+            "routing-overrides": {"roles": {"git": {"size_class": "XL"}}}}
+    legacy = {key: both[key] for key in ("model_range", "routing")}
+    assert _model_range_bracket("git", both, _ROOT) == ("powerful", "max")
+    assert _model_range_bracket("git", legacy, _ROOT) == ("nano", "balanced")
+    warnings = resolve_config({**_config(), "routing": legacy["routing"]}).warnings
+    assert _codes(warnings) == ["config.deprecated-key"]
+    assert "routing-overrides.roles.git.size_class" in warnings[0]
+
+
 @pytest.mark.parametrize("examples", [
     ["Teste das."], {"de": ["Teste das."], "en": ["Test it."]},
     {"Deutsch": ["Teste das."], "English": ["Test it."]}, [], {"de": ["x" * 160] * 3},

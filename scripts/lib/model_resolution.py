@@ -1262,16 +1262,16 @@ def _role_size_class(
 ) -> str | None:
     """Return the role's task size class from project config or role defaults.
 
-    Project overrides are read from ``routing.roles.<role>.size_class`` (plan
-    contract) and from the schema location
-    ``routing-overrides.roles.<role>.size_class`` (framework roles only); the
-    framework fallback is ``config/role-defaults.yaml`` ->
-    ``roles.<role>.routing.size_class``.
+    Project overrides are read from the schema location
+    ``routing-overrides.roles.<role>.size_class`` (framework roles only) and
+    from the deprecated ``routing.roles.<role>.size_class``; the override wins
+    over the legacy section. The framework fallback is
+    ``config/role-defaults.yaml`` -> ``roles.<role>.routing.size_class``.
     """
     if not isinstance(project_config, dict):
         project_config = {}
     entry = (load_roles_config(agent_meta_root).get("roles") or {}).get(role)
-    for section in ("routing", "routing-overrides") if entry else ("routing",):
+    for section in ("routing-overrides", "routing") if entry else ("routing",):
         size_class = _size_class_from_routing(project_config.get(section), role)
         if size_class:
             return size_class

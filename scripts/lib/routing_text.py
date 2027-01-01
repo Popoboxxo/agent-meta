@@ -147,3 +147,25 @@ def not_for_cycle_messages(
         messages.append("\n".join(
             f"routing.not-for-cycle: {source}: {path}: {text}".splitlines()))
     return messages
+
+
+def deprecated_config_keys(
+    config: Mapping[str, Any], grace_hint: str = ""
+) -> list[tuple[str, str]]:
+    """Legacy config keys and the text to show for each (never aborts a save).
+
+    ``routing.roles.<role>.size_class`` is the old location of the size class;
+    ``routing-overrides.roles.<role>.size_class`` wins over it.
+    """
+    keys: list[tuple[str, str]] = []
+    admin = config.get("admin-ui")
+    if isinstance(admin, Mapping) and "auto-sync-on-save" in admin:
+        keys.append(("admin-ui.auto-sync-on-save", f"has no effect, remove it{grace_hint}"))
+    routing = config.get("routing")
+    roles = routing.get("roles") if isinstance(routing, Mapping) else None
+    for role, entry in (roles if isinstance(roles, Mapping) else {}).items():
+        if isinstance(role, str) and isinstance(entry, Mapping) \
+                and entry.get("size_class") is not None:
+            keys.append((f"routing.roles.{role}.size_class",
+                         f"deprecated, use routing-overrides.roles.{role}.size_class"))
+    return keys
