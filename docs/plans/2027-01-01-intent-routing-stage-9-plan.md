@@ -10,8 +10,7 @@ klasse: L
 
 > Status: DRAFT
 > Freigabe nur durch den Nutzer. Übersicht, Reihenfolge, offene Entscheidungen (OE-n): `docs/plans/2027-01-01-intent-routing-stages-2-9-overview-plan.md`.
-> **Knappe Fassung:** Kernverhalten mit Test- und Umsetzungscode; weitere Testfälle stehen je Task als Liste. OE-37 bis OE-43 fehlen noch in der Übersicht.
-
+> **Knappe Fassung:** Kernverhalten mit Test- und Umsetzungscode; weitere Testfälle stehen je Task als Liste.
 **Goal:** Der Nutzer lässt auf ausdrücklichen Start ein echtes Modell über die Szenarien routen oder einstufen, sieht Treffer, Verwechslungen und Stabilität und vergleicht zwei Läufe ehrlich.
 
 **Architecture:** `scripts/lib/routing_simulation.py` enthält Auswahl, Export, Bewertung und Vergleich als reine Funktionen. Der Runner `scripts/run_role_routing_eval.py` bekommt `--export`, `--score`, `--scope`, `--estimate-hash`, `--max-calls`, `--run-dir`. Die Admin-UI startet denselben Runner als eigenen Prozess; es gibt keinen zweiten Modellweg.

@@ -103,9 +103,9 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [plans/2027-01-01-intent-routing-stage-6b-plan.md](plans/2027-01-01-intent-routing-stage-6b-plan.md) | Intent-Routing Etappe 6b (Umsetzung nach Größe und Komplexität) Implementation Plan | DRAFT | 2027-01-01 |
 | [plans/2027-01-01-intent-routing-stage-6c-plan.md](plans/2027-01-01-intent-routing-stage-6c-plan.md) | Intent-Routing Etappe 6c (Skala und Matrix je Projekt) Implementation Plan | DRAFT | 2027-01-01 |
 | [plans/2027-01-01-intent-routing-stage-7-plan.md](plans/2027-01-01-intent-routing-stage-7-plan.md) | Intent-Routing Etappe 7 (Inhalte schärfen) Implementation Plan | DRAFT | 2027-01-01 |
-| [plans/2027-01-01-intent-routing-stage-8a-plan.md](plans/2027-01-01-intent-routing-stage-8a-plan.md) | Intent-Routing Etappe 8a (Übersicht) Implementation Plan | DRAFT | 2027-01-01 |
-| [plans/2027-01-01-intent-routing-stage-8b-plan.md](plans/2027-01-01-intent-routing-stage-8b-plan.md) | Intent-Routing Etappe 8b (Editoren) Implementation Plan | DRAFT | 2027-01-01 |
-| [plans/2027-01-01-intent-routing-stage-9-plan.md](plans/2027-01-01-intent-routing-stage-9-plan.md) | Intent-Routing Etappe 9 (Simulation) Implementation Plan | DRAFT | 2027-01-01 |
+| [plans/2027-01-01-intent-routing-stage-8a-plan.md](plans/2027-01-01-intent-routing-stage-8a-plan.md) | Intent-Routing Etappe 8a (Admin-UI: Übersicht, „Wohin?“, Lücken, Regelebene) Implementation Plan | DRAFT | 2027-01-01 |
+| [plans/2027-01-01-intent-routing-stage-8b-plan.md](plans/2027-01-01-intent-routing-stage-8b-plan.md) | Intent-Routing Etappe 8b (Admin-UI: Bearbeiten und Speichern) Implementation Plan | DRAFT | 2027-01-01 |
+| [plans/2027-01-01-intent-routing-stage-9-plan.md](plans/2027-01-01-intent-routing-stage-9-plan.md) | Intent-Routing Etappe 9 (Simulation mit Modell) Implementation Plan | DRAFT | 2027-01-01 |
 | [plans/2027-01-01-intent-routing-preliminary-fixes-plan.md](plans/2027-01-01-intent-routing-preliminary-fixes-plan.md) | Intent-Routing Vorab-PRs V1, V2, V3 Implementation Plan | DRAFT | 2027-01-01 |
 
 ### 2026-12

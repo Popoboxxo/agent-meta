@@ -10,8 +10,6 @@ klasse: XL
 
 > Status: DRAFT
 > Freigabe nur durch den Nutzer. Übersicht, Reihenfolge, offene Entscheidungen (OE-n): `docs/plans/2027-01-01-intent-routing-stages-2-9-overview-plan.md`.
-> Unfertig: es fehlt nur der Eintrag von OE-13, OE-15 und OE-16 in der Übersicht. Bis dahin stehen sie unten unter „Neue offene Entscheidungen“.
-
 **Goal:** Reviews bekommen passende Prüfer nach den geänderten Dateien, in Pipelines und bei direkten Aufträgen.
 
 **Architecture:** Auswahlen und Pfadgruppen stehen im Manifest. Ein reines Modul `routing_selection.py` prüft sie, wertet sie aus und rendert `_selections.md`. Pipelines verweisen mit `select` und `rework_from` darauf. Der Orchestrator liest die Datei nur bei Bedarf.
@@ -397,7 +395,7 @@ def test_old_reviewer_matrix_is_gone():
 **Files:**
 - Modify: `scripts/lib/routing_selection.py` — `select_specialists`, `render_selections`
 - Modify: `tests/test_routing_selection.py` — Auswertung, Rendern
-**Interfaces:** IC-12, IC-13, AC-35, AC-36, AC-37 (Fälle 1–5, 17, 18, 21, Migration). **Produces:** beide Funktionen. **Consumes:** Modellfelder aus Task 3.
+**Interfaces:** IC-12, IC-13, AC-35, AC-36, AC-37 (Fälle 1–5, 13, 17, 18, 21, Migration). **Produces:** beide Funktionen. **Consumes:** Modellfelder aus Task 3.
 **Depends on:** task-3
 **Parallel with:** task-5
 **Conflicts with:** —
@@ -463,6 +461,15 @@ def test_rendered_file_matches_the_rules():
     for phrase in ("MISSING_SPECIALISTS", "BLOCKED", "höchstens einmal", "vorläufig", "rework_from"):
         assert phrase in text
     assert len(rs.render_selections(_model(), {}).encode("utf-8")) < 6000
+
+
+def test_review_request_without_paths():                                              # row 13
+    # Without paths nothing is selected; the follow-up run is rule text for the orchestrator.
+    assert rs.select_specialists(_model(), "review", files=[]).roles == ()
+    assert "ohne Pfade" in rs.render_selections(_model(), {})
+    # With named paths row 13 equals row 1.
+    assert rs.select_specialists(_model(), "review", files=["src/ui/Form.tsx"]).roles == (
+        "frontend-reviewer", "ui-reviewer")
 ```
 
 - [ ] Step 2: Umsetzen
@@ -500,7 +507,7 @@ def select_specialists(model, selection, *, files, size=None, complexity=None):
 
 Regeln aus Fragmenten bekommen beim Mischen (Task 5) die ID `<quelle>:<id>`, passend zu `disable-rules`. Diese Funktion gibt die ID unverändert weiter.
 
-- [ ] Step 3: `render_selections` schreibt Nutzungsregeln, Pfadgruppen und je Auswahl eine Tabelle. Die Nutzungsregeln sind kurze Sätze zu: Spezialisten zuerst, danach Stage-Rolle mit Gesamturteil; Wellen mit `max-parallel-agents`, Sicherheitsrollen zuerst; wer ab Runde 2 läuft; Dateien aus `ARTIFACTS`; `MISSING_SPECIALISTS` ergibt ein vorläufiges Urteil und höchstens einmal einen Nachlauf mit abschließendem `code-reviewer`; weiter fehlende Sicherheitsrolle ergibt `BLOCKED`; Bedeutung von `rework_from`; Review-Auftrag ohne Pfade (erst `code-reviewer`, dann fehlende Spezialisten, dann abschließend `code-reviewer`; AC-37 Fall 13); inaktive Rollen und ungeprüfte Gebiete im Bericht nennen; Ablage langer Reports.
+- [ ] Step 3: `render_selections` schreibt Nutzungsregeln, Pfadgruppen und je Auswahl eine Tabelle. Die Nutzungsregeln sind kurze Sätze zu: Spezialisten zuerst, danach Stage-Rolle mit Gesamturteil; Wellen mit `max-parallel-agents`, Sicherheitsrollen zuerst; wer ab Runde 2 läuft; Dateien aus `ARTIFACTS`; `MISSING_SPECIALISTS` ergibt ein vorläufiges Urteil und höchstens einmal einen Nachlauf mit abschließendem `code-reviewer`; weiter fehlende Sicherheitsrolle ergibt `BLOCKED`; Bedeutung von `rework_from`; Review-Auftrag ohne Pfade (der Satz enthält wörtlich „ohne Pfade“: erst `code-reviewer`, dann fehlende Spezialisten, dann abschließend `code-reviewer`; AC-37 Fall 13); inaktive Rollen und ungeprüfte Gebiete im Bericht nennen; Ablage langer Reports.
 - [ ] Step 4: Tests grün, commit
 
 ### Task 5: Fragmente und Abschalten

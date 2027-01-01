@@ -10,8 +10,6 @@ klasse: L
 
 > Status: DRAFT
 > Freigabe nur durch den Nutzer. Übersicht, Reihenfolge, offene Entscheidungen (OE-n): `docs/plans/2027-01-01-intent-routing-stages-2-9-overview-plan.md`.
-> Unfertig: es fehlt nur der Eintrag von OE-29 bis OE-31 in der Übersicht. Bis dahin stehen sie unten unter „Neue offene Entscheidungen“.
-
 **Goal:** Der Nutzer sieht das ganze Routing an einer Stelle, probiert Dateilisten und Anfragetexte aus, findet Lücken und prüft Szenarien, ohne etwas zu speichern.
 
 **Architecture:** Alle Routing-Endpunkte ziehen aus `scripts/admin-server.py` in `scripts/lib/admin_routing.py`, als Mixin-Klasse mit eigenen Routentabellen. Die Berechnungen liegen ohne HTTP in `scripts/lib/routing_insight.py`. Die neuen Ansichten liegen in `docs/ui/admin-routing.js`, einem Modul mit genau einer festen Route. 8a schreibt keine Datei.

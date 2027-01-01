@@ -10,8 +10,6 @@ klasse: XL
 
 > Status: DRAFT
 > Freigabe nur durch den Nutzer. Übersicht, Reihenfolge, offene Entscheidungen (OE-n): `docs/plans/2027-01-01-intent-routing-stages-2-9-overview-plan.md`.
-> Unfertig: es fehlt nur der Eintrag von OE-17 bis OE-22 in der Übersicht. Bis dahin stehen sie unten unter „Neue offene Entscheidungen“.
-
 **Goal:** Die umsetzende Rolle folgt aus Größe und Komplexität. Die Zuordnung steht nur noch im Manifest.
 
 **Architecture:** Das Manifest bekommt `complexity` (Klassen mit Ja/Nein-Fragen) und `selections.implement` (Regeln, Matrix, Rückfall). Ein neues reines Modul `routing_complexity.py` prüft und rendert die Skala. `routing_selection.py` wertet `pick: one` aus und prüft die Bewertungszeile. Orchestrator, Junior und Senior bekommen ihre Texte daraus als Template-Variablen.

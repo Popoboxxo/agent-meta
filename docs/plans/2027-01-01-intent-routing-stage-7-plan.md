@@ -10,8 +10,6 @@ klasse: M
 
 > Status: DRAFT
 > Freigabe nur durch den Nutzer. Übersicht, Reihenfolge, offene Entscheidungen (OE-n): `docs/plans/2027-01-01-intent-routing-stages-2-9-overview-plan.md`.
-> Unfertig: es fehlt nur der Eintrag von OE-26 bis OE-28 in der Übersicht. Bis dahin stehen sie unten unter „Neue offene Entscheidungen“.
-
 **Goal:** Wo heute mehrere Rollen passen, nennt der Orchestrator eine Grenze und das richtige Ziel. Jede Keyword-Rolle hat Beispiele auf Deutsch und Englisch.
 
 **Architecture:** Fast nur Daten: `not_for` und `examples` im Manifest, `resolved_by` in der Kollisions-Baseline. Code ändert sich nur im Katalog-Generator, der Beispiele je Sprache heute falsch liest. Im Orchestrator kommt die Erklärung des fünften Felds dazu.

@@ -10,8 +10,6 @@ klasse: M
 
 > Status: DRAFT
 > Freigabe nur durch den Nutzer. Übersicht, Reihenfolge, offene Entscheidungen (OE-n): `docs/plans/2027-01-01-intent-routing-stages-2-9-overview-plan.md`.
-> Unfertig: es fehlt nur der Eintrag von OE-23 bis OE-25 in der Übersicht. Bis dahin stehen sie unten unter „Neue offene Entscheidungen“.
-
 **Goal:** Projekte ergänzen Komplexitätsklassen, ändern einzelne Zellen und den Standard in ihrer YAML-Datei. Ein Framework-Update bricht das nicht und verändert es nicht still.
 
 **Architecture:** Ein reines Modul `routing_scale.py` mischt Projektangaben in die normalisierte Skala und Matrix des Frameworks. Es liefert Ergebnis, Fehler und Warnungen. Alle Nutzer aus 6b (Auswahl, Bewertungszeile, `_rating.md`, Templates) lesen danach nur das gemischte Modell und ändern sich nicht.
@@ -108,7 +106,7 @@ flowchart TD
 |---|---|---|---|
 | P6c | PR-S6c, Branch `feat/intent-routing-project-scale` | task-1 bis task-4 | alle `Verification:` grün beobachtet; Ausgabe ohne Projekteintrag unverändert; offene Befunde: keine |
 
-Diese Etappe kann neben Etappe 7 laufen. Gemeinsame Datei ist nur `CHANGELOG.md`; der zweite PR löst das beim Rebase.
+Diese Etappe kann neben Etappe 7 laufen. Gemeinsame Dateien sind `CHANGELOG.md` und `docs/guides/framework-reference.md`; der zweite PR löst das beim Rebase.
 
 ## Task-Übersicht
 

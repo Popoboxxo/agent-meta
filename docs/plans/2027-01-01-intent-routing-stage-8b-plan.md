@@ -10,8 +10,7 @@ klasse: XL
 
 > Status: DRAFT
 > Freigabe nur durch den Nutzer. Übersicht, Reihenfolge, offene Entscheidungen (OE-n): `docs/plans/2027-01-01-intent-routing-stages-2-9-overview-plan.md`.
-> **Knappe Fassung:** Kernverhalten mit Test- und Umsetzungscode; weitere Testfälle stehen je Task als Liste. OE-32 bis OE-36 fehlen noch in der Übersicht.
-
+> **Knappe Fassung:** Kernverhalten mit Test- und Umsetzungscode; weitere Testfälle stehen je Task als Liste.
 **Goal:** Alle Routing-Daten sind in der Admin-UI bearbeitbar: Rollen, Intents, Auswahlen, Pfadgruppen, Einstufung und Szenarien, im Framework-Repo wahlweise als Standard oder nur für dieses Projekt.
 
 **Architecture:** Ein geprüfter Schreibweg für alle YAML-Dateien: Entwurf anwenden, prüfen, Text erzeugen, Kommentarverlust melden, schreiben. Der Abschnitts-Editor zieht dafür nach `scripts/lib/yaml_section_edit.py`. Änderungen am Manifest beschreibt `scripts/lib/routing_edit.py` als reine Funktionen; geprüft wird mit demselben Resolver wie beim Sync, nur mit dem Entwurf statt der Datei.
