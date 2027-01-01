@@ -922,3 +922,14 @@ Version-Pins, keine Meta-Tokens, keine anderen Goldens,
 `_GOLDEN_ROLE_COUNT` (58) oder Normalisierungstabelle geändert.
 `compact-golden/orchestrator.md` trägt dieselbe Änderung;
 `_GOLDEN_CORPUS_SHA256` und der AC-T4-Digest folgen.
+
+
+## Diff manifest — Intent-Routing Etappe 3 (IC-5/AC-18, 2027-01-01)
+
+**Grund:** Die Plugin-Fragmente aus Etappe 3 (IC-5/AC-18) ergänzen `Playwright`
+an `e2e-tester` und `Graphify` an `explorer`. Betroffen ist nur
+`orchestrator.md`: exakt diese zwei §3-Routing-Zeilen ändern sich — kein
+Template, keine Version-Pins, keine Meta-Tokens, keine anderen Goldens,
+`_GOLDEN_ROLE_COUNT` (58) oder Normalisierungstabelle.
+`compact-golden/orchestrator.md` trägt dieselbe Änderung;
+`_GOLDEN_CORPUS_SHA256` und der AC-T4-Digest folgen.

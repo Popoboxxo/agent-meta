@@ -22,6 +22,12 @@ Covers IC-4/IC-5 of ``SPEC-model-range-960``:
 * IC-5: with ``model_range`` present the paragraph is unchanged (clamp values
   never enter the template) and the routing detail file carries no
   ``model_range`` line.
+
+Rebaseline (intent-routing stage 3, IC-5/AC-18, 2027-01-01): the plugin
+fragments add ``Playwright`` (e2e-tester) and ``Graphify`` (explorer) to the
+slimming ``orchestrator.md`` golden; the golden diff is exactly those two
+routing lines. ``_revert_plugin_routing_contribution`` reverses them for the
+AC-1 pin, so the frozen digest below stays unchanged.
 """
 from __future__ import annotations
 
@@ -591,6 +597,17 @@ _INTENT_ROUTES_PAIRS = (
 )
 
 
+def _revert_plugin_routing_contribution(text: str) -> str:
+    """Reverse the stage-3 plugin triggers for the AC-1 pin (IC-5/AC-18)."""
+    for new, old in (
+        (";Browser-Barrierefreiheit;Playwright|", ";Browser-Barrierefreiheit|"),
+        ("Recherche;Graphify|", "Recherche|"),
+    ):
+        assert new in text, f"plugin contribution missing: {new[:60]!r}"
+        text = text.replace(new, old, 1)
+    return text
+
+
 def _revert_intent_route_correction(text: str) -> str:
     """Reverse the intent route correction (2027-01-01) for the AC-1 pin."""
     for new, old in _INTENT_ROUTES_PAIRS:
@@ -782,6 +799,7 @@ def test_without_model_range_only_the_two_named_ac1_deltas(tmp_path):
     # delegation-first §1a/Research Brief reverted, §7a resume subsection
     # reverted, pins ported back to 8.18.0).
     without_deltas = _with_version_pin(_without_paragraph(golden), "8.18.0")
+    without_deltas = _revert_plugin_routing_contribution(without_deltas)
     without_deltas = _revert_intent_route_correction(without_deltas)
     without_deltas = _revert_routing_text_1b(without_deltas)
     without_deltas = _revert_local_routing_wave(without_deltas)

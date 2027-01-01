@@ -94,6 +94,11 @@ documented reason):
   ``HANDOFF_STATE`` waiting, one final ``SubagentHandback``). Full + compact
   goldens rebaselined to the rendered Claude output (BARRIER/wait/handback
   wording changed; no other sections).
+* Intent-routing stage 3 (IC-5/AC-18, 2027-01-01): the plugin fragments add
+  ``Playwright`` to ``e2e-tester`` and ``Graphify`` to ``explorer``. Both the
+  full (slimming) and compact orchestrator goldens were re-rendered through
+  ``_render_orchestrator`` and move by exactly those two routing lines; no
+  template, version pin or other line changed.
 """
 from __future__ import annotations
 

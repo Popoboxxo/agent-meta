@@ -255,9 +255,9 @@ developer|req|Bugfix;Implementierung;Code schreiben;small refactor|Implementiere
 devops-engineer||CI/CD;Kubernetes;Infrastruktur|Richte die CI/CD-Pipeline ein.
 docker||Docker;Dev-Stack;Container|Starte den Dev-Stack.
 documenter|rec|Dokumentation;README;Docs;Doku|Aktualisiere CODEBASE_OVERVIEW und ARCHITECTURE.
-e2e-tester||E2E;End-to-End;Browser-Test;visuelle Regression;browser accessibility;browser a11y check;Browser-Barrierefreiheit|Prüfe die Barrierefreiheit der Login-Seite im Browser.
+e2e-tester||E2E;End-to-End;Browser-Test;visuelle Regression;browser accessibility;browser a11y check;Browser-Barrierefreiheit;Playwright|Prüfe die Barrierefreiheit der Login-Seite im Browser.
 effort-estimator||Aufwand;Schätzung;Kosten|Schätze den Aufwand für dieses Feature.
-explorer||Codebase;Dependencies;Impact;Recherche|Recherchiere die Codebase-Abhängigkeiten (read-only).
+explorer||Codebase;Dependencies;Impact;Recherche;Graphify|Recherchiere die Codebase-Abhängigkeiten (read-only).
 export-manager||Export;Confluence;Jira XRay|Exportiere den Bericht nach Confluence.
 feedback|req|Feedback;Bug melden;report a bug;create issue;Issue anlegen;Issue erstellen;GitHub-Issue;Feature-Request|Melde diesen Bug als GitHub-Issue.
 frontend-component-engineer||UI-Komponente;React-Komponente;Frontend-Komponente;Komponente bauen|Baue die React-Komponente nach der Screen-Spec.

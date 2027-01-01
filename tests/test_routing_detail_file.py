@@ -139,6 +139,26 @@ def test_detail_rows_for_not_for_sources_and_orchestrator_only():
     assert "| sources | not_for: override, triggers: framework |" in doc
 
 
+def test_detail_shows_plugin_source_and_skill_role_row():
+    """AC-18/AC-17: plugin provenance and a skill role appear in the detail file."""
+    from types import SimpleNamespace
+
+    rules = [
+        {"agent": "e2e-tester", "keywords": ["E2E", "Playwright"],
+         "examples": ["Prüfe den Login im Browser."]},
+        {"agent": "home-organization-specialist", "keywords": ["Gridfinity"],
+         "examples": ["Plane ein Raster."]},
+    ]
+    doc = render_routing_detail(rules, model=SimpleNamespace(
+        roles={},
+        sources={"e2e-tester.triggers": "framework, plugin:playwright",
+                 "home-organization-specialist.triggers": "skill:home-organization"},
+    ))
+    assert "## home-organization-specialist" in doc
+    assert "| sources | triggers: framework, plugin:playwright |" in doc
+    assert "| sources | triggers: skill:home-organization |" in doc
+
+
 def test_detail_pointer_is_single_provider_agnostic_line():
     # The path is derived from the provider's agents_dir (data), never a
     # hardcoded provider name in the template.

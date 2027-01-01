@@ -380,3 +380,19 @@ sich in den Orchestrator-Renders nur die §2-Pipeline-Tabelle und die
 - Diff je Datei: nur Routing-Zeilen und Pipeline-Signal-Zeilen, 0 andere
   Zeilen. `baseline-aaed14c2-orchestrator.md`, `schema-property-paths.json`
   und die `a2a-delegation-gates.*`-Fixtures sind unverändert.
+
+
+## Änderungen durch Intent-Routing Etappe 3 (IC-5/AC-18, 2027-01-01)
+
+**Grund:** Die Fragmente der Plugin-Beiträge aus Etappe 3 (IC-5/AC-18) hängen
+`Playwright` an `e2e-tester` und `Graphify` an `explorer`. Dadurch ändern sich
+in den Orchestrator-Renders genau diese zwei §3-Routing-Zeilen.
+
+- Equality-Goldens, neu gerendert mit `render_orchestrator`:
+  `orchestrator.declared-primary.md`, `orchestrator.declared-subagent.md`,
+  `orchestrator.derived-primary.opencode.md`.
+- `orchestrator.unset-derived-subagent.{claude,gemini,opencode}.md` wurden auf
+  den aktuellen Render neu gepinnt; die Body-Masken bleiben unverändert.
+- Diff je Datei: nur die zwei Plugin-Trigger in den Routing-Zeilen, 0 andere
+  Zeilen. `baseline-aaed14c2-orchestrator.md`, `schema-property-paths.json`
+  und die `a2a-delegation-gates.*`-Fixtures sind unverändert.

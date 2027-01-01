@@ -26,7 +26,7 @@ from .active_set import ActiveSet, role_emitted_for_provider
 from .delegation_table import _derive_addressability
 from .intent_routing import _VALID_FORMATS, resolve_routing_format
 from .io import SyncError
-from .pipelines import load_quality_pipelines, signal_problems
+from .pipelines import load_quality_pipelines, pipeline_delegate_targets, signal_problems
 from .providers import load_providers_config, resolve_providers
 from .role_config import _DEFAULT_SECURITY_CRITICAL_ROLES, load_roles_config
 from .routing_fragments import (  # noqa: F401 - entries and codes live in the fragment module
@@ -119,7 +119,7 @@ class _Resolver:
     """Collects findings while one model is built."""
 
     def __init__(self, root: Path, project_root: Path, config: Mapping[str, Any],
-                 active_set: ActiveSet) -> None:
+                 active_set: ActiveSet, *, everything: bool = False) -> None:
         self.root = root
         self.project_root = Path(project_root)
         self.config = _mapping(config)
@@ -136,7 +136,7 @@ class _Resolver:
         self.roles: dict[str, Mapping[str, Any]] = dict(self.framework)
         self.collected = collect_sources(
             self.root, self.project_root, self.config,
-            framework_roles=tuple(self.framework))
+            framework_roles=tuple(self.framework), everything=everything)
         self.skill_roles: set[str] = set()
         self.known_skill_roles: frozenset[str] = self.collected.known_roles
         self.owner_paths: dict[str, tuple[str, str]] = {}
@@ -206,11 +206,7 @@ class _Resolver:
             roles |= {_mapping(skill).get("role") for skill in skills} - {None}
         except Exception:  # noqa: BLE001 - only costs the better message
             pass
-        project = _mapping(self.config.get("quality-pipelines"))
-        pipelines = set(_mapping(load_quality_pipelines(str(self.root))))
-        for section in ("overrides", "custom-pipelines"):
-            pipelines |= set(_mapping(project.get(section)))
-        roles |= {f"pipeline:{name}" for name in pipelines}
+        roles |= pipeline_delegate_targets(self.root, self.config)
         return frozenset(roles - {role, "orchestrator"})
 
     def check_pipeline_signals(self) -> None:
@@ -257,8 +253,9 @@ class _Resolver:
     def _set_owner(self, source: _RoutingSource) -> None:
         info = dict(source.info) if isinstance(source.info, Mapping) else {}
         entry = copy.deepcopy(dict(source.entry))
-        self.roles[source.role] = {**info, "routing": entry}
-        for field in entry:
+        merged = _merge_entry(info, entry)
+        self.roles[source.role] = merged
+        for field in merged["routing"]:
             self.sources[f"{source.role}.{field}"] = source.name
         self.owner_paths[source.role] = (source.name, source.path)
 
@@ -500,9 +497,16 @@ def resolve_routing_model(
     project_root: Path,
     config: Mapping[str, Any],
     active_set: ActiveSet,
+    *,
+    everything: bool = False,
 ) -> RoutingModel:
-    """Build the effective routing model of a project (IC-5)."""
-    resolver = _Resolver(Path(agent_meta_root), Path(project_root), config, active_set)
+    """Build the effective routing model of a project (IC-5).
+
+    ``everything=True`` includes every approved skill and every catalog plugin
+    regardless of activation (the framework view).
+    """
+    resolver = _Resolver(Path(agent_meta_root), Path(project_root), config, active_set,
+                         everything=everything)
     resolver.check_framework()
     resolver.check_pipeline_signals()
     resolver.check_deprecated_keys()
@@ -533,7 +537,7 @@ def framework_routing_model(agent_meta_root: Path) -> RoutingModel:
     nowhere = root / ".tmp" / "no-project"
     active = compute_active_set({}, root, nowhere, warn_sink=[])
     everyone = replace(active, roles=frozenset(load_roles_config(root)["roles"]))
-    return resolve_routing_model(root, nowhere, {}, everyone)
+    return resolve_routing_model(root, nowhere, {}, everyone, everything=True)
 
 
 def routing_write_errors(model: RoutingModel) -> list[str]:

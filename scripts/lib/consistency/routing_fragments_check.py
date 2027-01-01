@@ -86,8 +86,9 @@ def check_routing_targets(
             agents_dir = caps.get("agents_dir")
             if not isinstance(agents_dir, str):
                 continue
-            ext = caps.get("agent_ext") or ".md"
-            relative = f"{agents_dir}/{role}{ext}"
+            # Skill wrappers are always ``<role>.md`` (skills.py writes the
+            # wrapper with a literal ``.md``, independent of agent_ext).
+            relative = f"{agents_dir}/{role}.md"
             if (root / relative).is_file():
                 continue
             findings.append(Finding(

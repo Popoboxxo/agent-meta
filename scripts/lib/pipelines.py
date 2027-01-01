@@ -197,6 +197,26 @@ def load_quality_pipelines(agent_meta_root: str) -> dict:
     return config.get("quality_pipelines", {})
 
 
+def pipeline_delegate_targets(agent_meta_root, config: Mapping) -> frozenset[str]:
+    """``pipeline:<name>`` for every framework and project pipeline (IC-6).
+
+    Shared by the routing collector (fragment validation) and the resolver so
+    ``not_for.delegate_to`` accepts the same pipeline names on both paths.
+    """
+    project = config.get("quality-pipelines") if isinstance(config, Mapping) else {}
+    project = project if isinstance(project, Mapping) else {}
+    try:
+        framework = load_quality_pipelines(str(agent_meta_root))
+    except Exception:  # noqa: BLE001 - callers report unreadable framework files
+        framework = {}
+    names = set(framework if isinstance(framework, Mapping) else ())
+    for section in ("overrides", "custom-pipelines"):
+        values = project.get(section)
+        if isinstance(values, Mapping):
+            names |= set(values)
+    return frozenset(f"pipeline:{name}" for name in names)
+
+
 def load_pipeline_overrides(config_path: str) -> dict:
     """Load quality-pipelines Overrides from .meta-config/project.yaml.
 

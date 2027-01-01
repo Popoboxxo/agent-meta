@@ -754,6 +754,13 @@ Golden rebaseline log (the frozen set is edited only with a documented reason):
   are unchanged. `_GOLDEN_CORPUS_SHA256` and the AC-T4 digest follow (diff
   manifest entry in `tests/fixtures/slimming-golden/README.md`).
 
+* Intent-routing stage 3 (IC-5/AC-18, 2027-01-01): the plugin fragments add
+  ``Playwright`` to ``e2e-tester`` and ``Graphify`` to ``explorer``. Only the
+  ``orchestrator`` golden moves, by exactly those two §3 routing lines; the
+  other 57 goldens, ``_GOLDEN_ROLE_COUNT`` (58), the normalization table and
+  every template stay unchanged. `_GOLDEN_CORPUS_SHA256` and the AC-T4 digest
+  follow (diff manifest in `tests/fixtures/slimming-golden/README.md`).
+
 The gate is network-free, writes nothing into the repository (the render target
 is a pytest ``tmp_path``) and renders the corpus once per module (~5s).
 """

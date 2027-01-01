@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 from .roles import load_roles_config, resolve_active_roles
 from .routing_source import load_routed_roles
+from .routing_text import not_for_path
 
 
 def _table_cell(value: object) -> str:
@@ -254,12 +255,7 @@ def _note_not_for_dropped(
     """Record one INFO line per rule whose inactive ``delegate_to`` was dropped."""
     if info_sink is None:
         return
-    path = (
-        f"project-roles.{role}.routing.not_for" if source == "project"
-        else f"skills.{source.split(':', 1)[1]}.routing.roles.{role}.not_for"
-        if source.startswith("skill:") else f"roles.{role}.not_for"
-        if source == "framework" or source.startswith("framework,")
-        else f"routing-overrides.roles.{role}.not_for")
+    path = not_for_path(source, role)
     message = (
         f"routing.not-for-target-inactive: {source}: {path}: delegate_to "
         f"{', '.join(sorted(set(targets)))} is not an active keyword role or enabled "

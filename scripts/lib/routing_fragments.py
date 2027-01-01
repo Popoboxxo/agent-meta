@@ -17,6 +17,7 @@ from typing import Any
 from .delegation_table import _normalize_language
 from .discovery import PROJECT_ROLE_KEY_RE
 from .io import _normalize_enabled_config
+from .pipelines import pipeline_delegate_targets
 from .registry_query import (
     load_plugin_catalog,
     resolve_active_external_tools,
@@ -25,7 +26,7 @@ from .registry_query import (
 from .role_config import _DEFAULT_SECURITY_CRITICAL_ROLES, load_roles_config
 from .routing_source import load_routed_roles, load_routing_manifest
 from .routing_text import (
-    _bounded_text_problem, _join, _message, _not_for_problem, _shown,
+    _bounded_text_problem, _clean_key, _join, _message, _not_for_problem, _shown,
     match_triggers, not_for_delegate_findings,
 )
 from .skills import _skill_is_active, load_external_skills_config
@@ -291,6 +292,7 @@ class _Collector:
         self.project_roles = _mapping(self.config.get("project-roles"))
         project_names = {k for k in self.project_roles if isinstance(k, str)}
         self.targets = self.framework_roles | project_names | self.known_roles
+        self.delegate_targets = self.targets | pipeline_delegate_targets(self.root, self.config)
 
     def _error(self, code: str, source: str, path: str, text: str) -> None:
         self.errors.append(_message(code, source, path, text))
@@ -327,7 +329,7 @@ class _Collector:
             return {}
 
     def _known_targets(self, role: str) -> frozenset[str]:
-        return frozenset(self.targets - {role, "orchestrator"})
+        return frozenset(self.delegate_targets - {role, "orchestrator"})
 
     def _protected_hits(self, texts: Iterable[str], role: str, exclude_own_role: bool = False
                         ) -> list[tuple[str, str]]:
@@ -379,8 +381,8 @@ class _Collector:
         sources: list[RoutingSource] = []
         for role, members in groups.items():
             if len(members) > 1:
-                locations = ", ".join(f"'{path}'" for path, _source in members)
-                self._error("routing.owner-conflict", "owner", f"roles.{role}", f"role {role!r} has more than one owner: {locations}")
+                locations = ", ".join(f"'{_clean_key(path)}'" for path, _source in members)
+                self._error("routing.owner-conflict", "owner", f"roles.{role}", f"role {_shown(role)} has more than one owner: {locations}")
                 continue
             if members[0][1] is not None:
                 sources.append(members[0][1])
@@ -459,7 +461,7 @@ class _Collector:
             return None
         if not approved:
             if not self.everything:
-                self._warning("routing.skill-not-approved", source, f"skills.{sid}.approved", "skill is not approved; its routing is ignored")
+                self._warning("routing.skill-not-approved", source, f"skills.{sid}.approved", "skill is not approved; the wrapper is still generated, but the skill gets no routing line")
             return None
         base = f"skills.{sid}.routing"
         if self._reject_envelope(cfg["routing"], source, base):

@@ -3538,6 +3538,9 @@ class TestPinErrorInApiCallers:
         raise TmpSinkError("tmp-sink.pin-unavailable", "broken; repair: python scripts/sync.py --validate")
 
     def test_sync_executor_pin_error_returns_success_false(self, tmp_path, monkeypatch):
+        # ``_ensure_scripts_on_path`` inserts the temp root; keep it out of
+        # the shared interpreter state so later modules import the real script.
+        monkeypatch.setattr(sys, "path", list(sys.path))
         (tmp_path / "scripts").mkdir()
         (tmp_path / "scripts" / "sync.py").write_text("# stub", encoding="utf-8")
         monkeypatch.setattr(admin_server, "_tmp_sink_env", self._boom)

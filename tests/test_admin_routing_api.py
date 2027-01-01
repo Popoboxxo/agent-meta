@@ -1030,3 +1030,53 @@ def test_schema_and_validator_agree_on_routing_blocks(kind):
         findings = rm._entry_findings({field: value}, kind, {})
         by_schema = validator.is_valid({field: value})
         assert by_schema == (not findings), (kind, field, value)
+
+
+# --------------------------------------------------------------------------- #
+# Stage-3 review rework: plugin overlay guards (m-03, m-05)                   #
+# --------------------------------------------------------------------------- #
+
+def test_guard_plugin_overlay_write_rejects_framework_plugin_routing(tmp_path):
+    """AC-19/m-03: PLUGIN_OVERRIDE_FORBIDDEN is enforced at the write guard."""
+    handler, _captured = _make_handler(tmp_path)
+    framework_id = sorted(handler._framework_plugin_ids())[0]
+    with pytest.raises(ValueError, match="PLUGIN_OVERRIDE_FORBIDDEN"):
+        handler._guard_plugin_overlay_write("plugin-catalog", {
+            "plugins": {framework_id: {"routing": {"schema": 1, "roles": {
+                "developer": {"triggers": ["X1"]}}}}}})
+
+
+def test_guard_rejects_activation_of_plugin_with_invalid_routing(tmp_path):
+    """m-05: activating a stored plugin whose fragment is invalid is rejected."""
+    handler, _captured = _make_handler(tmp_path)
+    handler.config_manager.write("project", {"plugin-catalog": {"plugins": {
+        "my-tool": {"kind": "cli-tool", "routing": {
+            "schema": 1, "roles": {"tester": {"triggers": ["OWASP"]}}}}}}})
+    before = _project_file(tmp_path).read_bytes()
+    with pytest.raises(ValueError, match=r"routing\.protected-trigger"):
+        _put(handler, "plugins", {"my-tool": {"enabled": True}})
+    assert _project_file(tmp_path).read_bytes() == before
+
+
+def test_guard_accepts_activation_of_plugin_with_valid_routing(tmp_path):
+    """m-05: activating a stored plugin with a valid fragment stays saveable."""
+    handler, _captured = _make_handler(tmp_path)
+    handler.config_manager.write("project", {"plugin-catalog": {"plugins": {
+        "my-tool": {"kind": "cli-tool", "routing": {
+            "schema": 1, "roles": {"tester": {"triggers": ["LocalTool"]}}}}}}})
+    _put(handler, "plugins", {"my-tool": {"enabled": True}})
+    assert handler.config_manager.read("project")["plugins"] == {
+        "my-tool": {"enabled": True}}
+    handler._validate_plugin_overlay_overrides({
+        "my-tool": {"kind": "cli-tool", "routing": {
+            "schema": 1, "roles": {"tester": {"triggers": ["LocalTool"]}}}}})
+
+
+def test_project_plugin_catalog_file_guard_rejects_invalid_routing(tmp_path):
+    """m-05: the separate project plugin-catalog file route validates too."""
+    handler, _captured = _make_handler(tmp_path)
+    handler.config_manager.write("project", {"plugins": {"my-tool": {"enabled": True}}})
+    with pytest.raises(ValueError, match=r"routing\.protected-trigger"):
+        handler._validate_plugin_overlay_overrides({
+            "my-tool": {"kind": "cli-tool", "routing": {
+                "schema": 1, "roles": {"tester": {"triggers": ["OWASP"]}}}}})

@@ -15,13 +15,27 @@ _FORBIDDEN_CATEGORIES = ("Cc", "Cf", "Zl", "Zp")
 _FORBIDDEN_CHARACTERS = "|`<>{}"
 
 
+def _escape_control(text: str) -> str:
+    """Escape control/format characters so a message stays printable."""
+    return "".join(
+        f"\\u{ord(char):04x}" if unicodedata.category(char) in _FORBIDDEN_CATEGORIES else char
+        for char in text)
+
+
+def _clean_key(value: object) -> str:
+    """A role/field key for message paths, control characters escaped."""
+    return _escape_control(str(value))
+
+
 def _shown(value: object) -> str:
     """Escaped, shortened form of a value for messages."""
     return f"{value!r:.80}"
 
 
 def _message(code: str, source: str, path: str, text: str) -> str:
-    return "\\n".join(f"{code}: {source}: {path}: {text}".splitlines())  # one line per finding
+    line = f"{code}: {_clean_key(source)}: {_clean_key(path)}: {text}"
+    # one line per finding; control characters never reach the log raw
+    return "\\n".join(_escape_control(part) for part in line.splitlines())
 
 
 def _join(path: str, field: str) -> str:
@@ -143,19 +157,51 @@ def not_for_delegate_findings(
     return findings
 
 
+def _not_for_location(label: str) -> tuple[str, str]:
+    """``(source, collection path)`` of one ``role.not_for`` source label."""
+    if label == "project":
+        return "project", "project-roles"
+    if label == "override":
+        return "override", "routing-overrides.roles"
+    if label.startswith("skill:"):
+        return label, f"skills.{_clean_key(label.split(':', 1)[1])}.routing.roles"
+    return label, "roles"
+
+
+def not_for_path(source: str, role: str) -> str:
+    """Path of a role's ``not_for`` field for one source label."""
+    if source == "project":
+        return f"project-roles.{role}.routing.not_for"
+    if source.startswith("skill:"):
+        return f"skills.{source.split(':', 1)[1]}.routing.roles.{role}.not_for"
+    if source == "framework" or source.startswith("framework,"):
+        return f"roles.{role}.not_for"
+    return f"routing-overrides.roles.{role}.not_for"
+
+
 def not_for_cycle_messages(
     entries: Mapping[str, Sequence[Mapping[str, Any]]], sources: Mapping[str, str]
 ) -> list[str]:
-    """Messages for ``not_for`` cycles on the final state (IC-6)."""
+    """Messages for ``not_for`` cycles on the final state (IC-6).
+
+    Source and path come from the actual ``sources`` entries of the roles in
+    the cycle, so a cycle over a project role or skill names that source.
+    """
     messages = []
     for cycle in find_not_for_cycles(entries):
-        source = "override" if any(
-            sources.get(f"{role}.not_for") == "override" for role in cycle
-        ) else "framework"
-        path = "routing-overrides.roles" if source == "override" else "roles"
-        text = f"not_for chain returns to its start for the same case: {' -> '.join(cycle)}"
-        messages.append("\n".join(
-            f"routing.not-for-cycle: {source}: {path}: {text}".splitlines()))
+        labels = sorted({
+            label for label in (sources.get(f"{role}.not_for", "framework")
+                                for role in cycle) if label})
+        locations = []
+        for label in labels:
+            for part in label.split(", "):
+                if part not in [item[0] for item in locations]:
+                    locations.append(_not_for_location(part))
+        source = ", ".join(label for label, _path in locations)
+        path = ", ".join(sorted({path for _label, path in locations}))
+        roles = " -> ".join(_clean_key(role) for role in cycle)
+        text = f"not_for chain returns to its start for the same case: {roles}"
+        messages.append(_message("routing.not-for-cycle", source, path, text))
     return messages
 
 

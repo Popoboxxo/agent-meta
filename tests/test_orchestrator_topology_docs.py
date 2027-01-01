@@ -39,6 +39,13 @@ Brief`` §6 format. The three equality-compared orchestrator goldens
 were regenerated via ``render_orchestrator``; the masked-baseline comparisons
 (8.11.1 fixtures) keep their frozen pins and strip the delegation-first
 deviations in ``_without_unconditional_after_baseline``.
+Rebaseline (intent-routing stage 3, IC-5/AC-18, 2027-01-01): the plugin
+fragments add ``Playwright`` to ``e2e-tester`` and ``Graphify`` to
+``explorer``. The six topology orchestrator goldens
+(``declared-primary``, ``declared-subagent``, ``derived-primary.opencode`` and
+``unset-derived-subagent.{claude,gemini,opencode}``) were re-rendered via
+``render_orchestrator``; only those two routing lines changed per file, the
+masked-baseline comparisons stay untouched.
 
 Run: python3 -m pytest tests/test_orchestrator_topology_docs.py -q
 """

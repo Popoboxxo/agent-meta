@@ -1015,6 +1015,97 @@ def test_chain_for_the_same_case_is_a_cycle(chain):
     assert all(role in model.violations[0] for role in chain)
 
 
+def test_name_only_project_role_drops_triggers_examples_and_not_for():
+    """M-04/IC-5: name_only removes the keyword surface from the result."""
+    config = {"ai-providers": ["Claude"], "project-roles": {"billing": {
+        "short_desc": "Abrechnung",
+        "routing": {"schema": 1, "addressability": "name_only",
+                    "name_only_reason": "only by name",
+                    "triggers": ["SEPA"], "examples": ["Rechne ab."],
+                    "not_for": [{"when": "Code ändern", "delegate_to": "developer"}]}}}}
+    model = resolve_config(config)
+    assert (model.violations, model.warnings) == ((), ())
+    routing = model.roles["billing"]["routing"]
+    assert routing["addressability"] == "name_only"
+    assert not (routing.get("triggers") or routing.get("examples") or routing.get("not_for"))
+    for field in ("triggers", "examples", "not_for"):
+        assert f"billing.{field}" not in model.sources
+    rules = get_routing_rules(_ROOT, config, {}, model=model)["rules"]
+    assert not any(rule["agent"] == "billing" for rule in rules)
+
+
+def test_not_for_cycle_over_a_project_role_reports_actual_sources():
+    """m-04: the cycle message names project/override, not a fixed pair."""
+    config = {"ai-providers": ["Claude"],
+              "project-roles": {"billing": {
+                  "short_desc": "Abrechnung",
+                  "routing": {"schema": 1, "addressability": "keyword",
+                              "triggers": ["SEPA"],
+                              "not_for": [{"when": "Bug melden",
+                                           "delegate_to": "developer"}]}}},
+              "routing-overrides": {"roles": {"developer": {
+                  "not_for": [{"when": "Bug melden", "delegate_to": "billing"}]}}}}
+    model = resolve_config(config)
+    assert _codes(model.violations) == ["routing.not-for-cycle"]
+    message = model.violations[0]
+    assert "project" in message and "override" in message
+    assert "project-roles" in message and "routing-overrides.roles" in message
+
+
+@pytest.mark.parametrize("config_of", [
+    lambda: {**_config(), "routing-extensions": {"schema": 1, "roles": {
+        "tester": {"triggers": ["OWASP"]}}}},
+    lambda: {**_config(), "project-roles": {"billing": {
+        "short_desc": "Abrechnung",
+        "routing": {"schema": 1, "addressability": "keyword", "triggers": ["OWASP"]}}}},
+])
+def test_protected_trigger_in_project_source_warns_and_takes_effect(config_of):
+    """AC-21: project extension/project role warns and the trigger still works."""
+    config = config_of()
+    model = resolve_config(config)
+    assert not model.violations
+    assert _codes(model.warnings) == ["routing.protected-trigger"]
+    rules = get_routing_rules(_ROOT, config, {}, model=model)["rules"]
+    assert any("OWASP" in rule["keywords"] for rule in rules)
+
+
+@pytest.mark.parametrize("char", ["\x1b", "\u202e"])
+def test_control_characters_in_field_keys_are_escaped(char):
+    model = resolve(roles={"tester": {f"bad{char}": 1}})
+    assert model.violations
+    assert all(char not in message for message in model.violations)
+    assert any(f"\\u{ord(char):04x}" in message for message in model.violations)
+
+
+def test_framework_routing_model_collects_all_skills_and_plugins():
+    """M-03: framework_routing_model runs with everything=True."""
+    model = rm.framework_routing_model(_ROOT)
+    assert "quality-auditor" in model.skill_targets
+    assert "home-organization-specialist" in model.roles
+    assert "Playwright" in _triggers(model, "e2e-tester")
+    assert "Graphify" in _triggers(model, "explorer")
+    assert model.violations == ()
+
+
+def test_active_skill_fragment_renders_its_own_routing_line(monkeypatch):
+    """AC-17: an active approved skill with a fragment gets a rendered line."""
+    from lib.agents import render_routing_lines
+
+    _patch_fragments(monkeypatch, skills={"grid": {
+        "role": "grid-specialist", "approved": True, "enabled-by-default": True,
+        "short_desc": "Gridfinity layouts",
+        "routing": {"schema": 1, "roles": {"grid-specialist": {
+            "triggers": ["Gridfinity"], "examples": {"de": ["Plane ein Raster."]}}}}}})
+    config = {**_config(), "external-skills": {"grid": {"enabled": True}}}
+    model = resolve_config(config)
+    assert model.skill_targets == ("grid-specialist",)
+    rules = get_routing_rules(_ROOT, config, {}, model=model)["rules"]
+    lines = render_routing_lines(rules, [], [])
+    line = next(line for line in lines.splitlines()
+                if line.startswith("grid-specialist|"))
+    assert "Gridfinity" in line
+
+
 def test_mutual_references_for_different_cases_are_fine():
     model = resolve(roles={
         "developer": {"not_for": [{"when": "Bug nur melden", "delegate_to": "feedback"}]},

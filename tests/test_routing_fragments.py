@@ -56,6 +56,15 @@ def test_inactive_or_unapproved_skill_gives_no_source(collect, change, warnings)
     assert (found.sources, found.errors, _codes(found.warnings)) == ((), (), warnings)
 
 
+def test_unapproved_skill_warning_names_wrapper_and_missing_line(collect):
+    """m-01/AC-17: the warning explains both facts: wrapper exists, no line."""
+    found = collect(skills={"s": {**_skill(), "approved": False}})
+    assert _codes(found.warnings) == ["routing.skill-not-approved"]
+    warning = found.warnings[0]
+    assert "wrapper is still generated" in warning
+    assert "gets no routing line" in warning
+
+
 def test_plugins_come_sorted_and_before_the_extension(collect):
     plugins = {pid: {"kind": "cli-tool", "routing": _fragment("tester", {"triggers": [trigger]})}
                for pid, trigger in (("zeta", "Zeta"), ("alpha", "Alpha"))}
@@ -77,6 +86,8 @@ def test_plugins_come_sorted_and_before_the_extension(collect):
     (_fragment("tester", {"triggers": [f"T{n}" for n in range(5)]}), "routing.invalid-entry"),
     (_fragment("nobody", {"triggers": ["X1"]}), "routing.unknown-role"),
     (_fragment("developer", {"triggers": ["OWASP"]}), "routing.protected-trigger"),
+    (_fragment("developer", {"triggers": ["Code Review"]}), "routing.protected-trigger"),
+    (_fragment("developer", {"triggers": ["Code Review starten"]}), "routing.protected-trigger"),
 ])
 def test_invalid_plugin_fragment(collect, fragment, code):
     found = collect({"plugins": {"p": {"enabled": True}}},
@@ -93,7 +104,9 @@ def test_invalid_plugin_fragment(collect, fragment, code):
     ({**_SKILL, "priority": 51}, "routing.invalid-entry"),
     ({**_SKILL, "size_class": "S"}, "routing.field-not-allowed"),
     ({**_SKILL, "triggers": ["OWASP."]}, "routing.protected-trigger"),
+    ({**_SKILL, "triggers": ["OWASP"]}, "routing.protected-trigger"),
     ({**_SKILL, "examples": {"de": ["Starte ein Audit, sofort."]}}, "routing.protected-trigger"),
+    ({**_SKILL, "examples": {"de": ["Prüfe das mit OWASP."]}}, "routing.protected-trigger"),
 ])
 def test_invalid_skill_entry(collect, entry, code):
     assert _codes(collect(skills={"s": _skill(entry)}).errors) == [code]
@@ -190,3 +203,63 @@ def test_missing_wrapper_of_an_active_skill_is_reported(tmp_path):
     (tmp_path / "agents").mkdir()
     (tmp_path / "agents" / "grid.md").write_text("x", encoding="utf-8")
     assert check_routing_targets(tmp_path, ["P"], capabilities, None, model=model) == []
+
+
+# --- M-02: not_for delegate_to may name a pipeline (IC-6) -------------------
+
+def test_project_role_not_for_accepts_a_framework_pipeline(collect):
+    role = {"short_desc": "x", "routing": {
+        "addressability": "keyword", "triggers": ["SEPA"],
+        "not_for": [{"when": "Bug melden", "delegate_to": "pipeline:quick-fix"}]}}
+    found = collect({"project-roles": {"billing": role}})
+    assert found.errors == ()
+
+
+def test_project_role_not_for_accepts_a_project_pipeline(collect):
+    role = {"short_desc": "x", "routing": {
+        "addressability": "keyword", "triggers": ["SEPA"],
+        "not_for": [{"when": "Bug melden", "delegate_to": "pipeline:my-custom"}]}}
+    config = {"project-roles": {"billing": role},
+              "quality-pipelines": {"custom-pipelines": {"my-custom": {"signal_keywords": ["X"]}}}}
+    assert collect(config).errors == ()
+
+
+def test_skill_not_for_accepts_a_pipeline(collect):
+    entry = {**_SKILL, "not_for": [{"when": "Raster planen", "delegate_to": "pipeline:quick-fix"}]}
+    found = collect(skills={"s": _skill(entry)})
+    assert found.errors == ()
+
+
+def test_unknown_pipeline_delegate_is_rejected(collect):
+    entry = {**_SKILL, "not_for": [{"when": "Raster planen", "delegate_to": "pipeline:nope"}]}
+    assert _codes(collect(skills={"s": _skill(entry)}).errors) == ["routing.unknown-delegate"]
+
+
+# --- m-02: control characters in fragment keys stay escaped ----------------
+
+@pytest.mark.parametrize("char", ["\x1b", "\u202e"])
+def test_control_characters_in_fragment_keys_are_escaped(collect, char):
+    escaped = f"\\u{ord(char):04x}"
+    found = collect(
+        {"project-roles": {char + "billing": {"short_desc": "x", "routing": {
+            "addressability": "keyword", "triggers": ["SEPA"]}}},
+         "plugins": {"p": {"enabled": True}},
+         "routing-extensions": _fragment("tester" + char, {"triggers": ["X1"]})},
+        plugins={"p": {"kind": "cli-tool", "routing": _fragment("dev" + char, {"triggers": ["X1"]})}})
+    assert found.errors
+    assert all(char not in message for message in found.errors)
+    assert any(escaped in message for message in found.errors)
+
+
+# --- M-01: the wrapper file is always <role>.md, never agent_ext ------------
+
+@pytest.mark.parametrize("ext", [".md", ".toml"])
+def test_wrapper_file_is_role_md_for_any_agent_ext(tmp_path, ext):
+    model = SimpleNamespace(skill_targets=("grid",))
+    capabilities = {"P": {"agents_dir": "agents", "agent_ext": ext}}
+    (tmp_path / "agents").mkdir()
+    (tmp_path / "agents" / "grid.md").write_text("x", encoding="utf-8")
+    assert check_routing_targets(tmp_path, ["P"], capabilities, None, model=model) == []
+    (tmp_path / "agents" / "grid.md").unlink()
+    found = check_routing_targets(tmp_path, ["P"], capabilities, None, model=model)
+    assert [(f.check, f.file) for f in found] == [("routing.target-missing", "agents/grid.md")]

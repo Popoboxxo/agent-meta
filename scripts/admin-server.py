@@ -8781,10 +8781,14 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
                     "orchestrator", merged.get("orchestrator"), merged)
             # Routing write check runs before the schema check so invalid
             # values keep the resolver's routing.* error codes (IC-4).
-            if any(section in body for section in (
-                    "routing-overrides", "routing-extensions", "project-roles")):
+            if any(section in body for section in self._ROUTING_WRITE_SECTIONS):
                 self._guard_routing_overrides_write(
                     existing, self._deep_merge(existing, body))
+            merged = self._deep_merge(existing, body)
+            for section in self._PLUGIN_ROUTING_SECTIONS:
+                if section in body:
+                    self._guard_plugin_routing_write(
+                        section, merged.get(section), existing)
             # Issue #1681: validate changed writable sections against the
             # project-config schema before any write.
             self._validate_project_document_schema(body, existing)
@@ -8923,6 +8927,7 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
                     raise ValueError(f"{section}: expected a mapping")
                 self._guard_routing_overrides_write(
                     existing, {**existing, section: data})
+            self._guard_plugin_routing_write(section, data, existing)
             # Issue #1523 P0a: plugin activation/profile writes from the
             # partial-section route get the same loader contract.
             self._guard_plugin_overlay_write(section, data)
@@ -9041,6 +9046,7 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
     _ROUTING_WRITE_SECTIONS = (
         "routing-overrides", "routing-extensions", "project-roles",
     )
+    _PLUGIN_ROUTING_SECTIONS = ("plugins", "plugin-catalog")
 
     def _guard_routing_overrides_write(self, existing: dict, candidate: dict) -> None:
         """Write check for the project routing sections, shared by both writers.
@@ -9581,6 +9587,53 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
                 framework_ids=self._framework_plugin_ids())
         except SyncError as exc:
             raise ValueError(str(exc)) from exc
+        self._guard_plugin_routing_overlay(overrides)
+
+    def _guard_plugin_routing_overlay(self, overrides: dict) -> None:
+        """Reject a project plugin-catalog file write with invalid routing (IC-6)."""
+        stored = self.__class__.config_manager.read("project")
+        stored = stored if isinstance(stored, dict) else {}
+        self._reject_new_routing_errors(
+            "plugin-catalog", stored,
+            {**stored, "plugin-catalog": {"plugins": overrides}})
+
+    def _guard_plugin_routing_write(self, section: str, data: Any, existing: dict) -> None:
+        """Validate plugin routing fragments on a plugins/plugin-catalog write."""
+        if section not in self._PLUGIN_ROUTING_SECTIONS:
+            return
+        stored = existing if isinstance(existing, dict) else {}
+        self._reject_new_routing_errors(section, stored, {**stored, section: data})
+
+    def _reject_new_routing_errors(self, section: str, stored: dict, candidate: dict) -> None:
+        """Reject a plugin overlay write that introduces resolver errors (IC-6).
+
+        Without a framework role registry there is nothing to resolve against
+        (the missing framework data is reported by the resolver elsewhere).
+        """
+        meta_root = self._agent_meta_root()
+        if not (Path(meta_root) / "config" / "routing" / "manifest.yaml").is_file():
+            return
+        _ensure_scripts_on_path(self.__class__.root)
+        from lib.io import SyncError  # type: ignore[import]
+        from lib.role_config import load_roles_config  # type: ignore[import]
+        from lib.routing_manifest import routing_write_errors  # type: ignore[import]
+
+        try:
+            roles = load_roles_config(meta_root).get("roles") or {}
+        except Exception:  # noqa: BLE001 - no framework data to validate against
+            return
+        if not isinstance(roles, dict) or not roles:
+            return
+        service = self._routing_service()
+        try:
+            _active, baseline = service._resolve(stored)
+            _active, model = service._resolve(candidate)
+        except SyncError as exc:
+            raise ValueError(str(exc)) from exc
+        known = set(routing_write_errors(baseline))
+        introduced = [error for error in routing_write_errors(model) if error not in known]
+        if introduced:
+            raise ValueError(f"invalid '{section}': " + "; ".join(introduced))
 
     def _validate_plugin_overlay_guards(self, body: dict) -> None:
         """Reject a project.yaml write with an invalid plugin profile/overlay.
