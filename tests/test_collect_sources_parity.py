@@ -16,6 +16,7 @@ untouched (AC-16: no role file is moved or added here).
 """
 from __future__ import annotations
 
+import copy
 import shutil
 import subprocess
 import sys
@@ -217,6 +218,12 @@ def _add_domain_role(meta_root: Path) -> Path:
     defaults["roles"][_DOMAIN_ROLE] = dict(defaults["roles"]["developer"])
     defaults_path.write_text(
         yaml.safe_dump(defaults, sort_keys=False, allow_unicode=True), encoding="utf-8"
+    )
+    manifest_path = meta_root / "config" / "routing" / "manifest.yaml"
+    manifest = yaml.safe_load(manifest_path.read_text(encoding="utf-8"))
+    manifest["roles"][_DOMAIN_ROLE] = copy.deepcopy(manifest["roles"]["developer"])
+    manifest_path.write_text(
+        yaml.safe_dump(manifest, sort_keys=False, allow_unicode=True), encoding="utf-8"
     )
     return role_file
 

@@ -1388,7 +1388,7 @@ def test_task_19_contract_completeness(tmp_path):
             "f231df66056d1ce9b8272daf2804a01026e765b26c9cb50e25142c4fe18267c4"
         ),
         "config/role-defaults.yaml": (
-            "6ec74da4fa85abb1e018fe6c5e74aa5eb0a0981a6146c2448a09f6e09c25c39a"
+            "869d3cda9f4fc4d90280039253e907178138af08033080aa6cb10879361cd59e"
         ),
         "config/ai-providers.yaml": (
             "ac337b008b7446edc1e87ea379805436168633583c57abd56f462f8698bbb182"
@@ -1397,7 +1397,7 @@ def test_task_19_contract_completeness(tmp_path):
             "6ee30326adab0e5906899f0845857171fb71235691ded8d844fd3a40ee1b35a1"
         ),
         "scripts/lib/hermes_plugin.py": (
-            "1d1c50943a7c7edb37635d51af3496b2c6338a28cc1ff41bd8d2003a7d951299"
+            "79f9b8f53f78f02e220520f0baa87152479edf1f3d10a920048eff73acb384e7"
         ),
         _A2A_SCHEMA: (
             "d3f85f9437cb956036f341b36ef866ae5d51e08b7660ad747ac33b6c76d161b5"
