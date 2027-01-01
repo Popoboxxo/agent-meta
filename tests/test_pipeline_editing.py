@@ -12,6 +12,7 @@ import hashlib
 import importlib.util
 import io
 import json
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -24,7 +25,8 @@ sys.path.insert(0, str(REPO_ROOT / "scripts"))
 sys.path.insert(0, str(REPO_ROOT / "tests"))
 
 from lib.pipelines import (  # noqa: E402
-    PIPELINE_MODES, _PIPELINE_SHAPE, _REQUIRED_STAGE_FIELDS, _STAGE_SHAPE, apply_overrides)
+    PIPELINE_MODES, _PIPELINE_SHAPE, _REQUIRED_STAGE_FIELDS, _STAGE_SHAPE, apply_overrides,
+    is_valid_pipeline_name)
 from test_ui_batch_4_1593_1594 import _html, _run_editor, _run_node, _slice  # noqa: E402
 
 
@@ -289,6 +291,12 @@ SAVE_REJECT_CASES = [
                  "pipeline.incomplete-stage", id="unknown-stage-id"),
     pytest.param({"overrides": {"quick-fix": 1}}, "pipeline.invalid-type", id="no-mapping"),
     pytest.param(["x"], "pipeline.invalid-type", id="section-no-mapping"),
+    pytest.param(_fix(id="commit"), "pipeline.id-mismatch", id="id-differs-from-key"),
+    pytest.param(_fix(id="commit"), "pipeline.duplicate-id", id="id-duplicated-by-body"),
+    pytest.param({"overrides": {"quick-fix": {"stages": {"new": {**STAGE, "id": "fix"}}}}},
+                 "pipeline.duplicate-id", id="new-key-duplicates-id"),
+    pytest.param({"custom-pipelines": {"c": {"stages": [STAGE, STAGE]}}},
+                 "pipeline.duplicate-id", id="list-form-duplicate-id"),
 ]
 
 
@@ -492,9 +500,9 @@ def test_renaming_unused_pair_twice_does_not_duplicate_entries(api: Api):
         _assert_stored(api, "reflection_pairs", pairs, before)
 
 
-def test_pipeline_name_with_colon_is_quoted(api: Api):
+def test_pipeline_name_that_yaml_reads_as_null_is_quoted(api: Api):
     before = _framework_doc(api)
-    pipelines = {**api.pipelines(), "a: b": {"stages": [STAGE]}}
+    pipelines = {**api.pipelines(), "null": {"stages": [STAGE]}}
     for _ in range(2):
         status, reply = api("PUT", "/api/pipelines?allow_lossy=1", {"pipelines": pipelines})
         assert status == 200, reply
@@ -1380,6 +1388,15 @@ _IC16_ROWS = [
     pytest.param({"custom-pipelines": {"quick-fix": {"stages": [_BASE_STAGE]}}}, 200,
                  "pipeline.replaces-framework", "quick-fix",
                  id="row7-own-pipeline-with-framework-name"),
+    # The sync skips the pipeline. The signal row aborts the sync, so it has its own
+    # tests: test_forbidden_signal_is_400_on_every_save_path and
+    # test_hand_written_invalid_signal_aborts_the_sync_with_one_message.
+    pytest.param({"custom-pipelines": {"a/b": {"stages": [STAGE]}}}, 400,
+                 "pipeline.invalid-name", "'a/b'", id="row8-invalid-name"),
+    pytest.param(_fix(id="other"), 400, "pipeline.id-mismatch", "differs from the key",
+                 id="row10-id-mismatch"),
+    pytest.param({"custom-pipelines": {"c": {"stages": [STAGE, STAGE]}}}, 400,
+                 "pipeline.duplicate-id", "used more than once", id="row11-duplicate-id"),
 ]
 
 
@@ -1412,7 +1429,10 @@ def test_double_loop_source_still_warns_next_to_a_type_error():             # AC
     # A type error skips validate_pipelines() in the shared check.
     warnings = _sync_warnings(_custom(mode="loop", loop_ref="dev-review-loop",
                                       loop={}, optional="yes"))
-    assert len([w for w in warnings if "both 'loop' and 'loop_ref'" in w]) == 1, warnings
+    matching = [w for w in warnings if "both 'loop' and 'loop_ref'" in w]
+    assert len(matching) == 1, warnings
+    assert matching[0].startswith(
+        "pipeline.invalid: custom: quality-pipelines.custom-pipelines.c: "), warnings
 
 
 def test_shipped_pipelines_pass_the_save_check_through_the_api(api: Api):   # AC-59
@@ -1556,3 +1576,243 @@ def test_deleting_own_project_pipeline_removes_it_from_the_saved_payload():    #
     assert "mine" not in out["sent"].get("custom-pipelines", {})
     assert "mine" not in out["sent"].get("overrides", {})
     assert out["sent"]["unknown-key"] is True
+
+
+# --------------------------------------------------------------------------- #
+# Signal characters (#1866) and pipeline names (#1867)                        #
+# --------------------------------------------------------------------------- #
+
+BAD_SIGNALS = ["a|b", "a;b", "{{FOO}}", "<b>", "a\nb", "", " Hotfix"]
+BAD_NAMES = ["a/b", "../../x", "../agents/developer", "a\n## text", "it's", "name\n"]
+
+
+def _assert_rejected(api: Api, replies: list, code: str, before: dict) -> None:
+    for status, reply in replies:
+        assert (status, reply.get("error")) == (400, "bad_request"), reply
+        assert any(e.startswith(f"{code}: ") for e in reply["errors"]), reply
+    assert api.snapshot() == before
+
+
+def _save_on_every_path(api: Api, name: str, pipeline: dict) -> list:
+    """Section and document save of the project, pipeline API and framework document."""
+    section = {"custom-pipelines": {name: pipeline}}
+    document = yaml.safe_load(api.framework.read_text(encoding="utf-8"))
+    document["quality_pipelines"][name] = pipeline
+    return [api.save_section(section),
+            api("PUT", "/api/config/project", {"quality-pipelines": section}),
+            api("PUT", "/api/pipelines", {"pipelines": {**api.pipelines(), name: pipeline}}),
+            api("PUT", "/api/config/role-defaults", document)]
+
+
+@pytest.mark.parametrize("signal", BAD_SIGNALS)
+def test_forbidden_signal_is_400_on_every_save_path(api: Api, signal):
+    before = api.snapshot()
+    pipeline = {"signal_keywords": ["ok", signal], "stages": [STAGE]}
+    replies = _save_on_every_path(api, "c", pipeline)
+    replies += [api("PUT", "/api/pipelines/c", pipeline),
+                api.save_section(
+                    {"overrides": {"quick-fix": {"signal_keywords": [signal]}}}),
+                # The sync judges a disabled override too.
+                api.save_section({"overrides": {"quick-fix": {
+                    "enabled": False, "signal_keywords": [signal]}}})]
+    _assert_rejected(api, replies, "pipeline.invalid-signal", before)
+
+
+def test_valid_signal_saves(api: Api):
+    status, reply = api.save_section(
+        {"overrides": {"quick-fix": {"signal_keywords": ["Hot fix", "C++/CI: rot"]}}})
+    assert status == 200, reply
+
+
+def test_hand_written_invalid_signal_aborts_the_sync_with_one_message():
+    from lib.io import SyncError
+
+    # build_variables() runs before the first write of a sync.
+    with pytest.raises(SyncError) as error:
+        _sync_warnings({"overrides": {"quick-fix": {"signal_keywords": ["a|b"]}}})
+    assert str(error.value).splitlines() == [
+        "routing.invalid-entry: project: quality-pipelines.overrides.quick-fix."
+        "signal_keywords: 'a|b' contains the forbidden character '|'"]
+
+
+def test_shipped_pipeline_names_match_the_rule():
+    assert all(is_valid_pipeline_name(name) for name in _shipped())
+
+
+@pytest.mark.parametrize("name", BAD_NAMES)
+def test_invalid_pipeline_name_is_400_on_every_save_path(api: Api, name):
+    before = api.snapshot()
+    _assert_rejected(api, _save_on_every_path(api, name, {"stages": [STAGE]}),
+                     "pipeline.invalid-name", before)
+
+
+def test_badly_named_project_pipeline_can_be_deleted(api: Api):
+    good = {"stages": [STAGE]}
+    api.set_section({"custom-pipelines": {"a/b": good, "ok": good}})
+    # Stored value: saving an untouched entry stays possible, deleting it too.
+    assert api.save_section({"custom-pipelines": {"a/b": good, "ok": good, "c": good}})[0] == 200
+    status, reply = api.save_section({"custom-pipelines": {"ok": good}})
+    assert status == 200, reply
+
+
+@pytest.mark.parametrize("name", ["a/b", "it's"])
+def test_badly_named_framework_pipeline_can_be_deleted(api: Api, name):
+    document = yaml.safe_load(api.framework.read_text(encoding="utf-8"))
+    document["quality_pipelines"][name] = {"stages": [STAGE]}
+    api.framework.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+    status, reply = api("DELETE", f"/api/pipelines/{name}?allow_lossy=1")
+    assert status == 200 and name not in api.pipelines(), reply
+
+
+def test_sync_warns_and_skips_only_the_badly_named_pipeline():
+    from lib.config import build_variables
+    from lib.pipelines import PIPELINES_EFFECTIVE_KEY
+
+    good = {"signal_keywords": ["zzz"], "stages": [STAGE]}
+    variables, warnings = build_variables(
+        {"quality-pipelines": {"custom-pipelines": {"a/b": good, "fine": good}}}, REPO_ROOT)
+    effective = variables[PIPELINES_EFFECTIVE_KEY]
+    assert "fine" in effective and "quick-fix" in effective and "a/b" not in effective
+    assert "a/b" not in variables["PIPELINE_MATCH_TABLE"]
+    assert [w.split(":")[0] for w in warnings if "a/b" in w] == ["pipeline.invalid-name"]
+
+
+def test_detail_files_recover_from_a_badly_named_index_entry(tmp_path: Path):
+    from lib.log import SyncLog
+    from lib.pipelines import sync_pipeline_detail_files
+
+    target = tmp_path / ".claude" / "pipeline-details"
+    (target / "a").mkdir(parents=True)
+    (target / "a" / "b.md").write_text("old", encoding="utf-8")
+    (target / ".agent-meta-managed").write_text("a/b.md\n", encoding="utf-8")
+    stages = {"stages": [{**STAGE, "mode": "sequential"}]}
+    sync_pipeline_detail_files({"a/b": stages, "../x": stages, "fine": stages}, "Claude",
+                               target, tmp_path, {}, SyncLog(), dry_run=False)
+    assert not (target / "a" / "b.md").exists()
+    assert (target / "fine.md").is_file()
+    assert (target / ".agent-meta-managed").read_text(encoding="utf-8").split() == ["fine.md"]
+
+
+def test_backup_of_a_nested_stale_file_is_a_sibling(tmp_path: Path):
+    from lib.log import SyncLog
+    from lib.rule_index import cleanup_stale_managed_files
+
+    (tmp_path / "a").mkdir()
+    (tmp_path / "a" / "b.md").write_text("old", encoding="utf-8")
+    backups = cleanup_stale_managed_files(
+        tmp_path, tmp_path, {"a/b.md"}, set(), SyncLog(), False, "gone", backup=True)
+    assert len(backups) == 1 and backups[0].startswith("a/b.md.sync-backup-")
+    assert (tmp_path / backups[0]).read_text(encoding="utf-8") == "old"
+
+
+def test_add_pipeline_reports_an_invalid_name_at_the_field():
+    out = _run_editor("""
+    fire(button(view, "Add pipeline"), "click");  // settles when the dialog closes
+    await tick();
+    const input = all(modal.box, n => n.tag === "input")[0];
+    for (const name of ["a/b", "it's", ""]) {
+      await type(input, name); await press("OK");
+      if (!modal || input.attrs["aria-invalid"] !== "true") out.accepted = name;
+    }
+    out.message = modal.box.textContent;
+    await type(input, "ok-name_2"); await press("OK");
+    out.open = !!modal;
+    await save(); out.sent = puts.at(-1).body.data;
+    """, {"p": _FRAMEWORK}, target=None)
+    assert "accepted" not in out and "a-z" in out["message"] and out["open"] is False
+    assert list(out["sent"]["custom-pipelines"]) == ["ok-name_2"]
+
+
+def test_add_pipeline_dialog_links_and_clears_the_error_and_swallows_enter():
+    out = _run_editor("""
+    fire(button(view, "Add pipeline"), "click");
+    await tick();
+    const input = all(modal.box, n => n.tag === "input")[0];
+    const error = all(modal.box, n => n.attrs.role === "alert")[0];
+    await type(input, "a/b"); await press("OK");
+    out.linked = !!error.attrs.id && input.attrs["aria-describedby"] === error.attrs.id;
+    await type(input, "ok");
+    out.cleared = [error.textContent, "aria-invalid" in input.attrs];
+    // Without preventDefault, Enter also clicks the button that gets the focus back.
+    out.prevented = false;
+    await fire(input, "keydown", { key: "Enter", preventDefault() { out.prevented = true; } });
+    await tick();
+    out.open = !!modal;
+    """, {"p": _FRAMEWORK}, target=None)
+    assert out == {"linked": True, "cleared": ["", False], "prevented": True, "open": False}
+
+
+# --------------------------------------------------------------------------- #
+# Review findings: non-string names, legacy names, log escaping, overrides     #
+# --------------------------------------------------------------------------- #
+
+@pytest.mark.parametrize("se_focus", [False, True])
+@pytest.mark.parametrize("name", [123, None, True])
+def test_sync_skips_only_a_non_string_pipeline_name(tmp_path: Path, name, se_focus):
+    from lib.config import build_variables
+    from lib.log import SyncLog
+    from lib.pipelines import PIPELINES_EFFECTIVE_KEY, sync_pipeline_detail_files
+
+    good = {"signal_keywords": ["zzz"], "stages": [{**STAGE, "mode": "sequential"}]}
+    variables, warnings = build_variables(
+        {"se-focus": se_focus,
+         "quality-pipelines": {"custom-pipelines": {name: good, "fine": good}}}, REPO_ROOT)
+    effective = variables[PIPELINES_EFFECTIVE_KEY]
+    assert {"fine", "quick-fix"} <= set(effective) and name not in effective
+    invalid = [w for w in warnings if w.startswith("pipeline.invalid-name: ")]
+    assert len(invalid) == 1 and f"the name {name!r} must match" in invalid[0], warnings
+    sync_pipeline_detail_files(effective, "Claude", tmp_path, tmp_path, {}, SyncLog(),
+                               dry_run=False)
+    assert (tmp_path / "fine.md").is_file() and (tmp_path / "quick-fix.md").is_file()
+
+
+@pytest.mark.parametrize("section", ["custom-pipelines", "overrides"])
+@pytest.mark.parametrize("name", [123, None, True])
+def test_non_string_project_pipeline_can_be_deleted(api: Api, name, section):
+    good = {"stages": [STAGE]}
+    api.set_section({section: {name: good}, "custom-pipelines": {
+        **({name: good} if section == "custom-pipelines" else {}), "ok": good}})
+    # JSON has no such key: every section save through the API drops the entry.
+    status, reply = api.save_section({"custom-pipelines": {"ok": good, "c": good}})
+    assert status == 200, reply
+
+
+def test_null_framework_pipeline_can_be_deleted(api: Api):
+    document = yaml.safe_load(api.framework.read_text(encoding="utf-8"))
+    pipelines = dict(document["quality_pipelines"])
+    document["quality_pipelines"][None] = {"stages": [STAGE]}
+    api.framework.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+    status, reply = api("PUT", "/api/pipelines?allow_lossy=1", {"pipelines": pipelines})
+    assert status == 200, reply
+
+
+def test_edited_legacy_name_with_a_colon_is_checked(api: Api):
+    good = {"stages": [STAGE]}
+    api.set_section({"custom-pipelines": {"a: b": good, "ok": good}})
+    assert api.save_section(
+        {"custom-pipelines": {"a: b": good, "ok": {**good, "description": "n"}}})[0] == 200
+    before = api.snapshot()
+    reply = api.save_section(
+        {"custom-pipelines": {"a: b": {**good, "description": "n"}, "ok": good}})
+    _assert_rejected(api, [reply], "pipeline.invalid-name", before)
+
+
+def test_findings_and_notices_escape_control_characters():
+    stages = {"stages": [STAGE]}
+    warnings = _sync_warnings({
+        "overrides": {"x\n## y": {"enabled": False}},
+        "custom-pipelines": {"x\r## y": stages, "x\x1b[31m": stages}})
+    own = [w for w in warnings if w.startswith("pipeline.")]
+    assert len(own) >= 3 and not [w for w in own if re.search(r"[\x00-\x1f\x7f-\x9f]", w)], own
+
+
+@pytest.mark.parametrize("data", [
+    pytest.param({"overrides": {"quick-fix": {
+        "enabled": False, "stages": {"fix": {"id": "other"}}}}}, id="disabled-override"),
+    pytest.param({**_fix(id="other"), "custom-pipelines": {"quick-fix": {"stages": [STAGE]}}},
+                 id="replaced-by-custom"),
+])
+def test_id_mismatch_ignores_an_override_without_effect(api: Api, data):
+    assert not [w for w in _sync_warnings(data) if w.startswith("pipeline.id-mismatch")]
+    status, reply = api.save_section(data)
+    assert status == 200, reply

@@ -76,6 +76,7 @@ from .pipelines import (
     format_pipeline_drop,
     build_pipeline_variables,
     generate_pipeline_match_table,
+    is_valid_pipeline_name,
     load_quality_pipelines,
     pipeline_config_notices,
     pipeline_var_stem,
@@ -6049,6 +6050,11 @@ def _select_main_reflection_pair(pairs: list[dict]) -> dict | None:
     return next((pair for pair in pairs if pair.get("id") == "dev-review-loop"), pairs[0])
 
 
+def _one_log_line(message: str) -> str:
+    """Escape control characters: a config value must not forge or repaint log lines."""
+    return re.sub(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]", lambda m: repr(m[0])[1:-1], message)
+
+
 def _build_pipeline_variables(
     variables: dict, unmapped: list[str], config: dict, agent_meta_root: Path, dod_resolved: dict,
     active_set: ActiveSet | None = None,
@@ -6113,7 +6119,10 @@ def _build_pipeline_variables(
     try:
         pipelines = load_quality_pipelines(str(agent_meta_root))
         overrides = config.get("quality-pipelines", {})
-        effective = apply_overrides(pipelines, overrides)
+        # Transition period: a badly named pipeline is rendered nowhere. Filtered
+        # first, the code below expects string names.
+        effective = {name: pl for name, pl in apply_overrides(pipelines, overrides).items()
+                     if is_valid_pipeline_name(name)}
         # Filter SE pipelines when se-focus is off
         se_focus = bool(config.get("se-focus", False))
         if not se_focus:
@@ -6136,9 +6145,10 @@ def _build_pipeline_variables(
                 reflection_pairs=_effective_pairs)
             if not finding.startswith("pipeline.invalid: ")
             or "both 'loop' and 'loop_ref'" in finding]
-        unmapped.extend(f"{finding} (tolerated for now, will become an error)"
-                        for finding in findings)
-        unmapped.extend(pipeline_config_notices(pipelines, overrides))
+        unmapped.extend(
+            _one_log_line(finding) + " (tolerated for now, will become an error)"
+            for finding in findings)
+        unmapped.extend(map(_one_log_line, pipeline_config_notices(pipelines, overrides)))
         roles_cfg_for_coupling = load_roles_config(agent_meta_root)
         pipeline_errors = validate_pipelines(
             effective, list(available_roles), roles_config=roles_cfg_for_coupling,

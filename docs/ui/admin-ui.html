@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-HPEZpKyFVOT8obGV+CNmBm8fYfXucyDusW15Xx/xUzk=' 'sha256-AVnipv0f3JUCzK5KKh8jjKCPpcV5oVxl7r85YMRupt4='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'self' http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-wbtuZOBymF7M8x/B+uv5ryMJA526g9ZolWafbMbgHIk=' 'sha256-AVnipv0f3JUCzK5KKh8jjKCPpcV5oVxl7r85YMRupt4='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'self' http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>agent-meta Admin UI</title>
 <link rel="icon" type="image/png" href="/favicon.png">
 <style>
@@ -947,15 +947,34 @@ function showModal(title, body, footer = []) {
   if (focusables.length > 0) focusables[0].focus();
   else overlay.querySelector(".modal").focus();
 }
-/** In-page replacement for window.prompt(): resolves the text, or null on cancel (#1687 U12). */
-function promptDialog(title, label) {
+/** In-page replacement for window.prompt(): resolves the text, or null on cancel (#1687 U12).
+ * `validate(text)` returns a message to show at the field, which keeps the dialog open. */
+function promptDialog(title, label, { value = "", validate } = {}) {
   return new Promise((resolve) => {
     let done = false;
     const finish = (value) => { if (done) return; done = true; hideModal(); resolve(value); };
-    const input = el("input", { type: "text", "aria-label": label, style: "width:100%;" });
-    input.addEventListener("keydown", (ev) => { if (ev.key === "Enter") finish(input.value); });
-    showModal(title, el("label", {}, [label, input]), [
-      el("button", { class: "btn btn-primary", onclick: () => finish(input.value) }, ["OK"]),
+    const input = el("input", { type: "text", "aria-label": label, style: "width:100%;", value,
+      "aria-describedby": "prompt-dialog-error" });
+    const error = el("p", { class: "field-error", role: "alert", id: "prompt-dialog-error" });
+    input.addEventListener("input", () => {
+      error.textContent = "";
+      input.removeAttribute("aria-invalid");
+    });
+    const submit = () => {
+      const problem = validate && validate(input.value);
+      if (!problem) return finish(input.value);
+      error.textContent = problem;
+      input.setAttribute("aria-invalid", "true");
+      input.focus();
+    };
+    input.addEventListener("keydown", (ev) => {
+      if (ev.key !== "Enter") return;
+      // Else Enter also clicks the button that gets the focus back on close.
+      ev.preventDefault();
+      submit();
+    });
+    showModal(title, el("div", {}, [el("label", {}, [label, input]), error]), [
+      el("button", { class: "btn btn-primary", onclick: submit }, ["OK"]),
       el("button", { class: "btn", onclick: () => finish(null) }, ["Cancel"]),
     ]);
     input.focus();
@@ -5795,8 +5814,13 @@ async function viewPipelines() {
     }, { pipelines: payload });
   };
 
-  const addPipelinePrompt = () => {
-    const name = prompt("Pipeline name:", "new-pipeline");
+  const addPipelinePrompt = async () => {
+    const name = await promptDialog("Add pipeline", "Pipeline name:", {
+      value: "new-pipeline",
+      // Same rule as is_valid_pipeline_name() in scripts/lib/pipelines.py.
+      validate: (text) => (/^[a-z0-9][a-z0-9_-]*$/.test(text) ? ""
+        : "Use a-z, 0-9, - and _; start with a letter or digit."),
+    });
     if (!name) return;
     const create = () => {
       markDirty();

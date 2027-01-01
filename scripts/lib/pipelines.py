@@ -15,7 +15,7 @@ from .frontmatter import parse_frontmatter_text, split_frontmatter
 from .io import SyncError, load_yaml_cached, load_yaml_file
 from .providers import registered_provider_names
 from .reflection import effective_reflection_pairs, find_pair, resolve_stage_loop
-from .routing_text import _shown
+from .routing_text import _shown, text_problem
 
 if TYPE_CHECKING:
     from .active_set import ActiveSet
@@ -59,6 +59,14 @@ DEFAULT_MAX_DEPTH = 4
 # Non-string private variable carrying the one `effective` quality-pipelines dict
 # from the variable builder (config.py) to the agent renderer (IC-18 no. 12).
 PIPELINES_EFFECTIVE_KEY = "_PIPELINES_EFFECTIVE"
+
+# A pipeline name is a file name (``<name>.md``) and a heading in the prompts.
+_PIPELINE_NAME = re.compile(r"[a-z0-9][a-z0-9_-]*")
+
+
+def is_valid_pipeline_name(name: object) -> bool:
+    # YAML reads ``123:``, ``null:`` and ``true:`` as non-strings.
+    return isinstance(name, str) and _PIPELINE_NAME.fullmatch(name) is not None
 
 
 def pipeline_var_stem(name: str) -> str:
@@ -209,6 +217,9 @@ def _merge_stage(stage_id: str, stage: Mapping, override: Mapping) -> dict:
 
     ``loop`` and ``loop_ref`` exclude each other: setting one drops the inherited
     other. ``None`` removes a field. Nested fields are replaced as a whole.
+
+    An ``id`` in the body still wins over the key; check_pipeline_config()
+    reports the mismatch instead of changing this precedence.
     """
     merged = {**stage, **override}
     for field, other in (("loop", "loop_ref"), ("loop_ref", "loop")):
@@ -273,6 +284,29 @@ def apply_overrides(base: dict, overrides: dict) -> dict:
             result[name] = custom
 
     return result
+
+
+def signal_problems(base: dict, overrides: object):
+    """Yield ``(section, name, problem)`` per signal that must not reach a routing line.
+
+    Judges the raw entries, also disabled ones; ``section`` is ``""`` for the
+    framework, else the key below ``quality-pipelines``. Used by the routing
+    resolver (aborts the sync) and check_pipeline_config() (blocks the save).
+    """
+    sections = [("", base)] + [(key, _mapping(overrides).get(key))
+                               for key in ("overrides", "custom-pipelines")]
+    for section, pipelines in sections:
+        for name, pipeline in _mapping(pipelines).items():
+            signals = _mapping(pipeline).get("signal_keywords")
+            for signal in signals if isinstance(signals, list) else []:
+                problem = text_problem(str(signal))  # the renderer stringifies too
+                if problem:
+                    yield section, name, problem
+
+
+def _double_loop_error(name: str, stage: Mapping) -> str:
+    return (f"Pipeline '{name}': stage '{stage.get('id')}' defines "
+            f"both 'loop' and 'loop_ref' — use exactly one loop source.")
 
 
 def _validate_pipeline_composition(pipelines: dict, name: str, pipeline: dict) -> list[str]:
@@ -514,10 +548,7 @@ def validate_pipelines(
             has_ref = bool(loop_ref)
             # Before the skips below: rendering never reads the shadowed `loop`.
             if has_inline and has_ref:
-                errors.append(
-                    f"Pipeline '{name}': stage '{stage.get('id')}' defines "
-                    f"both 'loop' and 'loop_ref' — use exactly one loop source."
-                )
+                errors.append(_double_loop_error(name, stage))
 
             if active_dod is not None and _stage_dod_flag_inactive(stage, active_dod):
                 continue
@@ -765,10 +796,37 @@ def check_pipeline_config(
                 f"the framework has no pipeline '{name}'; define a new pipeline under "
                 "quality-pipelines.custom-pipelines or remove the entry")
 
+    for section, name, problem in signal_problems(base, overrides):
+        source, path = (("framework", f"quality_pipelines.{name}") if not section else
+                        ("custom" if section == "custom-pipelines" else "override",
+                         f"quality-pipelines.{section}.{name}"))
+        findings.append(
+            f"pipeline.invalid-signal: {source}: {path}.signal_keywords: {problem}")
+
+    # The dict form merges by key, so a differing body id renames the stage.
+    # A disabled or fully replaced override renames nothing.
+    replaced = _mapping(_mapping(overrides).get("custom-pipelines"))
+    for name, override in _mapping(_mapping(overrides).get("overrides")).items():
+        if _mapping(override).get("enabled") is False or isinstance(replaced.get(name), Mapping):
+            continue
+        for key, stage in _mapping(_mapping(override).get("stages")).items():
+            stage_id = _mapping(stage).get("id")
+            if stage_id is not None and stage_id != key:
+                findings.append(
+                    f"pipeline.id-mismatch: override: quality-pipelines.overrides.{name}"
+                    f".stages.{key}.id: {_shown(stage_id)} differs from the key {_shown(key)}")
+
     effective = apply_overrides(base, overrides)
     type_findings = []
+    valid_names = {}
     for name, pipeline in effective.items():
         source, path = _pipeline_location(name, overrides)
+        if not is_valid_pipeline_name(name):
+            findings.append(
+                f"pipeline.invalid-name: {source}: {path}: the name {_shown(name)} must match "
+                f"^{_PIPELINE_NAME.pattern}$; the pipeline is skipped")
+            continue
+        valid_names[name] = pipeline
         shapes = _shape_findings(pipeline, _PIPELINE_SHAPE, path)
         rounds = _mapping(_mapping(pipeline).get("task-review")).get("max-rounds")
         if type(rounds) is int and rounds < 1:
@@ -776,12 +834,23 @@ def check_pipeline_config(
                             f"must be at least 1, got {rounds}")
         stages = _mapping(pipeline).get("stages")
         new_ids = _new_stage_ids(base, overrides, name) if source == "override" else set()
+        seen_ids: set = set()
         for index, stage in enumerate(stages if isinstance(stages, list) else []):
             if not isinstance(stage, Mapping):
                 continue  # reported by validate_pipelines()
             stage_path = f"{path}.stages.{stage.get('id') or index}"
             stage_shapes = _shape_findings(stage, _STAGE_SHAPE, stage_path)
             shapes += stage_shapes
+            stage_id = stage.get("id")
+            if isinstance(stage_id, str) and stage_id:
+                if stage_id in seen_ids:
+                    findings.append(f"pipeline.duplicate-id: {source}: {stage_path}.id: "
+                                    f"the stage id {_shown(stage_id)} is used more than once")
+                seen_ids.add(stage_id)
+            # Also emitted here: a type error elsewhere skips validate_pipelines().
+            if isinstance(stage.get("loop"), dict) and stage.get("loop_ref"):
+                findings.append(
+                    f"pipeline.invalid: {source}: {path}: {_double_loop_error(name, stage)}")
             iterations = _mapping(stage.get("loop")).get("max_iterations")
             if type(iterations) is int and iterations < 1:
                 findings.append(f"pipeline.out-of-range: {source}: {stage_path}.loop.max_iterations: "
@@ -805,7 +874,7 @@ def check_pipeline_config(
     findings += type_findings
 
     if not type_findings:  # validate_pipelines() relies on correct types
-        for error in validate_pipelines(effective, sorted(known_roles), known_roles=known_roles,
+        for error in validate_pipelines(valid_names, sorted(known_roles), known_roles=known_roles,
                                         reflection_pairs=reflection_pairs):
             named = re.match(r"Pipeline '([^']+)'", error)
             if named:  # skips the "Summary:" line, a repetition
@@ -1660,7 +1729,8 @@ def sync_pipeline_detail_files(
     now_managed: set[str] = set()
 
     for name, pipeline in pipelines.items():
-        if not pipeline.get("enabled", True):
+        # Callers without the variable builder pass unfiltered pipelines.
+        if not is_valid_pipeline_name(name) or not pipeline.get("enabled", True):
             continue
         if not _pipeline_active_for_provider(pipeline, provider):
             continue
