@@ -10,7 +10,8 @@ klasse: XL
 
 > Status: DRAFT
 > Freigabe nur durch den Nutzer. Diese Datei ordnet die Etappen. Die Tasks stehen in den Etappenplänen.
-> **Teil 2** kennzeichnet Stellen, die der zweite Planner für die Etappen 6a bis 9 füllt.
+> **Keiner der Pläne dieses Satzes wurde reviewt, und kein Code daraus wurde ausgeführt.**
+> **Teil 2** kennzeichnet noch offene Stellen für die Etappen 8a, 8b und 9.
 
 **Goal:** Alle restlichen Etappen der Intent-Routing-Spec sind geordnet, ihren Anforderungen, Abnahmekriterien und offenen Befunden zugeordnet und einzeln umsetzbar.
 
@@ -43,7 +44,12 @@ Stand: `origin/main` @ 5d34fc0c vom 2027-01-01. Die Etappen 1a, 1b und 1c sind g
 | Create `docs/plans/2027-01-01-intent-routing-stage-3-plan.md` | Fragmente |
 | Create `docs/plans/2027-01-01-intent-routing-stage-4-plan.md` | Kollisions-Lint |
 | Create `docs/plans/2027-01-01-intent-routing-stage-5-plan.md` | Szenarien und Regelebene |
-| Teil 2 | Pläne für 6a, 6b, 6c, 7, 8a, 8b, 9 nach demselben Muster `docs/plans/2027-01-01-intent-routing-stage-<n>-plan.md` |
+| Create `docs/plans/2027-01-01-intent-routing-stage-6a-plan.md` | Spezialisten im Review |
+| Create `docs/plans/2027-01-01-intent-routing-stage-6b-plan.md` | Umsetzung nach Größe und Komplexität |
+| Create `docs/plans/2027-01-01-intent-routing-stage-6c-plan.md` | Skala und Matrix je Projekt |
+| Create `docs/plans/2027-01-01-intent-routing-stage-7-plan.md` | Inhalte schärfen |
+| Create `docs/plans/2027-01-01-intent-routing-preliminary-fixes-plan.md` | Vorab-PRs V1, V2, V3 |
+| Teil 2 | Pläne `2027-01-01-intent-routing-stage-8a-plan.md`, `-stage-8b-plan.md`, `-stage-9-plan.md` |
 
 ## Reihenfolge
 
@@ -57,6 +63,7 @@ flowchart TD
   S3 -. "empfohlen, OE-9" .-> S4
   S2 --> S5["Etappe 5: Szenarien"]
   V2["V2: Pipeline-Prüfungen"] --> S6a
+  V3["V3: Pipeline-Editor"] --> S6a
   S3 --> S6a["Etappe 6a: Reviewer"]
   S5 --> S6a
   S6a --> S6b["Etappe 6b: Entwickler"]
@@ -73,7 +80,7 @@ flowchart TD
   S8a -. "nur UI-Teil" .-> S9
 ```
 
-**Parallel möglich:** 5 neben 3 oder 4; 6c neben 7; 9 (CLI) neben 8b. **Nicht parallel:** 3 und 4, weil beide `scripts/admin-server.py`, `docs/ui/admin-ui.html`, `config/project-config.schema.json` und `scripts/lib/sync_pipeline.py` ändern (OE-9).
+**Parallel möglich:** 5 neben 3 oder 4; 6c neben 7 (gemeinsam `CHANGELOG.md` und `docs/guides/framework-reference.md`, der zweite PR rebased); V1 neben V3 (gemeinsam `admin-ui.html` und `CHANGELOG.md`, CSP-Hash neu); 9 (CLI) neben 8b. **Nicht parallel:** 3 und 4, weil beide `scripts/admin-server.py`, `docs/ui/admin-ui.html`, `config/project-config.schema.json` und `scripts/lib/sync_pipeline.py` ändern (OE-9).
 
 ## Etappen
 
@@ -85,10 +92,10 @@ Aufwand nach Dateizahl der Spec: S bis 2, M 3–8, L 9–20, XL über 20. Agente
 | 3 | PR-S3 `feat/intent-routing-fragments` | Skills, Plugins, Projektrollen und Projekt-Trigger im Routing | L, ca. 20 Dateien, 14–18 Läufe, 9 Tasks | mittel | 2, V1, Issue zu R5 | ≤ 100 | `docs/plans/2027-01-01-intent-routing-stage-3-plan.md` |
 | 4 | PR-S4 `feat/intent-routing-collisions` | neue Überschneidungen fallen beim Schreiben auf | L, ca. 20 Dateien, 12–16 Läufe, 7 Tasks | mittel | 2, empfohlen nach 3 | 0 | `docs/plans/2027-01-01-intent-routing-stage-4-plan.md` |
 | 5 | PR-S5 `feat/intent-routing-scenarios` | ein Katalog, kostenlose Prüfung in der CI | L, ca. 18 Dateien, 10–14 Läufe, 6 Tasks | gering | 2 | 0 | `docs/plans/2027-01-01-intent-routing-stage-5-plan.md` |
-| 6a | Teil 2 | Reviews bekommen passende Prüfer nach Dateien | XL (Spec) | Teil 2 | 1c, 2, 3, 5, V2 | 250 | Teil 2 |
-| 6b | Teil 2 | Entwickler-Stufe nach Größe und Komplexität, vom LLM bewertbar | XL (Spec) | Teil 2 | 6a | 150 | Teil 2 |
-| 6c | Teil 2 | Projekte ergänzen eigene Komplexitätsklassen | M (Spec) | Teil 2 | 6b | 0 | Teil 2 |
-| 7 | Teil 2 | klare Grenzen für die zwölf Anfragen, Beispiele de/en | M (Spec) | Teil 2 | 2, 4, 5, 6b | 400 + E | Teil 2 |
+| 6a | PR-S6a `feat/intent-routing-reviewers` | Reviews bekommen passende Prüfer nach Dateien | XL, ca. 32 Dateien, 18–24 Läufe, 11 Tasks | hoch | 1c, 2, 3, 5, V2, V3, #1885 | 250 | `docs/plans/2027-01-01-intent-routing-stage-6a-plan.md` |
+| 6b | PR-S6b `feat/intent-routing-developers` | Entwickler-Stufe nach Größe und Komplexität, vom LLM bewertbar | XL, ca. 30 Dateien, 18–24 Läufe, 9 Tasks | hoch | 6a | 150 | `docs/plans/2027-01-01-intent-routing-stage-6b-plan.md` |
+| 6c | PR-S6c `feat/intent-routing-project-scale` | Projekte ergänzen eigene Komplexitätsklassen | M, ca. 9 Dateien, 6–9 Läufe, 4 Tasks | mittel | 6b | 0 | `docs/plans/2027-01-01-intent-routing-stage-6c-plan.md` |
+| 7 | PR-S7 `feat/intent-routing-content` | klare Grenzen für die zwölf Anfragen, Beispiele de/en | M, ca. 9 Dateien, 7–10 Läufe, 5 Tasks | mittel | 2, 4, 5, 6b, #1885 | 400 + E | `docs/plans/2027-01-01-intent-routing-stage-7-plan.md` |
 | 8a | Teil 2 | Übersicht, „Wohin?“, Lücken, Regelebene in der UI | XL mit 8b (Spec) | Teil 2 | 3, 4, 5, 6a | 0 | Teil 2 |
 | 8b | Teil 2 | Editoren für alles ohne YAML | siehe 8a | Teil 2 | 8a, 6c | 0 | Teil 2 |
 | 9 | Teil 2 | semantische Simulation auf Abruf mit Schätzung | L (Spec) | Teil 2 | 5; UI 8a; `rating` 6b | 0 | Teil 2 |
@@ -100,11 +107,26 @@ Aufwand nach Dateizahl der Spec: S bis 2, M 3–8, L 9–20, XL über 20. Agente
 | ID | Inhalt | Warum vorab | Aufwand |
 |---|---|---|---|
 | V0 | PR #1885 mergen (#1860, #1856) | Ohne Sperre gehen parallele Änderungen verloren; jede weitere Etappe fügt Schreibwege hinzu | liegt vor |
-| V1 | #1878: `.grid-routing` in `docs/ui/admin-ui.html:200` bricht erst unter 1280 px um | Hoch und blockierend: Bedienelemente sind mit der Maus nicht erreichbar; AC-32 ist sonst für keine UI-Etappe erfüllbar | S |
-| V2 | Pipeline-Prüfungen: #1851, #1857, #1862, #1875, #1876, #1877, R-06, R-07, R-08, R-12 | Alle im selben Schreibweg; 6a baut mit `select` und `rework_from` darauf auf | M |
+| V1 | #1878: `.grid-routing` in `docs/ui/admin-ui.html:200` bricht erst ab 900 px Breite und darunter um | Hoch und blockierend: Bedienelemente sind mit der Maus nicht erreichbar; AC-32 ist sonst für keine UI-Etappe erfüllbar | S |
+| V2 | Pipeline-Prüfungen: #1851, #1857, #1862, #1875, #1876, #1877, R-06, R-07, R-08, R-12 | Alle im selben Schreibweg; 6a baut mit `select` und `rework_from` darauf auf | L (laut Vorab-Plan, 10–14 Läufe) |
 | V3 | Pipeline-Editor: #1879, #1880, #1881 | Barrierefreiheit und falsche Werte; 6a und 8b erweitern denselben Editor. Spätestens vor 6a | M |
 
-V1 bis V3 brauchen laut Regel `spec-plan-workflow` je einen eigenen Auftrag; M-Aufträge einen Kurzplan. Dieser Plan enthält dafür keine Tasks.
+V1 bis V3 brauchen laut Regel `spec-plan-workflow` je einen eigenen Auftrag. Ihre 14 Tasks stehen in `docs/plans/2027-01-01-intent-routing-preliminary-fixes-plan.md`. V1 und V3 laufen parallel. V2 läuft strikt nacheinander (Task 2 bis 11) und erst nach dem Merge von PR #1885.
+
+**Dateiüberschneidungen V1–V3 mit den Etappen 2 bis 7** (aus den `Files:`-Blöcken, `CHANGELOG.md` überall):
+
+| Datei | Vorab-Tasks | Etappen-Tasks |
+|---|---|---|
+| `docs/ui/admin-ui.html` | V1 T1, V2 T11, V3 T12–14 | 3/T7, 4/T5, 6a/T9 |
+| `scripts/admin-server.py` | V2 T6–10 | 2/T2, T7; 3/T4, T6; 4/T4; 6a/T6, T9 |
+| `scripts/lib/pipelines.py` | V2 T2, T4, T5 | 4/T1; 6a/T6, T7; 6b/T5 |
+| `scripts/lib/config.py` | V2 T3 | 2/T5; 6a/T6; 6b/T2, T6; 6c/T2 |
+| `docs/guides/quality-pipelines.md` | V2 T5, T9 | 6a/T10; 6b/T8 |
+| `tests/test_pipelines.py` | V2 T2–5 | 6a/T6, T7; 6b/T5 |
+| `tests/test_pipeline_editing.py` | V2 T6–9, T11 | 2/T3, T7; 6a/T6, T9 |
+| `tests/test_admin_routing_api.py` | V2 T10 | 3/T6, T7; 4/T4, T5; 6a/T9; 6c/T2 |
+
+Folge: V1 vor 3, V2 und V3 vor 6a. Laufen V2 oder V3 neben 2, 3 oder 4, rebased der zweite PR; nach Änderungen an `admin-ui.html` wird der CSP-Hash neu erzeugt.
 
 ## Nutzeranforderungen
 
@@ -112,17 +134,17 @@ V1 bis V3 brauchen laut Regel `spec-plan-workflow` je einen eigenen Auftrag; M-A
 |---|---|
 | Ein Manifest als Quelle | 2: Task 1–3 |
 | Fragmente für Plugins, Skills, Projektrollen, Erweiterungen | 3: Task 2–6 |
-| Abgrenzung statt reiner Triggerliste | 2: Task 4; Inhalte in 7 (Teil 2) |
+| Abgrenzung statt reiner Triggerliste | 2: Task 4; Inhalte 7: Task 2, 3 |
 | Überschneidungen sichtbar und verwaltbar | 4: Task 1–5 |
-| Spezialisten-Auswahl in Reviews | 6a (Teil 2) |
-| Entwickler nach Größe **und** Komplexität | 6b (Teil 2) |
-| Auswahl anpassbar, mehr Komplexitätsklassen | 6c, UI 8b (Teil 2) |
-| Komplexität vom LLM bewertbar | 6b; Prüffälle `rating` in 6b und 9 (Teil 2) |
-| Pipelines Hand in Hand, keine Review-Stage in `feature-lifecycle` | 2: Task 7 (Löschschutz); 4: Task 1 (Signale im Lint); 6a (Teil 2) |
-| Pipelines bearbeiten und warten | 1c erledigt; V2, V3; 6a und 8b (Teil 2) |
-| Ausgeklügeltes Admin-UI-Management | 3: Task 6, 7; 4: Task 4, 5; 8a, 8b (Teil 2) |
+| Spezialisten-Auswahl in Reviews | 6a: Task 3–7, 9 |
+| Entwickler nach Größe **und** Komplexität | 6b: Task 2, 3, 5, 6 |
+| Auswahl anpassbar, mehr Komplexitätsklassen | 6a: Task 5; 6c: Task 1, 2; UI 8b (Teil 2) |
+| Komplexität vom LLM bewertbar | 6b: Task 4, 6; Prüffälle `rating` 6b: Task 7; Lauf in 9 (Teil 2) |
+| Pipelines Hand in Hand, keine Review-Stage in `feature-lifecycle` | 2: Task 7 (Löschschutz); 4: Task 1 (Signale im Lint); 6a: Task 6, 7 |
+| Pipelines bearbeiten und warten | 1c erledigt; V2, V3; 6a: Task 6, 9; 8b (Teil 2) |
+| Ausgeklügeltes Admin-UI-Management | 3: Task 6, 7; 4: Task 4, 5; 6a: Task 9; 8a, 8b (Teil 2) |
 | Semantische Simulation über die Harness, nur auf Abruf, mit Aufwandsschätzung | Grundlage 5: Task 1–4; Lauf in 9 (Teil 2) |
-| Zuständigkeitstabelle für zwölf Anfragen | Fälle 5: Task 3; Inhalte 7 (Teil 2) |
+| Zuständigkeitstabelle für zwölf Anfragen | Fälle 5: Task 3; Inhalte 7: Task 3 |
 
 ## Gemeinsame Konventionen
 
@@ -173,7 +195,7 @@ run_role_routing_eval.compute_metrics(cases, predictions, *, active_targets=None
 
 **Schreibwege (PR #1885, offen, Stand d1959dca):** Jede neue Schreibroute der Projekt-Config nutzt `_locked_project_config()`. Der Kontextmanager hält `_PROJECT_CONFIG_WRITE_LOCK` und liefert den Config-Manager; ein veralteter `base_hash` ergibt HTTP 409. Für `role-defaults.yaml` gilt `_ROLE_DEFAULTS_WRITE_LOCK`; Reihenfolge: erst Rollen, dann Projekt. Neue Routen mit `base_hash` kommen in `_BASE_HASH_PATHS`. Für `config/routing/manifest.yaml` (8b) braucht es dieselbe Regel. Ein vom Server gestartetes `sync.py` ist von der Sperre nicht erfasst.
 
-**Interfaces der Etappen 6a bis 9:** Teil 2.
+**Interfaces der Etappen 6a, 6b, 6c, 7:** Abschnitt „Interfaces“ im jeweiligen Etappenplan. 8a, 8b, 9: Teil 2.
 
 ## Abnahmekriterien
 
@@ -207,53 +229,53 @@ Belege der Etappen 1a–1c stammen aus dem Umsetzungsreview (Zeilen an 2555cdd8)
 | 24 | 2/T4 |
 | 25 | 4/T2 |
 | 26 | 4/T3 (`--validate`, Sync); Speichern: 4/T4 |
-| 27 | Teil 2 (7) |
-| 28 | Warnung: 2/T5; je Etappe: 2/T3, 3/T5, 4/T7, 5/T6; 6a–9: Teil 2 |
+| 27 | Beispiele: 7/T2; `not_for` und `resolved_by`: 7/T3 (Budget: OE-26) |
+| 28 | Warnung: 2/T5; je Etappe: 2/T3, 3/T5, 4/T7, 5/T6, 6a/T1 und T7, 6b/T1 und T6, 6c/T2, 7/T2 und T3; 8a–9: Teil 2 |
 | 29 | fertig `tests/test_admin_routing_api.py:286` |
 | 30 | fertig für 1a `tests/test_admin_routing_api.py:494`; neue Felder: Teil 2 (8b) |
 | 31 | fertig `tests/test_admin_routing_api.py:373`; Regeln ab Etappe 4: 4/T4 |
 | 32 | **Lücke** aus 1a: #1878, V1; Herkunft: 3/T7; Kollisionen: 4/T5; neue Felder: Teil 2 (8a, 8b) |
-| 33 | fertig für 1a–1c; je Etappe im letzten Code-Task: 2/T7, 3/T7, 4/T5, 5/T4; 6a–9: Teil 2 |
-| 34 | Teil 2 (6a; `pick: one` 6b) |
-| 35 | Teil 2 (6a; `pick: one` 6b) |
-| 36 | Teil 2 (6a) |
-| 37 | Teil 2 (6a: Fälle 1–5, 13, 17, 18, 21, 22, Migrationsfall; 6c: Fall 26; 6b: Rest) |
-| 38 | Teil 2 (6b) |
-| 39 | Teil 2 (6a) |
-| 40 | Teil 2 (6a) |
+| 33 | fertig für 1a–1c; je Etappe: 2/T7, 3/T7, 4/T5, 5/T4, 6a/T3; Importzyklus-Test in 6b/T2, T3 und 6c/T1; **offen:** 7 nennt AC-33 nur im Kopf, 6b bis 7 prüfen die 600-Zeilen-Grenze in keinem Task; 8a–9: Teil 2 |
+| 34 | 6a/T3, T5; `pick: one` 6b/T3 |
+| 35 | 6a/T4; `pick: one` 6b/T3 |
+| 36 | 6a/T4, T5, T7; `implement` 6b/T4 |
+| 37 | Fälle 1–5, 17, 18, 21, Migration: 6a/T4; 22: 6a/T6; 13: 6a/T4 Step 3, **offen:** nur Regeltext, kein Test; 6, 8, 12, 14: 6b/T5; übrige: 6b/T3; 26: 6c/T1 |
+| 38 | 6b/T5, T6 |
+| 39 | 6a/T3, T6 |
+| 40 | 6a/T7 |
 | 41 | Teil 2 (8) |
 | 42 | Teil 2 (8) |
 | 43 | Teil 2 (8) |
 | 44 | Teil 2 (8) |
 | 45 | Teil 2 (8) |
-| 46 | ohne Spezialisten: 5/T4; ein Katalog: 5/T2; Reviewer: Teil 2 (6a); Entwickler: Teil 2 (6b) |
+| 46 | ohne Spezialisten: 5/T4; ein Katalog: 5/T2; Reviewer: 6a/T8; Entwickler: 6b/T7 |
 | 47 | Teil 2 (9) |
 | 48 | Teil 2 (9) |
 | 49 | Teil 2 (9) |
 | 50 | Teil 2 (9) |
 | 51 | Validator: 5/T1; Wrapper: Teil 2 (9) |
 | 52 | Teil 2 (9) |
-| 53 | `loop`/`loop_ref`, `null`: fertig `tests/test_pipelines.py:1690`; Rest: Teil 2 (6a) |
-| 54 | Teil 2 (6a) |
-| 55 | Teil 2 (6a) |
-| 56 | Teil 2 (6b) |
-| 57 | fertig `tests/test_pipeline_editing.py:1433`; `select`, `rework_from`: Teil 2 (6a) |
-| 58 | fertig `tests/test_pipeline_editing.py:1310`; neue Felder: Teil 2 (6a) |
-| 59 | fertig `tests/test_pipeline_editing.py:1393`; neue Felder: Teil 2 (6a) |
-| 60 | fertig `tests/test_pipeline_editing.py:668`; Ausnahme im Parallelfall #1862: V2 |
-| 61 | Reflexionspaare und Pipelines fertig `tests/test_pipeline_editing.py:140`; `delegate_to: pipeline:<name>`: 2/T7; Auswahl und Pfadgruppe: Teil 2 (6a) |
-| 62 | Teil 2 (6a) |
-| 63 | Teil 2 (6b) |
-| 64 | Teil 2 (6b) |
-| 65 | Teil 2 (6a ohne C4; C4 in 6b) |
-| 66 | Teil 2 (6b) |
-| 67 | Teil 2 (6b) |
-| 68 | Teil 2 (6b) |
-| 69 | Teil 2 (6b) |
-| 70 | Teil 2 (6c) |
-| 71 | Teil 2 (6c) |
-| 72 | Teil 2 (6c) |
-| 73 | Teil 2 (6b) |
+| 53 | `loop`/`loop_ref`, `null`: fertig `tests/test_pipelines.py:1690`; Rest: 6a/T6 |
+| 54 | 6a/T7 |
+| 55 | 6a/T7 |
+| 56 | 6b/T5 |
+| 57 | fertig `tests/test_pipeline_editing.py:1433`; `select`, `rework_from`: 6a/T9 |
+| 58 | fertig `tests/test_pipeline_editing.py:1310`; neue Felder: 6a/T6 |
+| 59 | fertig `tests/test_pipeline_editing.py:1393`; neue Felder: 6a/T6 |
+| 60 | fertig `tests/test_pipeline_editing.py:668`; Ausnahme im Parallelfall #1862: V2 T11; neue Felder: 6a/T9 |
+| 61 | Reflexionspaare und Pipelines fertig `tests/test_pipeline_editing.py:140`; `delegate_to: pipeline:<name>`: 2/T7; Projekt-Auswahl und fehlende Auswahl: 6a/T6, T9; Manifest-Einträge und Pfadgruppen: Teil 2 (8b, OE-15) |
+| 62 | 6a/T9 |
+| 63 | 6b/T2, T3 |
+| 64 | 6b/T3 |
+| 65 | ohne C4: 6a/T3, T5; C4: 6b/T3 |
+| 66 | 6b/T3, T6 |
+| 67 | 6b/T2 |
+| 68 | 6b/T4, T6 |
+| 69 | 6b/T4 |
+| 70 | 6c/T1, T2 |
+| 71 | 6c/T1 |
+| 72 | 6c/T1, T2 |
+| 73 | 6b/T7 |
 | 74 | Teil 2 (9) |
 | 75 | Teil 2 (8) |
 
@@ -300,7 +322,33 @@ Belege der Etappen 1a–1c stammen aus dem Umsetzungsreview (Zeilen an 2555cdd8)
 | OE-10 | Pipeline `refactor` verdeckt `refactoring-specialist`. Protokolliert: vorerst hinnehmen | A: in 6b neu bewerten (`pick: one` in der Umsetzungs-Stage). B: dauerhaft so lassen | **A** | 6b | nein |
 | OE-11 | `agents/1-generic/orchestrator.md:141` nennt vier Felder; das fünfte Feld `not:FALL>ZIEL` ist nicht erklärt | A: Erklärung in 7, aus deren Budget. B: schon in 2, dann keine byteidentische Ausgabe | **A** | 7 | nein |
 | OE-12 | Datei- und Zeilenangaben der Spec stimmen nicht mehr: `hermes_export.py` liegt unter `scripts/`, `role_config.py` liest `routing_patterns` nicht, die Szenario-Asserts brauchen keine Änderung | A: Pläne gelten, Spec bleibt. B: Spec berichtigen | **A** | 2 | nein |
-| OE-13 ff. | Teil 2 | | | | |
+| OE-13 | `select_specialists` sortiert Sicherheitsrollen zuerst, `RoutingModel` kennt sie nicht | A: Feld `security_roles`. B: Datei in der Funktion lesen | **A** | 6a | nein |
+| OE-15 | AC-61 liegt in 6a, die Löschwege für das Manifest entstehen erst in 8b | A: auf 6a und 8b aufteilen. B: Löschweg vorziehen | **A** | 6a, 8b | nein |
+| OE-16 | Alle fünf Review-Spezialisten sind in diesem Repo inaktiv; ab 6a warnt jeder Sync | A: hinnehmen. B: `security-auditor` aktivieren. C: alle fünf | **A**; B als eigener Auftrag | 6a | nein |
+| OE-17 | Regeln hängen an „C3 und C4“, Klassennamen sind im Code verboten | A: „über dem Framework-Standard“. B: Feld `raised` je Klasse | **A** | 6b, 6c | nein |
+| OE-18 | Die Bedingung für `principal-developer` kennt keine Funktion | A: Zelle nennen, `via=fallback` gilt als richtig. B: neuer Parameter | **A** | 6b | nein |
+| OE-19 | `check_rating` braucht die Größengrenzen aus der Config | A: Feld `size_limits` im Modell. B: feste Grenzen | **A** | 6b | nein |
+| OE-20 | AC-38 verlangt Stellen, die die Spec nicht nennt | A: mit ändern. B: nur die genannten | **A** | 6b | nein |
+| OE-21 | Kriterien vergrößern Junior und Senior um je rund 1 KB (Schätzung) | A: messen, bei gerissenem Pin kürzen. B: höherer Pin | **A** | 6b | nein |
+| OE-22 | PyYAML liest `yes:` und `no:` als `true` und `false` | A: Lader gibt den Namen zurück. B: Anführungszeichen verlangen | **A** | 6b, 6c | nein |
+| OE-23 | `base` nicht direkt neben dem Platz: Fehler oder Drift | A: weiter oben Drift, unterhalb von `after` Fehler. B: beides Fehler | **A** | 6c | nein |
+| OE-24 | Erbt eine Projektklasse geänderte Zellen ihrer `base` | A: Framework-Wert. B: wirksamer Wert | **A** | 6c, 8b | nein |
+| OE-25 | Regel nennt eine weggefallene Framework-Klasse | A: wie Drift behandeln. B: Fehler | **A** | 6c | nein |
+| OE-26 | AC-27 verlangt jedes `not_for`, IC-10 lässt Einträge bei knappem Budget weichen. **Wird voraussichtlich akut:** von Hand gezählt 457 Bytes (lang) oder 379 (kurz) gegen 400 + E | A: kurze Texte, reicht das nicht, entscheidet der Nutzer. B: Einträge weglassen | **A** | 7 | nein, 7/T1 misst |
+| OE-27 | „Zugehörige Paare“ in AC-27: nicht jede Zeile hat ein Triggerpaar | A: nur vorhandene Paare. B: je Zeile ein Paar erzwingen | **A** | 7 | nein |
+| OE-28 | `not_for` und Beispiele ändern die Trigger-Lage kaum | A: Zahl zeigen, neue Trigger nur vorschlagen. B: Trigger mit ändern | **A** | 7 | nein |
+
+OE-14 ist nicht vergeben. Alle Entscheidungen sind offen und beim Nutzer; ausführliche Fassung von OE-13 bis OE-28 in den Plänen 6a, 6b, 6c und 7.
+
+### Vorab-PRs
+
+| ID | Frage | Empfehlung | Betrifft |
+|---|---|---|---|
+| VE-1 | #1878: linke Spalte scrollt oder Umbruch | scrollt | V1 |
+| VE-2 | #1857: Kommentar über gelöschtem Eintrag | geht mit, 409 `lossy` | V2 |
+| VE-3 | R-07: welche unbekannten Schlüssel melden | nur Tippfehler mit ähnlichem Namen | V2 |
+| VE-4 | #1880: gültige Rundenzahl | Ganzzahl ab 1, keine Obergrenze | V3 |
+| VE-5 | #1876: Speichern mit Nicht-Text-Schlüssel | 200 statt 400 | V2 |
 
 ## Parallelisierungs-Matrix
 
@@ -308,11 +356,14 @@ Etappen statt Tasks; die Task-Wellen stehen in den Etappenplänen.
 
 | Welle | Tasks | parallel_with | conflicts_with | Batch-Größe |
 |---|---|---|---|---|
-| 0 | Routen-Korrektur, V0, V1 | V0 mit der Routen-Korrektur | V0 mit V2 | 2 |
+| 0 | Routen-Korrektur, V0, V1, V3 | V0 mit der Routen-Korrektur; V1 mit V3 | V0 mit V2 | 2 |
 | 1 | Etappe 2 | V3 | Routen-Korrektur, V2 | 1 |
 | 2 | Etappe 3, Etappe 5 | Etappe 3, Etappe 5 | Etappe 3 mit Etappe 4 | 2 |
 | 3 | Etappe 4, V2 | — | V2 mit jeder Etappe, die `scripts/admin-server.py` ändert | 1 |
-| 4 ff. | 6a, 6b, 6c, 7, 8a, 8b, 9 | Teil 2 | Teil 2 | Teil 2 |
+| 4 | Etappe 6a | — | V2, V3 (vorher mergen) | 1 |
+| 5 | Etappe 6b | — | 6a (vorher mergen) | 1 |
+| 6 | Etappe 6c, Etappe 7 | 6c mit 7 | `CHANGELOG.md`, `docs/guides/framework-reference.md` | 2 |
+| Teil 2 | 8a, 8b, 9 | Teil 2 | Teil 2 | Teil 2 |
 
 ## Phasen- und PR-Grenzen
 
@@ -322,7 +373,12 @@ Etappen statt Tasks; die Task-Wellen stehen in den Etappenplänen.
 | P3 | PR-S3 | Etappenplan 3 | siehe dort |
 | P4 | PR-S4 | Etappenplan 4 | siehe dort |
 | P5 | PR-S5 | Etappenplan 5 | siehe dort |
-| P6a–P9 | Teil 2 | Teil 2 | Teil 2 |
+| V1–V3 | `fix/routing-preview-layout`, `fix/pipeline-config-checks`, `fix/pipeline-editor-a11y` | Vorab-Plan | siehe dort |
+| P6a | PR-S6a | Etappenplan 6a | siehe dort |
+| P6b | PR-S6b | Etappenplan 6b | siehe dort |
+| P6c | PR-S6c | Etappenplan 6c | siehe dort |
+| P7 | PR-S7 | Etappenplan 7 | siehe dort |
+| P8a–P9 | Teil 2 | Teil 2 | Teil 2 |
 
 ## Task-Übersicht
 
@@ -339,6 +395,14 @@ Etappen statt Tasks; die Task-Wellen stehen in den Etappenplänen.
 - Create: `docs/plans/2027-01-01-intent-routing-stage-3-plan.md` — Etappe 3
 - Create: `docs/plans/2027-01-01-intent-routing-stage-4-plan.md` — Etappe 4
 - Create: `docs/plans/2027-01-01-intent-routing-stage-5-plan.md` — Etappe 5
+- Create: `docs/plans/2027-01-01-intent-routing-stage-6a-plan.md` — Etappe 6a
+- Create: `docs/plans/2027-01-01-intent-routing-stage-6b-plan.md` — Etappe 6b
+- Create: `docs/plans/2027-01-01-intent-routing-stage-6c-plan.md` — Etappe 6c
+- Create: `docs/plans/2027-01-01-intent-routing-stage-7-plan.md` — Etappe 7
+- Create: `docs/plans/2027-01-01-intent-routing-stage-8a-plan.md` — Etappe 8a
+- Create: `docs/plans/2027-01-01-intent-routing-stage-8b-plan.md` — Etappe 8b
+- Create: `docs/plans/2027-01-01-intent-routing-stage-9-plan.md` — Etappe 9
+- Create: `docs/plans/2027-01-01-intent-routing-preliminary-fixes-plan.md` — V1 bis V3
 **Interfaces:** —. **Produces:** PR mit allen Plänen. **Consumes:** Teil 2.
 **Depends on:** —
 **Parallel with:** —
@@ -358,13 +422,14 @@ Etappen statt Tasks; die Task-Wellen stehen in den Etappenplänen.
 
 ## Nicht geprüft
 
-- Keine Tests, kein Sync und keine Messung wurden für diese Pläne ausgeführt. Der Code in den Plänen ist gelesen und abgeleitet, nicht gelaufen.
+- Die Pläne wurden nicht reviewt. Keine Tests, kein Sync und keine Messung wurden für sie ausgeführt. Der Code in den Plänen ist gelesen und abgeleitet, nicht gelaufen.
+- Widerspruch: Plan 6c nennt als gemeinsame Datei mit Etappe 7 nur `CHANGELOG.md`; laut den `Files:`-Blöcken beider Pläne ist es auch `docs/guides/framework-reference.md`.
 - Byte-Freiraum nach der Routen-Korrektur; Zahl der Kollisionspaare; Trigger-Lage der Kernfälle.
 - Inhalt der externen Skill-Repos.
 - Die Routen-Korrektur war beim Schreiben nicht gemergt; Trigger wie „Bugfix“ in den Tests von Etappe 4 vor Beginn abgleichen.
 - PR #1885 war offen; seine Namen gelten für Stand d1959dca.
 - Ob das LLM nach allen Etappen besser routet, belegt keine davon. Das zeigt erst ein freiwilliger Lauf nach Etappe 9.
-- Teil 2: Ergänzungen für 6a bis 9.
+- Teil 2: Ergänzungen für 8a, 8b und 9.
 
 ## Self-Review
 

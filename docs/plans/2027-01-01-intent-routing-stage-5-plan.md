@@ -51,7 +51,7 @@ klasse: L
 | Modify `scripts/gen_role_routing_eval_catalog.py` | Pipeline-Fälle | 2 |
 | Delete `scripts/gen_routing_llm_eval_catalog.py`, `tests/routing-llm-eval/catalog.manual.yaml`, `tests/routing-llm-eval/catalog.generated.yaml` | zweiter Katalog | 2 |
 | Modify `tests/routing-llm-eval/roles/catalog.manual.yaml`, `tests/routing-llm-eval/roles/catalog.generated.yaml` | überführte und neue Fälle | 2, 3 |
-| Modify `scripts/gen_promptfoo_config.py`, `tests/routing-llm-eval/{list_cases.py,run_eval.sh,promptfooconfig.yaml}` | nur noch Verhaltensfälle | 2 |
+| Modify `scripts/gen_promptfoo_config.py`, `tests/routing-llm-eval/{list_cases.py,run_eval.sh,promptfooconfig.generated.yaml}` | nur noch Verhaltensfälle | 2 |
 | Modify `scripts/run_role_routing_eval.py` | `accept`, `not`, aktive Ziele, `--check` | 4 |
 | Create `tests/routing-llm-eval/roles/trigger-baseline.yaml` | gemessene Lage | 4 |
 | Modify Tests, README, Doku | Anpassung | 2, 5 |
@@ -283,7 +283,7 @@ def trigger_situation(task, allowed, triggers):
 **Agent:** developer
 **Files:**
 - Modify: `scripts/gen_role_routing_eval_catalog.py` — Pipeline-Fälle
-- Modify: `scripts/gen_promptfoo_config.py`, `tests/routing-llm-eval/list_cases.py`, `tests/routing-llm-eval/run_eval.sh`, `tests/routing-llm-eval/promptfooconfig.yaml` — nur `catalog.behavior.yaml`
+- Modify: `scripts/gen_promptfoo_config.py`, `tests/routing-llm-eval/list_cases.py`, `tests/routing-llm-eval/run_eval.sh`, `tests/routing-llm-eval/promptfooconfig.generated.yaml` — nur `catalog.behavior.yaml`
 - Modify: `tests/routing-llm-eval/roles/catalog.manual.yaml`, `tests/routing-llm-eval/roles/catalog.generated.yaml` — überführte und erzeugte Fälle
 - Delete: `scripts/gen_routing_llm_eval_catalog.py`, `tests/routing-llm-eval/catalog.manual.yaml`, `tests/routing-llm-eval/catalog.generated.yaml` — zweiter Katalog
 - Modify: `tests/test_role_routing_eval_catalog.py`, `tests/test_agent_eval_framework.py`, `tests/test_runtime_config_readers.py`, `.gitattributes` — Anpassung
@@ -382,6 +382,8 @@ def test_heldout_wording_is_not_copied_into_the_routes():
         for text in (info.get("routing") or {}).get("examples") or []:
             assert str(text).casefold() not in texts
 ```
+
+Hinweis: Bei `examples` als `{de, en}` prüft dieser Test nur die Sprachschlüssel; Plan 7, Task 2 ersetzt ihn (`docs/plans/2027-01-01-intent-routing-stage-7-plan.md`).
 
 - [ ] Step 2: Fälle eintragen. ID `m-core-<gruppe>-de|en` mit `core: true`, `m-held-<gruppe>` mit `heldout: true` und `lang: de`. `tier_escalation` ist `false`, außer bei `issue-triage`.
 
@@ -542,4 +544,4 @@ def test_inactive_dispatch_uses_the_active_targets():
 
 - Zehn Pflichtfelder je Task, `Files:` vor `Interfaces:`; Task 1 und 2 haben keine gemeinsame Datei.
 - AC-46 (Regelebene ohne Spezialisten) und AC-51 (Validator) haben je einen Haupttask.
-- Nicht geprüft: Wie viele Kernfälle heute irreführend sind (Spec sagt bewusst keinen Wert voraus); ob `promptfooconfig.yaml` handgepflegte Teile hat.
+- Nicht geprüft: Wie viele Kernfälle heute irreführend sind (Spec sagt bewusst keinen Wert voraus).

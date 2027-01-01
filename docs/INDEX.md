@@ -2,7 +2,7 @@
 
 Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-plan-workflow` (`.meta-config/project.yaml`, Schlüssel `fallback-index`).
 
-- Stand: 2027-01-01 — 734 Dateien unter `docs/`, davon 637 Markdown-Dateien.
+- Stand: 2027-01-01 — 747 Dateien unter `docs/`, davon 650 Markdown-Dateien.
 - Pflege: neue Datei unter `docs/` -> hier eintragen. Titel, Status und Datum nur aus dem Dateikopf übernehmen; fehlender Status = „—“.
 - Weitere Übersichten: [plans/README.md](plans/README.md), [concepts/archive/README.md](concepts/archive/README.md).
 - `knowledge/wiki/index.md` ist ein separater (Wiki-)Index und hier nicht enthalten.
@@ -88,7 +88,25 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [analysis/runbooks/antigravity-runtime-probe.md](analysis/runbooks/antigravity-runtime-probe.md) | Antigravity-Runtime-Runbook — Restgates für einen Hermes-Host (#1432, #860) | WIP — Runbook vollständig; Gates R-1…R-7 auf keinem Host ausgeführt | 2026-12-21 |
 | [analysis/runbooks/hermes-o19-runtime-probe.md](analysis/runbooks/hermes-o19-runtime-probe.md) | Hermes-O19-Runtime-Probe — Runbook (P1–P8, Evidenzpfad, Gate-2-Abnahme) | AUSGEFÜHRT (2026-12-21) — Lauf Hermes 1.0.6, Evidenz `TEILWEISE`/W0b-Freigabe ja | 2026-12-21 |
 
-## plans (156)
+## plans (169)
+
+### 2027-01
+
+| Datei | Titel | Status | Datum |
+|---|---|---|---|
+| [plans/2027-01-01-intent-routing-stages-2-9-overview-plan.md](plans/2027-01-01-intent-routing-stages-2-9-overview-plan.md) | Intent-Routing Etappen 2 bis 9 Overview Plan | DRAFT | 2027-01-01 |
+| [plans/2027-01-01-intent-routing-stage-2-plan.md](plans/2027-01-01-intent-routing-stage-2-plan.md) | Intent-Routing Etappe 2 (Manifest) Implementation Plan | DRAFT | 2027-01-01 |
+| [plans/2027-01-01-intent-routing-stage-3-plan.md](plans/2027-01-01-intent-routing-stage-3-plan.md) | Intent-Routing Etappe 3 (Fragmente) Implementation Plan | DRAFT | 2027-01-01 |
+| [plans/2027-01-01-intent-routing-stage-4-plan.md](plans/2027-01-01-intent-routing-stage-4-plan.md) | Intent-Routing Etappe 4 (Kollisions-Lint) Implementation Plan | DRAFT | 2027-01-01 |
+| [plans/2027-01-01-intent-routing-stage-5-plan.md](plans/2027-01-01-intent-routing-stage-5-plan.md) | Intent-Routing Etappe 5 (Szenarien und Regelebene) Implementation Plan | DRAFT | 2027-01-01 |
+| [plans/2027-01-01-intent-routing-stage-6a-plan.md](plans/2027-01-01-intent-routing-stage-6a-plan.md) | Intent-Routing Etappe 6a (Spezialisten im Review) Implementation Plan | DRAFT | 2027-01-01 |
+| [plans/2027-01-01-intent-routing-stage-6b-plan.md](plans/2027-01-01-intent-routing-stage-6b-plan.md) | Intent-Routing Etappe 6b (Umsetzung nach Größe und Komplexität) Implementation Plan | DRAFT | 2027-01-01 |
+| [plans/2027-01-01-intent-routing-stage-6c-plan.md](plans/2027-01-01-intent-routing-stage-6c-plan.md) | Intent-Routing Etappe 6c (Skala und Matrix je Projekt) Implementation Plan | DRAFT | 2027-01-01 |
+| [plans/2027-01-01-intent-routing-stage-7-plan.md](plans/2027-01-01-intent-routing-stage-7-plan.md) | Intent-Routing Etappe 7 (Inhalte schärfen) Implementation Plan | DRAFT | 2027-01-01 |
+| [plans/2027-01-01-intent-routing-stage-8a-plan.md](plans/2027-01-01-intent-routing-stage-8a-plan.md) | Intent-Routing Etappe 8a (Übersicht) Implementation Plan | DRAFT | 2027-01-01 |
+| [plans/2027-01-01-intent-routing-stage-8b-plan.md](plans/2027-01-01-intent-routing-stage-8b-plan.md) | Intent-Routing Etappe 8b (Editoren) Implementation Plan | DRAFT | 2027-01-01 |
+| [plans/2027-01-01-intent-routing-stage-9-plan.md](plans/2027-01-01-intent-routing-stage-9-plan.md) | Intent-Routing Etappe 9 (Simulation) Implementation Plan | DRAFT | 2027-01-01 |
+| [plans/2027-01-01-intent-routing-preliminary-fixes-plan.md](plans/2027-01-01-intent-routing-preliminary-fixes-plan.md) | Intent-Routing Vorab-PRs V1, V2, V3 Implementation Plan | DRAFT | 2027-01-01 |
 
 ### 2026-12
 
