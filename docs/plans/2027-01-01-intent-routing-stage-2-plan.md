@@ -793,9 +793,10 @@ def delegate_users(roles: Any, prefix: str, pipeline: str) -> list[str]:
 **PR:** PR-S2
 **Review-Findings:** —
 **Verification:** `gh pr checks` → alle Pflichtprüfungen grün
+- verified: Branch `feat/intent-routing-manifest` gepusht (`origin/main` unverändert 80333e62, kein Rebase); PR #1892 https://github.com/Popoboxxo/agent-meta/pull/1892 geöffnet; `python3 scripts/sync.py --check` → Exit 0; `gh pr checks` zum Erstellungszeitpunkt pending.
 
-- [ ] Step 1: Branch `feat/intent-routing-manifest` auf aktuellen `origin/main` bringen
-- [ ] Step 2: PR mit Vergleichsergebnis aus Task 3 Schritt 2 öffnen; kein Merge ohne Freigabe
+- [x] Step 1: Branch `feat/intent-routing-manifest` auf aktuellen `origin/main` bringen
+- [x] Step 2: PR mit Vergleichsergebnis aus Task 3 Schritt 2 öffnen; kein Merge ohne Freigabe
 
 ## Review Focus
 
