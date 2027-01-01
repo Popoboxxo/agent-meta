@@ -725,6 +725,22 @@ def test_ui_view_has_role_table_badges_reset_and_server_preview():
     assert "saveProjectSection(\"routing-overrides\"" in view
 
 
+def test_ui_view_shows_source_per_field():                       # Task 7, IC-11, AC-32
+    """Each field badge names its sources from model.sources, never HTML."""
+    view = _routing_view()
+    assert "sourceLabel(" in view
+    assert "(model.sources || {})" in view
+    assert "innerHTML" not in view
+    assert "const sourceLabel = (name, key) => {" in view
+    assert 'if (!raw) return "Default";' in view
+    assert 'raw.split(", ").map(' in view
+    assert '.join(" + ")' in view
+    # The badge carries role + field and keeps the plain "Override" text.
+    assert "const sourceBadge = (name, key) => {" in view
+    assert "sourceLabel(name, key)" in view
+    assert 'kind === "override" ? "Override"' in view
+
+
 def test_ui_preview_is_debounced_and_accessible():
     view = _routing_view()
     assert "setTimeout" in view and "400" in view

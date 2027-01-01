@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-wbtuZOBymF7M8x/B+uv5ryMJA526g9ZolWafbMbgHIk=' 'sha256-AVnipv0f3JUCzK5KKh8jjKCPpcV5oVxl7r85YMRupt4='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'self' http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-lQptJGfedeCC1j9M/b9+9qB4sUUFTghc6s34+VG841o=' 'sha256-AVnipv0f3JUCzK5KKh8jjKCPpcV5oVxl7r85YMRupt4='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'self' http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>agent-meta Admin UI</title>
 <link rel="icon" type="image/png" href="/favicon.png">
 <style>
@@ -10390,10 +10390,22 @@ async function viewProjectRouting() {
       overrides.roles[name] = { ...(overrides.roles[name] || {}), [field]: value };
     }
   };
-  const sourceBadge = (key) => {
-    const kind = source[key];
-    const label = kind === "override" ? "Override"
+  // "framework, plugin:playwright" -> "Framework + plugin playwright"
+  const sourceLabel = (name, key) => {
+    const raw = (model.sources || {})[`${name}.${key}`];
+    if (!raw) return "Default";
+    return raw.split(", ").map(part => {
+      const [kind, id] = part.split(":");
+      return id ? `${kind} ${id}` : kind[0].toUpperCase() + kind.slice(1);
+    }).join(" + ");
+  };
+  const sourceBadge = (name, key) => {
+    const kind = source[name ? `roles.${name}.${key}` : key];
+    const fallback = kind === "override" ? "Override"
       : kind === "default" ? "Default" : "Unknown";
+    // A role field names its actual contributors; global fields and
+    // overrides keep the plain state label.
+    const label = kind === "default" && name ? sourceLabel(name, key) : fallback;
     return el("span", { class: kind === "override" || kind === "default"
       ? "badge" : "badge muted" }, [label]);
   };
@@ -10581,7 +10593,7 @@ async function viewProjectRouting() {
     help: "auto = capability-gated compact block; json = legacy tool definition; off = no block.",
     control: fmtSel,
   });
-  fmtField.appendChild(sourceBadge("format"));
+  fmtField.appendChild(sourceBadge(null, "format"));
   fmtField.appendChild(el("button", { type: "button", class: "btn btn-ghost",
     "aria-label": "Reset Format", onclick: () => {
       delete overrides.format;
@@ -10603,7 +10615,7 @@ async function viewProjectRouting() {
     help: "Render the full routing-details.md companion (framework default: on).",
     control: detailCb,
   });
-  detailField.appendChild(sourceBadge("detail-file"));
+  detailField.appendChild(sourceBadge(null, "detail-file"));
   detailField.appendChild(el("button", { type: "button", class: "btn btn-ghost",
     "aria-label": "Reset Lazy detail file", onclick: () => {
       delete overrides["detail-file"];
@@ -10670,7 +10682,7 @@ async function viewProjectRouting() {
   const decorate = (field, control, name, key, label) => {
     const id = `routing-${name}-${key}`;
     control.setAttribute("id", id);
-    field.appendChild(sourceBadge(`roles.${name}.${key}`));
+    field.appendChild(sourceBadge(name, key));
     field.appendChild(el("button", { type: "button", class: "btn btn-ghost", id: `${id}-reset`,
       "aria-label": `Reset ${label} — ${name}`, onclick: () => {
         setRole(name, key, undefined);
@@ -10703,7 +10715,7 @@ async function viewProjectRouting() {
       const info = roles[name];
       const row = el("tr");
       row.appendChild(el("td", {}, [name, findingBox(`routing-overrides.roles.${name}`, `routing-${name}`)]));
-      row.appendChild(el("td", {}, [sourceBadge(`roles.${name}.triggers`)]));
+      row.appendChild(el("td", {}, [sourceBadge(name, "triggers")]));
       row.appendChild(el("td", {}, [(info.intents || []).join(", ") || "—"]));
 
       let keywordOption = null;
