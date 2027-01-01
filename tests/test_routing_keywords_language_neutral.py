@@ -126,3 +126,17 @@ def test_sharpened_roles_keep_their_approved_triggers():
         "refactoring", "strangler fig", "legacy modernization", "code smell",
         "systematic transformation", "framework upgrade"}
 
+
+
+def test_fragment_triggers_are_language_neutral_or_allowlisted():
+    from scripts.lib.role_config import load_roles_config
+    from scripts.lib.routing_fragments import collect_sources
+
+    found = collect_sources(
+        _ROOT, _ROOT / ".tmp" / "no-project", {},
+        framework_roles=load_roles_config(_ROOT)["roles"], everything=True)
+    assert found.errors == ()
+    triggers = {source.name: source.entry.get("triggers") or []
+                for source in found.sources}
+    allow = {e["keyword"] for e in _config()["keyword_allow"]}
+    assert find_german_keywords(triggers, allow) == []

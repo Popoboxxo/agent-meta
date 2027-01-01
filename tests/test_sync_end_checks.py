@@ -3,6 +3,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import yaml
@@ -253,3 +254,40 @@ def test_context_profile_line_reports_explicit_mode_source(tmp_path, monkeypatch
     assert len(hits) == 1, hits
     assert "profile=compact mode=full" in hits[0]
     assert "context_file_mode=explicit" in hits[0]
+
+
+# --- Stage 3 Task 5: routing targets at sync end ---------------------------
+
+
+def test_stage_reports_missing_wrapper_of_a_skill_target(tmp_path):
+    log = SyncLog()
+    project = tmp_path / "proj"
+    project.mkdir()
+    _sync_stage_context_checks(
+        _ROOT, project, {"ai-providers": ["Claude"]}, None, log,
+        model=SimpleNamespace(skill_targets=("grid",)))
+    assert any("routing.target-missing" in w and "grid" in w for w in log.warnings)
+
+
+def test_stage_skips_routing_target_check_without_model(tmp_path):
+    log = SyncLog()
+    project = tmp_path / "proj"
+    project.mkdir()
+    _sync_stage_context_checks(
+        _ROOT, project, {"ai-providers": ["Claude"]}, None, log, model=None)
+    assert not any("routing.target-missing" in w for w in log.warnings)
+
+
+def test_stage_routing_target_check_is_skipped_in_dry_run(tmp_path, monkeypatch):
+    from lib.consistency import routing_fragments_check
+    from lib.consistency.report import Finding, Severity
+
+    monkeypatch.setattr(routing_fragments_check, "check_routing_targets", lambda *a, **k: [
+        Finding(Severity.WARNING, "routing.target-missing", "x", "probe")])
+    project = _project(tmp_path)
+    assert _sync_in_process(project, monkeypatch, "--init", "--dry-run") == 0
+    dry = (project / "sync.log")
+    if dry.exists():
+        assert "routing.target-missing" not in dry.read_text(encoding="utf-8")
+    assert _sync_in_process(project, monkeypatch) == 0
+    assert "routing.target-missing" in (project / "sync.log").read_text(encoding="utf-8")

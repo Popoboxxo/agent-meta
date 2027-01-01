@@ -37,6 +37,19 @@ skills:
     role: change-manager
     name: Change Manager
     description: ReqogniLoom Change Manager Agent
+    routing:
+      schema: 1
+      roles:
+        change-manager:
+          triggers:
+            - Change Request
+            - Change Impact
+          examples:
+            de:
+              - Bewerte die Auswirkungen des Änderungsantrags CR-12.
+            en:
+              - Assess the impact of change request CR-12.
+          priority: 40
 
   reqogniloom-quality-auditor:
     approved: true
@@ -46,6 +59,19 @@ skills:
     role: quality-auditor
     name: Quality Auditor
     description: ReqogniLoom Quality Auditor Agent
+    routing:
+      schema: 1
+      roles:
+        quality-auditor:
+          triggers:
+            - Requirements Quality
+            - Traceability Check
+          examples:
+            de:
+              - Prüfe, ob alle Anforderungen messbar formuliert sind.
+            en:
+              - Check whether every requirement is measurable.
+          priority: 40
 
   reqogniloom-requirements-architect:
     approved: true
@@ -55,6 +81,19 @@ skills:
     role: requirements-architect
     name: Requirements Architect
     description: ReqogniLoom Requirements Architect Agent
+    routing:
+      schema: 1
+      roles:
+        requirements-architect:
+          triggers:
+            - Requirements Architecture
+            - Requirements Breakdown
+          examples:
+            de:
+              - Zerlege die Systemanforderungen in Teilsysteme.
+            en:
+              - Break the system requirements down into subsystems.
+          priority: 40
 
   reqogniloom-risk-analyst:
     approved: true
@@ -64,6 +103,19 @@ skills:
     role: risk-analyst
     name: Risk Analyst
     description: ReqogniLoom Risk Analyst Agent
+    routing:
+      schema: 1
+      roles:
+        risk-analyst:
+          triggers:
+            - FMEA
+            - Risk Assessment
+          examples:
+            de:
+              - Erstelle eine FMEA für das Ladegerät.
+            en:
+              - Create an FMEA for the charger.
+          priority: 40
 
   reqogniloom-test-engineer:
     approved: true
@@ -73,6 +125,21 @@ skills:
     role: test-engineer
     name: Test Engineer
     description: ReqogniLoom Test Engineer Agent
+    routing:
+      schema: 1
+      roles:
+        test-engineer:
+          triggers:
+            - Verification Plan
+            - Test Case Design
+          examples:
+            de:
+              - Leite Verifikationsfälle aus den Anforderungen ab.
+            en:
+              - Derive verification cases from the requirements.
+          not_for:
+            - when: Code-Tests schreiben
+              delegate_to: tester
 
 
 
@@ -86,6 +153,22 @@ skills:
     description: >-
       Spezialist für 3D-gedruckte Heimorganisationssysteme (Gridfinity, OpenGrid, NeoGrid,
       French Cleat, Underware, Deskware) — Auswahl, Kombination und Konfiguration.
+    routing:
+      schema: 1
+      roles:
+        home-organization-specialist:
+          triggers:
+            - Gridfinity
+            - French Cleat
+            - Underware
+          examples:
+            de:
+              - Plane ein Gridfinity-Raster für die Schublade.
+            en:
+              - Plan a Gridfinity layout for the drawer.
+          not_for:
+            - when: Einzelteil ohne Rastersystem
+              delegate_to: openscad-developer
     additional_files:
       - cross-system-compatibility.md
       - deskware-reference.md
@@ -106,5 +189,19 @@ skills:
     description: >-
       Spezialist für OpenSCAD-Code-Generierung für wandmontierte
       OpenGrid/MultiConnect-Organizer (28mm Grid, QuackWorks-Patterns).
+    routing:
+      schema: 1
+      roles:
+        opengrid-designer:
+          triggers:
+            - OpenGrid
+            - Multiconnect
+            - QuackWorks
+          examples:
+            de:
+              - Erzeuge einen OpenGrid-Halter für die Wand.
+            en:
+              - Generate an OpenGrid wall holder.
+          priority: 40
     additional_files:
       - enhancements.md

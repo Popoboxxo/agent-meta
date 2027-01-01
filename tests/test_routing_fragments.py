@@ -1,6 +1,7 @@
 # tests/test_routing_fragments.py
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -8,6 +9,8 @@ _ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_ROOT / "scripts"))
 
 from lib import routing_fragments as rf  # noqa: E402
+from lib.consistency.routing_fragments_check import check_routing_targets  # noqa: E402
+from lib.role_config import load_roles_config  # noqa: E402
 
 _ROLES = ("developer", "tester", "e2e-tester", "security-auditor")
 _SKILL = {"triggers": ["Gridfinity"], "examples": {"de": ["Plane ein Raster."]}}
@@ -166,3 +169,24 @@ def test_everything_collects_inactive_plugin_without_config(collect):
     plugins = {"p": {"kind": "cli-tool", "routing": _fragment("tester", {"triggers": ["X1"]})}}
     found = collect(plugins=plugins, everything=True)
     assert [s.name for s in found.sources] == ["plugin:p"]
+
+
+def test_every_shipped_fragment_is_valid():
+    found = rf.collect_sources(_ROOT, _ROOT / ".tmp" / "no-project", {},
+                               framework_roles=load_roles_config(_ROOT)["roles"], everything=True)
+    assert found.errors == ()
+    assert {s.name for s in found.sources} == {
+        "plugin:graphify", "plugin:playwright", "skill:home-organization",
+        "skill:opengrid-openscad", "skill:reqogniloom-change-manager",
+        "skill:reqogniloom-quality-auditor", "skill:reqogniloom-requirements-architect",
+        "skill:reqogniloom-risk-analyst", "skill:reqogniloom-test-engineer"}
+
+
+def test_missing_wrapper_of_an_active_skill_is_reported(tmp_path):
+    model = SimpleNamespace(skill_targets=("grid",))
+    capabilities = {"P": {"agents_dir": "agents", "agent_ext": ".md"}}
+    found = check_routing_targets(tmp_path, ["P"], capabilities, None, model=model)
+    assert [(f.severity.value, f.check) for f in found] == [("WARNING", "routing.target-missing")]
+    (tmp_path / "agents").mkdir()
+    (tmp_path / "agents" / "grid.md").write_text("x", encoding="utf-8")
+    assert check_routing_targets(tmp_path, ["P"], capabilities, None, model=model) == []

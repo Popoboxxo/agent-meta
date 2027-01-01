@@ -2932,7 +2932,7 @@ def _log_context_finding(log: SyncLog, finding) -> None:
 def _sync_stage_context_checks(
     agent_meta_root: Path, project_root: Path, config: dict, active_set,
     log: SyncLog, *, info_messages: list[str] | None = None,
-    profile_info_messages: list[str] | None = None,
+    profile_info_messages: list[str] | None = None, model=None,
 ) -> None:
     """Sync-end context/active-set checks (IC-10, IC-19, IC-29; AC-08, AC-43).
 
@@ -2944,6 +2944,8 @@ def _sync_stage_context_checks(
     during variable building (``routing.examples-language-fallback``);
     ``profile_info_messages`` are the per-provider ``context-profile:`` summary
     lines (IC-02/AC-29, ``variables["_CONTEXT_PROFILE_INFO"]``).
+    ``model`` is the routing model; when ``None`` (dry run, where wrappers may
+    still be missing) the routing-target check is skipped.
     """
     for message in info_messages or ():
         head, sep, _rest = message.partition(": ")
@@ -2952,7 +2954,9 @@ def _sync_stage_context_checks(
     for message in profile_info_messages or ():
         log.note("context-profile", message)
     try:
-        from lib.consistency import active_set_refs, context_budget, doc_pointers
+        from lib.consistency import (
+            active_set_refs, context_budget, doc_pointers, routing_fragments_check,
+        )
         from lib.context_report import measure_artifacts, merge_provider_mappings
 
         provider_config = load_providers_config(agent_meta_root, config)
@@ -3005,6 +3009,9 @@ def _sync_stage_context_checks(
             (active_set_refs, "check_unresolved_placeholder", {}),
             (active_set_refs, "check_keyword_overlap", {}),
         ]
+        if model is not None:
+            checks.append(
+                (routing_fragments_check, "check_routing_targets", {"model": model}))
     except Exception as exc:  # noqa: BLE001 - fail-soft
         log.warning(f"context.checks: setup failed: {exc}")
         return

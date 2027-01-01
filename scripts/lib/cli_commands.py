@@ -3081,7 +3081,9 @@ def _handle_sync(ctx: _SyncContext) -> None:
     _sync_stage_context_checks(
         ctx.agent_meta_root, ctx.project_root, config, ctx.active_set, ctx.log,
         info_messages=(ctx.variables or {}).get("_ROUTING_INFO"),
-        profile_info_messages=(ctx.variables or {}).get("_CONTEXT_PROFILE_INFO"))
+        profile_info_messages=(ctx.variables or {}).get("_CONTEXT_PROFILE_INFO"),
+        model=(None if ctx.args.dry_run
+               else (ctx.variables or {})[ROUTING_MODEL_KEY]))
     # Stage 14c (Issue #1186, T15): resolved artifact-locations matrix -- the
     # shared data file for the path-guard hook and the legacy-write baseline.
     # Kept isolated directly after Stage 14b so a later #1181 rebase on Stage

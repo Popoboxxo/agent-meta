@@ -427,9 +427,7 @@ def test_contribution_keeps_a_name_only_role_without_trigger():
     assert "tester.triggers" not in model.sources
 
 
-def test_plugin_trigger_disappears_with_the_plugin(monkeypatch):
-    _patch_fragments(monkeypatch, plugins={
-        "playwright": _plugin_fragment("e2e-tester", ["Playwright"])})
+def test_plugin_trigger_disappears_with_the_plugin():
     config = {**_config(), "plugins": {"playwright": {"enabled": True}}}
     on = resolve_config(config)
     assert "Playwright" in _triggers(on, "e2e-tester")
@@ -448,12 +446,7 @@ def test_inactive_role_in_extension_warns_and_in_plugin_is_info(monkeypatch):
     assert _codes(model.notes) == ["routing.inactive-role"]
 
 
-def test_skill_role_can_be_overridden_and_is_a_target(monkeypatch):
-    _patch_fragments(monkeypatch, skills={"home-organization": {
-        "role": "home-organization-specialist", "approved": True, "enabled-by-default": True,
-        "description": "Home", "routing": {"schema": 1, "roles": {
-            "home-organization-specialist": {
-                "triggers": ["Gridfinity"], "examples": {"de": ["Plane ein Raster."]}}}}}})
+def test_skill_role_can_be_overridden_and_is_a_target():
     config = {**_config({"home-organization-specialist": {"priority": 30}}),
               "external-skills": {"home-organization": {"enabled": True}}}
     model = resolve_config(config)
