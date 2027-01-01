@@ -3698,6 +3698,25 @@
             }
           }
         },
+        "resolved-collisions": {
+          "type": "array",
+          "description": "SPEC-intent-routing-manifest IC-9: project entries that resolve trigger collisions of this project. Each entry names a sorted pair; resolved_by is mandatory in a project and must be backed by the routing data (reason for accepted).",
+          "items": {
+            "type": "object",
+            "required": ["pair", "resolved_by"],
+            "additionalProperties": false,
+            "properties": {
+              "pair": { "type": "string", "minLength": 1 },
+              "resolved_by": { "enum": ["accepted", "not_for", "priority"] },
+              "reason": { "type": "string", "minLength": 1, "maxLength": 250 }
+            },
+            "if": {
+              "properties": { "resolved_by": { "const": "accepted" } },
+              "required": ["resolved_by"]
+            },
+            "then": { "required": ["reason"] }
+          }
+        },
         "pipelines": {
           "type": "object",
           "deprecated": true,

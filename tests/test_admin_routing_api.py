@@ -3,7 +3,7 @@
 Task 13: routing API (``GET /api/routing/model``, ``GET``/``POST``
 ``/api/routing/preview``) plus the fail-closed write check for
 ``routing-overrides`` on both project writers: the resolver
-(``lib.routing_manifest``) and then the IC-29 keyword-overlap check.
+(``lib.routing_manifest``) and then the IC-9 collision check.
 Task 14: static wiring/a11y assertions for the ``/project/routing`` Admin UI
 view (AC-R9).
 Task 15: eval generator data source (``routing.triggers``), collision report,
@@ -222,7 +222,7 @@ def test_put_routing_overrides_unknown_role_rejected_without_write(tmp_path: Pat
 
 
 def test_put_routing_overrides_new_overlap_rejected_without_write(tmp_path: Path):
-    """check_keyword_overlap (IC-29) is fail-closed for NEW collisions (AC-R5)."""
+    """New exact routing collisions are rejected on save (IC-9, AC-26, AC-R5)."""
     handler, _ = _make_handler(tmp_path)
     handler.config_manager.write("project", {"version": "1.2.3"})
     before = _project_file(tmp_path).read_bytes()
@@ -230,7 +230,7 @@ def test_put_routing_overrides_new_overlap_rejected_without_write(tmp_path: Path
         "developer": {"triggers": ["shared-routing-token"]},
         "tester": {"triggers": ["shared-routing-token"]},
     }}
-    with pytest.raises(ValueError, match=r"overlap"):
+    with pytest.raises(ValueError, match=r"shared-routing-token"):
         _put_routing(handler, data)
     assert _project_file(tmp_path).read_bytes() == before
 
@@ -240,6 +240,42 @@ def test_put_routing_overrides_valid_section_persists(tmp_path: Path):
     data = {"format": "compact", "roles": {"developer": {"priority": 2}}}
     _put_routing(handler, data)
     assert handler.config_manager.read("project")["routing-overrides"] == data
+
+
+# --------------------------------------------------------------------------- #
+# Intent routing stage 4, Task 4 — project collision entries and save check   #
+# --------------------------------------------------------------------------- #
+
+_BUGFIX_PAIR = {"pair": "developer:Bugfix ~ tester:Bugfix", "resolved_by": "accepted",
+                "reason": "bewusst"}
+
+
+def test_new_exact_collision_is_rejected_until_it_is_accepted(tmp_path):
+    handler, _captured = _make_handler(tmp_path)
+    data = {"roles": {"tester": {"triggers": ["Bugfix"]}}}
+    with pytest.raises(ValueError, match="developer:Bugfix ~ tester:Bugfix"):
+        _put_routing(handler, data)
+    assert not _project_file(tmp_path).exists()
+    _put_routing(handler, {**data, "resolved-collisions": [_BUGFIX_PAIR]})
+    assert _project_file(tmp_path).exists()
+
+
+def test_token_collision_is_saved_and_reported(tmp_path):
+    handler, captured = _make_handler(tmp_path)
+    _put_routing(handler, {"roles": {"tester": {"triggers": ["Bugfix melden"]}}})
+    assert captured["status"] == 200
+    hints = handler._routing_service().get_model()["collisions"]
+    assert {"pair": "developer:Bugfix ~ tester:Bugfix melden", "rule": "token"}.items() <= hints[0].items()
+
+
+@pytest.mark.parametrize("entries", [
+    "x", [{}], [{"pair": "a:b ~ c:d"}], [{"pair": "a:b ~ c:d", "resolved_by": "maybe"}],
+    [{"pair": "a:b ~ c:d", "resolved_by": "accepted"}],
+])
+def test_malformed_project_entries_are_rejected(tmp_path, entries):
+    handler, _captured = _make_handler(tmp_path)
+    with pytest.raises(ValueError, match="resolved-collisions"):
+        _put_routing(handler, {"resolved-collisions": entries})
 
 
 # --------------------------------------------------------------------------- #
@@ -388,7 +424,7 @@ def test_exact_overlap_is_still_rejected(tmp_path: Path, writer):
     before = _project_file(tmp_path).read_bytes()
     data = {"roles": {role: {"triggers": ["shared-routing-token"]}
                       for role in ("developer", "tester")}}
-    with pytest.raises(ValueError, match="overlap"):
+    with pytest.raises(ValueError, match="shared-routing-token"):
         _write(writer, handler, data)
     assert _project_file(tmp_path).read_bytes() == before
     assert _do_put(handler, captured, writer, data) == 400

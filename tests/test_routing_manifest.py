@@ -310,11 +310,59 @@ def test_role_key_that_is_not_allowed_is_an_error(field):
     assert f"routing-overrides.roles.tester.{field}: " in model.violations[0]
 
 
-@pytest.mark.parametrize("key", ["rules", "resolved-collisions", "direct-dispatch-enabled"])
+@pytest.mark.parametrize("key", ["rules", "direct-dispatch-enabled"])
 def test_top_level_key_that_is_not_allowed_is_an_error(key):
     model = resolve(**{key: True})
     assert _codes(model.violations) == ["routing.field-not-allowed"]
     assert f"routing-overrides.{key}: " in model.violations[0]
+
+
+_VALID_COLLISION_ENTRY = {"pair": "a:Docs ~ b:docs", "resolved_by": "accepted",
+                          "reason": "bewusst"}
+
+
+@pytest.mark.parametrize("entry", [
+    _VALID_COLLISION_ENTRY,
+    {"pair": "a:Docs ~ b:docs", "resolved_by": "not_for"},
+    {"pair": "a:Docs ~ b:docs", "resolved_by": "priority"},
+])
+def test_valid_project_collision_entry_is_accepted(entry):
+    model = resolve(**{"resolved-collisions": [entry]})
+    assert (model.violations, model.warnings) == ((), ())
+
+
+@pytest.mark.parametrize("value", [
+    "x", None, {}, ["x"], [{}], [{"pair": "a:b ~ c:d"}],
+    [{"pair": "a:b ~ c:d", "resolved_by": "maybe"}],
+    [{"pair": "a:b ~ c:d", "resolved_by": "accepted"}],
+    [{"pair": "a:b ~ c:d", "resolved_by": "accepted", "reason": ""}],
+    [{"pair": "a:b ~ c:d", "resolved_by": "accepted", "reason": "x" * 251}],
+    [{"pair": "a:b ~ c:d", "resolved_by": "accepted", "reason": "a|b"}],
+    [{"pair": "", "resolved_by": "not_for"}],
+    [{"pair": "a:b ~ c:d", "resolved_by": "not_for", "extra": 1}],
+])
+def test_invalid_project_collision_entry_is_an_error(value):
+    model = resolve(**{"resolved-collisions": value})
+    assert model.violations
+    assert set(_codes(model.violations)) == {"routing.invalid-entry"}
+    assert "routing-overrides.resolved-collisions" in " ".join(model.violations)
+
+
+def test_resolved_collisions_schema_matches_the_validator():
+    jsonschema = pytest.importorskip("jsonschema")
+    node = _OVERRIDES_SCHEMA["properties"]["resolved-collisions"]
+    validator = jsonschema.Draft7Validator(node)
+    for value in ([], [_VALID_COLLISION_ENTRY],
+                  [{"pair": "a:b ~ c:d", "resolved_by": "not_for"}],
+                  "x", None, [{}], [{"pair": "a:b ~ c:d"}],
+                  [{"pair": "a:b ~ c:d", "resolved_by": "maybe"}],
+                  [{"pair": "a:b ~ c:d", "resolved_by": "accepted"}],
+                  [{"pair": "a:b ~ c:d", "resolved_by": "accepted", "reason": ""}],
+                  [{"pair": "a:b ~ c:d", "resolved_by": "accepted", "reason": "x" * 251}],
+                  [{"pair": "", "resolved_by": "not_for"}],
+                  [{"pair": "a:b ~ c:d", "resolved_by": "not_for", "extra": 1}]):
+        model = resolve(**{"resolved-collisions": value})
+        assert validator.is_valid(value) == (not model.violations), value
 
 
 @pytest.mark.parametrize("schema", [2, 0, "1", True, None])
@@ -846,7 +894,7 @@ AGREEMENT_CASES = [
 _TOP_PROBES = {
     "schema": rm.SCHEMA_VERSION, "format": "auto", "detail-file": True, "roles": {},
     "pipelines": {"quick-fix": {"signal_keywords": ["Hotfix"]}},
-    "table-in-orchestrator": "auto",
+    "table-in-orchestrator": "auto", "resolved-collisions": [],
 }
 
 

@@ -41,8 +41,8 @@ from .routing_source import (
     manifest_location_findings,
 )
 from .routing_text import (
-    _join, _message, _shown, _yaml_list, deprecated_config_keys, match_triggers,
-    not_for_cycle_messages,
+    _bounded_text_problem, _join, _message, _shown, _yaml_list, deprecated_config_keys,
+    match_triggers, not_for_cycle_messages,
 )
 from .routing_text import find_not_for_cycles  # noqa: F401 - re-exported
 from .skills import load_external_skills_config
@@ -53,6 +53,10 @@ ROUTING_MODEL_KEY = "_ROUTING_MODEL"
 # Warnings a sync tolerates for now but a new save must not introduce.
 _GRACE_CODES = frozenset({_INVALID, _UNKNOWN_INTENT, _DEPRECATED, _NO_EFFECT})
 _GRACE_HINT = " (ignored for now, will become an error)"
+
+# Project entries of the collision lint (IC-9): reason is required for accepted.
+_COLLISION_FIELDS = ("pair", "resolved_by", "reason")
+_COLLISION_REASONS = ("accepted", "not_for", "priority")
 
 
 @dataclass(frozen=True)
@@ -356,13 +360,43 @@ class _Resolver:
                 self._warning(_DEPRECATED, path, f"has no effect, remove it{_GRACE_HINT}")
             elif key == "pipelines":
                 self._warning(_DEPRECATED, path, self._pipelines_replacement(value) + _GRACE_HINT)
-            elif key == "resolved-collisions" and isinstance(value, list):
-                # Read by the collision lint (IC-9); shape validation follows.
-                continue
+            elif key == "resolved-collisions":
+                self._check_resolved_collisions(value)
             elif key != "roles":
                 self._violation(_NOT_ALLOWED, path, "key is unknown or not allowed here")
         if overrides.get("roles") is not None:
             self._apply_role_overrides(overrides["roles"])
+
+    def _check_resolved_collisions(self, value: object) -> None:
+        """Validate the project collision entries (IC-9, AC-26)."""
+        base = "routing-overrides.resolved-collisions"
+        if not isinstance(value, list):
+            self._violation(_INVALID, base, f"expected a list, got {_shown(value)}")
+            return
+        for index, entry in enumerate(value):
+            path = f"{base}[{index}]"
+            if not isinstance(entry, Mapping):
+                self._violation(_INVALID, path, f"expected a mapping, got {_shown(entry)}")
+                continue
+            for field in sorted(entry, key=str):
+                if field not in _COLLISION_FIELDS:
+                    self._violation(
+                        _INVALID, _join(path, str(field)),
+                        "field is unknown; allowed: pair, resolved_by, reason")
+            pair = entry.get("pair")
+            if not isinstance(pair, str) or not pair.strip():
+                self._violation(_INVALID, f"{path}.pair",
+                                f"expected the pair text, got {_shown(pair)}")
+            kind = entry.get("resolved_by")
+            if kind not in _COLLISION_REASONS:
+                self._violation(
+                    _INVALID, f"{path}.resolved_by",
+                    f"expected one of {', '.join(_COLLISION_REASONS)}, got {_shown(kind)}")
+            if "reason" in entry or kind == "accepted":
+                problem = _bounded_text_problem(entry.get("reason"), 1, 250,
+                                                allow_semicolon=True)
+                if problem:
+                    self._violation(_INVALID, f"{path}.reason", problem)
 
     @staticmethod
     def _pipelines_replacement(value: object) -> str:

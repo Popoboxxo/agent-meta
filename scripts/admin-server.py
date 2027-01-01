@@ -328,7 +328,7 @@ PROJECT_WRITABLE_SECTIONS: frozenset[str] = frozenset({
     "repo_containment",
     # Roadmap PR 5.4 / P27 (E-27): framework-default routing overrides. Written
     # through the existing PUT /api/config/project/section route and guarded by
-    # _guard_routing_overrides_write (resolver + IC-29 overlap, fail-closed).
+    # _guard_routing_overrides_write (resolver + IC-9 collisions, fail-closed).
     "routing-overrides",
     # SPEC-intent-routing-manifest IC-4/IC-11 (stage 3): project routing
     # fragment. Same write path and guard as routing-overrides.
@@ -768,48 +768,6 @@ def _validate_schema_node(
     if errors:
         return errors
     return _validate_schema_extra(value, resolved, root_schema, path)
-
-
-# --------------------------------------------------------------------------- #
-# Routing overlap helpers (PR 5.4 / P27, decision 3)                          #
-# --------------------------------------------------------------------------- #
-
-# Exact trigger collisions of an injected roles view, computed with the shared
-# collision finder (IC-9). Stage 4 replaces this guard with the project check.
-_ROUTING_OVERLAP_LOCK = threading.Lock()
-
-
-def _routing_overlap_findings(roles: dict, routable: frozenset, root: Path) -> list:
-    """Exact trigger collisions of the injected roles view (IC-9 until stage 4)."""
-    from types import SimpleNamespace
-
-    from lib.consistency import routing_collisions
-    from lib.consistency.report import Finding, Severity
-
-    scoped = {name: info for name, info in roles.items() if name in routable}
-    model = SimpleNamespace(roles=scoped, targets=tuple(sorted(scoped)))
-    findings = []
-    for collision in routing_collisions.find_collisions(model, {}):
-        if collision.rule != "exact":
-            continue
-        token = collision.left[1].strip().casefold()
-        owners = ", ".join(sorted({collision.left[0], collision.right[0]}))
-        findings.append(Finding(
-            Severity.INFO, routing_collisions.CHECK_COLLISION,
-            "config/role-defaults.yaml",
-            f"keyword '{token}' is shared by routable roles: {owners}"))
-    return findings
-
-
-def _routing_overlap_tokens(roles: dict, routable: frozenset, root: Path) -> set:
-    """Normalized overlap tokens reported by the existing IC-29 validator."""
-    tokens = set()
-    for finding in _routing_overlap_findings(roles, routable, root):
-        # Validator messages may change wording; never index blindly.
-        parts = finding.message.split("'")
-        if len(parts) > 1:
-            tokens.add(parts[1])
-    return tokens
 
 
 def _ensure_scripts_on_path(root: Path) -> None:
@@ -3343,6 +3301,62 @@ class _NullDeactivationLog:
     def note(self, *a: Any) -> None: ...
 
 
+def _admin_collision_errors(root: Path, config: dict, model, active_set) -> list[str]:
+    """ERROR findings of the ``admin`` collision surface (IC-9, AC-26)."""
+    from lib.consistency import routing_collisions
+    from lib.consistency.report import Severity
+
+    return [finding.message for finding in routing_collisions.project_collision_findings(
+        root, config, model, active_set, surface="admin")
+        if finding.severity == Severity.ERROR]
+
+
+def _project_collision_hints(root: Path, config: dict, model, active_set) -> list[dict]:
+    """Collision hints of the project for model and preview (IC-9, IC-11)."""
+    from dataclasses import replace
+
+    from lib.consistency import routing_collisions as rc
+    from lib.pipelines import effective_signal_pipelines
+
+    targets = set(model.targets)
+    scoped = replace(model, roles={
+        name: info for name, info in model.roles.items() if name in targets})
+    pipelines = effective_signal_pipelines(root, config, active_set)
+    stock = {rc._stock_key(item) for item in rc._framework_stock(root)}
+    by_pair: dict[str, list] = {}
+    for entry in rc._project_entries(config):
+        by_pair.setdefault(str(entry.get("pair") or ""), []).append(entry)
+    severity = rc._SEVERITY["admin"]
+    hints = []
+    for collision in rc.find_collisions(scoped, pipelines):
+        if all(rc._stock_key(side) in stock
+               for side in (collision.left, collision.right)):
+            continue
+        matching = by_pair.get(collision.pair) or []
+        if matching:
+            entry = matching[0]
+            backed = bool(entry.get("resolved_by")) and rc.is_resolved(
+                collision, entry, scoped)
+            level = "INFO" if backed else "ERROR"
+        else:
+            level = severity[collision.rule] or "INFO"
+        resolvable = next(
+            (kind for kind in ("not_for", "priority")
+             if rc.is_resolved(collision, {"resolved_by": kind}, scoped)),
+            "accepted")
+        hints.append({
+            "pair": collision.pair,
+            "rule": collision.rule,
+            "left": list(collision.left),
+            "right": list(collision.right),
+            "severity": level,
+            "resolvable_by": resolvable,
+        })
+    rank = {"ERROR": 0, "WARNING": 1, "INFO": 2}
+    hints.sort(key=lambda hint: (rank.get(hint["severity"], 3), hint["pair"]))
+    return hints
+
+
 class RoutingService:
     """Read-only routing model + server-side preview (PR 5.4 / P27, E-27).
 
@@ -3416,7 +3430,7 @@ class RoutingService:
         from lib.routing_source import load_routed_roles
 
         config, problems = self._effective_config({})
-        _active, model = self._resolve(config)
+        active, model = self._resolve(config)
         root = self._ctx.agent_meta_root()
         try:
             framework = load_routed_roles(root)
@@ -3485,6 +3499,7 @@ class RoutingService:
             "violations": problems + list(model.violations),
             "warnings": list(model.warnings),
             "notes": list(model.notes),
+            "collisions": _project_collision_hints(root, config, model, active),
         }
 
     def get_preview(self, provider: str, sections: dict | None = None) -> dict:
@@ -3499,7 +3514,7 @@ class RoutingService:
             raise ValueError("routing preview requires a 'provider' query parameter")
         root = self._ctx.agent_meta_root()
         config, violations = self._effective_config(sections or {})
-        fmt, block, warnings, lint = "", "", [], []
+        fmt, block, warnings, lint, collisions = "", "", [], [], []
         try:
             active, model = self._resolve(config)
             violations += model.violations
@@ -3512,10 +3527,11 @@ class RoutingService:
                     route_intent_tool=DelegationSyntaxEngine().has_route_intent_tool(provider))
                 # Same lookup as agent_sync; unknown or disabled provider -> "".
                 block = variables["_INTENT_ROUTING_TOOL_DEFS"].get(provider, "")
-                # Lint = the existing IC-29 validator over the effective roles view.
-                roles = dict(model.roles)
+                from lib.consistency import routing_collisions
                 lint = [{"severity": f.severity.value, "check": f.check, "message": f.message}
-                        for f in _routing_overlap_findings(roles, frozenset(roles), root)]
+                        for f in routing_collisions.project_collision_findings(
+                            root, config, model, active, surface="admin")]
+                collisions = _project_collision_hints(root, config, model, active)
         except (SystemExit, SyncError) as exc:
             violations.append(str(exc) if isinstance(exc, SyncError) else
                               "config: project configuration is invalid, see the server log")
@@ -3531,6 +3547,7 @@ class RoutingService:
             "tokens_est": stats["tokens_est"],
             "token_basis": "bytes/4 (proxy)",
             "lint": lint,
+            "collisions": collisions,
         }
 
 
@@ -9059,9 +9076,9 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         Runs only when ``routing-overrides``, ``routing-extensions`` or
         ``project-roles`` changes. A resolver error rejects the save unless the
         stored state already has it and the value at its path is unchanged;
-        then the IC-29 check rejects every overlap that the new effective model
-        adds to the framework baseline. Raises ``ValueError`` (HTTP 400) before
-        any disk write.
+        then every ERROR of the ``admin`` collision surface (IC-9) that the new
+        effective model adds is rejected. Raises ``ValueError`` (HTTP 400)
+        before any disk write.
         """
         # repr(), not ==: True == 1 would hide a type change.
         changed = next(
@@ -9074,7 +9091,6 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         from lib.config import _normalize_null_blocks, _normalize_routing_format
         from lib.io import SyncError  # type: ignore[import]
         from lib.routing_manifest import routing_write_errors
-        from lib.routing_source import load_routed_roles
 
         states = []
         try:
@@ -9082,12 +9098,13 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
                 config = copy.deepcopy(state)
                 _normalize_null_blocks(config)
                 _normalize_routing_format(config)
-                _active, model = self._routing_service()._resolve(config)
-                states.append((config, routing_write_errors(model), model))
+                active, model = self._routing_service()._resolve(config)
+                states.append((config, routing_write_errors(model), model, active))
         except SyncError as exc:
             # A hand-edited value (e.g. orchestrator mode) fails the active set.
             raise ValueError(str(exc)) from exc
-        (old, old_errors, _old_model), (new, new_errors, new_model) = states
+        (old, old_errors, old_model, old_active), (
+            new, new_errors, new_model, new_active) = states
 
         def _value(config: Any, path: str) -> str:
             for key in path.split("."):
@@ -9103,21 +9120,16 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             raise ValueError(f"invalid '{changed}': " + "; ".join(rejected))
 
         root = self._service_context().agent_meta_root()
-        try:
-            framework = load_routed_roles(root)
-        except SyncError as exc:
-            raise ValueError(str(exc)) from exc
-        # Exact overlap uses the effective triggers of the new model (framework
-        # plus owners, plugins, extension and overrides), not only the override
-        # block. Stage 4 replaces this with the IC-9 rules.
-        effective = dict(new_model.roles)
-        baseline = _routing_overlap_tokens(framework, frozenset(framework), root)
-        after = _routing_overlap_tokens(effective, frozenset(effective), root)
-        introduced = after - baseline
+        known = set(_admin_collision_errors(root, old, old_model, old_active))
+        introduced = [message for message in _admin_collision_errors(
+            root, new, new_model, new_active) if message not in known]
         if introduced:
-            raise ValueError(
-                f"{changed}: keyword overlap introduced by routing.triggers: "
-                + ", ".join(sorted(introduced)))
+            pairs = sorted({hint["pair"] for hint in _project_collision_hints(
+                root, new, new_model, new_active) if hint["severity"] == "ERROR"})
+            detail = "; ".join(introduced)
+            if pairs:
+                detail += " (" + ", ".join(pairs) + ")"
+            raise ValueError(f"invalid '{changed}': {detail}")
 
     def _guard_artifact_locations_write(self, section: str, data: Any) -> None:
         """Reject an ``artifact-locations`` write that would break sync (HTTP 400).
