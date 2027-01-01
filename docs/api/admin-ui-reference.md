@@ -699,12 +699,16 @@ These statuses are the contract values (IC-7, pinned by `tests/test_admin_templa
 
 ### Reflection Pairs
 <!-- help-id: workflows-reflection_pairs -->
-<!-- last-updated: 2026-12-22 -->
+<!-- last-updated: 2027-01-01 -->
 <!-- author: Agent Meta Admin -->
 Reflection Pairs configure dynamic, adversarial critique loops. Defines the pairing rules between a protagonist and an antagonist agent.
 
 Write target: `config/role-defaults.yaml` (framework config). Editable in `super_admin` mode;
 read-only (HTTP 403) in `project_admin` mode.
+
+- `PUT /api/reflection-pairs`, `PUT|DELETE /api/reflection-pairs/<id>` and `POST /api/reflection-pairs` accept `base_hash`, `dry_run=1` and `allow_lossy=1` with the same meaning and the same 400/409 cases as under [Pipelines](#pipelines).
+- Removing or renaming a pair that is still used (a stage's `loop_ref`, or `reflection-pairs.overrides.<id>` in `project.yaml`) answers HTTP 409 `in_use` and names the users. Reordering keeps every id, so references stay valid (`scripts/admin-server.py` `ReflectionService`, `pair_users`).
+- Project side: `reflection-pairs.overrides.<id>` in `project.yaml` merges keys into a pair; `enabled: false` hides it. `GET /api/pipelines` returns the result as `effective_pairs`; `GET /api/reflection-pairs` does not.
 
 ### Config Audit
 <!-- help-id: workflows-config_audit -->
@@ -720,14 +724,58 @@ The Roles & Graph configuration defines the strict, static dependency tree of ag
 
 ### Pipelines
 <!-- help-id: workflows-pipelines -->
-<!-- last-updated: 2026-12-22 -->
+<!-- last-updated: 2027-01-01 -->
 <!-- author: Agent Meta Admin -->
 Pipelines define rigid, linear sequences of agent execution designed for standardized, repetitive processes.
 
-Write target: `config/role-defaults.yaml` (framework config). In `super_admin` mode the
-Pipelines page saves there; in `project_admin` mode the page and `PUT`/`DELETE /api/pipelines*`
-are read-only (HTTP 403) so `.agent-meta/config/role-defaults.yaml` is never modified.
-Project-specific pipeline overrides belong in `.meta-config/project.yaml` (`quality-pipelines`).
+Write targets:
+
+- Project (`.meta-config/project.yaml`, `quality-pipelines`: `overrides`, `custom-pipelines`): the default target of the Pipelines page in both modes, written through `PUT /api/config/project/section` with `section: "quality-pipelines"`.
+- Framework (`config/role-defaults.yaml`, `quality_pipelines`): `super_admin` only. The page writes it after "Write target" is switched to "framework config (all projects)", the API through `PUT`/`DELETE /api/pipelines*`. In `project_admin` mode these routes answer HTTP 403, so `role-defaults.yaml` is never modified.
+- `PUT /api/config/project` (full document) runs the same checks for `quality-pipelines`, but takes no `base_hash`, `dry_run` or `allow_lossy` query parameter.
+
+Reading (`GET /api/pipelines`, Stand 2027-01-01, source `scripts/admin-server.py` `PipelineService.read_state`):
+
+- `pipelines`: framework pipelines as stored in `role-defaults.yaml`.
+- `project`: the `quality-pipelines` section of `project.yaml`.
+- `effective`: pipelines with the project's overrides applied (`scripts/lib/pipelines.py` `apply_overrides`).
+- `origins`: per pipeline `framework`, `override` (framework pipeline changed or disabled by the project) or `custom`.
+- `effective_pairs`: reflection pairs with `reflection-pairs.overrides` applied; a pair disabled in the project is absent.
+- `base_hash`: SHA-256 of the two files, `{"framework": "...", "project": "..."}`.
+- `GET /api/pipelines?help` (any query string containing `help`) returns the API help instead.
+
+Writing (`PUT`/`DELETE` pipeline routes, reflection-pair routes and the section route for `quality-pipelines`):
+
+| Query parameter | Effect |
+|-----------------|--------|
+| `base_hash` | One hash from the last `GET /api/pipelines`: `base_hash.framework` for pipeline and reflection-pair routes, `base_hash.project` for the section route. A changed file answers HTTP 409 `stale`. Optional; the UI always sends it. |
+| `dry_run=1` | Returns the preview below and writes nothing. |
+| `allow_lossy=1` | Accepts a save that drops YAML comments. |
+
+Any other value than `0`, `1`, `true` or `false` is HTTP 400.
+
+Dry-run response: `{"diff": "...", "lost_comments": false, "errors": [], "notices": [], "base_hash": "..."}`. Framework dry runs always return an empty `notices` list.
+
+A dry run answers HTTP 200 even with validation findings; they are listed in `errors`. `stale` and `in_use` still answer 409.
+
+Errors (nothing is written in any of them):
+
+| Status | Body | Cause |
+|--------|------|-------|
+| 400 | `error: bad_request`, `errors: [...]` | Validation findings, each `<code>: <framework\|override\|custom>: <path>: <text>`. Codes such as `pipeline.invalid-type`, `pipeline.unknown-mode`, `pipeline.missing-field`, `pipeline.incomplete-stage`, `pipeline.stale-override`, `pipeline.invalid`. |
+| 400 | `error: bad_request` | `dry_run=1` on a route that does not support it (#1853): every write route except the pipeline, reflection-pair and `quality-pipelines` section routes. The message is `dry_run is not supported on this route; nothing was written`. Exception: `/api/config/role-defaults` in `project_admin` returns 403 instead. |
+| 403 | `error: forbidden` | `project_admin` writes framework pipelines or reflection pairs. |
+| 409 | `error: stale` | `base_hash` differs from the file on disk. Reload and retry. |
+| 409 | `error: in_use`, `used_by: [...]` | Removes a pipeline or reflection pair that is still used (`run_pipeline`, `loop_ref`, overrides). Applies with and without `base_hash`. |
+| 409 | `error: lossy` | The save would drop YAML comments. Resend with `allow_lossy=1`. |
+
+Notes:
+
+- `PUT /api/pipelines` replaces the whole block. An entry that is missing from the body counts as a deletion and goes through the same `in_use` check.
+- Reset of a project override: remove the entry from `quality-pipelines.overrides` and save the section. The Admin UI's "Reset" does the same.
+- Findings that already exist in the stored file block a save only when their pipeline is changed. Sync reports findings as WARNING during the transition period; `pipeline.invalid` findings use a different message format there.
+
+Pipeline definitions, required fields per mode and the list form are described in `docs/guides/quality-pipelines.md`.
 
 ### Consistency Check
 <!-- help-id: workflows-consistency_check -->

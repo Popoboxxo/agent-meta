@@ -1,15 +1,25 @@
 """Test suite for quality pipeline configuration management."""
 
 import ast
+import copy
+import json
+import re
 from pathlib import Path
 
 import pytest
+import yaml
 
+from scripts.lib import config as config_lib
+from scripts.lib.config_audit import _collect_pipeline_role_refs
 from scripts.lib.pipelines import (
+    PIPELINE_MODES,
     _pipeline_active_for_provider,
     _registered_providers,
     _validate_task_review_rounds,
+    apply_overrides,
     build_pipeline_variables,
+    check_pipeline_config,
+    pipeline_config_notices,
     validate_pipelines,
 )
 from scripts.lib.providers import registered_provider_names
@@ -1639,3 +1649,399 @@ def test_safe_load_reflection_pairs_lets_keyboard_interrupt_through(monkeypatch)
     monkeypatch.setattr(pipelines, "effective_reflection_pairs", _raise(KeyboardInterrupt()))
     with pytest.raises(KeyboardInterrupt):
         pipelines._safe_load_reflection_pairs()
+
+
+# --- Merge rules and shared check (intent routing stage 1c, IC-13 / IC-16) ---
+
+_PAIRS = [{"id": "pair", "generator": "developer", "critic": "code-reviewer", "max_iterations": 2}]
+_ROLES = {"developer", "code-reviewer", "tester"}
+
+
+def _base():
+    return {"p": {"description": "d", "stages": [
+        {"id": "fix", "agent": "developer", "task": "t", "mode": "sequential"},
+        {"id": "ref", "agent": "code-reviewer", "task": "t", "mode": "loop", "loop_ref": "pair"},
+        {"id": "inline", "agent": "code-reviewer", "task": "t", "mode": "loop",
+         "loop": {"generator": "developer", "critic": "code-reviewer", "max_iterations": 2}},
+        {"id": "cond", "agent": "tester", "task": "t", "mode": "conditional",
+         "condition": {"dod_flag": "tests-required"}},
+    ]}}
+
+
+def _override(stage_id, fields):
+    return {"overrides": {"p": {"stages": {stage_id: fields}}}}
+
+
+def _check(overrides, base=None):
+    return check_pipeline_config(
+        _base() if base is None else base, overrides,
+        known_roles=_ROLES, reflection_pairs=_PAIRS)
+
+
+def _check_stage(stage):
+    return _check({"custom-pipelines": {"c": {"stages": [{"id": "s", **stage}]}}})
+
+
+def _merged_stage(stage_id, fields):
+    stages = apply_overrides(_base(), _override(stage_id, fields))["p"]["stages"]
+    return next(stage for stage in stages if stage["id"] == stage_id)
+
+
+def test_override_loop_drops_inherited_loop_ref_and_vice_versa():  # AC-53
+    loop = {"generator": "developer", "critic": "code-reviewer", "max_iterations": 5}
+    merged = _merged_stage("ref", {"loop": loop})
+    assert merged["loop"] == loop and "loop_ref" not in merged
+    merged = _merged_stage("inline", {"loop_ref": "pair"})
+    assert merged["loop_ref"] == "pair" and "loop" not in merged
+    assert _check(_override("ref", {"loop": loop})) == []
+    # Removing the field the stage does not use keeps the inherited source.
+    assert _merged_stage("ref", {"loop": None})["loop_ref"] == "pair"
+
+
+def test_override_setting_loop_and_loop_ref_keeps_both():
+    # Rendering stays as before (loop_ref wins); the check reports the stage.
+    merged = _merged_stage("ref", {"loop": _LOOP, "loop_ref": "pair"})
+    assert merged["loop"] == _LOOP and merged["loop_ref"] == "pair"
+
+
+@pytest.mark.parametrize("fields", [
+    {"optional": True, "agent": "inactive-role", "mode": "loop"},
+    {"agent": "developer", "mode": "conditional", "condition": {"dod_flag": "off"}},
+])
+def test_double_loop_source_is_reported_for_skipped_stages(fields):
+    stage = {"id": "s", "task": "t", "loop": _LOOP, "loop_ref": "pair", **fields}
+    errors = validate_pipelines({"c": {"stages": [stage]}}, ["developer"],
+                                reflection_pairs=_PAIRS, active_dod={"off": False})
+    assert len([e for e in errors if "both 'loop' and 'loop_ref'" in e]) == 1, errors
+
+
+def test_null_removes_inherited_stage_field_including_condition():  # AC-53
+    assert "condition" not in _merged_stage("cond", {"condition": None})
+    assert "task" not in _merged_stage("fix", {"task": None})
+    assert "condition" not in _merged_stage(
+        "new", {"agent": "developer", "task": "t", "condition": None})
+    # The condition used to crash the DoD filter when it stayed None.
+    effective = apply_overrides(_base(), _override("cond", {"condition": None}))
+    validate_pipelines(effective, sorted(_ROLES), reflection_pairs=_PAIRS,
+                       active_dod={"tests-required": False})
+    assert any(e.startswith("pipeline.missing-field: override: ") and "cond.condition" in e
+               for e in _check(_override("cond", {"condition": None})))
+
+
+def test_apply_overrides_does_not_mutate_base():
+    base = _base()
+    overrides = _override("ref", {"loop": {"max_iterations": 5}, "task": None})
+    overrides["overrides"]["p"]["stages"]["new"] = {"agent": "developer", "condition": None}
+    apply_overrides(base, overrides)
+    assert base == _base()
+    assert overrides["overrides"]["p"]["stages"]["new"] == {"agent": "developer", "condition": None}
+
+
+_LOOP = {"generator": "developer", "critic": "code-reviewer"}
+_COMPLETE_STAGES = {
+    "sequential": {"agent": "developer", "task": "t"},
+    "fanout": {"agent": "developer", "task": "t"},
+    "parallel_group": {"parallel_group": [{"agent": "developer", "task": "t"}]},
+    "loop": {"agent": "developer", "task": "t", "loop": _LOOP},
+    "conditional": {"agent": "developer", "task": "t", "condition": {"payload_flag": "x"}},
+    "plan-driven": {"plan-driven": {"fallback_agent": "developer"}},
+    "run_pipeline": {"run_pipeline": "p"},
+}
+REQUIRED_FIELD_CASES = [
+    ("sequential", "agent"), ("sequential", "task"),
+    ("fanout", "agent"), ("fanout", "task"),
+    ("parallel_group", "parallel_group"),
+    ("parallel_group", "parallel_group.0.agent"), ("parallel_group", "parallel_group.0.task"),
+    ("loop", "agent"), ("loop", "task"), ("loop", "loop"),
+    ("loop", "loop.generator"), ("loop", "loop.critic"),
+    ("conditional", "agent"), ("conditional", "task"), ("conditional", "condition"),
+    ("plan-driven", "plan-driven"), ("plan-driven", "plan-driven.fallback_agent"),
+    ("run_pipeline", "run_pipeline"),
+]
+
+
+@pytest.mark.parametrize("mode,missing", REQUIRED_FIELD_CASES)
+def test_missing_required_field_is_reported(mode, missing):
+    stage = copy.deepcopy(_COMPLETE_STAGES[mode])
+    target = stage
+    *parents, field = [int(key) if key.isdigit() else key for key in missing.split(".")]
+    for key in parents:
+        target = target[key]
+    del target[field]
+    errors = _check_stage({"mode": mode, **stage})
+    assert len(errors) == 1, errors
+    assert "custom-pipelines.c" in errors[0] and str(field) in errors[0]
+
+
+@pytest.mark.parametrize("mode", PIPELINE_MODES)
+def test_complete_stage_of_every_mode_passes(mode):
+    assert _check_stage({"mode": mode, **_COMPLETE_STAGES[mode]}) == []
+
+
+def test_fanout_items_replace_the_task_and_missing_mode_is_sequential():
+    assert _check_stage({"mode": "fanout", "agent": "developer", "fanout_items": [{"task": "a"}]}) == []
+    assert _check_stage({"agent": "developer", "task": "t"}) == []
+    assert any(".task" in e for e in _check_stage({"agent": "developer"}))
+
+
+def test_unknown_mode_is_an_error():
+    for mode in ("agent_decision", None, ["loop"]):
+        errors = _check_stage({"mode": mode, "agent": "developer", "task": "t"})
+        assert len(errors) == 1 and errors[0].startswith("pipeline.unknown-mode: custom: "), errors
+        assert "plan-driven" in errors[0]
+
+
+@pytest.mark.parametrize("field,value", [
+    ("agent", ["developer"]), ("task", 1), ("loop", "pair"), ("loop", {"max_iterations": True}),
+    ("condition", "x"), ("plan-driven", []), ("plan-driven", {"allowed_agents": "developer"}),
+    ("parallel_group", {"agent": "developer"}), ("parallel_group", ["developer"]),
+    ("run_pipeline", ["p"]), ("fanout_items", "x"), ("optional", "yes"), ("condition", None),
+])
+def test_wrong_stage_field_type_is_an_error(field, value):
+    errors = _check_stage({"agent": "developer", "task": "t", field: value})
+    assert any(e.startswith(f"pipeline.invalid-type: custom: quality-pipelines.custom-pipelines.c."
+                            f"stages.s.{field}") for e in errors), errors
+
+
+@pytest.mark.parametrize("field,value", [
+    ("signal_keywords", "fix"), ("providers", {"include": None}), ("max_depth", "4"),
+    ("task-review", 4), ("enabled", "yes"), ("description", None), ("on_error", 1),
+])
+def test_wrong_pipeline_field_type_is_an_error(field, value):
+    errors = _check({"overrides": {"p": {field: value}}})
+    assert any(e.startswith(f"pipeline.invalid-type: override: quality-pipelines.overrides.p.{field}")
+               for e in errors), errors
+
+
+_SINGLE_SEQ = {"id": "s", "agent": "developer", "task": "t"}
+_SINGLE_LOOP = {"id": "s", "agent": "developer", "task": "t", "mode": "loop", "loop": _LOOP}
+
+
+@pytest.mark.parametrize("overrides,where,value", [
+    ({"custom-pipelines": {"c": {"stages": [
+        {**_SINGLE_LOOP, "loop": {**_LOOP, "max_iterations": 0}}]}}},
+     "custom: quality-pipelines.custom-pipelines.c.stages.s.loop.max_iterations", 0),
+    ({"custom-pipelines": {"c": {"stages": [_SINGLE_SEQ], "task-review": {"max-rounds": 0}}}},
+     "custom: quality-pipelines.custom-pipelines.c.task-review.max-rounds", 0),
+    ({"custom-pipelines": {"c": {"stages": [_SINGLE_SEQ], "task-review": {"max-rounds": -1}}}},
+     "custom: quality-pipelines.custom-pipelines.c.task-review.max-rounds", -1),
+    ({"overrides": {"p": {"task-review": {"max-rounds": 0}}}},
+     "override: quality-pipelines.overrides.p.task-review.max-rounds", 0),
+])
+def test_values_below_one_are_reported_with_full_path(overrides, where, value):
+    errors = _check(overrides)
+    assert errors == [f"pipeline.out-of-range: {where}: must be at least 1, got {value}"], errors
+
+
+def test_value_of_one_is_not_reported():
+    overrides = {"custom-pipelines": {"c": {
+        "stages": [{**_SINGLE_LOOP, "loop": {**_LOOP, "max_iterations": 1}}],
+        "task-review": {"max-rounds": 1}}}}
+    assert _check(overrides) == []
+
+
+def test_partial_loop_override_reports_missing_roles():
+    errors = _check(_override("inline", {"loop": {"max_iterations": 5}}))
+    assert any("generator" in e for e in errors) and any("critic" in e for e in errors)
+
+
+@pytest.mark.parametrize("loop", [_LOOP, {}])
+@pytest.mark.parametrize("mode", ["loop", "sequential"])
+def test_loop_and_loop_ref_together_is_an_error(loop, mode):
+    errors = _check_stage(
+        {"mode": mode, "agent": "developer", "task": "t", "loop": loop, "loop_ref": "pair"})
+    assert len(errors) == 1 and errors[0].startswith("pipeline.invalid: custom: "), errors
+    assert "both 'loop' and 'loop_ref'" in errors[0]
+
+
+def test_unknown_override_pipeline_points_to_custom_pipelines():
+    errors = _check({"overrides": {"gone": {"description": "x"}}})
+    assert len(errors) == 1
+    assert errors[0].startswith("pipeline.stale-override: override: quality-pipelines.overrides.gone: ")
+    assert "custom-pipelines" in errors[0]
+
+
+def test_unknown_stage_id_needs_full_fields_but_full_entry_is_ok():
+    errors = _check(_override("typo", {"agent": "developer"}))
+    assert len(errors) == 1
+    assert errors[0].startswith(
+        "pipeline.incomplete-stage: override: quality-pipelines.overrides.p.stages.typo.task: ")
+    # The key is the stage id, so a complete entry need not repeat it.
+    full = _override("extra", {"agent": "developer", "task": "t"})
+    assert _check(full) == []
+    assert apply_overrides(_base(), full)["p"]["stages"][-1]["id"] == "extra"
+
+
+@pytest.mark.parametrize("overrides,path", [
+    ([], "quality-pipelines"),
+    ({"overrides": "x"}, "quality-pipelines.overrides"),
+    ({"custom-pipelines": ["x"]}, "quality-pipelines.custom-pipelines"),
+    ({"overrides": {"p": None}}, "quality-pipelines.overrides.p"),
+    ({"overrides": {"gone": "x"}}, "quality-pipelines.overrides.gone"),
+    ({"custom-pipelines": {"c": "x"}}, "quality-pipelines.custom-pipelines.c"),
+    (_override("fix", "x"), "quality-pipelines.overrides.p.stages.fix"),
+    (_override("new", None), "quality-pipelines.overrides.p.stages.new"),
+])
+def test_non_mapping_override_and_stage_do_not_crash(overrides, path):
+    # The malformed entry is ignored; the framework pipelines stay available.
+    assert apply_overrides(_base(), overrides) == _base()
+    pipeline_config_notices(_base(), overrides)
+    assert [e for e in _check(overrides) if f": {path}: " in e]
+
+
+def test_malformed_base_is_reported_instead_of_crashing():
+    override = _override("fix", {"task": "x"})
+    for broken in ("x", {"stages": "x"}, {"stages": ["x"]}, {"stages": [{"agent": "developer"}]}):
+        assert _check(override, base={"p": broken}), broken
+        assert _check({}, base={"p": broken}), broken
+
+
+def test_shipped_pipelines_pass():
+    from scripts.lib.config import build_role_map
+    from scripts.lib.pipelines import load_quality_pipelines
+    from scripts.lib.reflection import load_reflection_pairs
+
+    shipped = load_quality_pipelines(str(REPO_ROOT))
+    assert shipped
+    assert check_pipeline_config(
+        shipped, {}, known_roles=set(build_role_map(REPO_ROOT)),
+        reflection_pairs=load_reflection_pairs(str(REPO_ROOT / "config"))) == []
+    assert pipeline_config_notices(shipped, {}) == []
+
+
+def test_notices_cover_the_two_allowed_cases():
+    overrides = {
+        "overrides": {"gone": {"enabled": False}, "p": {"enabled": False}},
+        "custom-pipelines": {"p": _base()["p"], "own": _base()["p"]},
+    }
+    assert _check(overrides) == []
+    notices = pipeline_config_notices(_base(), overrides)
+    assert [n.split(": ")[:3] for n in notices] == [
+        ["pipeline.disabled-unknown", "override", "quality-pipelines.overrides.gone"],
+        ["pipeline.replaces-framework", "custom", "quality-pipelines.custom-pipelines.p"],
+    ]
+
+
+def test_check_result_is_sorted_and_unique():
+    errors = _check({"overrides": {"z": {}, "a": {}}})
+    assert errors == sorted(set(errors)) and len(errors) == 2
+
+
+def _sync(quality_pipelines):
+    from scripts.lib.config import build_variables
+
+    variables, warnings = build_variables({"quality-pipelines": quality_pipelines}, REPO_ROOT)
+    return variables, warnings
+
+
+_SEQ = {"id": "s", "agent": "developer", "task": "t"}
+
+
+@pytest.mark.parametrize("quality_pipelines,expected", [
+    ({"custom-pipelines": {"c": {"stages": [{**_SEQ, "mode": "agent_decision"}]}}},
+     "pipeline.unknown-mode: "),
+    ({"custom-pipelines": {"c": {"stages": [{**_SEQ, "optional": "yes"}]}}},
+     "pipeline.invalid-type: "),
+    ({"custom-pipelines": {"c": {"stages": [{"id": "s", "agent": "developer"}]}}},
+     "pipeline.missing-field: "),
+    ({"custom-pipelines": {"c": {"stages": [
+        {**_SEQ, "mode": "loop", "loop": _LOOP, "loop_ref": "dev-review-loop"}]}}},
+     "both 'loop' and 'loop_ref'"),
+    ({"overrides": {"gone": {"stages": [_SEQ]}}}, "pipeline.stale-override: "),
+    ({"overrides": {"quick-fix": {"stages": {"typo": {"agent": "developer"}}}}},
+     "pipeline.incomplete-stage: "),
+    ({"overrides": {"gone": {"enabled": False}}}, "pipeline.disabled-unknown: "),
+    ({"custom-pipelines": {"quick-fix": {"stages": [_SEQ]}}}, "pipeline.replaces-framework: "),
+    ({"custom-pipelines": {"c": {"stages": [
+        {**_SEQ, "mode": "loop", "loop": {**_LOOP, "max_iterations": 0}}]}}},
+     "pipeline.out-of-range: "),
+])
+def test_sync_keeps_todays_behaviour_and_warns(quality_pipelines, expected):
+    variables, warnings = _sync(quality_pipelines)
+    assert len([w for w in warnings if expected in w]) == 1, warnings
+    # Grace period: the affected pipeline and the shipped ones still render.
+    assert variables["QUALITY_PIPELINES_ENABLED"] == "true"
+    assert "`quick-fix`" in variables["PIPELINE_MATCH_TABLE"]
+    for name in quality_pipelines.get("custom-pipelines", {}):
+        assert f"`{name}`" in variables["PIPELINE_MATCH_TABLE"]
+
+
+def test_sync_reports_the_path_even_when_validation_crashes():
+    variables, warnings = _sync(
+        {"custom-pipelines": {"c": {"providers": {"include": None}, "stages": [_SEQ]}}})
+    assert any("custom-pipelines.c.providers.include" in w for w in warnings), warnings
+
+
+def test_sync_without_overrides_adds_no_pipeline_findings():
+    assert not [w for w in _sync({})[1] if w.startswith("pipeline.")]
+
+
+# ---------------------------------------------------------------------------
+# Stage schema, grace period and role audit (IC-16)
+# ---------------------------------------------------------------------------
+
+_SCHEMA = json.loads(
+    (REPO_ROOT / "config" / "project-config.schema.json").read_text(encoding="utf-8"))
+_STAGE_PROPERTIES = _SCHEMA["$defs"]["stageItem"]["properties"]
+
+
+def _schema_accepts(definition):
+    jsonschema = pytest.importorskip("jsonschema")
+    validator = jsonschema.Draft7Validator(
+        _SCHEMA["properties"]["quality-pipelines"] | {"$defs": _SCHEMA["$defs"]})
+    return validator.is_valid({"overrides": {"p": definition}})
+
+
+def test_schema_mode_enum_matches_pipeline_modes():
+    assert tuple(_STAGE_PROPERTIES["mode"]["enum"]) == PIPELINE_MODES
+
+
+def test_schema_declares_every_stage_field_pipelines_reads():
+    source = _PIPELINES_MODULE.read_text(encoding="utf-8")
+    read = set(re.findall(r'\b(?:stage|st|s)(?:\.get\(|\[)"([\w-]+)"', source))
+    assert {"loop_ref", "optional", "allow_orchestrator", "requires_approval"} <= read
+    assert read - set(_STAGE_PROPERTIES) == set()
+
+
+def test_schema_requires_only_the_stage_id():
+    assert _SCHEMA["$defs"]["stageItem"]["required"] == ["id"]
+    assert _schema_accepts({"stages": [{"id": "s", "plan-driven": {"fallback_agent": "a"},
+                                        "mode": "plan-driven"}]})
+
+
+def test_schema_id_keyed_override_takes_partial_and_null_fields():
+    override = _SCHEMA["$defs"]["stageOverride"]
+    assert "required" not in override
+    assert set(override["properties"]) == set(_STAGE_PROPERTIES)
+    assert _schema_accepts({"stages": {"s": {"agent": "x"}}})
+    assert _schema_accepts({"stages": {"s": {name: None for name in _STAGE_PROPERTIES}}})
+    assert not _schema_accepts({"stages": {"s": {"agent": 5}}})
+    # null removes a field only in the id-keyed form.
+    assert not _schema_accepts({"stages": [{"id": "s", "condition": None}]})
+
+
+@pytest.mark.parametrize("has_jsonschema", [True, False])
+def test_pipeline_schema_finding_warns_once_and_does_not_abort(
+        monkeypatch, capsys, tmp_path, has_jsonschema):
+    if has_jsonschema:
+        pytest.importorskip("jsonschema")
+    monkeypatch.setattr(config_lib, "_JSONSCHEMA_AVAILABLE", has_jsonschema)
+    path = tmp_path / ".meta-config" / "project.yaml"
+    path.parent.mkdir(parents=True)
+    stage = {**_SEQ, "optional": "yes"}
+    path.write_text(yaml.safe_dump({
+        "project": {"name": "probe", "prefix": "pr"}, "ai-providers": ["Claude"],
+        "quality-pipelines": {"custom-pipelines": {"c": {"stages": [stage]}}},
+    }), encoding="utf-8")
+    config = config_lib.load_config(path)
+    captured = capsys.readouterr()
+    assert "quality-pipelines" not in captured.out + captured.err
+    warnings = config_lib.build_variables(config, REPO_ROOT)[1]
+    assert len([w for w in warnings if "stages.s.optional" in w]) == 1, warnings
+
+
+def test_audit_collects_fallback_and_allowed_agents():
+    plan = {"fallback_agent": "fallback-role", "allowed_agents": ["allowed-role", None]}
+    refs = _collect_pipeline_role_refs({"quality-pipelines": {"overrides": {"p": {"stages": {
+        "s": {"plan-driven": plan}}}}}})
+    assert refs == {"fallback-role", "allowed-role"}

@@ -1,6 +1,6 @@
 ---
 pipeline_stages:
-  implement: 2
+  implement: 16
 status: APPROVED
 date: 2026-12-31
 spec-id: SPEC-intent-routing-manifest
@@ -465,7 +465,7 @@ def test_role_without_example_keeps_empty_field(): ...
 - [x] **Step 3:** `python3 scripts/rebaseline.py --reason "routing text and first example (stage 1b)"` ausführen. Meldet es unerwartete Pfade oder Schlüssel, diese erst erklären und dann einzeln per `--expect <pfad-glob>` oder `--expect-key <schlüssel-glob>` erlauben. Den historischen Stand `baseline-aaed14c2-orchestrator.md` nicht neu erzeugen.
 - [x] **Step 4:** Im Diff der Goldens prüfen: Nur Routing-Text, Reihenfolge, Beispiele und Version haben sich geändert.
 - [x] **Step 5:** `python3 -m pytest tests/test_context_budgets.py tests/test_compact_matrix.py tests/test_orchestrator_compact_sections.py` und die übrigen Tests, die die geänderten Goldens lesen → PASS, ohne neuen Pin.
-- [ ] **Step 6:** Commit-Vorschlag: `chore: rebaseline orchestrator goldens for routing text`
+- [x] **Step 6:** Commit-Vorschlag: `chore: rebaseline orchestrator goldens for routing text`
 
 ### Task 14: CHANGELOG für 1b
 
@@ -478,8 +478,8 @@ def test_role_without_example_keeps_empty_field(): ...
 
 **Agent:** `git` · **Depends on:** 14
 
-- [ ] **Step 1:** Branch `feat/routing-orchestrator-text` vor Task 11 von `main` anlegen (nach dem Merge von 1a). Commits, Push, PR.
-- [ ] **Step 2:** Die PR-Beschreibung nennt E in Bytes; Stufe 7 rechnet damit („400 + E“).
+- [x] **Step 1:** Branch `feat/routing-orchestrator-text` vor Task 11 von `main` anlegen (nach dem Merge von 1a). Commits, Push, PR.
+- [x] **Step 2:** Die PR-Beschreibung nennt E in Bytes; Stufe 7 rechnet damit („400 + E“).
 
 ---
 
@@ -505,7 +505,7 @@ PIPELINE_MODES: tuple[str, ...]
 
 Der Parameter `selections` aus der Spec kommt erst in 6a dazu; er ist dort optional, die Aufrufer bleiben gültig. `pipeline_config_notices` trennt die zwei erlaubten Fälle (`enabled: false` ohne Pipeline, eigene Pipeline mit Framework-Namen) von den Fehlern.
 
-- [ ] **Step 1: Scheiternde Tests schreiben**
+- [x] **Step 1: Scheiternde Tests schreiben**
 
 ```python
 def test_override_loop_drops_inherited_loop_ref_and_vice_versa(): ...
@@ -523,13 +523,13 @@ def test_shipped_pipelines_pass(): ...
 def test_sync_keeps_todays_behaviour_and_warns(): ...
 ```
 
-- [ ] **Step 2:** `python3 -m pytest tests/test_pipelines.py` → neue Tests FAIL.
-- [ ] **Step 3:** `apply_overrides`: beim Mischen einer Stage nach ID gilt: `loop` entfernt geerbtes `loop_ref` und umgekehrt; Schlüssel mit `None` fallen weg. Verschachtelte Felder werden weiter ganz ersetzt. `None` fällt auch bei neuen Stages im Override weg.
-- [ ] **Step 4:** `check_pipeline_config` bildet den wirksamen Stand, ruft `validate_pipelines` mit allen bekannten Rollen auf und ergänzt nur die Zeilen der IC-16-Tabelle. Codes mit Präfix `pipeline.`, darunter `pipeline.stale-override`.
-- [ ] **Step 5:** Im Sync beide Listen als WARNING ausgeben, ohne die schon gemeldeten Befunde von `validate_pipelines` zu wiederholen. Rendern wie heute.
-- [ ] **Step 6:** Meldet die Prüfung eine ausgelieferte Pipeline, anhalten und berichten: Entweder ist die Regel zu streng oder `role-defaults.yaml` falsch. Nicht still anpassen.
-- [ ] **Step 7:** `python3 -m pytest tests/test_pipelines.py` → PASS; `python3 scripts/sync.py --check` → kein Diff.
-- [ ] **Step 8:** Commit-Vorschlag: `feat(pipelines): validate merged config and honour null overrides`
+- [x] **Step 2:** `python3 -m pytest tests/test_pipelines.py` → neue Tests FAIL.
+- [x] **Step 3:** `apply_overrides`: beim Mischen einer Stage nach ID gilt: `loop` entfernt geerbtes `loop_ref` und umgekehrt; Schlüssel mit `None` fallen weg. Verschachtelte Felder werden weiter ganz ersetzt. `None` fällt auch bei neuen Stages im Override weg.
+- [x] **Step 4:** `check_pipeline_config` bildet den wirksamen Stand, ruft `validate_pipelines` mit allen bekannten Rollen auf und ergänzt nur die Zeilen der IC-16-Tabelle. Codes mit Präfix `pipeline.`, darunter `pipeline.stale-override`.
+- [x] **Step 5:** Im Sync beide Listen als WARNING ausgeben, ohne die schon gemeldeten Befunde von `validate_pipelines` zu wiederholen. Rendern wie heute.
+- [x] **Step 6:** Meldet die Prüfung eine ausgelieferte Pipeline, anhalten und berichten: Entweder ist die Regel zu streng oder `role-defaults.yaml` falsch. Nicht still anpassen.
+- [x] **Step 7:** `python3 -m pytest tests/test_pipelines.py` → PASS; `python3 scripts/sync.py --check` → kein Diff.
+- [x] **Step 8:** Commit-Vorschlag: `feat(pipelines): validate merged config and honour null overrides`
 
 ### Task 17: Pipeline-Schema und Config-Audit
 
@@ -542,11 +542,11 @@ def test_sync_keeps_todays_behaviour_and_warns(): ...
 
 **Interfaces:** Consumes: `PIPELINE_MODES`. Produces: `$defs.stageOverride` ohne Pflichtfelder; jedes Feld darf dort `null` sein.
 
-- [ ] **Step 1: Scheiternde Tests schreiben:** Der Modus-Enum gleicht `PIPELINE_MODES`. Jedes Stage-Feld, das `pipelines.py` liest, steht im Schema (`loop_ref`, `plan-driven`, `run_pipeline`, `fanout_items`, `optional`, `requires_approval`, `allow_orchestrator`). `mode` ist nicht Pflicht. Die Override-Form nach ID nimmt `{"agent": "x"}` und `{"condition": null}` an. Das Audit findet inaktive Rollen in `fallback_agent` und `allowed_agents`.
-- [ ] **Step 2:** `python3 -m pytest tests/test_pipelines.py` → neue Tests FAIL.
-- [ ] **Step 3:** Heutige Pflicht `id, agent, task, mode` auf `id` verringern; Pflicht je Modus prüft Task 16. Ein Schema-Befund darf den Sync in der Übergangsfrist nicht abbrechen (wie Review Focus 2).
-- [ ] **Step 4:** `python3 -m pytest tests/test_pipelines.py` und die Tests zu `config_audit` und `schema-property-paths.json` → PASS.
-- [ ] **Step 5:** Commit-Vorschlag: `feat(pipelines): complete stage schema and role audit`
+- [x] **Step 1: Scheiternde Tests schreiben:** Der Modus-Enum gleicht `PIPELINE_MODES`. Jedes Stage-Feld, das `pipelines.py` liest, steht im Schema (`loop_ref`, `plan-driven`, `run_pipeline`, `fanout_items`, `optional`, `requires_approval`, `allow_orchestrator`). `mode` ist nicht Pflicht. Die Override-Form nach ID nimmt `{"agent": "x"}` und `{"condition": null}` an. Das Audit findet inaktive Rollen in `fallback_agent` und `allowed_agents`.
+- [x] **Step 2:** `python3 -m pytest tests/test_pipelines.py` → neue Tests FAIL.
+- [x] **Step 3:** Heutige Pflicht `id, agent, task, mode` auf `id` verringern; Pflicht je Modus prüft Task 16. Ein Schema-Befund darf den Sync in der Übergangsfrist nicht abbrechen (wie Review Focus 2).
+- [x] **Step 4:** `python3 -m pytest tests/test_pipelines.py` und die Tests zu `config_audit` und `schema-property-paths.json` → PASS.
+- [x] **Step 5:** Commit-Vorschlag: `feat(pipelines): complete stage schema and role audit`
 
 ### Task 18: Pipeline-API mit Prüfung, Hash und Nutzerschutz
 
@@ -566,7 +566,7 @@ def test_sync_keeps_todays_behaviour_and_warns(): ...
 
 `base_hash` ist an der API freiwillig, damit bestehende Aufrufer weiter funktionieren; die UI schickt ihn immer. Der Schutz benutzter Einträge gilt mit und ohne Hash.
 
-- [ ] **Step 1: Scheiternde Tests schreiben**
+- [x] **Step 1: Scheiternde Tests schreiben**
 
 ```python
 def test_bulk_put_missing_used_pipeline_is_409_with_users(): ...        # Review Focus 4
@@ -584,12 +584,12 @@ def test_project_admin_still_cannot_write_role_defaults(): ...          # 403, i
 def test_custom_pipeline_with_framework_name_is_notice_not_error(): ...
 ```
 
-- [ ] **Step 2:** `python3 -m pytest tests/test_pipeline_editing.py` → FAIL.
-- [ ] **Step 3:** Nutzersuche als `pipeline_users(name)` und `pair_users(pair_id)` über Framework-Stand und Projekt-Config: `overrides`, `run_pipeline`, `loop_ref` und `reflection-pairs.overrides`. Der eigene Eintrag zählt nicht als Nutzer.
-- [ ] **Step 4:** Hash über den Dateiinhalt (`hashlib.sha256`). Prüfung und Schreiben laufen unter einem Lock, weil der Server Anfragen parallel bearbeitet: für `project.yaml` das vorhandene `_PROJECT_CONFIG_WRITE_LOCK` (1952), für `role-defaults.yaml` ein entsprechendes, falls dort noch keines greift. Diff mit `difflib`. Für verlorene Kommentare `assert_roundtrip_preserved` (`lib/yaml_roundtrip.py:276`) sowie `roundtrip_guard` und `allow_lossy` von `ConfigManager.write` (2126) nutzen; deren Ausnahme hier auf 409 `lossy` abbilden.
-- [ ] **Step 5:** `quality-pipelines` in `PROJECT_WRITABLE_SECTIONS` aufnehmen, die zwei Bestandstests anpassen. Keine Fleet-Freigabe für den Abschnitt.
-- [ ] **Step 6:** `python3 -m pytest tests/test_pipeline_editing.py tests/test_admin_server.py` → PASS.
-- [ ] **Step 7:** Commit-Vorschlag: `feat(admin): validate pipeline writes and protect used entries`
+- [x] **Step 2:** `python3 -m pytest tests/test_pipeline_editing.py` → FAIL.
+- [x] **Step 3:** Nutzersuche als `pipeline_users(name)` und `pair_users(pair_id)` über Framework-Stand und Projekt-Config: `overrides`, `run_pipeline`, `loop_ref` und `reflection-pairs.overrides`. Der eigene Eintrag zählt nicht als Nutzer.
+- [x] **Step 4:** Hash über den Dateiinhalt (`hashlib.sha256`). Prüfung und Schreiben laufen unter einem Lock, weil der Server Anfragen parallel bearbeitet: für `project.yaml` das vorhandene `_PROJECT_CONFIG_WRITE_LOCK` (1952), für `role-defaults.yaml` ein entsprechendes, falls dort noch keines greift. Diff mit `difflib`. Für verlorene Kommentare `assert_roundtrip_preserved` (`lib/yaml_roundtrip.py:276`) sowie `roundtrip_guard` und `allow_lossy` von `ConfigManager.write` (2126) nutzen; deren Ausnahme hier auf 409 `lossy` abbilden.
+- [x] **Step 5:** `quality-pipelines` in `PROJECT_WRITABLE_SECTIONS` aufnehmen, die zwei Bestandstests anpassen. Keine Fleet-Freigabe für den Abschnitt.
+- [x] **Step 6:** `python3 -m pytest tests/test_pipeline_editing.py tests/test_admin_server.py` → PASS.
+- [x] **Step 7:** Commit-Vorschlag: `feat(admin): validate pipeline writes and protect used entries`
 
 ### Task 19: Pipeline-Editor vervollständigen
 
@@ -601,15 +601,15 @@ def test_custom_pipeline_with_framework_name_is_notice_not_error(): ...
 
 **Interfaces:** Consumes: Antworten aus Task 18, `renderSyncHint` aus Task 7. Produces: `confirmPipelineSave(target, payload)` (Diff zeigen, Kommentare bestätigen, speichern).
 
-- [ ] **Step 1:** Zuerst nachsehen, was der gemergte Fix `633285ea` abdeckt. In einem gelesenen Zwischenstand erzeugte das Rendern für `mode: loop` ohne `loop` und `loop_ref` noch `stage.loop = {}`. Ist das im Merge-Stand so, hier beheben: Rendern ändert nie Daten.
-- [ ] **Step 2: Scheiternde Tests schreiben:** Der vorhandene Node-Rundlauf läuft über alle Pipelines aus `role-defaults.yaml`, dazu je ein Fall mit unbekanntem Schlüssel, unbekanntem Modus und `loop` ohne Inhalt. Wechsel `loop` → `loop_ref` entfernt das andere Feld und umgekehrt. Ungültiges JSON sperrt das Speichern und behält den Text. Der Test liest die Modi aus der Seite statt aus einem eigenen Stub.
-- [ ] **Step 3:** `python3 -m pytest tests/test_ui_batch_4_1593_1594.py tests/test_pipeline_editing.py` → neue Tests FAIL.
-- [ ] **Step 4:** Formular um `signal_keywords`, `requires_approval`, `optional` und die Wahl `loop`/`loop_ref` ergänzen (Paar mit Rollen und Runden anzeigen). `agent_decision` aus der Liste nehmen, `plan-driven` und `run_pipeline` aufnehmen; ein unbekannter Modus steht als „unknown: <mode>“ in der Auswahl.
-- [ ] **Step 5:** Bereich „All fields (JSON)“ je Pipeline; Hinweis an jeder Stage mit den Feldern, die nur dort stehen. Formular und JSON arbeiten auf demselben Objekt.
-- [ ] **Step 6:** `review-req` und `review-quality`: Rundenzahl gesperrt, mit dem Text aus IC-16 (Verweis auf `reflection-pairs.overrides.<paar>.max_iterations` und `task-review.max-rounds`, Standard 4).
-- [ ] **Step 7:** Speichern: `dry_run`, Diff zeigen, Bestätigung bei `lost_comments` oder Hinweis, dann PUT mit `base_hash`. Bei 409 `stale` neu laden anbieten, Entwurf behalten. Bei `in_use` die Nutzer nennen. Danach `renderSyncHint`.
-- [ ] **Step 8:** Beschriftungen über `a11yField`, alles per Tastatur bedienbar. `python3 -m pytest tests/test_ui_batch_4_1593_1594.py tests/test_pipeline_editing.py` → PASS.
-- [ ] **Step 9:** Commit-Vorschlag: `feat(admin-ui): make every pipeline field editable`
+- [x] **Step 1:** Zuerst nachsehen, was der gemergte Fix `633285ea` abdeckt. In einem gelesenen Zwischenstand erzeugte das Rendern für `mode: loop` ohne `loop` und `loop_ref` noch `stage.loop = {}`. Ist das im Merge-Stand so, hier beheben: Rendern ändert nie Daten.
+- [x] **Step 2: Scheiternde Tests schreiben:** Der vorhandene Node-Rundlauf läuft über alle Pipelines aus `role-defaults.yaml`, dazu je ein Fall mit unbekanntem Schlüssel, unbekanntem Modus und `loop` ohne Inhalt. Wechsel `loop` → `loop_ref` entfernt das andere Feld und umgekehrt. Ungültiges JSON sperrt das Speichern und behält den Text. Der Test liest die Modi aus der Seite statt aus einem eigenen Stub.
+- [x] **Step 3:** `python3 -m pytest tests/test_ui_batch_4_1593_1594.py tests/test_pipeline_editing.py` → neue Tests FAIL.
+- [x] **Step 4:** Formular um `signal_keywords`, `requires_approval`, `optional` und die Wahl `loop`/`loop_ref` ergänzen (Paar mit Rollen und Runden anzeigen). `agent_decision` aus der Liste nehmen, `plan-driven` und `run_pipeline` aufnehmen; ein unbekannter Modus steht als „unknown: <mode>“ in der Auswahl.
+- [x] **Step 5:** Bereich „All fields (JSON)“ je Pipeline; Hinweis an jeder Stage mit den Feldern, die nur dort stehen. Formular und JSON arbeiten auf demselben Objekt.
+- [x] **Step 6:** `review-req` und `review-quality`: Rundenzahl gesperrt, mit dem Text aus IC-16 (Verweis auf `reflection-pairs.overrides.<paar>.max_iterations` und `task-review.max-rounds`, Standard 4).
+- [x] **Step 7:** Speichern: `dry_run`, Diff zeigen, Bestätigung bei `lost_comments` oder Hinweis, dann PUT mit `base_hash`. Bei 409 `stale` neu laden anbieten, Entwurf behalten. Bei `in_use` die Nutzer nennen. Danach `renderSyncHint`.
+- [x] **Step 8:** Beschriftungen über `a11yField`, alles per Tastatur bedienbar. `python3 -m pytest tests/test_ui_batch_4_1593_1594.py tests/test_pipeline_editing.py` → PASS.
+- [x] **Step 9:** Commit-Vorschlag: `feat(admin-ui): make every pipeline field editable`
 
 ### Task 20: Pipelines im Projekt bearbeiten
 
@@ -619,7 +619,7 @@ def test_custom_pipeline_with_framework_name_is_notice_not_error(): ...
 
 **Interfaces:** Produces: `function buildPipelineOverride(framework, edited, existingOverride)` → Override-Objekt oder `null` (kein Unterschied). Reine Funktion, per Node testbar.
 
-- [ ] **Step 1: Scheiternde Tests schreiben**
+- [x] **Step 1: Scheiternde Tests schreiben**
 
 ```python
 def test_only_changed_stage_field_lands_in_override(): ...
@@ -635,38 +635,38 @@ def test_new_pipeline_goes_to_custom_pipelines(): ...
 
 Jeder Test führt die JS-Funktion in Node aus und vergleicht `apply_overrides(base, result)` in Python mit dem bearbeiteten Stand.
 
-- [ ] **Step 2:** `python3 -m pytest tests/test_pipeline_editing.py` → neue Tests FAIL.
-- [ ] **Step 3:** `buildPipelineOverride` umsetzen. Nicht vom Nutzer berührte Schlüssel eines vorhandenen Overrides bleiben erhalten, zum Beispiel `enabled: false`.
-- [ ] **Step 4:** Projektansicht: wirksamer Stand mit Herkunft, „Reset“ je Pipeline, Warnung vor der Listenform („later framework changes to this pipeline no longer arrive“), Bestätigung bei Namensgleichheit mit dem Framework. Reflexionspaare nur lesbar.
-- [ ] **Step 5:** Im Framework-Repo Zielwahl anzeigen, Vorgabe „this project only“. Im Modus `project_admin` gibt es keine Wahl.
-- [ ] **Step 6:** `python3 -m pytest tests/test_pipeline_editing.py tests/test_ui_batch_4_1593_1594.py` → PASS.
-- [ ] **Step 7:** Commit-Vorschlag: `feat(admin-ui): edit pipelines per project`
+- [x] **Step 2:** `python3 -m pytest tests/test_pipeline_editing.py` → neue Tests FAIL.
+- [x] **Step 3:** `buildPipelineOverride` umsetzen. Nicht vom Nutzer berührte Schlüssel eines vorhandenen Overrides bleiben erhalten, zum Beispiel `enabled: false`.
+- [x] **Step 4:** Projektansicht: wirksamer Stand mit Herkunft, „Reset“ je Pipeline, Warnung vor der Listenform („later framework changes to this pipeline no longer arrive“), Bestätigung bei Namensgleichheit mit dem Framework. Reflexionspaare nur lesbar.
+- [x] **Step 5:** Im Framework-Repo Zielwahl anzeigen, Vorgabe „this project only“. Im Modus `project_admin` gibt es keine Wahl.
+- [x] **Step 6:** `python3 -m pytest tests/test_pipeline_editing.py tests/test_ui_batch_4_1593_1594.py` → PASS.
+- [x] **Step 7:** Commit-Vorschlag: `feat(admin-ui): edit pipelines per project`
 
 ### Task 21: Abnahmetests für 1c
 
 **Agent:** `tester` · **Depends on:** 20 · **Files:** Modify: `tests/test_pipeline_editing.py`, `tests/test_pipelines.py`
 
-- [ ] **Step 1:** AC-58: Die Felder, die `pipelines.py` von Stage und Pipeline liest, per AST ermitteln (`stage.get`, `pipeline.get`, Index-Zugriffe) und je Feld über die API ändern und zurücklesen. Ein Feld ohne Fall lässt den Test scheitern.
-- [ ] **Step 2:** AC-59: Tabelle aus IC-16 (ohne `select`) je Zeile für Speichern **und** Sync abdecken. AC-60 Ende-zu-Ende: speichern, wirksamen Stand lesen, zurücksetzen, `role-defaults.yaml` byteidentisch.
-- [ ] **Step 3:** AC 53 (Teil `loop`/`loop_ref`, `null`), 57, 58, 59, 60, 61 (Teil) je einem Testnamen zuordnen; Lücken melden.
-- [ ] **Step 4:** `python3 -m pytest tests/test_pipeline_editing.py tests/test_pipelines.py tests/test_ui_batch_4_1593_1594.py tests/test_admin_server.py tests/test_context_budgets.py` → PASS.
-- [ ] **Step 5:** Commit-Vorschlag: `test(pipelines): cover editing acceptance criteria`
+- [x] **Step 1:** AC-58: Die Felder, die `pipelines.py` von Stage und Pipeline liest, per AST ermitteln (`stage.get`, `pipeline.get`, Index-Zugriffe) und je Feld über die API ändern und zurücklesen. Ein Feld ohne Fall lässt den Test scheitern.
+- [x] **Step 2:** AC-59: Tabelle aus IC-16 (ohne `select`) je Zeile für Speichern **und** Sync abdecken. AC-60 Ende-zu-Ende: speichern, wirksamen Stand lesen, zurücksetzen, `role-defaults.yaml` byteidentisch.
+- [x] **Step 3:** AC 53 (Teil `loop`/`loop_ref`, `null`), 57, 58, 59, 60, 61 (Teil) je einem Testnamen zuordnen; Lücken melden.
+- [x] **Step 4:** `python3 -m pytest tests/test_pipeline_editing.py tests/test_pipelines.py tests/test_ui_batch_4_1593_1594.py tests/test_admin_server.py tests/test_context_budgets.py` → PASS.
+- [x] **Step 5:** Commit-Vorschlag: `test(pipelines): cover editing acceptance criteria` (Commit 14b2d4f0)
 
 ### Task 22: Doku und CHANGELOG für 1c
 
 **Agent:** `documenter` · **Depends on:** 21 · **Files:** Modify: `docs/guides/quality-pipelines.md`, `docs/api/admin-ui-reference.md` (Abschnitt „Pipelines“, ab 636: beschreibt heute das Verhalten im Modus `project_admin`), `CHANGELOG.md`
 
-- [ ] **Step 1:** Anleitung: Pflichtfelder je Modus, Override nach Stage-ID, `null`, `loop` gegen `loop_ref`, Folgen der Listenform, Zurücksetzen.
-- [ ] **Step 2:** Referenz: neue Antwortfelder, `dry_run`, `base_hash`, HTTP 400 und 409, Projektmodus.
-- [ ] **Step 3:** CHANGELOG: Übergangsfrist für ungültige Pipelines, `agent_decision` nicht mehr angeboten.
-- [ ] **Step 4:** Commit-Vorschlag: `docs(pipelines): describe project editing and validation`
+- [x] **Step 1:** Anleitung: Pflichtfelder je Modus, Override nach Stage-ID, `null`, `loop` gegen `loop_ref`, Folgen der Listenform, Zurücksetzen.
+- [x] **Step 2:** Referenz: neue Antwortfelder, `dry_run`, `base_hash`, HTTP 400 und 409, Projektmodus.
+- [x] **Step 3:** CHANGELOG: Übergangsfrist für ungültige Pipelines, `agent_decision` nicht mehr angeboten.
+- [x] **Step 4:** Commit-Vorschlag: `docs(pipelines): describe project editing and validation`
 
 ### Task 23: Commits, Push und PR für 1c
 
 **Agent:** `git` · **Depends on:** 22
 
-- [ ] **Step 1:** Vor Task 16 prüfen, ob der Fix `633285ea` in `main` ist (bei Squash-Merge am PR-Stand, nicht am Hash); sonst nicht beginnen. Branch `feat/pipeline-editing` von `main`.
-- [ ] **Step 2:** Commits je Task, Secret-Scan, Push, PR mit AC-Zuordnung. Kein Merge ohne Auftrag.
+- [x] **Step 1:** Vor Task 16 prüfen, ob der Fix `633285ea` in `main` ist (bei Squash-Merge am PR-Stand, nicht am Hash); sonst nicht beginnen. Branch `feat/pipeline-editing` von `main`.
+- [x] **Step 2:** Commits je Task, Secret-Scan, Push, PR mit AC-Zuordnung. Kein Merge ohne Auftrag.
 
 ---
 

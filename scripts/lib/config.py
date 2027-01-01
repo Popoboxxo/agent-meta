@@ -71,11 +71,13 @@ from .test_environments import (
 from .pipelines import (
     PIPELINES_EFFECTIVE_KEY,
     apply_overrides,
+    check_pipeline_config,
     filter_pipelines_by_active_set,
     format_pipeline_drop,
     build_pipeline_variables,
     generate_pipeline_match_table,
     load_quality_pipelines,
+    pipeline_config_notices,
     pipeline_var_stem,
     validate_pipelines,
 )
@@ -1859,10 +1861,14 @@ def _emit_provider_option_warnings(config: dict, config_path: Path) -> None:
         print(f"  !  WARNING: {config_path}: {message}", file=sys.stderr)
 
 
-def _is_routing_path(path) -> bool:
-    """Whether a schema error path lies in (provider-scoped) routing-overrides."""
+def _is_judged_elsewhere(path) -> bool:
+    """Whether a schema error path lies in a section with its own check.
+
+    (Provider-scoped) routing-overrides belong to the routing resolver,
+    quality-pipelines to check_pipeline_config().
+    """
     parts = list(path)
-    return parts[:1] == ["routing-overrides"] or (
+    return parts[:1] in (["routing-overrides"], ["quality-pipelines"]) or (
         parts[:1] == ["provider-overrides"] and parts[2:3] == ["routing-overrides"])
 
 
@@ -1977,9 +1983,9 @@ def _validate_config(config: dict, config_path: Path) -> None:
             schema = json.load(f)
         validator = _jsonschema.Draft7Validator(schema)
         errors = sorted(
-            # The routing resolver alone judges routing-overrides, so the result
-            # is the same with and without jsonschema (grace period, IC-6).
-            (e for e in validator.iter_errors(config) if not _is_routing_path(e.path)),
+            # Sections with their own check are judged only there, so the result
+            # is the same with and without jsonschema (grace period, IC-6/IC-16).
+            (e for e in validator.iter_errors(config) if not _is_judged_elsewhere(e.path)),
             key=lambda e: list(e.path))
         if errors:
             additional = [e for e in errors if e.validator == "additionalProperties"]
@@ -6120,6 +6126,19 @@ def _build_pipeline_variables(
         all_roles = list(build_role_map(agent_meta_root).keys())
         available_roles = set(
             _resolve_active_set(active_set, config, agent_meta_root).roles)
+        # Same check as a save (IC-16), but only a warning during the grace period.
+        # ``pipeline.invalid`` findings come from validate_pipelines(), which runs
+        # below against the active roles and reports them itself. The double loop
+        # source does not depend on roles and keeps the IC-16 message format.
+        findings = [
+            finding for finding in check_pipeline_config(
+                pipelines, overrides, known_roles=set(all_roles),
+                reflection_pairs=_effective_pairs)
+            if not finding.startswith("pipeline.invalid: ")
+            or "both 'loop' and 'loop_ref'" in finding]
+        unmapped.extend(f"{finding} (tolerated for now, will become an error)"
+                        for finding in findings)
+        unmapped.extend(pipeline_config_notices(pipelines, overrides))
         roles_cfg_for_coupling = load_roles_config(agent_meta_root)
         pipeline_errors = validate_pipelines(
             effective, list(available_roles), roles_config=roles_cfg_for_coupling,
@@ -6135,6 +6154,7 @@ def _build_pipeline_variables(
             err for err in pipeline_errors
             if "not found in available roles" not in err
             and not str(err).startswith("Summary: ")
+            and not any(finding.endswith(f": {err}") for finding in findings)
         ]
         for err in pipeline_errors:
             unmapped.append(f"quality-pipelines: {err}")

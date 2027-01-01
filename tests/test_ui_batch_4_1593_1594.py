@@ -28,15 +28,22 @@ session, so no visual check was performed.
 """
 from __future__ import annotations
 
+import copy
 import json
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
+import yaml
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO_ROOT / "scripts"))
+
+from lib.pipelines import PIPELINE_MODES, _PIPELINE_SHAPE, _STAGE_SHAPE  # noqa: E402
+
 ADMIN_UI = REPO_ROOT / "docs" / "ui" / "admin-ui.html"
 
 
@@ -1005,10 +1012,6 @@ def test_skills_save_prunes_empty_override_entries(external_skills, expected):
 # are removed; the surrounding SE pipeline editor (stage swimlane, level
 # labels, save) must keep working.
 
-_PIPELINES_VIEW = _slice(
-    _html(), "async function viewPipelines() {", "async function viewAgentTemplates() {"
-)
-
 _SE_CASCADE = {
     "se-cascade": {
         "description": "Systems Engineering Recursive Decomposition (Zig-Zag L0→Ln)",
@@ -1064,79 +1067,16 @@ def test_se_depth_slider_markup_css_and_state_are_gone():
 
 
 def test_se_cascade_editor_still_renders_stages_and_saves_without_depth():
-    pipelines = json.dumps(_SE_CASCADE)
-    script = "\n".join([
-        _JS_EL,
-        """
-function _node(tag) {
-  return {
-    tag, attrs: {}, children: [], _listeners: {}, style: {}, dataset: {},
-    className: "", id: "", textContent: "", innerHTML: "",
-    appendChild(c) { this.children.push(c); return c; },
-    prepend(c) { this.children.unshift(c); return c; },
-    setAttribute(k, v) { this.attrs[k] = v; },
-    getAttribute(k) { return this.attrs[k]; },
-    addEventListener(k, fn) { (this._listeners[k] = this._listeners[k] || []).push(fn); },
-    replaceChildren(...c) { this.children = c; },
-    remove() {},
-  };
-}
-const document = {
-  createElement: (t) => _node(t),
-  createTextNode: (t) => ({ text: t }),
-};
-""",
-        f"const PIPELINES = {pipelines};",
-        """
-const SENT = {};
-const api = {
-  get: async (path) => path === "/api/pipelines"
-    ? { pipelines: JSON.parse(JSON.stringify(PIPELINES)) }
-    : { roles: ["se-requirements", "se-architect", "se-critic"].map((n) => ({ name: n })) },
-  put: async (path, body) => { SENT[path] = JSON.parse(JSON.stringify(body)); return {}; },
-};
-const toast = () => {};
-const renderError = (err) => ({ tag: "error", children: [] });
-const prompt = () => null;
-const confirmDestructive = () => {};
-const runDryRun = () => {};
-const showPipelineHelp = () => {};
-const STAGE_MODES = [
-  "sequential", "parallel_group", "fanout", "loop", "conditional", "agent_decision",
-];
-function walk(node, out) {
-  if (!node || typeof node !== "object" || node.text != null) return out;
-  const entry = { tag: node.tag, className: String(node.className || ""), attrs: node.attrs || {},
-                  texts: (node.children || []).filter((c) => c && c.text != null).map((c) => c.text),
-                  listeners: node._listeners || {}, children: [] };
-  out.push(entry);
-  for (const child of node.children || []) walk(child, out);
-  return out;
-}
-""",
-        _PIPELINES_VIEW,
-        """
-(async () => {
-  const view = await viewPipelines();
-  const nodes = walk(view, []);
-  const saveButton = nodes.find(
-    (n) => n.tag === "button" && n.texts.includes("Save pipelines")
-  );
-  await saveButton.listeners.click[0]();
-  const stages = nodes.filter((n) => n.className.split(" ").includes("stage"));
-  console.log(JSON.stringify({
-    rangeInputs: nodes.filter(
-      (n) => n.tag === "input" && (n.attrs.type === "range")
-    ).length,
-    depthTexts: nodes.filter((n) => n.texts.some((t) => /depth/i.test(String(t)))).length,
-    stageCards: stages.length,
-    levelLabels: nodes.filter((n) => n.className.includes("level-label")).map((n) => n.texts[0]),
-    sent: SENT,
-  }));
-})();
-""",
-    ])
-    result = json.loads(_run_node(script))
+    result = _run_editor("""
+    const nodes = all(view, () => true);
+    out.rangeInputs = nodes.filter(n => n.tag === "input" && n.attrs.type === "range").length;
+    out.depthTexts = nodes.filter(n => n.text !== undefined && /depth/i.test(n.text)).length;
+    out.stageCards = nodes.filter(n => (n.className || "").split(" ").includes("stage")).length;
+    out.levelLabels = nodes.filter(n => (n.className || "").includes("level-label"))
+      .map(n => n.textContent);
+    await save();
+    out.sent = puts.map(p => p.body);
+    """, _SE_CASCADE)
 
     assert result["rangeInputs"] == 0
     assert result["depthTexts"] == 0
@@ -1144,7 +1084,386 @@ function walk(node, out) {
     assert result["stageCards"] == 3
     assert result["levelLabels"] == ["L0", "L1", "L1"]
     # Saving round-trips the pipeline unchanged — no phantom depth keys appear.
-    assert result["sent"]["/api/pipelines"] == {"pipelines": _SE_CASCADE}
+    assert result["sent"] == [{"pipelines": _SE_CASCADE}] * 2  # dry run, then write
+
+
+# ---------------------------------------------------------------------------
+# Intent routing 1c, Task 19 — complete pipeline editor (IC-16)
+# ---------------------------------------------------------------------------
+
+
+def _editor_js() -> str:
+    html = _html()
+    return "\n".join([
+        _JS_EL,
+        _slice(html, "function clone(obj)", "/* ====="),
+        _slice(html, "function a11yField(", "/** Shared JSON editor"),
+        _slice(html, "function tagEditorField(", "/* ----------------------------------- General"),
+        _slice(html, "const SYNC_STATE_REASONS", "/* --------------------------- Release Checklist"),
+        _slice(html, "const STAGE_MODES", "async function viewReflectionPairs("),
+        _slice(html, "async function viewReflectionPairs(", "async function buildConsistencyCheck("),
+    ])
+
+
+_EDITOR_STUBS = """
+const puts = [], toasts = [], went = [];
+let modal = null;
+let stored = PIPELINES;
+const PAIRS = [{ id: "pair-a", generator: "developer", critic: "code-reviewer", max_iterations: 2 }];
+let answer = (url) => url.includes("dry_run=1")
+  ? { diff: "-a\\n+b", lost_comments: false, errors: [], notices: [], base_hash: "dry1" }
+  : { status: "saved", base_hash: "h2" };
+// What GET /api/pipelines reports about the project; tests change it in ``setup``.
+const server = { project: {}, effective: null };
+const gets = [];
+const api = {
+  get: async (p) => {
+    gets.push(p);
+    if (p === "/api/pipelines") {
+      await new Promise(r => setImmediate(r));
+      gets.push("done /api/pipelines");
+      return { pipelines: clone(stored), effective: clone(server.effective || stored),
+        effective_pairs: clone(server.effectivePairs || PAIRS),
+        project: clone(server.project), base_hash: { framework: "h1", project: "p1" } };
+    }
+    return p === "/api/reflection-pairs" ? { reflection_pairs: clone(PAIRS) }
+      : p === "/api/sync/state" ? { in_sync: false }
+      : { roles: ["developer", "code-reviewer", "validator"].map(name => ({ name })) };
+  },
+  put: async (url, body) => {
+    puts.push({ url, body: clone(body) });
+    const r = answer(url);
+    if (r instanceof Error) throw r;
+    return r;
+  },
+};
+const apiError = (status, body) => Object.assign(new Error(body.detail || body.error), { status, body });
+const showModal = (title, body, footer = []) => {
+  const box = document.createElement("div");
+  box.appendChild(body); footer.forEach(f => box.appendChild(f));
+  modal = { title, box };
+};
+const hideModal = () => { modal = null; };
+const toast = (message) => { toasts.push(message); };
+const renderError = (e) => { throw e; };
+// The dirty flag as the real router sees it when navigate() runs (it prompts while dirty).
+const navDirty = [];
+const router = { navigate: (p) => { went.push(p); navDirty.push(router.dirty); }, dirty: false,
+  setDirty(v) { this.dirty = v; } };
+const state = { state: { mode: "super_admin" } };
+let promptAnswer = null;
+const prompt = () => promptAnswer;
+const confirms = [];
+// Setup may set confirmAnswer = false to simulate pressing Cancel in the dialog.
+let confirmAnswer = true;
+const confirmDestructive = (message, fn) => { confirms.push(message); return confirmAnswer ? fn() : undefined; };
+const runDryRun = () => {};
+// Dispatch like a browser: the event bubbles up to delegated listeners.
+const emit = async (node, type) => {
+  const target = node;
+  for (let n = node; n; n = n.parent) await fire(n, type, { target });
+};
+const pick = async (node, value) => { node.value = value; await emit(node, "change"); };
+const type = async (node, value) => { node.value = value; await emit(node, "input"); };
+const press = async (text) => { await fire(button(modal.box, text), "click"); await tick(); };
+"""
+
+
+def _run_editor(body: str, pipelines: dict, setup: str = "",
+                view: str = "viewPipelines", target: str | None = "framework") -> dict:
+    """Run ``body`` against the view; ``target=None`` keeps the default write target."""
+    choose = (f"await pick(byId(view, 'pipeline-target'), {json.dumps(target)});"
+              if view == "viewPipelines" and target else "")
+    save_label = "Save pipelines" if view == "viewPipelines" else "Save pairs"
+    script = "\n".join([
+        _JS_ROUTING_DOM, _editor_js(), f"const PIPELINES = {json.dumps(pipelines)};",
+        _EDITOR_STUBS, setup,
+        "(async () => {",
+        f"const view = await {view}(); document.root = view;",
+        "const out = {};",
+        choose,
+        # Click save, then confirm the dialog when it offers a write button.
+        "const openSave = async () => {",
+        f"  await fire(button(view, {json.dumps(save_label)}), 'click'); await tick(); }};",
+        "const save = async () => { await openSave();",
+        "  const ok = modal && (button(modal.box, 'Save') || button(modal.box, 'Save and drop comments'));",
+        "  if (ok) { await fire(ok, 'click'); await tick(); } };",
+        "const $ = (id) => byId(view, id);",
+        body,
+        "console.log(JSON.stringify(out));",
+        "})();",
+    ])
+    return json.loads(_run_node(script))
+
+
+def _shipped_pipelines() -> dict:
+    config = yaml.safe_load((REPO_ROOT / "config" / "role-defaults.yaml").read_text("utf-8"))
+    return config["quality_pipelines"]
+
+
+_ONE = {"p": {"description": "d", "stages": [
+    {"id": "s", "agent": "developer", "task": "t", "mode": "sequential"}]}}
+
+
+def _one(**stage) -> dict:
+    pipelines = copy.deepcopy(_ONE)
+    pipelines["p"]["stages"][0].update(stage)
+    return pipelines
+
+
+def test_every_pipeline_round_trips_unchanged():
+    pipelines = _shipped_pipelines()
+    assert len(pipelines) >= 8
+    pipelines["x-unknown-key"] = {"mystery": {"a": [1, None]}, "stages": [
+        {"id": "s", "extra": True, "mode": "sequential"}]}
+    pipelines["x-unknown-mode"] = {"stages": [{"id": "s", "mode": "agent_decision"}]}
+    pipelines["x-empty-loop"] = {"stages": [{"id": "s", "mode": "loop"}]}
+    pipelines["x-no-stages"] = {"description": "none"}
+    out = _run_editor("await save(); out.puts = puts;", pipelines)
+    assert [p["body"] for p in out["puts"]] == [{"pipelines": pipelines}] * 2
+
+
+def test_page_offers_exactly_the_modes_the_check_knows():
+    out = _run_editor("""
+    out.modes = $("pl-0-0-mode").children.map(o => o.attrs.value);
+    out.unknown = $("pl-1-0-mode").children.filter(o => "selected" in o.attrs).map(o => o.textContent);
+    """, {**_ONE, "q": {"stages": [{"id": "s", "mode": "agent_decision"}]}})
+    assert out["modes"] == list(PIPELINE_MODES)
+    assert out["unknown"] == ["unknown: agent_decision"]
+
+
+def test_form_edits_signal_keywords_approval_and_optional():
+    out = _run_editor("""
+    const add = byLabel($("pl-0-keywords"), "Signal keywords of p: add entry");
+    add.value = "ship it"; await fire(add, "keydown", { key: "Enter" });
+    await pick($("pl-0-0-requires_approval"), "true");
+    await pick($("pl-0-0-optional"), "false");
+    out.json = JSON.parse($("pl-0-json").value);
+    await pick($("pl-0-0-requires_approval"), "");
+    await save(); out.sent = puts.at(-1).body.pipelines.p;
+    """, _one())
+    assert out["json"]["signal_keywords"] == ["ship it"]
+    assert out["json"]["stages"][0]["requires_approval"] is True
+    assert out["sent"]["stages"][0]["optional"] is False
+    assert "requires_approval" not in out["sent"]["stages"][0]
+
+
+def test_switching_between_loop_and_loop_ref_removes_the_other():
+    out = _run_editor("""
+    await pick($("pl-0-0-loop-source"), "ref");
+    out.ref = JSON.parse($("pl-0-json").value).stages[0];
+    out.info = $("pl-0-0-pair-info").textContent;
+    await pick($("pl-0-0-loop-source"), "inline");
+    out.inline = JSON.parse($("pl-0-json").value).stages[0];
+    """, _one(mode="loop", loop={"generator": "developer", "critic": "validator"}))
+    assert out["ref"]["loop_ref"] == "pair-a" and "loop" not in out["ref"]
+    for part in ("developer", "code-reviewer", "2"):
+        assert part in out["info"]
+    assert "loop_ref" not in out["inline"]
+    assert out["inline"]["loop"] == {
+        "generator": "developer", "critic": "code-reviewer", "max_iterations": 2}
+
+
+def test_empty_loop_next_to_loop_ref_is_dropped_on_save_only():
+    out = _run_editor("""
+    out.before = JSON.parse($("pl-0-json").value).stages[0];
+    await save(); out.sent = puts.at(-1).body.pipelines.p.stages[0];
+    """, _one(mode="loop", loop={}, loop_ref="pair-a"))
+    assert out["before"]["loop"] == {}
+    assert "loop" not in out["sent"] and out["sent"]["loop_ref"] == "pair-a"
+
+
+@pytest.mark.parametrize("stage_id", ["review-req", "review-quality"])
+def test_task_review_rounds_are_locked(stage_id):
+    out = _run_editor("""
+    out.disabled = "disabled" in $("pl-0-0-max").attrs;
+    out.inline = "disabled" in $("pl-0-0-loop-source").children.find(o => o.attrs.value === "inline").attrs;
+    out.text = view.textContent;
+    """, _one(id=stage_id, mode="loop", loop_ref="pair-a"))
+    assert out["disabled"] and out["inline"]
+    for part in ("reflection-pairs.overrides.pair-a.max_iterations", "task-review.max-rounds",
+                 "default 4"):
+        assert part in out["text"]
+
+
+def test_hint_names_the_fields_only_the_json_part_shows():
+    out = _run_editor('out.hint = $("pl-0-0-json-only").textContent;',
+                      _one(condition={"dod_flag": "x"}, providers={"include": []}))
+    assert "condition" in out["hint"] and "providers" in out["hint"]
+
+
+def test_invalid_json_blocks_saving_and_keeps_the_text():
+    out = _run_editor("""
+    await type($("pl-0-json"), "{ nope");
+    out.disabled = !!button(view, "Save pipelines").disabled;
+    await save();
+    out.puts = puts.length;
+    await fire(byLabel(view, "Add stage to q"), "click");
+    await fire(all(view, n => n.tag === "button" && n.textContent === "Delete pipeline")[1], "click");
+    out.text = $("pl-0-json").value;
+    out.locked = !!$("pl-0-form").inert;
+    // The re-render must keep the invalid text and its error visible.
+    out.open = all(view, n => n.tag === "details")[0].open === true;
+    out.error = $("pl-0-json-error").textContent;
+    await type($("pl-0-json"), '{"stages": [null]}');
+    out.nullStage = !!button(view, "Save pipelines").disabled;
+    await type($("pl-0-json"), JSON.stringify({ description: "new", stages: [] }));
+    out.desc = $("pl-0-desc").value;
+    await save(); out.sent = puts.at(-1).body.pipelines;
+    """, {**_one(), "q": {"stages": []}})
+    assert out["disabled"] is True and out["puts"] == 0
+    assert out["text"] == "{ nope" and out["locked"] is True
+    assert out["open"] is True and "Invalid JSON" in out["error"]
+    assert out["nullStage"] is True
+    assert out["desc"] == "new"
+    assert out["sent"] == {"p": {"description": "new", "stages": []}}
+
+
+# Every field pipelines.py reads, with a value to set through the editor.
+_FIELD_CASES = {
+    "description": "x", "enabled": False, "max_depth": 2, "signal_keywords": ["k"],
+    "on_error": "abort", "providers": {"include": ["Claude"]}, "task-review": {"max-rounds": 2},
+    "approval_default": True, "accepts_plan_ref": True, "stages": [],
+    "id": "n", "mode": "fanout", "agent": "validator", "task": "n", "run_pipeline": "q",
+    "parallel_group": [{"agent": "developer", "task": "t"}], "fanout_items": [{"agent": "developer"}],
+    "plan-driven": {"fallback_agent": "developer"}, "condition": {"dod_flag": "x"},
+    "loop": {"generator": "developer"}, "loop_ref": "pair-a", "requires_approval": True,
+    "optional": True, "allow_orchestrator": True,
+}
+_PIPELINE_FIELDS = set(_PIPELINE_SHAPE) | {"approval_default", "accepts_plan_ref", "stages"}
+
+
+def test_every_field_the_library_reads_can_be_changed_in_the_editor():
+    source = (REPO_ROOT / "scripts" / "lib" / "pipelines.py").read_text("utf-8")
+    read = set(re.findall(
+        r'\b(?:pipeline|stage|current)(?:\.get\(|\[)"([\w-]+)"', source))
+    read |= set(_PIPELINE_SHAPE) | set(_STAGE_SHAPE)
+    assert read - set(_FIELD_CASES) == set(), "new pipeline/stage field without a UI case"
+    out = _run_editor(f"""
+    const cases = {json.dumps(_FIELD_CASES)}, top = {json.dumps(sorted(_PIPELINE_FIELDS))};
+    for (const [key, value] of Object.entries(cases)) {{
+      const draft = JSON.parse($("pl-0-json").value);
+      (top.includes(key) ? draft : draft.stages[0])[key] = value;
+      await type($("pl-0-json"), JSON.stringify(draft));
+      await save();
+      const sent = puts.at(-1).body.pipelines.p;
+      out[key] = (top.includes(key) ? sent : sent.stages[0])[key];
+      await type($("pl-0-json"), JSON.stringify(PIPELINES.p));
+    }}
+    """, _one())
+    assert out == _FIELD_CASES
+
+
+def test_save_shows_the_diff_and_writes_only_after_confirmation():
+    out = _run_editor("""
+    await openSave();
+    out.shown = modal.box.textContent;
+    await press("Cancel");
+    out.afterCancel = puts.map(p => p.url);
+    await save();
+    out.urls = puts.map(p => p.url);
+    out.hint = $("pipeline-sync-hint").textContent;
+    await save();
+    out.next = puts.at(-1).url;
+    """, _one(), setup="""
+    answer = (url) => url.includes("dry_run=1")
+      ? { diff: "-<b>old</b>", lost_comments: false, errors: [], notices: ["<i>note</i>"], base_hash: "dry1" }
+      : { status: "saved", base_hash: "h2" };
+    """)
+    assert "-<b>old</b>" in out["shown"] and "<i>note</i>" in out["shown"]
+    dry, real = "/api/pipelines?base_hash=h1&dry_run=1", "/api/pipelines?base_hash=h1"
+    assert out["afterCancel"] == [dry]
+    assert out["urls"] == [dry, dry, real]
+    assert "Sync required" in out["hint"]
+    assert out["next"] == "/api/pipelines?base_hash=h2"
+
+
+_LOSSY = """
+answer = (url) => url.includes("dry_run=1")
+  ? { diff: "d", lost_comments: true, errors: [], notices: [], base_hash: "dry1" }
+  : { status: "saved", base_hash: "h2" };
+"""
+
+
+@pytest.mark.parametrize("view", ["viewPipelines", "viewReflectionPairs"])
+def test_lost_comments_need_explicit_confirmation(view):
+    out = _run_editor("""
+    await openSave();
+    out.text = modal.box.textContent;
+    await press("Cancel");
+    out.cancelled = puts.map(p => p.url);
+    await openSave(); await press("Save and drop comments");
+    out.urls = puts.map(p => p.url);
+    """, _one(), setup=_LOSSY, view=view)
+    assert "comments" in out["text"]
+    assert not any("allow_lossy" in url for url in out["cancelled"])
+    assert len(out["cancelled"]) == 1
+    assert out["urls"][-1].endswith("?base_hash=h1&allow_lossy=1")
+
+
+@pytest.mark.parametrize("view", ["viewPipelines", "viewReflectionPairs"])
+def test_stale_save_offers_reload_and_keeps_the_draft(view):
+    out = _run_editor("""
+    const field = () => view.textContent.includes("Reflection") ? $("pair-0-id") : $("pl-0-desc");
+    await type(field(), "draft");
+    await openSave();
+    out.went = went.length;
+    out.draft = field().value;
+    await press("Reload");
+    out.after = went;
+    out.navDirty = navDirty;
+    """, _one(), setup="""
+    answer = () => apiError(409, { error: "stale", detail: "changed" });
+    """, view=view)
+    assert out["went"] == 0 and out["draft"] == "draft"
+    assert out["after"] == ["/pipelines" if view == "viewPipelines" else "/reflection-pairs"]
+    # The user already confirmed the discard, so navigate must not prompt again.
+    assert out["navDirty"] == [False]
+
+
+@pytest.mark.parametrize("view", ["viewPipelines", "viewReflectionPairs"])
+def test_in_use_names_every_user(view):
+    out = _run_editor("""
+    await openSave();
+    out.text = modal.box.textContent;
+    out.puts = puts.length;
+    """, _one(), setup="""
+    answer = () => apiError(409, { error: "in_use", detail: "in use", used_by: ["a.stages.x", "<b>"] });
+    """, view=view)
+    assert "a.stages.x" in out["text"] and "<b>" in out["text"]
+    assert out["puts"] == 1
+
+
+def test_errors_of_both_rounds_are_shown():
+    out = _run_editor("""
+    await openSave();
+    out.first = modal.box.textContent;
+    out.writeOffered = !!button(modal.box, "Save");
+    round = 2;
+    await save();
+    out.second = modal.box.textContent;
+    """, _one(), setup="""
+    let round = 1;
+    answer = (url) => url.includes("dry_run=1")
+      ? { diff: "", lost_comments: false, errors: round === 1 ? ["first error"] : [], notices: [], base_hash: "h1" }
+      : apiError(400, { error: "bad_request", detail: "x", errors: ["second error"] });
+    """)
+    assert "first error" in out["first"] and out["writeOffered"] is False
+    assert "second error" in out["second"]
+
+
+def test_reflection_pair_save_uses_dry_run_and_framework_hash():
+    out = _run_editor("""
+    await save(); out.puts = puts;
+    out.hint = $("pair-sync-hint").textContent;
+    out.gets = gets;
+    """, _one(), view="viewReflectionPairs")
+    # The hash is loaded before the data, so a write in between makes it stale.
+    assert out["gets"].index("done /api/pipelines") < out["gets"].index("/api/reflection-pairs")
+    assert [p["url"] for p in out["puts"]] == [
+        "/api/reflection-pairs?base_hash=h1&dry_run=1", "/api/reflection-pairs?base_hash=h1"]
+    assert out["puts"][1]["body"]["reflection_pairs"][0]["id"] == "pair-a"
+    assert "Sync required" in out["hint"]
 
 
 # ---------------------------------------------------------------------------

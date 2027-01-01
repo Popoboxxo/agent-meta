@@ -39,8 +39,10 @@ from __future__ import annotations
 
 import argparse
 import copy
+import difflib
 import errno
 import functools
+import hashlib
 import hmac
 import json
 import logging
@@ -354,6 +356,9 @@ PROJECT_WRITABLE_SECTIONS: frozenset[str] = frozenset({
     # through the existing partial-section route; the preview route stays
     # read-only (no sync, no write).
     "issue-conventions",
+    # Spec IC-16: project pipelines. Checked by check_pipeline_config() on every
+    # write path; deliberately not in the fleet's REMOTE_WRITE_ALLOWLIST.
+    "quality-pipelines",
 })
 
 
@@ -1723,6 +1728,19 @@ class PayloadTooLargeError(Exception):
     """Raised when a request body exceeds ``MAX_BODY_SIZE``. Mapped to HTTP 413."""
 
 
+class SaveRejectedError(ValueError):
+    """A refused config save with its own HTTP status and JSON body (IC-16).
+
+    ``ValueError`` on purpose: callers that only know rejected values (the fleet
+    handler) treat it like any other invalid config.
+    """
+
+    def __init__(self, status: int, error: str, detail: str, **extra: Any) -> None:
+        super().__init__(detail)
+        self.status = status
+        self.payload = {"error": error, "detail": detail, **extra}
+
+
 def _verify_token(provided: str | None, expected: str | None) -> bool:
     """Constant-time token comparison using hmac.compare_digest."""
     if not provided or not expected:
@@ -1951,6 +1969,10 @@ def _label_transport():
 # This process-wide lock serializes the two request paths; never nest it.
 _PROJECT_CONFIG_WRITE_LOCK = threading.Lock()
 
+# Same for role-defaults.yaml. A framework save also looks for users in
+# project.yaml, so it takes both locks: always this one first.
+_ROLE_DEFAULTS_WRITE_LOCK = threading.Lock()
+
 
 def _tmp_sibling(path: Path) -> Path:
     """Unique temp path next to *path*: concurrent writers must not collide."""
@@ -2123,6 +2145,49 @@ class ConfigManager:
             data = yaml_safe_load(fh)
         return data if data is not None else {}
 
+    @staticmethod
+    def render(key: str, data: Any, path: Path) -> tuple[str | None, str, bool]:
+        """Return ``(text on disk, text to write, patched)`` for ``data``.
+
+        The text on disk is only read for ``project``. Writes nothing.
+        """
+        # Preserve block-literal (`|`) style for multi-line string values so an
+        # admin-UI write round-trips them intact, matching sync.py's own YAML
+        # writes (issue #717) — plain yaml.dump() folds embedded newlines away.
+        from lib.io import yaml_dump_preserving_multiline
+
+        def _dump(payload: dict) -> str:
+            return yaml_dump_preserving_multiline(
+                yaml,
+                payload,
+                default_flow_style=False,
+                allow_unicode=True,
+                sort_keys=False,
+            )
+
+        # issues #1074/#1092 (D14): prefer a top-level segment patch for
+        # project.yaml so only the changed blocks are re-rendered — every
+        # comment, blank line and unrelated byte survives an admin save.
+        # ``None`` means the document cannot be patched safely (anchors,
+        # multi-doc, tabs, self-check mismatch, …): fall back to the full dump
+        # below, which is where the round-trip guard applies.
+        original_text: str | None = None
+        patched: str | None = None
+        if key == "project" and path.exists():
+            try:
+                # ``newline=""`` keeps CRLF byte-for-byte; ``read_text`` would
+                # normalise it to LF before the patcher ever sees it.
+                with path.open("r", encoding="utf-8", newline="") as fh:
+                    original_text = fh.read()
+            except OSError:  # pragma: no cover - unreadable file, let dumps handle it
+                original_text = None
+            if original_text is not None and isinstance(data, dict):
+                from lib.yaml_patch import patch_top_level
+
+                patched = patch_top_level(original_text, data, _dump)
+
+        return original_text, patched if patched is not None else _dump(data), patched is not None
+
     def write(self, key: str, data: Any, *, allow_lossy: bool = False,
               roundtrip_guard: bool = False) -> dict:
         """Write a Python object back as YAML using atomic replace + backup.
@@ -2158,42 +2223,9 @@ class ConfigManager:
             raise SecurityError("framework symlink is read-only via Admin UI")
         path.parent.mkdir(parents=True, exist_ok=True)
 
-        # Preserve block-literal (`|`) style for multi-line string values so an
-        # admin-UI write round-trips them intact, matching sync.py's own YAML
-        # writes (issue #717) — plain yaml.dump() folds embedded newlines away.
-        from lib.io import invalidate_yaml_cache, yaml_dump_preserving_multiline
+        from lib.io import invalidate_yaml_cache
 
-        def _dump(payload: dict) -> str:
-            return yaml_dump_preserving_multiline(
-                yaml,
-                payload,
-                default_flow_style=False,
-                allow_unicode=True,
-                sort_keys=False,
-            )
-
-        # issues #1074/#1092 (D14): prefer a top-level segment patch for
-        # project.yaml so only the changed blocks are re-rendered — every
-        # comment, blank line and unrelated byte survives an admin save.
-        # ``None`` means the document cannot be patched safely (anchors,
-        # multi-doc, tabs, self-check mismatch, …): fall back to the full dump
-        # below, which is where the round-trip guard applies.
-        original_text: str | None = None
-        patched: str | None = None
-        if key == "project" and path.exists():
-            try:
-                # ``newline=""`` keeps CRLF byte-for-byte; ``read_text`` would
-                # normalise it to LF before the patcher ever sees it.
-                with path.open("r", encoding="utf-8", newline="") as fh:
-                    original_text = fh.read()
-            except OSError:  # pragma: no cover - unreadable file, let dumps handle it
-                original_text = None
-            if original_text is not None and isinstance(data, dict):
-                from lib.yaml_patch import patch_top_level
-
-                patched = patch_top_level(original_text, data, _dump)
-
-        new_text = patched if patched is not None else _dump(data)
+        original_text, new_text, patched = self.render(key, data, path)
 
         # issue #847 / D14: PyYAML cannot round-trip comments, so the guard
         # protects the full-dump FALLBACK only. A successfully patched
@@ -2201,7 +2233,7 @@ class ConfigManager:
         # rejected for a changed section. ai-providers keeps its historical
         # always-guarded behaviour (no segment patch is attempted for it).
         guarded_key = (key == "ai-providers" or roundtrip_guard
-                       or (key == "project" and patched is None))
+                       or (key == "project" and not patched))
         if guarded_key and path.exists():
             from lib.yaml_roundtrip import assert_roundtrip_preserved
 
@@ -2232,7 +2264,7 @@ class ConfigManager:
             _write_tmp(
                 tmp_path,
                 new_text,
-                newline="" if patched is not None else None,
+                newline="" if patched else None,
                 private=private_target,
             )
             os.replace(tmp_path, path)
@@ -3417,7 +3449,10 @@ class RoutingService:
                 copy.deepcopy(pipelines), copy.deepcopy(project_pipelines))
             for key in ("overrides", "custom-pipelines"):
                 for pname, pipeline in (project_pipelines.get(key) or {}).items():
-                    if "signal_keywords" in pipeline:
+                    if not isinstance(pipeline, dict):
+                        problems.append(
+                            f"quality-pipelines.{key}.{pname}: not a mapping, ignored")
+                    elif "signal_keywords" in pipeline:
                         source[f"pipelines.{pname}.signal_keywords"] = "override"
         except (AttributeError, KeyError, TypeError):
             problems.append("quality-pipelines: invalid structure, showing framework pipelines")
@@ -3798,6 +3833,48 @@ def _section_header_re(key: str) -> "re.Pattern[str]":
         rf"(?=\n^[A-Za-z0-9_\-]+:\s*(?:\n|$)|\Z)",
         re.MULTILINE | re.DOTALL,
     )
+
+
+def _parses_to(text: str, key: str, expected: dict) -> bool:
+    """Whether ``text`` is the document ``expected`` with unique keys in section ``key``.
+
+    The loader keeps the last of two equal keys, so a duplicated block is
+    invisible in the parsed document.
+    """
+    try:
+        if yaml_safe_load(text) != expected:
+            return False
+        root = yaml.compose(text, Loader=yaml.SafeLoader)
+    except yaml.YAMLError:
+        return False
+    names = [name.value for top, node in root.value
+             if top.value == key and isinstance(node, yaml.MappingNode)
+             for name, _ in node.value]
+    return len(names) == len(set(names))
+
+
+def _dump_section_fresh(text: str, key: str, value: Any) -> str:
+    """``text`` with section ``key`` dumped anew; everything else stays as it is.
+
+    The section is located by the YAML parser, so inline forms (``key: []``) are
+    replaced too. Trailing blank and column-0 comment lines head the next
+    section and are kept.
+    """
+    snippet = yaml.dump(
+        {key: value}, default_flow_style=False, allow_unicode=True, sort_keys=False)
+    root = yaml.compose(text, Loader=yaml.SafeLoader)
+    names = [name for name, _ in root.value] if root else []
+    for index, name in enumerate(names):
+        if name.value != key:
+            continue
+        start = name.start_mark.index
+        end = names[index + 1].start_mark.index if index + 1 < len(names) else len(text)
+        lines = text[start:end].splitlines(keepends=True)
+        keep = len(lines)
+        while keep and (not lines[keep - 1].strip() or lines[keep - 1].startswith("#")):
+            keep -= 1
+        return text[:start] + snippet + "".join(lines[keep:]) + text[end:]
+    return text.rstrip("\n") + "\n\n" + snippet
 
 
 class RoleDefaultsEditor:
@@ -4208,6 +4285,62 @@ class RoleDefaultsEditor:
             return "".join(lines[1:])
         return snippet
 
+    def render_section(self, key: str, value: Any) -> tuple[str, str]:
+        """Return ``(current text, text with section key replaced)``; writes nothing.
+
+        The formatting-preserving splice is only used when its result parses back
+        to the requested document; otherwise the section is dumped anew (#1852).
+        """
+        path = self._ctx.role_defaults_path()
+        original_text = path.read_text(encoding="utf-8") if path.exists() else ""
+        text = original_text.replace("\r\n", "\n")
+
+        try:
+            parsed_original = yaml_safe_load(original_text) or {}
+        except Exception:  # noqa: BLE001
+            parsed_original = {}
+        if isinstance(parsed_original, dict) and parsed_original.get(key) == value:
+            return text, text
+
+        match = _section_header_re(key).search(text)
+        if match and isinstance(parsed_original, dict):
+            body_lines = match.group("body").splitlines(keepends=True)
+            new_body = self._build_role_defaults_section_body(key, value, body_lines)
+            spliced = text[:match.start("body")] + new_body + text[match.end():]
+            if _parses_to(spliced, key, {**parsed_original, key: value}):
+                return text, spliced
+        fresh = _dump_section_fresh(text, key, value)
+        expected = {**parsed_original, key: value} if isinstance(parsed_original, dict) else {key: value}
+        if not _parses_to(fresh, key, expected):
+            # e.g. an anchor that a later section aliases was inside the replaced section
+            raise SaveRejectedError(
+                400, "bad_request",
+                f"cannot write {key}: the result would not load "
+                "(a YAML anchor used elsewhere would be removed)")
+        return text, fresh
+
+    def save_checked(self, key: str, change: Callable[[Any], Any], *,
+                     base_hash: str | None = None, dry_run: bool = False,
+                     allow_lossy: bool = False, extra: dict | None = None) -> dict:
+        """Check and write section ``key`` under the write locks (IC-16).
+
+        ``change`` maps the stored section to the new one; ``extra`` is added to
+        the response of a real save.
+        """
+        path = self._ctx.role_defaults_path()
+        self._assert_writable(path)
+        with _ROLE_DEFAULTS_WRITE_LOCK, _PROJECT_CONFIG_WRITE_LOCK:
+            _assert_fresh(path, base_hash)
+            old = self.load()
+            new = {**old, key: change(copy.deepcopy(old.get(key)))}
+            errors = _framework_save_errors(
+                old, new, self._ctx.config_manager.read("project"))
+            before, after = self.render_section(key, new[key])
+            return _finish_checked_save(
+                path, before, after, errors, [],
+                lambda: {**self.update_section(key, new[key]), **(extra or {})},
+                dry_run=dry_run, allow_lossy=allow_lossy)
+
     def update_section(self, key: str, value: Any) -> dict:
         """Replace one top-level section of ``role-defaults.yaml`` in-place.
 
@@ -4224,38 +4357,15 @@ class RoleDefaultsEditor:
         """
         path = self._ctx.role_defaults_path()
         self._assert_writable(path)
-        original_text = path.read_text(encoding="utf-8") if path.exists() else ""
-        text = original_text.replace("\r\n", "\n")
-
+        text, new_text = self.render_section(key, value)
         # Skip the actual write if the parsed content is unchanged.
-        try:
-            parsed_original = yaml_safe_load(original_text) or {}
-        except Exception:  # noqa: BLE001
-            parsed_original = {}
-        if isinstance(parsed_original, dict) and parsed_original.get(key) == value:
+        if new_text == text:
             return {
                 "status": "unchanged",
                 "key": key,
                 "path": str(path.relative_to(self._ctx.root)),
                 "backup": None,
             }
-
-        match = _section_header_re(key).search(text)
-        if not match:
-            snippet = yaml.dump(
-                {key: value},
-                default_flow_style=False,
-                allow_unicode=True,
-                sort_keys=False,
-            )
-            new_text = text.rstrip("\n") + "\n\n" + snippet
-        else:
-            section_start = match.start()
-            section_end = match.end()
-            header = text[section_start : match.start("body")]
-            body_lines = match.group("body").splitlines(keepends=True)
-            new_body = self._build_role_defaults_section_body(key, value, body_lines)
-            new_text = text[:section_start] + header + new_body + text[section_end:]
 
         cm = self._ctx.config_manager
         if path.exists():
@@ -4276,6 +4386,198 @@ class RoleDefaultsEditor:
             "path": str(path.relative_to(self._ctx.root)),
             "backup": backup,
         }
+
+
+# --------------------------------------------------------------------------- #
+# Checked saves of pipelines and reflection pairs (spec IC-16)                #
+# --------------------------------------------------------------------------- #
+
+
+def _as_dict(value: Any) -> dict:
+    return value if isinstance(value, dict) else {}
+
+
+def _file_hash(path: Path) -> str:
+    """SHA-256 of the file content; a missing file counts as empty."""
+    return hashlib.sha256(path.read_bytes() if path.exists() else b"").hexdigest()
+
+
+def _assert_fresh(path: Path, base_hash: str | None) -> None:
+    """Reject a save that is based on an older file state (HTTP 409)."""
+    if base_hash is not None and base_hash != _file_hash(path):
+        raise SaveRejectedError(
+            409, "stale", f"{path.name} changed since it was loaded; reload and retry")
+
+
+def _assert_no_findings(errors: list[str]) -> None:
+    """Reject a save with pipeline findings (HTTP 400, body field ``errors``)."""
+    if errors:
+        raise SaveRejectedError(
+            400, "bad_request", "invalid pipeline config: " + "; ".join(errors), errors=errors)
+
+
+def _finish_checked_save(path: Path, before: str, after: str, errors: list, notices: list,
+                         write: Callable[[], dict], *, dry_run: bool, allow_lossy: bool) -> dict:
+    """Report a dry run, or reject, or ``write()``. The caller holds the lock."""
+    from lib.yaml_roundtrip import analyze_roundtrip
+
+    # Comments only: adding one field already changes the first-seen key order
+    # over all stages, so the order check of the shared guard would misfire.
+    lost_comments = analyze_roundtrip(before, after).lost_comments
+    if dry_run:
+        diff = difflib.unified_diff(before.splitlines(), after.splitlines(),
+                                    f"a/{path.name}", f"b/{path.name}", lineterm="")
+        return {"diff": "\n".join(diff), "lost_comments": lost_comments > 0,
+                "errors": errors, "notices": notices, "base_hash": _file_hash(path)}
+    _assert_no_findings(errors)
+    if lost_comments and not allow_lossy:
+        raise SaveRejectedError(
+            409, "lossy", f"{lost_comments} YAML comment line(s) in {path.name} would be lost; "
+                          "resend with allow_lossy=1 to accept that")
+    return {**write(), "base_hash": _file_hash(path)}
+
+
+def _by_path(prefix: str, entries: Any) -> dict:
+    return {f"{prefix}.{name}": entry for name, entry in _as_dict(entries).items()}
+
+
+def _stage_users(pipelines: dict, field: str, value: str) -> list[str]:
+    """Paths of all stages whose ``field`` is ``value``; ``pipelines`` is keyed by path.
+
+    Stages come as a list or, in overrides, keyed by id.
+    """
+    users = []
+    for path, pipeline in pipelines.items():
+        stages = _as_dict(pipeline).get("stages")
+        by_id = ([(_as_dict(stage).get("id") or index, stage)
+                  for index, stage in enumerate(stages)] if isinstance(stages, list)
+                 else _as_dict(stages).items())
+        users += [f"{path}.stages.{stage_id}" for stage_id, stage in by_id
+                  if _as_dict(stage).get(field) == value]
+    return users
+
+
+def _entry_users(framework: dict, project: Any, field: str, value: str, section: str) -> list[str]:
+    """Users of one framework entry: stages in both configs and its project override."""
+    project = _as_dict(project)
+    own = _as_dict(project.get("quality-pipelines"))
+    users = _stage_users({
+        **_by_path("quality_pipelines", framework.get("quality_pipelines")),
+        **_by_path("quality-pipelines.overrides", own.get("overrides")),
+        **_by_path("quality-pipelines.custom-pipelines", own.get("custom-pipelines")),
+    }, field, value)
+    if value in _as_dict(_as_dict(project.get(section)).get("overrides")):
+        users.append(f"{section}.overrides.{value}")
+    return users
+
+
+def pipeline_users(framework: dict, project: Any, name: str) -> list[str]:
+    """Everything that refers to framework pipeline ``name``."""
+    return _entry_users(framework, project, "run_pipeline", name, "quality-pipelines")
+
+
+def pair_users(framework: dict, project: Any, pair_id: str) -> list[str]:
+    """Everything that refers to framework reflection pair ``pair_id``."""
+    return _entry_users(framework, project, "loop_ref", pair_id, "reflection-pairs")
+
+
+def _assert_unused(users_by_entry: dict) -> None:
+    """Reject the removal of used entries (HTTP 409); ``{label: [user path]}``."""
+    used = {label: users for label, users in users_by_entry.items() if users}
+    if used:
+        raise SaveRejectedError(
+            409, "in_use",
+            "; ".join(f"{label} is used by {', '.join(sorted(users))}"
+                      for label, users in used.items()),
+            used_by=sorted({user for users in used.values() for user in users}))
+
+
+def _changed_entries(prefix: str, old: Any, new: Any) -> set[str]:
+    """Paths of the entries of ``new`` that differ from ``old``."""
+    old, new = _by_path(prefix, old), _by_path(prefix, new)
+    # repr(), not ==: True == 1 would hide a type change.
+    return {path for path, entry in new.items()
+            if path not in old or repr(old[path]) != repr(entry)}
+
+
+def _new_findings(old: list, new: list, changed: set[str]) -> list[str]:
+    """Findings of ``new`` that block a save.
+
+    A finding that is already stored blocks only when its pipeline is changed,
+    so one grace-period value does not lock every other pipeline.
+    """
+    def _touched(finding: str) -> bool:
+        path = finding.split(": ", 3)[2]
+        return any(path == entry or path.startswith(entry + ".") for entry in changed)
+
+    return [finding for finding in new if finding not in old or _touched(finding)]
+
+
+def _pair_list(framework: dict) -> list[dict]:
+    pairs = framework.get("reflection_pairs")
+    return [p for p in pairs if isinstance(p, dict)] if isinstance(pairs, list) else []
+
+
+def _framework_save_errors(old: dict, new: dict, project: Any) -> list[str]:
+    """Check pipelines and pairs of a new ``role-defaults.yaml`` document.
+
+    Returns the findings that block the save; raises ``SaveRejectedError`` when
+    an entry that is still used would disappear.
+    """
+    from lib.pipelines import check_pipeline_config
+
+    old_pipelines, pipelines = (_as_dict(doc.get("quality_pipelines")) for doc in (old, new))
+    old_ids, ids = ({pair["id"] for pair in _pair_list(doc) if isinstance(pair.get("id"), str)}
+                    for doc in (old, new))
+    _assert_unused({
+        **{f"pipeline '{name}'": pipeline_users(new, project, name)
+           for name in old_pipelines if name not in pipelines},
+        **{f"reflection pair '{pair_id}'": pair_users(new, project, pair_id)
+           for pair_id in old_ids - ids}})
+    before, after = (
+        check_pipeline_config(_as_dict(doc.get("quality_pipelines")), {},
+                              known_roles={str(role) for role in _as_dict(doc.get("roles"))},
+                              reflection_pairs=_pair_list(doc))
+        for doc in (old, new))
+    return _new_findings(
+        before, after, _changed_entries("quality_pipelines", old_pipelines, pipelines))
+
+
+def _effective_pairs(framework: dict, project_doc: dict) -> list[dict]:
+    """Framework reflection pairs with the project's ``reflection-pairs.overrides`` applied."""
+    from lib.reflection import apply_project_overrides
+
+    pair_overrides = _as_dict(_as_dict(project_doc.get("reflection-pairs")).get("overrides"))
+    return apply_project_overrides(
+        # The merge looks ids up in a dict, so a list or mapping id would raise.
+        [pair for pair in _pair_list(framework) if isinstance(pair.get("id"), str)],
+        {pair_id: entry for pair_id, entry in pair_overrides.items() if isinstance(entry, dict)})
+
+
+def _project_save_errors(framework: dict, old: dict, new: dict) -> list[str]:
+    """Same check for ``quality-pipelines`` of a new ``project.yaml`` document."""
+    from lib.pipelines import _pipeline_location, apply_overrides, check_pipeline_config
+    from lib.project_roles import PROJECT_ROLES_KEY
+
+    base = _as_dict(framework.get("quality_pipelines"))
+    known_roles = {str(role) for role in (*_as_dict(framework.get("roles")),
+                                          *_as_dict(new.get(PROJECT_ROLES_KEY)))}
+    pairs = _effective_pairs(framework, new)
+    old_section, section = old.get("quality-pipelines"), new.get("quality-pipelines")
+
+    # Effective state: a disabled framework pipeline no longer uses anything.
+    effective = apply_overrides(base, section)
+    by_path = {_pipeline_location(name, section)[1]: pipeline
+               for name, pipeline in effective.items()}
+    _assert_unused({f"pipeline '{name}'": _stage_users(by_path, "run_pipeline", name)
+                    for name in apply_overrides(base, old_section) if name not in effective})
+
+    before, after = (
+        check_pipeline_config(base, state, known_roles=known_roles, reflection_pairs=pairs)
+        for state in (old_section, section))
+    changed = {entry for part in ("overrides", "custom-pipelines") for entry in _changed_entries(
+        f"quality-pipelines.{part}", _as_dict(old_section).get(part), _as_dict(section).get(part))}
+    return _new_findings(before, after, changed)
 
 
 class PipelineService:
@@ -4301,6 +4603,54 @@ class PipelineService:
             pipelines = {}
         return {"pipelines": pipelines}
 
+    def read_state(self) -> dict:
+        """Framework pipelines plus the project's section and the effective result."""
+        from lib.pipelines import _pipeline_location, apply_overrides
+
+        manager = self._ctx.config_manager
+        # Hashes first: a write in between makes them stale instead of too new.
+        base_hash = {"framework": _file_hash(self._ctx.role_defaults_path()),
+                     "project": _file_hash(manager.resolve_path("project"))}
+        framework = self.read_pipelines()["pipelines"]
+        project_doc = _as_dict(manager.read("project"))
+        project = project_doc.get("quality-pipelines") or {}
+        effective = apply_overrides(framework, project)
+        return {
+            "pipelines": framework,
+            "effective": effective,
+            # Reflection pairs as the project sees them (disabled ones are absent).
+            "effective_pairs": _effective_pairs(self._editor.load(), project_doc),
+            # Includes framework pipelines the project disables ("override").
+            "origins": {name: _pipeline_location(name, project)[0]
+                        for name in {**framework, **effective}},
+            "project": project,
+            "base_hash": base_hash,
+        }
+
+    def project_save_errors(self, existing: dict, candidate: dict) -> list[str]:
+        """Blocking findings for ``quality-pipelines`` in ``candidate`` (IC-16)."""
+        return _project_save_errors(self._editor.load(), existing, candidate)
+
+    def write_project_pipelines(self, section: Any, *, base_hash: str | None = None,
+                                dry_run: bool = False, allow_lossy: bool = False) -> dict:
+        """Check and write ``quality-pipelines`` of ``project.yaml``."""
+        from lib.pipelines import pipeline_config_notices
+
+        manager = self._ctx.config_manager
+        path = manager.resolve_path("project")
+        with _PROJECT_CONFIG_WRITE_LOCK:
+            _assert_fresh(path, base_hash)
+            existing = _as_dict(manager.read("project"))
+            candidate = {**existing, "quality-pipelines": section}
+            errors = self.project_save_errors(existing, candidate)
+            before, after, _patched = manager.render("project", candidate, path)
+            # Comment loss is settled in _finish_checked_save().
+            return _finish_checked_save(
+                path, before or "", after, errors,
+                pipeline_config_notices(self.read_pipelines()["pipelines"], section),
+                lambda: manager.write("project", candidate, allow_lossy=True),
+                dry_run=dry_run, allow_lossy=allow_lossy)
+
     def read_single_pipeline(self, name: str) -> dict:
         """Return a single pipeline by name or raise."""
         pipelines = self.read_pipelines().get("pipelines", {})
@@ -4308,34 +4658,37 @@ class PipelineService:
             raise FileNotFoundError(f"pipeline not found: {name}")
         return {"pipeline": pipelines[name]}
 
-    def write_pipelines(self, pipelines: dict) -> dict:
-        """Replace ONLY the ``quality_pipelines`` key in ``role-defaults.yaml``."""
-        self._assert_writable()
-        return self._editor.update_section("quality_pipelines", pipelines)
+    def write_pipelines(self, pipelines: dict, **options: Any) -> dict:
+        """Replace ONLY the ``quality_pipelines`` key in ``role-defaults.yaml``.
 
-    def write_single_pipeline(self, name: str, pipeline: dict) -> dict:
+        ``options`` of all three writers: see :meth:`RoleDefaultsEditor.save_checked`.
+        """
+        self._assert_writable()
+        return self._editor.save_checked("quality_pipelines", lambda _old: pipelines, **options)
+
+    def write_single_pipeline(self, name: str, pipeline: dict, **options: Any) -> dict:
         """Create or update a single pipeline by name."""
         self._assert_writable()
-        all_pipelines = self.read_pipelines().get("pipelines", {})
-        all_pipelines[name] = pipeline
-        result = self.write_pipelines(all_pipelines)
-        result["pipeline"] = pipeline
-        result["name"] = name
-        return result
+        return self._editor.save_checked(
+            "quality_pipelines", lambda old: {**_as_dict(old), name: pipeline},
+            extra={"pipeline": pipeline, "name": name}, **options)
 
-    def delete_pipeline(self, name: str) -> dict:
+    def delete_pipeline(self, name: str, **options: Any) -> dict:
         """Delete a single pipeline by name."""
         self._assert_writable()
-        all_pipelines = self.read_pipelines().get("pipelines", {})
-        if name not in all_pipelines:
-            raise FileNotFoundError(f"pipeline not found: {name}")
-        del all_pipelines[name]
-        result = self.write_pipelines(all_pipelines)
-        result["deleted"] = name
-        return result
+
+        def _without(old: Any) -> dict:
+            if name not in _as_dict(old):
+                raise FileNotFoundError(f"pipeline not found: {name}")
+            return {key: value for key, value in old.items() if key != name}
+
+        return self._editor.save_checked(
+            "quality_pipelines", _without, extra={"deleted": name}, **options)
 
     def pipeline_help(self) -> dict:
         """Return comprehensive help documentation for the pipelines API."""
+        from lib.pipelines import PIPELINE_MODES
+
         pipeline_names = list(self.read_pipelines().get("pipelines", {}).keys())
         return {
             "help": {
@@ -4382,13 +4735,14 @@ class PipelineService:
                             "id": "string — unique stage identifier within the pipeline",
                             "agent": "string — role name of the agent to delegate to",
                             "task": "string — task description for the agent",
-                            "mode": "enum: sequential | parallel_group | fanout | loop | conditional | agent_decision",
+                            "mode": "enum: " + " | ".join(PIPELINE_MODES),
                             "loop": {
                                 "description": "Only required when mode=loop",
                                 "generator": "string — agent that produces output",
                                 "critic": "string — agent that reviews output",
                                 "max_iterations": "integer — loop limit (default 3)",
                             },
+                            "loop_ref": "string — reflection pair id, alternative to an inline loop",
                             "condition": {
                                 "description": "Only required when mode=conditional",
                                 "type": "agent_decision",
@@ -4407,7 +4761,21 @@ class PipelineService:
                     "fanout": "Split work across N independent instances of the same agent.",
                     "loop": "Generator→Critic loop for iterative refinement (e.g. implement→review).",
                     "conditional": "Agent decides which path to take next.",
-                    "agent_decision": "Similar to conditional — agent makes a programmatic decision.",
+                    "plan-driven": "Stage is driven by an approved plan (spec-plan-workflow).",
+                    "run_pipeline": "Runs another named pipeline as this stage.",
+                },
+                "query_parameters": {
+                    "base_hash": "Hash from the last read; a changed file answers 409 (stale).",
+                    "dry_run": "1 returns the diff and the errors, writes nothing.",
+                    "allow_lossy": "1 allows a save that drops YAML comments.",
+                },
+                "get_fields": {
+                    "pipelines": "Framework pipelines as stored in role-defaults.yaml.",
+                    "effective": "Pipelines as this project sees them (overrides applied).",
+                    "effective_pairs": "Reflection pairs as this project sees them.",
+                    "origins": "Per pipeline: framework, override or custom.",
+                    "project": "The quality-pipelines section of project.yaml.",
+                    "base_hash": "Hashes of the framework and project files.",
                 },
                 "available_pipelines": pipeline_names,
             },
@@ -4435,12 +4803,21 @@ class ReflectionService:
                 return {"reflection_pair": pair}
         raise FileNotFoundError(f"reflection pair not found: {pair_id}")
 
-    def write_reflection_pairs(self, pairs: list) -> dict:
-        """Replace ONLY the ``reflection_pairs`` key in ``role-defaults.yaml``."""
-        result = self._editor.update_section("reflection_pairs", pairs)
-        result["reflection_pairs"] = pairs
-        result["count"] = len(pairs)
-        return result
+    def _save(self, change: Callable[[list], list], extra: dict, options: dict) -> dict:
+        """Checked save of the changed list; the response carries the stored pairs."""
+        def _change(old: Any) -> list:
+            pairs = change(old if isinstance(old, list) else [])
+            extra.update(reflection_pairs=pairs, count=len(pairs))
+            return pairs
+
+        return self._editor.save_checked("reflection_pairs", _change, extra=extra, **options)
+
+    def write_reflection_pairs(self, pairs: list, **options: Any) -> dict:
+        """Replace ONLY the ``reflection_pairs`` key in ``role-defaults.yaml``.
+
+        ``options`` of all three writers: see :meth:`RoleDefaultsEditor.save_checked`.
+        """
+        return self._save(lambda _old: pairs, {}, options)
 
     def ensure_pair_id(self, pair: dict, pair_id: str | None = None) -> str:
         """Return a valid id for a reflection pair, generating one if missing."""
@@ -4459,31 +4836,28 @@ class ReflectionService:
             pair["id"] = candidate
         return pair["id"]
 
-    def write_reflection_pair(self, pair_id: str, pair: dict) -> dict:
+    def write_reflection_pair(self, pair_id: str, pair: dict, **options: Any) -> dict:
         """Create or update a single reflection pair by id."""
         resolved_id = self.ensure_pair_id(pair, pair_id)
-        pairs = self.read_reflection_pairs().get("reflection_pairs", [])
-        found = False
-        for i, existing in enumerate(pairs):
-            if isinstance(existing, dict) and existing.get("id") == resolved_id:
-                pairs[i] = pair
-                found = True
-                break
-        if not found:
-            pairs.append(pair)
-        result = self.write_reflection_pairs(pairs)
-        result["reflection_pair"] = pair
-        return result
 
-    def delete_reflection_pair(self, pair_id: str) -> dict:
+        def _put(pairs: list) -> list:
+            for i, existing in enumerate(pairs):
+                if isinstance(existing, dict) and existing.get("id") == resolved_id:
+                    pairs[i] = pair
+                    return pairs
+            return [*pairs, pair]
+
+        return self._save(_put, {"reflection_pair": pair}, options)
+
+    def delete_reflection_pair(self, pair_id: str, **options: Any) -> dict:
         """Delete a single reflection pair by id."""
-        pairs = self.read_reflection_pairs().get("reflection_pairs", [])
-        new_pairs = [p for p in pairs if not (isinstance(p, dict) and p.get("id") == pair_id)]
-        if len(new_pairs) == len(pairs):
-            raise FileNotFoundError(f"reflection pair not found: {pair_id}")
-        result = self.write_reflection_pairs(new_pairs)
-        result["deleted"] = pair_id
-        return result
+        def _without(pairs: list) -> list:
+            remaining = [p for p in pairs if not (isinstance(p, dict) and p.get("id") == pair_id)]
+            if len(remaining) == len(pairs):
+                raise FileNotFoundError(f"reflection pair not found: {pair_id}")
+            return remaining
+
+        return self._save(_without, {"deleted": pair_id}, options)
 
 class ModelsService:
     """Model registry + pricing overlay + curation, the models.dev catalog
@@ -5843,6 +6217,8 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             self._send_json({"error": "forbidden", "detail": str(exc)}, status=403)
         except PayloadTooLargeError as exc:
             self._send_json({"error": "payload_too_large", "detail": str(exc)}, status=413)
+        except SaveRejectedError as exc:
+            self._send_json(exc.payload, status=exc.status)
         except ValueError as exc:
             self._send_json({"error": "bad_request", "detail": str(exc)}, status=400)
         except FileNotFoundError as exc:
@@ -5869,6 +6245,8 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             self._send_json({"error": "forbidden", "detail": str(exc)}, status=403)
         except PayloadTooLargeError as exc:
             self._send_json({"error": "payload_too_large", "detail": str(exc)}, status=413)
+        except SaveRejectedError as exc:
+            self._send_json(exc.payload, status=exc.status)
         except ValueError as exc:
             self._send_json({"error": "bad_request", "detail": str(exc)}, status=400)
         except FileNotFoundError as exc:
@@ -5893,6 +6271,8 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             )
         except SecurityError as exc:
             self._send_json({"error": "forbidden", "detail": str(exc)}, status=403)
+        except SaveRejectedError as exc:
+            self._send_json(exc.payload, status=exc.status)
         except ValueError as exc:
             self._send_json({"error": "bad_request", "detail": str(exc)}, status=400)
         except FileNotFoundError as exc:
@@ -6138,7 +6518,7 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         query = urlparse(self.path).query
         if "help" in (query or "").lower():
             return self._send_json(self._pipeline_service().pipeline_help())
-        return self._send_json(self._pipeline_service().read_pipelines())
+        return self._send_json(self._pipeline_service().read_state())
 
     def _route_get_single_pipeline(self, name: str) -> None:
         return self._send_json(self._pipeline_service().read_single_pipeline(name))
@@ -6298,13 +6678,49 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         handler = self._resolve_route(path, {}, self._DELETE_PREFIX_ROUTES)
         if handler is None:
             raise FileNotFoundError(path)
+        self._guard_dry_run(path)
         return handler()
 
+    def _save_options(self) -> dict:
+        """``base_hash``, ``dry_run`` and ``allow_lossy`` from the query string.
+
+        An unknown flag value is an error: a mistyped ``dry_run`` must not write.
+        """
+        # getattr: handlers driven without a socket may have no request line.
+        query = parse_qs(urlparse(getattr(self, "path", "")).query, keep_blank_values=True)
+        options: dict[str, Any] = {"base_hash": query.get("base_hash", [None])[-1]}
+        for flag in ("dry_run", "allow_lossy"):
+            value = query.get(flag, ["0"])[-1].lower()
+            if value not in ("0", "1", "false", "true"):
+                raise ValueError(f"'{flag}' must be 0 or 1")
+            options[flag] = value in ("1", "true")
+        return options
+
+    def _reject_dry_run(self) -> None:
+        """HTTP 400 for ``dry_run`` on a route that would write anyway (#1853)."""
+        query = parse_qs(urlparse(getattr(self, "path", "")).query, keep_blank_values=True)
+        if query.get("dry_run", ["0"])[-1].lower() not in ("0", "false"):
+            raise ValueError("dry_run is not supported on this route; nothing was written")
+
+    def _guard_dry_run(self, path: str) -> None:
+        """Central guard of all write methods; only the listed paths preview."""
+        # The section route decides by body, in _write_project_section().
+        if path == "/api/config/project/section" or path.startswith(
+                ("/api/pipelines", "/api/reflection-pairs")):
+            return
+        # Outside super_admin the write is refused anyway: keep that HTTP 403.
+        if (path == "/api/config/role-defaults"
+                and self.__class__.config_manager.mode != "super_admin"):
+            return
+        self._reject_dry_run()
+
     def _route_delete_pipeline(self, name: str) -> None:
-        return self._send_json(self._pipeline_service().delete_pipeline(name))
+        return self._send_json(
+            self._pipeline_service().delete_pipeline(name, **self._save_options()))
 
     def _route_delete_reflection_pair(self, pair_id: str) -> None:
-        return self._send_json(self._reflection_service().delete_reflection_pair(pair_id))
+        return self._send_json(
+            self._reflection_service().delete_reflection_pair(pair_id, **self._save_options()))
 
     def _route_delete_environment(self, name: str) -> None:
         try:
@@ -6328,6 +6744,7 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         handler = self._resolve_route(path, self._PUT_EXACT_ROUTES, self._PUT_PREFIX_ROUTES)
         if handler is None:
             raise FileNotFoundError(path)
+        self._guard_dry_run(path)
         return handler()
 
     def _route_put_config(self, key: str) -> None:
@@ -6390,6 +6807,14 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
                 result = self.__class__.config_manager.write(
                     "project", self._deep_merge(existing, body),
                     allow_lossy=allow_lossy)
+        elif key == "role-defaults":
+            manager = self.__class__.config_manager
+            with _ROLE_DEFAULTS_WRITE_LOCK, _PROJECT_CONFIG_WRITE_LOCK:
+                # Other modes fall through to the HTTP 403 of write().
+                if manager.mode == "super_admin" and isinstance(body, dict):
+                    _assert_no_findings(_framework_save_errors(
+                        _as_dict(manager.read(key)), body, manager.read("project")))
+                result = manager.write(key, body, allow_lossy=allow_lossy)
         else:
             result = self.__class__.config_manager.write(
                 key, body, allow_lossy=allow_lossy)
@@ -6402,14 +6827,15 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         pipelines = body["pipelines"]
         if not isinstance(pipelines, dict):
             raise ValueError("'pipelines' must be an object")
-        result = self._pipeline_service().write_pipelines(pipelines)
+        result = self._pipeline_service().write_pipelines(pipelines, **self._save_options())
         return self._send_json(result)
 
     def _route_put_single_pipeline(self, name: str) -> None:
         body = self._read_body()
         if not isinstance(body, dict):
             raise ValueError("expected JSON body with pipeline object")
-        result = self._pipeline_service().write_single_pipeline(name, body)
+        result = self._pipeline_service().write_single_pipeline(
+            name, body, **self._save_options())
         return self._send_json(result)
 
     def _route_put_reflection_pairs(self) -> None:
@@ -6419,14 +6845,15 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         pairs = body["reflection_pairs"]
         if not isinstance(pairs, list):
             raise ValueError("'reflection_pairs' must be a list")
-        result = self._reflection_service().write_reflection_pairs(pairs)
+        result = self._reflection_service().write_reflection_pairs(pairs, **self._save_options())
         return self._send_json(result)
 
     def _route_put_single_reflection_pair(self, pair_id: str) -> None:
         body = self._read_body()
         if not isinstance(body, dict):
             raise ValueError("expected JSON body with reflection pair object")
-        result = self._reflection_service().write_reflection_pair(pair_id, body)
+        result = self._reflection_service().write_reflection_pair(
+            pair_id, body, **self._save_options())
         return self._send_json(result)
 
     # ------------------------------------------------------------------ #
@@ -6435,6 +6862,7 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
 
     def _dispatch_post(self) -> None:
         path = urlparse(self.path).path.rstrip("/") or "/"
+        self._guard_dry_run(path)
         handler = self._resolve_route(path, self._POST_EXACT_ROUTES, ())
         if handler is not None:
             return handler()
@@ -6758,7 +7186,8 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             if not isinstance(value, str) or not value.strip():
                 raise ValueError("id, generator and critic are required")
         pair_id = self._reflection_service().ensure_pair_id(body)
-        result = self._reflection_service().write_reflection_pair(pair_id, body)
+        result = self._reflection_service().write_reflection_pair(
+            pair_id, body, **self._save_options())
         return self._send_json(result)
 
     @staticmethod
@@ -8249,6 +8678,9 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             if "routing-overrides" in body:
                 self._guard_routing_overrides_write(
                     existing, self._deep_merge(existing, body))
+            if "quality-pipelines" in body:
+                _assert_no_findings(self._pipeline_service().project_save_errors(
+                    existing, self._deep_merge(existing, body)))
 
     def _validate_project_section_schema(self, section: str, data: Any) -> None:
         """Validate a project.yaml section payload against the JSON schema.
@@ -8311,7 +8743,9 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         if not isinstance(body, dict):
             return
         for section, value in body.items():
-            if section not in PROJECT_WRITABLE_SECTIONS:
+            # quality-pipelines: check_pipeline_config() alone decides, it also
+            # tolerates stored grace-period values in untouched pipelines.
+            if section not in PROJECT_WRITABLE_SECTIONS or section == "quality-pipelines":
                 continue
             merged_section = self._deep_merge(existing.get(section), value)
             if existing.get(section) == merged_section:
@@ -8338,6 +8772,12 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         else:
             raise ValueError("expected JSON body with 'section' and 'data', or 'key' and 'value'")
         self._assert_project_sections_writable([section])
+        if section == "quality-pipelines":
+            options = self._save_options()
+            options["allow_lossy"] = options["allow_lossy"] or allow_lossy
+            return self._send_json(
+                self._pipeline_service().write_project_pipelines(data, **options))
+        self._reject_dry_run()
         if section == "provider-isolation":
             # ''/None = unset (enabled default). Never persist the empty string;
             # schema allows only "disabled" or an absent key (#1715).
