@@ -363,7 +363,7 @@ def _merge_entry(role_info: Mapping[str, Any], entry: Mapping[str, Any]) -> dict
 **PR:** PR-S2
 **Review-Findings:** —
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_routing_source.py tests/test_routing_manifest.py tests/test_pipeline_editing.py tests/test_ac01_render_identity.py tests/test_role_addressability_coverage.py tests/test_new_role_checklist_doc.py tests/test_active_role_call_sites.py` → vorher scheitern die neuen Tests, danach grün; `git diff --stat origin/main -- tests/fixtures/ac01-baseline` → leer
-- verified: `python3 -m pytest -p no:homeassistant` mit derselben Sieben-Datei-Liste → 485 passed; `git diff --stat origin/main -- tests/fixtures/ac01-baseline` → leer; AC-14: 16 Intents, 104 Rollen, Rohdiffs nur Sprachschlüssel-Umbenennungen `Deutsch`/`English` → `de`/`en`, normiert 0 Unterschiede; Sync-Notiz: `.meta-config/generated-file-hashes.json` hat zusätzlich 3 Admin-UI-Hashes aktualisiert (vorbestehender Sidecar-Drift auf `main` seit `2555cdd8`; dokumentierte Ausnahme zu Step 7, ohne sie schlägt `--check` fehl)
+- verified: `python3 -m pytest -p no:homeassistant` mit derselben Sieben-Datei-Liste → 485 passed; `git diff --stat origin/main -- tests/fixtures/ac01-baseline` → leer; AC-14: 16 Intents, 104 Rollen, Rohdiffs nur Sprachschlüssel-Umbenennungen `Deutsch`/`English` → `de`/`en`, normiert 0 Unterschiede; Sync-Notiz: `.meta-config/generated-file-hashes.json` hat 6 Einträge geändert: 3 `conventions/SKILL.md` (geänderte Konventionsregel, dokumentierte Ausnahme zu Step 7) und 3 `admin-ui/SKILL.md` (vorbestehender Sidecar-Drift auf `main` seit `2555cdd8`); ohne sie schlägt `--check` fehl
 
 - [x] Step 1: Tests schreiben (rot)
 
@@ -773,11 +773,12 @@ def delegate_users(roles: Any, prefix: str, pipeline: str) -> list[str]:
 **Review-Findings:** —
 **Verification:** `python3 scripts/consistency-check.py` → 0 ERROR; `python3 scripts/sync.py --validate` → Exit 0; `python3 scripts/sync.py --check` → Exit 0 direkt nach einem Sync
 - verified: `python3 scripts/consistency-check.py` → Exit 0, 0 ERROR (44 Warnungen); `python3 scripts/sync.py --validate` → Exit 0 (4 Warnungen); `python3 scripts/sync.py --check` → Exit 0 (0 action(s), 506 unchanged, 67 skipped, 10 Warnungen); Probe-Projekt `.tmp/probe-stage2`: `sync.py --config … --init` → Exit 0 (206 action(s), 1 unchanged, 36 skipped), `sync.py --config … --check` → Exit 0 (0 action(s), 185 unchanged, 42 skipped)
+- Review-Fix-Runde: B1, B2, M1–M3 und kleinere Punkte behoben; `scripts/lib/routing_manifest.py` hat 595 Zeilen (Grenze 600); die Review-Berichte und Links stehen im PR.
 
 - [x] Step 1: Nächste freie ADR-Nummer prüfen (`ls docs/adr`; 0015 ist laut Complexity-Spec reserviert, 0026 war am 2027-01-01 die höchste)
 - [x] Step 2: ADR, Index, Referenz, Anleitung, CHANGELOG schreiben. Der CHANGELOG nennt: neuer Ort der Felder, `not_for` in `routing-overrides`, `routing.budget`, `routing.roles.<r>.size_class` veraltet.
 - [x] Step 3: Die drei Befehle ausführen, Ergebnis in diesen Plan notieren
-- [ ] Step 4: commit
+- [x] Step 4: commit
 
 ### Task 9: Push und PR
 

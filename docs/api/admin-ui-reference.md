@@ -120,7 +120,7 @@ The Orchestrator is the apex agent (`orchestrator.md`) responsible for interpret
 
 ### Routing
 <!-- help-id: project_instance-routing -->
-<!-- last-updated: 2026-12-31 -->
+<!-- last-updated: 2027-01-01 -->
 <!-- author: Agent Meta Admin -->
 The Routing view edits `routing-overrides` in `project.yaml` (Roadmap PR 5.4 / P27). It lists every active role with its effective intents, triggers, addressability, size class, priority, examples and direct-dispatch flag, and marks each field as **Default** (framework value from `config/role-defaults.yaml`) or **Override** (set in the project). Edits stay in the browser until **Save**; the framework defaults are never written to `project.yaml`. **Save** sends `PUT /api/config/project/section`; the server runs the same resolver as `sync.py` and answers HTTP 400 without writing when a value is rejected. A saved change reaches generated files only after a sync (see "Sync required"). Rules and limits are defined in `scripts/lib/routing_manifest.py`; the HTTP routes are defined in `scripts/admin-server.py` (`RoutingService`).
 
@@ -141,6 +141,7 @@ The Routing view edits `routing-overrides` in `project.yaml` (Roadmap PR 5.4 / P
 |---|---|---|---|
 | `triggers` | list of keyword strings | 1–12 entries, each 2–60 characters | No leading or trailing whitespace. Forbidden: `\|`, `` ` ``, `<`, `>`, `{`, `}`, `;`, control and format characters, U+2028, U+2029. Ignored for `name_only` roles (NOTE `routing.no-effect`). |
 | `examples` | list, or mapping with keys `de` and `en` that each hold a list | at most 3 per language, each 1–160 characters | Same character rules as `triggers`. Any other mapping key is invalid. |
+| `not_for` | list of at most 3 cases; each case is a mapping `{when: <text>, delegate_to?: <role or pipeline:<name>>}` | `when` 2–60 characters; `delegate_to` optional | `when` follows the same character rules as `triggers`. Unknown, self or `orchestrator` target: immediate error `routing.unknown-delegate` with a "did you mean" hint. Malformed entry: WARNING `routing.invalid-entry`. A chain that returns to its start for the same case: immediate error `routing.not-for-cycle`. |
 | `priority` | whole number | 1–100 | Rendered as `prio:<N>` in the role's routing line. |
 | `addressability` | `keyword`, `name_only` | one of these two | `excluded` is valid only for framework roles and is not accepted here. A `keyword` role needs at least one trigger or example. |
 | `name_only_reason` | text | 1–250 characters; `;` allowed | Checked for framework entries only: a `name_only` framework role must have it. Overrides are not checked for it. |
