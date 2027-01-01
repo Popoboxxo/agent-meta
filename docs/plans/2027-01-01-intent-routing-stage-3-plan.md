@@ -737,7 +737,8 @@ def test_invalid_extension_is_rejected_and_nothing_is_written(tmp_path, data):
 **Review-Findings:** —
 **Verification:** `gh pr checks` → alle Pflichtprüfungen grün
 
-- [ ] Step 1: Branch aktualisieren, pushen, PR mit Byte-Zuwachs und Issue-Nummer aus Task 1 öffnen; kein Merge ohne Freigabe
+- [x] Step 1: Branch aktualisieren, pushen, PR mit Byte-Zuwachs und Issue-Nummer aus Task 1 öffnen; kein Merge ohne Freigabe
+  **Beleg (Task 9):** verified: git push origin feat/intent-routing-manifest → d22abfc5; gh pr checks 1892 → test (3.9, 1), test (3.12, 1-3), subprocess-shard (3.9, 1-3), subprocess-shard (3.12, 1-3), scenarios (1-4), validate, validate-gate, changes (2x), issue-hygiene, orchestration-gate, Repowise review grün (refresh-durations skipping); PR #1892 aktualisiert (Stage-3-Abschnitt, Issue #1893, Byte-Zuwachs 0), kein Merge.
 
 ## Review Focus
 
