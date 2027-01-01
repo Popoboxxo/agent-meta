@@ -137,6 +137,12 @@ def test_inline_fixed_grids_replaced_by_responsive_classes():
     assert "grid-template-columns:minmax(0,3fr)" not in html
 
 
+def test_routing_columns_scroll_instead_of_overlapping():      # #1878
+    rule = _rule(_css(_html()), ".grid-routing > *")
+    assert "min-width: 0" in rule
+    assert "overflow-x: auto" in rule
+
+
 def test_collapse_and_overflow_rules_for_narrow_viewports():
     html = _html()
     css = _css(html)
