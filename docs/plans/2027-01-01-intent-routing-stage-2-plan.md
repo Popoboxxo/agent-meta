@@ -773,7 +773,7 @@ def delegate_users(roles: Any, prefix: str, pipeline: str) -> list[str]:
 **Review-Findings:** —
 **Verification:** `python3 scripts/consistency-check.py` → 0 ERROR; `python3 scripts/sync.py --validate` → Exit 0; `python3 scripts/sync.py --check` → Exit 0 direkt nach einem Sync
 - verified: `python3 scripts/consistency-check.py` → Exit 0, 0 ERROR (44 Warnungen); `python3 scripts/sync.py --validate` → Exit 0 (4 Warnungen); `python3 scripts/sync.py --check` → Exit 0 (0 action(s), 506 unchanged, 67 skipped, 10 Warnungen); Probe-Projekt `.tmp/probe-stage2`: `sync.py --config … --init` → Exit 0 (206 action(s), 1 unchanged, 36 skipped), `sync.py --config … --check` → Exit 0 (0 action(s), 185 unchanged, 42 skipped)
-- Review-Fix-Runde: B1, B2, M1–M3 und kleinere Punkte behoben; `scripts/lib/routing_manifest.py` hat 595 Zeilen (Grenze 600); die Review-Berichte und Links stehen im PR.
+- Review-Fix-Runde: B1, B2, M1–M3 und kleinere Punkte behoben; `scripts/lib/routing_manifest.py` hat 595 Zeilen (Grenze 600). Review-Ergebnis: erste Review CHANGES_REQUESTED (2 blocking, 3 major), Fix-Commit `e2b252de`, zweite Review APPROVED_WITH_RECOMMENDATIONS, Validator-Nachprüfung PASS.
 
 - [x] Step 1: Nächste freie ADR-Nummer prüfen (`ls docs/adr`; 0015 ist laut Complexity-Spec reserviert, 0026 war am 2027-01-01 die höchste)
 - [x] Step 2: ADR, Index, Referenz, Anleitung, CHANGELOG schreiben. Der CHANGELOG nennt: neuer Ort der Felder, `not_for` in `routing-overrides`, `routing.budget`, `routing.roles.<r>.size_class` veraltet.
