@@ -189,6 +189,7 @@ _EFFECT_VALUES = {
     "intents": ["test", "docs"],
     "size_class": "XL",
     "direct_dispatch": False,
+    "not_for": [{"when": "Nur ausführen", "delegate_to": "test-executor"}],
 }
 
 
@@ -278,7 +279,7 @@ def test_unknown_role_suggests_nearest_name():
     assert "tester" in model.violations[0]
 
 
-@pytest.mark.parametrize("field", ["keywords", "parallel", "direct_dispatch_order", "not_for", 7])
+@pytest.mark.parametrize("field", ["keywords", "parallel", "direct_dispatch_order", 7])
 def test_role_key_that_is_not_allowed_is_an_error(field):
     model = resolve(roles={"tester": {field: ["x"], "priority": 70}})
     assert _codes(model.violations) == ["routing.field-not-allowed"]
@@ -822,3 +823,56 @@ def test_routing_modules_contain_no_provider_name_literal():
         literals = {node.value for node in ast.walk(tree)
                     if isinstance(node, ast.Constant) and isinstance(node.value, str)}
         assert not names & literals, (rel, sorted(names & literals))
+
+
+# --- not_for (Task 4, IC-4 to IC-6, AC-24) --------------------------------
+
+NOT_FOR = [{"when": "Bug nur melden", "delegate_to": "feedback"}]
+
+
+def test_not_for_override_reaches_the_rule():
+    model = resolve(roles={"developer": {"not_for": NOT_FOR}})
+    assert (model.violations, model.warnings) == ((), ())
+    rules = get_routing_rules(_ROOT, _config(), {}, model=model)["rules"]
+    assert next(r for r in rules if r["agent"] == "developer")["not_for"] == NOT_FOR
+
+
+@pytest.mark.parametrize("target", ["nobody", "developer", "orchestrator", "pipeline:nope"])
+def test_unknown_self_or_orchestrator_delegate_aborts(target):
+    model = resolve(roles={"developer": {"not_for": [{"when": "Bug melden", "delegate_to": target}]}})
+    assert _codes(model.violations) == ["routing.unknown-delegate"]
+
+
+@pytest.mark.parametrize("value", [
+    "x", [{}], [{"when": "x"}], [{"when": "a;b"}], [{"when": "ok", "then": "x"}],
+    [{"when": "ok", "delegate_to": None}], [{"when": f"Fall {n}"} for n in range(4)]])
+def test_malformed_not_for_override_is_in_grace(value):
+    model = resolve(roles={"developer": {"not_for": value}})
+    assert not model.violations
+    assert _codes(model.warnings) == ["routing.invalid-entry"]
+
+
+@pytest.mark.parametrize("chain", [
+    {"developer": "tester", "tester": "developer"},
+    {"developer": "tester", "tester": "feedback", "feedback": "developer"}])
+def test_chain_for_the_same_case_is_a_cycle(chain):
+    model = resolve(roles={role: {"not_for": [{"when": "Bug melden", "delegate_to": target}]}
+                           for role, target in chain.items()})
+    assert _codes(model.violations) == ["routing.not-for-cycle"]
+    assert all(role in model.violations[0] for role in chain)
+
+
+def test_mutual_references_for_different_cases_are_fine():
+    model = resolve(roles={
+        "developer": {"not_for": [{"when": "Bug nur melden", "delegate_to": "feedback"}]},
+        "feedback": {"not_for": [{"when": "Fehler beheben", "delegate_to": "developer"}]}})
+    assert model.violations == ()
+
+
+def test_inactive_delegate_drops_only_the_target():
+    config = {**_config({"developer": {"not_for": NOT_FOR}}), "roles": ["developer", "tester"]}
+    infos = []
+    rules = get_routing_rules(_ROOT, config, {}, model=resolve_config(config), info_sink=infos)
+    rule = next(r for r in rules["rules"] if r["agent"] == "developer")
+    assert rule["not_for"] == [{"when": "Bug nur melden"}]
+    assert len(infos) == 1 and "feedback" in infos[0]

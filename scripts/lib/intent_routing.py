@@ -207,6 +207,7 @@ def render_routing_detail(
         ),
         "",
     ]
+    sources_map = model.sources if model is not None else {}
     for rule in sorted(rules, key=lambda entry: str(entry.get("agent", ""))):
         agent = str(rule.get("agent", ""))
         intents = ", ".join(str(i) for i in (rule.get("intents") or [])) or "—"
@@ -220,6 +221,28 @@ def render_routing_detail(
         input_contracts = ", ".join(
             str(c) for c in (rule.get("input_contracts") or [])
         ) or "—"
+        prefix = f"{agent}."
+        role_sources = {
+            key[len(prefix):]: value for key, value in sources_map.items()
+            if key.startswith(prefix)
+        }
+        cases = rule.get("not_for")
+        cases = cases if isinstance(cases, list) else []
+        extra_rows = []
+        # AC-13: these rows appear only when they add information.
+        if cases or any(value != "framework" for value in role_sources.values()):
+            case_text = "; ".join(
+                f"{case.get('when', '')} > {case['delegate_to']}" if case.get("delegate_to")
+                else str(case.get("when", ""))
+                for case in cases if isinstance(case, dict)
+            ) or "—"
+            extra_rows.append(f"| not_for | {case_text} |")
+            if rule.get("orchestrator_only") is True:
+                extra_rows.append("| orchestrator_only | true |")
+            source_text = ", ".join(
+                f"{field}: {value}" for field, value in sorted(role_sources.items())
+            ) or "—"
+            extra_rows.append(f"| sources | {source_text} |")
         lines.extend([
             f"## {agent}",
             "",
@@ -232,6 +255,7 @@ def render_routing_detail(
             f"| examples | {examples} |",
             f"| output_contract | {output_contract} |",
             f"| input_contracts | {input_contracts} |",
+            *extra_rows,
             "",
         ])
     return "\n".join(lines).rstrip() + "\n"

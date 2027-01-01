@@ -2946,7 +2946,9 @@ def _sync_stage_context_checks(
     lines (IC-02/AC-29, ``variables["_CONTEXT_PROFILE_INFO"]``).
     """
     for message in info_messages or ():
-        log.note("routing.examples-language-fallback", message)
+        head, sep, _rest = message.partition(": ")
+        code = head if sep and head.startswith("routing.") else "routing.examples-language-fallback"
+        log.note(code, message)
     for message in profile_info_messages or ():
         log.note("context-profile", message)
     try:

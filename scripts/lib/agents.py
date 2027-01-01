@@ -496,14 +496,23 @@ def render_routing_lines(
         examples = [str(example) for example in (rule.get("examples") or [])[:1]]
         for example in examples:
             _guard_routing_text(f"role '{agent}'", example, kind="example")
-        lines.append(
-            "|".join([
-                agent,
-                _routing_line_flags(rule, name_only_agents),
-                ";".join(keywords),
-                "".join(examples),
-            ])
-        )
+        fields = [
+            agent,
+            _routing_line_flags(rule, name_only_agents),
+            ";".join(keywords),
+            "".join(examples),
+        ]
+        cases = rule.get("not_for") or []
+        if cases:
+            for case in cases:
+                _guard_routing_text(f"role '{agent}'", str(case.get("when", "")), kind="not_for")
+                if case.get("delegate_to"):
+                    _guard_routing_text(
+                        f"role '{agent}'", str(case["delegate_to"]), kind="not_for")
+            fields.append("not:" + ";".join(
+                f"{case['when']}>{case['delegate_to']}" if case.get("delegate_to")
+                else str(case["when"]) for case in cases))
+        lines.append("|".join(fields))
     for pipeline in sorted(pipelines, key=lambda entry: str(entry.get("pipeline", ""))):
         name = str(pipeline.get("pipeline", ""))
         keywords = [str(keyword) for keyword in (pipeline.get("keywords") or [])]

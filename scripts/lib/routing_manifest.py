@@ -35,10 +35,8 @@ from .routing_source import (
     manifest_location_findings,
 )
 from .routing_text import (
-    _bounded_text_problem,
-    _shown,
-    _yaml_list,
-    match_triggers,
+    _bounded_text_problem, _not_for_problem, _shown, _yaml_list,
+    find_not_for_cycles, match_triggers, not_for_cycle_messages, not_for_delegate_findings,
 )
 from .skills import load_external_skills_config
 
@@ -57,8 +55,9 @@ _GRACE_CODES = frozenset({_INVALID, _UNKNOWN_INTENT, _DEPRECATED, _NO_EFFECT})
 _GRACE_HINT = " (ignored for now, will become an error)"
 
 _OVERRIDE_FIELDS = frozenset({
-    "triggers", "examples", "priority", "addressability", "name_only_reason",
-    "orchestrator_only", "intents", "size_class", "direct_dispatch",
+    "triggers", "examples", "not_for", "priority", "addressability",
+    "name_only_reason", "orchestrator_only", "intents", "size_class",
+    "direct_dispatch",
 })
 # Fields each kind of entry may carry (IC-4).
 _FIELDS = {
@@ -124,6 +123,8 @@ def _field_problem(field: str, value: object, kind: str) -> str | None:
         return next(filter(None, (_bounded_text_problem(t, 2, 60) for t in value)), None)
     if field == "examples":
         return _examples_problem(value)
+    if field == "not_for":
+        return _not_for_problem(value)
     if field in ("priority", "direct_dispatch_order"):
         if type(value) is int and (field != "priority" or 1 <= value <= 100):
             return None  # type() on purpose: bool is a subclass of int
@@ -147,7 +148,8 @@ def _field_problem(field: str, value: object, kind: str) -> str | None:
 
 
 def _entry_findings(
-    entry: object, kind: str, intents: Collection[str]
+    entry: object, kind: str, intents: Collection[str],
+    known_targets: Collection[str] = (),
 ) -> list[tuple[str, str, str]]:
     """Return ``(field, code, text)`` findings; field ``""`` is the entry itself."""
     if not isinstance(entry, Mapping):
@@ -169,6 +171,8 @@ def _entry_findings(
                 known = ", ".join(sorted(intents))
                 findings.append((field, _UNKNOWN_INTENT,
                                  f"unknown intent(s) {_shown(unknown)}; known: {known}"))
+        elif field == "not_for":
+            findings.extend(not_for_delegate_findings(value, known_targets))
     if kind == "framework":
         if entry.get("direct_dispatch") is True and not _has_dispatch_texts(entry):
             findings.append(("direct_dispatch", _INVALID,
@@ -206,7 +210,8 @@ def validate_routing_entry(
     the resolver's decision.
     """
     return [_message(code, kind, _join(path, field), text)
-            for field, code, text in _entry_findings(entry, kind, intents)]
+            for field, code, text in _entry_findings(
+                entry, kind, intents, known_targets)]
 
 
 # ---------------------------------------------------------------------------
@@ -321,9 +326,23 @@ class _Resolver:
             entry = _flat_entry(info)
             self.violations.update(validate_routing_entry(
                 entry, path=f"roles.{role}", kind="framework",
-                known_targets=self.framework, intents=self.intents))
+                known_targets=self._known_targets(role), intents=self.intents))
             for field in _mapping(entry):
                 self.sources[f"{role}.{field}"] = "framework"
+
+    def _known_targets(self, role: str) -> frozenset[str]:
+        roles = set(self.framework) | set(self.active_set.known_roles)
+        try:
+            skills = load_external_skills_config(self.root)["skills"].values()
+            roles |= {_mapping(skill).get("role") for skill in skills} - {None}
+        except Exception:  # noqa: BLE001 - only costs the better message
+            pass
+        project = _mapping(self.config.get("quality-pipelines"))
+        pipelines = set(_mapping(load_quality_pipelines(str(self.root))))
+        for section in ("overrides", "custom-pipelines"):
+            pipelines |= set(_mapping(project.get(section)))
+        roles |= {f"pipeline:{name}" for name in pipelines}
+        return frozenset(roles - {role, "orchestrator"})
 
     def check_pipeline_signals(self) -> None:
         project = _mapping(self.config.get("quality-pipelines"))
@@ -449,7 +468,7 @@ class _Resolver:
         """Merge one override; return whether any field became effective."""
         path = f"routing-overrides.roles.{role}"
         base = self.framework[role]
-        findings = _entry_findings(entry, "override", self.intents)
+        findings = _entry_findings(entry, "override", self.intents, self._known_targets(role))
         fields = _mapping(entry)
         if fields.get("direct_dispatch") is True and not _has_dispatch_texts(
                 _mapping(base.get("routing"))):
@@ -462,7 +481,7 @@ class _Resolver:
                          for field in fields if field not in reported | {"size_class"}]
         rejected = {field for field, _code, _text in findings}
         for field, code, text in findings:
-            if code == _NOT_ALLOWED:
+            if code in (_NOT_ALLOWED, "routing.unknown-delegate"):
                 self._violation(code, _join(path, field), text)
             else:
                 self._warning(code, _join(path, field), text + _GRACE_HINT)
@@ -516,6 +535,11 @@ class _Resolver:
                 self._warning("routing.protected-trigger", path,
                               f"removes {_shown(lost)} from a security-critical role")
 
+    def check_not_for_cycles(self) -> None:
+        entries = {role: cases for role, info in self.roles.items()
+                   if isinstance(cases := _mapping(info.get("routing")).get("not_for"), list)}
+        self.violations.update(not_for_cycle_messages(entries, self.sources))
+
     def _has_surface(self) -> bool:
         """Whether at least one active provider renders a routing block."""
         config = dict(self.config)
@@ -544,6 +568,7 @@ def resolve_routing_model(
     resolver.check_deprecated_keys()
     resolver.check_provider_overrides()
     resolver.apply_overrides()
+    resolver.check_not_for_cycles()
     return RoutingModel(
         roles=resolver.roles,
         targets=tuple(sorted(role for role in active_set.roles if role != "orchestrator")),

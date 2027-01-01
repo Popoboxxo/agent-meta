@@ -3650,7 +3650,20 @@
               "size_class": { "enum": ["S", "M", "L", "XL"] },
               "direct_dispatch": { "type": "boolean" },
               "priority": { "type": "integer", "minimum": 1, "maximum": 100 },
-              "orchestrator_only": { "type": "boolean" }
+              "orchestrator_only": { "type": "boolean" },
+              "not_for": {
+                "type": "array",
+                "maxItems": 3,
+                "items": {
+                  "type": "object",
+                  "required": ["when"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "when": { "type": "string", "minLength": 2, "maxLength": 60 },
+                    "delegate_to": { "type": "string" }
+                  }
+                }
+              }
             }
           }
         },

@@ -159,6 +159,15 @@ def test_stage_drains_info_messages():
     assert any("routing.examples-language-fallback" in i for i in log.infos)  # even if setup fails soft
 
 
+def test_stage_uses_the_routing_code_of_each_info_message():
+    log = SyncLog()
+    _sync_stage_context_checks(
+        _ROOT, Path("/nonexistent-project"), {}, None, log,
+        info_messages=["routing.not-for-target-inactive: project: roles.x.not_for: target gone"])
+    assert any("routing.not-for-target-inactive" in i for i in log.infos)
+    assert not any("routing.examples-language-fallback" in i for i in log.infos)
+
+
 def test_fallback_line_reaches_real_sync_log(tmp_path, monkeypatch):
     import lib.routing_manifest as rm
 

@@ -248,6 +248,22 @@ def _note_examples_fallback(role: str, language: str, info_sink: list[str] | Non
     SyncLog().note("routing.examples-language-fallback", message)
 
 
+def _note_not_for_dropped(
+    role: str, targets: list[str], source: str, info_sink: list[str] | None
+) -> None:
+    """Record one INFO line per rule whose inactive ``delegate_to`` was dropped."""
+    if info_sink is None:
+        return
+    path = f"roles.{role}.not_for" if source == "framework" else f"routing-overrides.roles.{role}.not_for"
+    message = (
+        f"routing.not-for-target-inactive: {source}: {path}: delegate_to "
+        f"{', '.join(sorted(set(targets)))} is not an active keyword role or enabled "
+        "pipeline; target dropped"
+    )
+    if message not in info_sink:
+        info_sink.append(message)
+
+
 def _select_examples(
     examples: object,
     language: str,
@@ -382,6 +398,18 @@ def get_routing_rules(
     )
 
     rules = []
+    active_keyword = {
+        name for name in target_agents
+        if _derive_addressability(roles.get(name) or {})[0] == "keyword"
+    }
+    pipeline_targets = {
+        f"pipeline:{name}" for name, info in (
+            pipelines if isinstance(pipelines, Mapping) else {}
+        ).items()
+        if isinstance(info, dict) and isinstance(info.get("signal_keywords"), list)
+        and info["signal_keywords"]
+    }
+    allowed_delegates = active_keyword | pipeline_targets
     for role_name in target_agents:
         role_info = roles.get(role_name) or {}
         routing = role_info.get("routing")
@@ -417,6 +445,23 @@ def get_routing_rules(
         prio = routing.get("priority")
         if isinstance(prio, int) and not isinstance(prio, bool):
             rule["priority"] = prio
+        not_for = routing.get("not_for")
+        if isinstance(not_for, list) and not_for:
+            kept, dropped = [], []
+            for case in not_for:
+                if not isinstance(case, dict):
+                    continue
+                item = dict(case)
+                target = item.get("delegate_to")
+                if target is not None and target not in allowed_delegates:
+                    item.pop("delegate_to")
+                    dropped.append(str(target))
+                kept.append(item)
+            if dropped:
+                source = model.sources.get(f"{role_name}.not_for", "framework") if model else "framework"
+                _note_not_for_dropped(role_name, dropped, source, info_sink)
+            if kept:
+                rule["not_for"] = kept
         rules.append(rule)
 
     name_index = []

@@ -73,6 +73,19 @@ def _name_only_entries(name_index: list[dict]) -> list[dict]:
 
 
 # ---------------------------------------------------------------------------
+# not_for as optional fifth field (Stage 2, IC-8)
+# ---------------------------------------------------------------------------
+
+def test_not_for_is_a_fifth_field_only_when_set():
+    rule = {"agent": "developer", "tier": "required", "keywords": ["Bugfix"], "examples": ["Baue X."]}
+    with_cases = {**rule, "not_for": [
+        {"when": "Bug nur melden", "delegate_to": "feedback"}, {"when": "Nur planen"}]}
+    assert render_routing_lines([rule], [], []) == "developer|req|Bugfix|Baue X.\n"
+    assert render_routing_lines([with_cases], [], []) == (
+        "developer|req|Bugfix|Baue X.|not:Bug nur melden>feedback;Nur planen\n")
+
+
+# ---------------------------------------------------------------------------
 # One example per role line — the first example only
 # ---------------------------------------------------------------------------
 

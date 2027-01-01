@@ -81,6 +81,38 @@ def test_detail_doc_contains_all_deferred_fields():
     assert "task-spec-v1" in doc
 
 
+def test_detail_rows_for_not_for_sources_and_orchestrator_only():
+    from types import SimpleNamespace
+
+    rule = {
+        "agent": "developer",
+        "intents": ["fix"],
+        "size_class": "M",
+        "keywords": ["Bugfix"],
+        "examples": ["Fixe X."],
+        "orchestrator_only": True,
+        "not_for": [{"when": "Bug nur melden", "delegate_to": "feedback"}],
+    }
+    plain = render_routing_detail(
+        [{**rule, "orchestrator_only": False, "not_for": []}],
+        model=SimpleNamespace(roles={}, sources={"developer.triggers": "framework"}),
+    )
+    assert "| not_for |" not in plain
+    assert "| orchestrator_only |" not in plain
+    assert "| sources |" not in plain
+
+    doc = render_routing_detail(
+        [rule],
+        model=SimpleNamespace(
+            roles={},
+            sources={"developer.triggers": "framework", "developer.not_for": "override"},
+        ),
+    )
+    assert "| not_for | Bug nur melden > feedback |" in doc
+    assert "| orchestrator_only | true |" in doc
+    assert "| sources | not_for: override, triggers: framework |" in doc
+
+
 def test_detail_pointer_is_single_provider_agnostic_line():
     # The path is derived from the provider's agents_dir (data), never a
     # hardcoded provider name in the template.

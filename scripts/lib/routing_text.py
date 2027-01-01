@@ -4,9 +4,12 @@ Split out of :mod:`routing_manifest` to keep both modules within the line limit.
 """
 from __future__ import annotations
 
+import difflib
 import json
 import re
 import unicodedata
+from collections.abc import Collection, Mapping, Sequence
+from typing import Any
 
 _FORBIDDEN_CATEGORIES = ("Cc", "Cf", "Zl", "Zp")
 _FORBIDDEN_CHARACTERS = "|`<>{}"
@@ -48,6 +51,20 @@ def _yaml_list(values: list) -> str:
     return re.sub("[\x7f-\x9f\u2028\u2029]", lambda m: f"\\u{ord(m[0]):04x}", dumped)
 
 
+def _not_for_problem(value: object) -> str | None:
+    if not isinstance(value, list) or len(value) > 3:
+        return f"expected a list of at most 3 cases, got {_shown(value)}"
+    for case in value:
+        if not isinstance(case, Mapping) or not {"when"} <= set(case) <= {"when", "delegate_to"}:
+            return f"every case needs 'when' and may have 'delegate_to', got {_shown(case)}"
+        problem = _bounded_text_problem(case["when"], 2, 60)
+        if problem is None and "delegate_to" in case and not isinstance(case["delegate_to"], str):
+            problem = f"delegate_to: expected a role or pipeline:<name>, got {_shown(case['delegate_to'])}"
+        if problem:
+            return problem
+    return None
+
+
 # ---------------------------------------------------------------------------
 # Trigger comparison (IC-9)
 # ---------------------------------------------------------------------------
@@ -75,3 +92,58 @@ def match_triggers(left: str, right: str) -> str | None:
     if any((len(x) >= 4 and x in y) or (len(y) >= 4 and y in x) for x in a for y in b):
         return "substring"
     return None
+
+
+def find_not_for_cycles(
+    entries: Mapping[str, Sequence[Mapping[str, Any]]],
+) -> list[tuple[str, ...]]:
+    """Role chains that hand the same case back to their start (IC-6)."""
+    cycles: set[tuple[str, ...]] = set()
+
+    def walk(role: str, case: str | None, trail: tuple[str, ...]) -> None:
+        for item in entries.get(role, ()):
+            target = item.get("delegate_to")
+            if not target or (case is not None and
+                              match_triggers(case, item["when"]) not in ("exact", "token")):
+                continue
+            if target == trail[0]:
+                pivot = trail.index(min(trail))
+                cycles.add(trail[pivot:] + trail[:pivot])
+            elif target not in trail:
+                walk(target, item["when"], (*trail, target))
+
+    for role in sorted(entries):
+        walk(role, None, (role,))
+    return sorted(cycles)
+
+
+def not_for_delegate_findings(
+    cases: Sequence[Mapping[str, Any]], known_targets: Collection[str]
+) -> list[tuple[str, str, str]]:
+    """Findings for ``delegate_to`` targets outside ``known_targets`` (IC-6)."""
+    findings = []
+    for case in cases:
+        target = case.get("delegate_to")
+        if target is not None and target not in known_targets:
+            nearest = difflib.get_close_matches(
+                str(target), sorted(known_targets), n=1, cutoff=0.6)
+            hint = f", did you mean '{nearest[0]}'?" if nearest else ""
+            findings.append(("not_for", "routing.unknown-delegate",
+                             f"unknown delegate {_shown(target)}{hint}"))
+    return findings
+
+
+def not_for_cycle_messages(
+    entries: Mapping[str, Sequence[Mapping[str, Any]]], sources: Mapping[str, str]
+) -> list[str]:
+    """Messages for ``not_for`` cycles on the final state (IC-6)."""
+    messages = []
+    for cycle in find_not_for_cycles(entries):
+        source = "override" if any(
+            sources.get(f"{role}.not_for") == "override" for role in cycle
+        ) else "framework"
+        path = "routing-overrides.roles" if source == "override" else "roles"
+        text = f"not_for chain returns to its start for the same case: {' -> '.join(cycle)}"
+        messages.append("\n".join(
+            f"routing.not-for-cycle: {source}: {path}: {text}".splitlines()))
+    return messages
