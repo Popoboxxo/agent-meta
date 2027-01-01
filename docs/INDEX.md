@@ -2,7 +2,7 @@
 
 Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-plan-workflow` (`.meta-config/project.yaml`, Schlüssel `fallback-index`).
 
-- Stand: 2026-12-31 — 732 Dateien unter `docs/`, davon 635 Markdown-Dateien.
+- Stand: 2027-01-01 — 735 Dateien unter `docs/`, davon 638 Markdown-Dateien.
 - Pflege: neue Datei unter `docs/` -> hier eintragen. Titel, Status und Datum nur aus dem Dateikopf übernehmen; fehlender Status = „—“.
 - Weitere Übersichten: [plans/README.md](plans/README.md), [concepts/archive/README.md](concepts/archive/README.md).
 - `knowledge/wiki/index.md` ist ein separater (Wiki-)Index und hier nicht enthalten.
@@ -87,7 +87,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [analysis/runbooks/antigravity-runtime-probe.md](analysis/runbooks/antigravity-runtime-probe.md) | Antigravity-Runtime-Runbook — Restgates für einen Hermes-Host (#1432, #860) | WIP — Runbook vollständig; Gates R-1…R-7 auf keinem Host ausgeführt | 2026-12-21 |
 | [analysis/runbooks/hermes-o19-runtime-probe.md](analysis/runbooks/hermes-o19-runtime-probe.md) | Hermes-O19-Runtime-Probe — Runbook (P1–P8, Evidenzpfad, Gate-2-Abnahme) | AUSGEFÜHRT (2026-12-21) — Lauf Hermes 1.0.6, Evidenz `TEILWEISE`/W0b-Freigabe ja | 2026-12-21 |
 
-## plans (156)
+## plans (157)
 
 ### 2026-12
 
@@ -146,6 +146,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [plans/2026-12-31-intent-routing-stages-1a-1c-plan.md](plans/2026-12-31-intent-routing-stages-1a-1c-plan.md) | Intent-Routing Etappen 1a, 1b, 1c Implementation Plan | APPROVED (2026-12-31) | 2026-12-31 |
 | [plans/archive/2026-12-30-status-command-plan.md](plans/archive/2026-12-30-status-command-plan.md) | Agent-Status-Reporter (`/status` + `sync.py --agent-status`) Implementation Plan | complete (2026-12-30) | 2026-12-30 |
 | [plans/archive/2026-12-31-model-source-allowlist-plan.md](plans/archive/2026-12-31-model-source-allowlist-plan.md) | Model Source Allowlist Implementation Plan | complete (2026-12-31) | 2026-12-31 |
+| [plans/2026-12-31-strict-bash-exceptions-plan.md](plans/2026-12-31-strict-bash-exceptions-plan.md) | Enge Ausnahmen vom Strict-Bash-Block — Implementation Plan | DRAFT | 2026-12-31 |
 
 ### 2026-09
 
@@ -270,7 +271,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [plans/issue-540-baseline.md](plans/issue-540-baseline.md) | Issue #540 — Context-Baseline (Phase A2) | — | — |
 | [plans/issue-540-context-compression.md](plans/issue-540-context-compression.md) | Implementation Plan: #540 Context-File-Overhead Compression | — | — |
 
-## specs (169)
+## specs (171)
 
 ### 2026-12
 
@@ -334,6 +335,8 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [specs/2026-12-31-model-source-allowlist-design.md](specs/2026-12-31-model-source-allowlist-design.md) | Model Source Allowlist — Design | Entwurf (2026-12-31) | 2026-12-31 |
 | [specs/2026-12-31-model-source-allowlist-spec.md](specs/2026-12-31-model-source-allowlist-spec.md) | Model Source Allowlist — Spec | APPROVED (2026-12-31) | 2026-12-31 |
 | [specs/2026-12-31-canonical-section-schema-1859.md](specs/2026-12-31-canonical-section-schema-1859.md) | Canonical Section Schema for Role Templates (#1859) | Proposed (Entwurf) | 2026-12-31 |
+| [specs/2026-12-31-strict-bash-exceptions-design.md](specs/2026-12-31-strict-bash-exceptions-design.md) | Enge Ausnahmen vom Strict-Bash-Block — Design | Entwurf | 2026-12-31 |
+| [specs/2026-12-31-strict-bash-exceptions-spec.md](specs/2026-12-31-strict-bash-exceptions-spec.md) | Enge Ausnahmen vom Strict-Bash-Block — Spec | APPROVED (2026-12-31) | 2026-12-31 |
 
 ### 2026-09
 
