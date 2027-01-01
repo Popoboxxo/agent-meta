@@ -155,12 +155,12 @@ Hängt `content` an das Ende des Dokuments an. Kein `anchor` erforderlich.
 
 ## Standard-Sektionsschema (Worker)
 
-Alle Worker-Templates in `agents/1-generic/**` verwenden dieselben kanonischen Sektionsnamen.
-Die Reihenfolge ist zugleich das Cache-Präfix: **stabil → variabel**. Eine Umbenennung oder
-Verschiebung einer Sektion verändert dieses Präfix und damit den Cache-Key.
+Worker-Templates verwenden dieselben 9 kanonischen **semantischen Slots**. Die
+Slot-Namen sind stabil; die **Form** ist klassenabhängig (D2, siehe
+`docs/architecture/prompt-modernization.md` und Spec #1859):
 
-| Nr. | Kanonischer Name (EN) |
-|-----|----------------------|
+| Nr. | Semantischer Slot |
+|-----|-------------------|
 | 1 | `Purpose` |
 | 2 | `Boundaries` |
 | 3 | `Parse input` |
@@ -171,12 +171,20 @@ Verschiebung einer Sektion verändert dieses Präfix und damit den Cache-Key.
 | 8 | `Project context` |
 | 9 | `Language` |
 
-Block-Reihenfolge im Template: `frontmatter` → `> Extension` → `<persona>` (`Purpose`,
-`Boundaries`, Does-not) → `<workflow>` (`Parse input`, Steps, `Output contract`) →
-`<rules>` (`Don'ts`, `Escalation`) → `<context>` (`Project context`, `Language`) →
-Blöcke (Closing summary, Auto-commit, Output guard).
+**Form je Klasse:**
+- `xml-6block` (Default, `prompt_mode: modern`): Slots werden als XML-Container
+  / definierte Positionen ausgedrückt. Mapping: `Purpose`/`Boundaries` → `<persona>`
+  (Boundary-Marker z. B. `{{WORKER_ROLE_BLOCK}}` oder explizite Boundary-Aussage),
+  `Parse input`/`Workflow`/`Output contract` → `<workflow>`/`<output_contract>`,
+  `Don'ts`/`Escalation` → `<constraints>` (oder `<rules>`), `Project context`/`Language`
+  → `<context>`. **Keine Pflicht-`##`-Headings** für diese Slot-Namen in xml-6block.
+- `markdown-se` / `markdown-legacy`: Slots werden als Markdown-Headings mit den
+  kanonischen Namen geführt.
 
-**Migrationsliste alt → neu:**
+Reihenfolge der Slots bleibt cache-freundlich (stabil → variabel). Eine
+Umbenennung/Verschiebung verändert das Präfix und damit den Cache-Key.
+
+**Migrationsliste alt → neu (Markdown-Slots):**
 
 | Alt | Neu |
 |-----|-----|
@@ -185,10 +193,12 @@ Blöcke (Closing summary, Auto-commit, Output guard).
 | `Return`, `JSON Output Schema`, `Output schema`, `Output` | `Output contract` |
 
 **`patches`-Anker nachziehen:** Ein `patches`-Eintrag in `2-platform/**` referenziert den
-Heading-Text exakt (siehe [Anchor-Syntax](#anchor-syntax)). Wenn eine Sektion umbenannt wird,
-muss der zugehörige `anchor`-Wert im Override mitgeändert werden — andernfalls gibt sync.py
-nur eine `[WARN]` aus und der Patch wird stillschweigend nicht angewendet. Siehe auch
-[Dependency Map](#dependency-map).
+Heading-Text exakt (siehe [Anchor-Syntax](#anchor-syntax)). Wenn eine Markdown-Sektion
+umbenannt wird, muss der zugehörige `anchor`-Wert im Override mitgeändert werden — andernfalls
+gibt sync.py nur eine `[WARN]` aus und der Patch wird stillschweigend nicht angewendet.
+Für xml-6block-Templates sind Patch-Anker auf XML-nahe Struktur/konkrete Headings im
+Template zu beziehen; keine erfundenen Pflicht-`##`-Slot-Headings. Siehe auch
+[Dependency Map](#dependency-map). Die Rubric-Prüfung ist class-aware (R2/R4/R5).
 
 ---
 
