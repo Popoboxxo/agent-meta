@@ -127,8 +127,24 @@ def check_r1(text: str, path: str = "") -> list[Finding]:
 
 
 def check_r2(text: str, path: str = "") -> list[Finding]:
-    """R2: canonical 'Boundaries' section present (review: section-only)."""
+    """R2: Boundaries present (class-aware, D2/Q3)."""
     _, body = _frontmatter_and_body(text)
+    if _is_xml6block_template(body):
+        persona = _extract_tag_block(body, "persona")
+        if persona is None:
+            return [Finding("R2", path, "missing '<persona>' block")]
+        markers = (
+            "boundaries",
+            "does not",
+            "do not",
+            "don't",
+            "{{worker_role_block}}",
+            "execute nothing directly",
+        )
+        persona_lower = persona.lower()
+        if any(marker in persona_lower for marker in markers):
+            return []
+        return [Finding("R2", path, "xml-6block persona missing boundary marker")]
     names = [name for _, name in _headings(body)]
     if "Boundaries" in names:
         return []
@@ -139,8 +155,12 @@ def check_r2(text: str, path: str = "") -> list[Finding]:
 
 
 def check_r4(text: str, path: str = "") -> list[Finding]:
-    """R4: exactly one canonical 'Output contract' section."""
+    """R4: Output contract present (class-aware, D2)."""
     _, body = _frontmatter_and_body(text)
+    if _is_xml6block_template(body):
+        if _extract_tag_block(body, "output_contract") is None:
+            return [Finding("R4", path, "missing '<output_contract>' block")]
+        return []
     names = [name for _, name in _headings(body)]
     canonical = [name for name in names if name == "Output contract"]
     legacy_variants = {"return", "json output schema", "output-contract", "output schema"}
@@ -156,8 +176,12 @@ def check_r4(text: str, path: str = "") -> list[Finding]:
 
 
 def check_r5(text: str, path: str = "") -> list[Finding]:
-    """R5: at most 7 bullets in the 'Don'ts' section."""
+    """R5: Don'ts/constraints present (class-aware, D2)."""
     _, body = _frontmatter_and_body(text)
+    if _is_xml6block_template(body):
+        if _extract_tag_block(body, "constraints") is None and _extract_tag_block(body, "rules") is None:
+            return [Finding("R5", path, "missing '<constraints>' or '<rules>' block")]
+        return []
     lines = body.splitlines()
     start = None
     level = None
@@ -211,6 +235,24 @@ def _frontmatter_and_body(text: str) -> tuple[str, str]:
         if lines[index].strip() == "---":
             return "\n".join(lines[1:index]), "\n".join(lines[index + 1:])
     return "", text
+
+
+def _is_xml6block_template(body: str) -> bool:
+    """Conservative xml-6block signal (Q1): persona + output_contract tags."""
+    return "<persona>" in body and "<output_contract>" in body
+
+
+def _extract_tag_block(body: str, tag: str) -> str | None:
+    """Return inner text of the first <tag>...</tag> block, or None."""
+    open_re = re.compile(rf"<{re.escape(tag)}(?:\s[^>]*)?>")
+    close_re = re.compile(rf"</{re.escape(tag)}>")
+    m_open = open_re.search(body)
+    if not m_open:
+        return None
+    m_close = close_re.search(body, m_open.end())
+    if not m_close:
+        return None
+    return body[m_open.end():m_close.start()]
 
 
 def _description(frontmatter: str) -> str | None:

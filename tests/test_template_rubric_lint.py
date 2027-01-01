@@ -244,6 +244,83 @@ def test_missing_baseline_fails_closed(tmp_path):
     assert findings[0].severity == Severity.ERROR
 
 
+def test_r2_xml6block_accepts_persona_with_worker_role_block():
+    text = "---\ndescription: \"x\"\n---\n<persona>\n{{WORKER_ROLE_BLOCK}}\n</persona>\n<output_contract>\n</output_contract>\n<constraints>\n</constraints>"
+    assert check_r2(text) == []
+
+
+def test_r2_xml6block_accepts_persona_with_boundaries_word():
+    text = "---\ndescription: \"x\"\n---\n<persona>\nBoundaries: none\n</persona>\n<output_contract>x</output_contract>"
+    assert check_r2(text) == []
+
+
+def test_r2_xml6block_accepts_orchestrator_style_boundary():
+    text = "---\ndescription: \"x\"\n---\n<persona>\nYou are the Orchestrator. Execute nothing directly.\n</persona>\n<output_contract>x</output_contract>"
+    assert check_r2(text) == []
+
+
+def test_r2_xml6block_rejects_persona_without_boundary_marker():
+    text = "---\ndescription: \"x\"\n---\n<persona>\nYou are helpful.\n</persona>\n<output_contract>x</output_contract>"
+    assert check_r2(text)
+
+
+def test_r2_xml6block_missing_persona_block():
+    text = "---\ndescription: \"x\"\n---\n<output_contract>x</output_contract>\n<persona_missing/>\n"
+    # no <persona> tag pair => not xml-6block by Q1? actually has <output_contract> but no <persona> tag
+    # falls back to markdown check
+    assert check_r2(text)
+
+
+def test_r4_xml6block_accepts_output_contract_tag():
+    text = "---\ndescription: \"x\"\n---\n<persona>x</persona>\n<output_contract>\nSTATUS: done\n</output_contract>"
+    assert check_r4(text) == []
+
+
+def test_r4_xml6block_rejects_missing_output_contract_tag():
+    text = "---\ndescription: \"x\"\n---\n<persona>x</persona>\n<output_contract_missing/>\n"
+    # has no <output_contract> tag => markdown path (Q1 requires both)
+    assert check_r4(text)
+
+
+def test_r4_xml6block_rejects_empty_missing_block_when_signal_present():
+    # xml-6block signal present but output_contract block missing (malformed)
+    text = "---\ndescription: \"x\"\n---\n<persona>x</persona>\n<output_contract>open only"
+    # signal: has <persona> and <output_contract> substrings? "<output_contract>" is present
+    # but extract_tag_block won't find closing tag
+    assert check_r4(text)
+
+
+def test_r5_xml6block_accepts_constraints_block():
+    text = "---\ndescription: \"x\"\n---\n<persona>x</persona>\n<output_contract>x</output_contract>\n<constraints>\n- rule\n</constraints>"
+    assert check_r5(text) == []
+
+
+def test_r5_xml6block_accepts_rules_block():
+    text = "---\ndescription: \"x\"\n---\n<persona>x</persona>\n<output_contract>x</output_contract>\n<rules>\n- rule\n</rules>"
+    assert check_r5(text) == []
+
+
+def test_r5_xml6block_rejects_missing_constraints_and_rules():
+    text = "---\ndescription: \"x\"\n---\n<persona>x</persona>\n<output_contract>x</output_contract>\n<workflow>x</workflow>"
+    assert check_r5(text)
+
+
+def test_markdown_r2_r4_r5_unchanged():
+    # markdown (no xml-6block signal) still uses heading logic
+    md = "## Boundaries\n- x\n## Output contract\nx\n## Don'ts\n- a\n"
+    assert check_r2(md) == []
+    assert check_r4(md) == []
+    assert check_r5(md) == []
+
+
+def test_r2_r4_r5_accept_real_xml6block_templates():
+    for role in ("developer", "orchestrator"):
+        text = (REPO_ROOT / "agents" / "1-generic" / f"{role}.md").read_text(encoding="utf-8")
+        assert check_r2(text, role) == [], role
+        assert check_r4(text, role) == [], role
+        assert check_r5(text, role) == [], role
+
+
 # --- Parametrized ratchet over all role templates x rules ---
 
 

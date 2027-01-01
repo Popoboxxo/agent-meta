@@ -2,7 +2,7 @@
 
 Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-plan-workflow` (`.meta-config/project.yaml`, Schlüssel `fallback-index`).
 
-- Stand: 2026-12-31 — 731 Dateien unter `docs/`, davon 634 Markdown-Dateien.
+- Stand: 2026-12-31 — 732 Dateien unter `docs/`, davon 635 Markdown-Dateien.
 - Pflege: neue Datei unter `docs/` -> hier eintragen. Titel, Status und Datum nur aus dem Dateikopf übernehmen; fehlender Status = „—“.
 - Weitere Übersichten: [plans/README.md](plans/README.md), [concepts/archive/README.md](concepts/archive/README.md).
 - `knowledge/wiki/index.md` ist ein separater (Wiki-)Index und hier nicht enthalten.
@@ -270,7 +270,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [plans/issue-540-baseline.md](plans/issue-540-baseline.md) | Issue #540 — Context-Baseline (Phase A2) | — | — |
 | [plans/issue-540-context-compression.md](plans/issue-540-context-compression.md) | Implementation Plan: #540 Context-File-Overhead Compression | — | — |
 
-## specs (168)
+## specs (169)
 
 ### 2026-12
 
@@ -333,6 +333,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [specs/2026-12-31-intent-routing-manifest-spec.md](specs/2026-12-31-intent-routing-manifest-spec.md) | Intent-Routing-Manifest: Design und Spec | APPROVED (2026-12-31) | 2026-12-31 |
 | [specs/2026-12-31-model-source-allowlist-design.md](specs/2026-12-31-model-source-allowlist-design.md) | Model Source Allowlist — Design | Entwurf (2026-12-31) | 2026-12-31 |
 | [specs/2026-12-31-model-source-allowlist-spec.md](specs/2026-12-31-model-source-allowlist-spec.md) | Model Source Allowlist — Spec | APPROVED (2026-12-31) | 2026-12-31 |
+| [specs/2026-12-31-canonical-section-schema-1859.md](specs/2026-12-31-canonical-section-schema-1859.md) | Canonical Section Schema for Role Templates (#1859) | Proposed (Entwurf) | 2026-12-31 |
 
 ### 2026-09
 
