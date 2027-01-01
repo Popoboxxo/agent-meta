@@ -732,7 +732,7 @@ Write targets:
 
 - Project (`.meta-config/project.yaml`, `quality-pipelines`: `overrides`, `custom-pipelines`): the default target of the Pipelines page in both modes, written through `PUT /api/config/project/section` with `section: "quality-pipelines"`.
 - Framework (`config/role-defaults.yaml`, `quality_pipelines`): `super_admin` only. The page writes it after "Write target" is switched to "framework config (all projects)", the API through `PUT`/`DELETE /api/pipelines*`. In `project_admin` mode these routes answer HTTP 403, so `role-defaults.yaml` is never modified.
-- `PUT /api/config/project` (full document) runs the same checks for `quality-pipelines`, but takes no `base_hash`, `dry_run` or `allow_lossy` query parameter.
+- `PUT /api/config/project` (full document) runs the same checks for `quality-pipelines`; it takes `base_hash`, but no `dry_run` or `allow_lossy` query parameter.
 
 Reading (`GET /api/pipelines`, Stand 2027-01-01, source `scripts/admin-server.py` `PipelineService.read_state`):
 
@@ -774,6 +774,15 @@ Notes:
 - `PUT /api/pipelines` replaces the whole block. An entry that is missing from the body counts as a deletion and goes through the same `in_use` check.
 - Reset of a project override: remove the entry from `quality-pipelines.overrides` and save the section. The Admin UI's "Reset" does the same.
 - Findings that already exist in the stored file block a save only when their pipeline is changed. Sync reports findings as WARNING during the transition period; `pipeline.invalid` findings use a different message format there.
+
+Concurrent saves and `base_hash` on all write routes (`scripts/admin-server.py`, `_BASE_HASH_PATHS`):
+
+- Every server write of `project.yaml` runs under one lock from read to write, including backup restore, provider reactivation, setup and the fleet `put-config`. A `sync.py` run started by the server is a separate process and is not covered: it can still write missing defaults into `project.yaml` while you save.
+- `base_hash` (SHA-256 of the target file) is optional. A stale value answers HTTP 409 `stale` and writes nothing.
+- Checked against `project.yaml`: `PUT /api/config/project`, `PUT /api/config/project/section`, `PUT /api/submodule-protection`, `POST /api/model-source`, `/api/model-source/batch`, `/api/model-sources`, `/api/model-inherit`, `/api/config-audit/apply`, `DELETE /api/environments/<name>`.
+- Checked against `role-defaults.yaml`: `PUT /api/config/role-defaults`, the pipeline and reflection-pair write routes.
+- Every other write route answers HTTP 400 `base_hash is not supported on this route; nothing was written`.
+- `PUT /api/config/role-defaults` still rewrites the whole document and drops YAML comments without asking.
 
 Pipeline definitions, required fields per mode and the list form are described in `docs/guides/quality-pipelines.md`.
 
