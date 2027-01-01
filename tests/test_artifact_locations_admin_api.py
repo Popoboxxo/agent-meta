@@ -149,16 +149,22 @@ def test_guard_is_wired_into_guard_block() -> None:
         and isinstance(node.func, ast.Attribute)
         and node.func.attr == "_guard_artifact_locations_write"
     ]
+    # The provider-isolation branch returns early and never sees other sections.
+    exempt = {
+        node for branch in ast.walk(fn)
+        if isinstance(branch, ast.If)
+        and ast.unparse(branch.test) == "section == 'provider-isolation'"
+        for stmt in branch.body for node in ast.walk(stmt)
+    }
+    # Receiver: ``manager`` (locked block) or ``...config_manager``.
     write_lines = [
         node.lineno for node in ast.walk(fn)
         if isinstance(node, ast.Call)
         and isinstance(node.func, ast.Attribute)
         and node.func.attr == "write"
-        and isinstance(node.func.value, ast.Attribute)
-        and node.func.value.attr == "config_manager"
+        and ast.unparse(node.func.value).endswith("manager")
+        and node not in exempt
     ]
     assert guard_lines, "guard must be wired into _write_project_section"
-    assert write_lines, "config_manager.write must exist in the section writer"
-    # provider-isolation may use an early-return write before the guard;
-    # the normal guarded write path must come after the guard.
-    assert any(w > min(guard_lines) for w in write_lines), "guard must run before the disk write"
+    assert write_lines, "a project write must exist in the section writer"
+    assert min(write_lines) > min(guard_lines), "guard must run before the disk write"
