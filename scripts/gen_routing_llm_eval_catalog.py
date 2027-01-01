@@ -2,11 +2,10 @@
 """Generate tests/routing-llm-eval/catalog.generated.yaml from quality_pipelines.
 
 Reads `config/role-defaults.yaml` -> `quality_pipelines[*].signal_keywords`,
-replicates the se-focus/se-prefix pipeline filter from
-`scripts/lib/config.py` (only pipelines that actually render a row in the
-generated intent-routing table, e.g. `.claude/rules/use-orchestrator.md`),
-and emits one literal keyword->pipeline test case per non-colliding
-`signal_keyword`.
+filters through `scripts.lib.pipelines.effective_signal_pipelines` (only
+pipelines that actually render a row in the generated intent-routing table,
+e.g. `.claude/rules/use-orchestrator.md`), and emits one literal
+keyword->pipeline test case per non-colliding `signal_keyword`.
 
 Collision rule: a `signal_keyword` shared by more than one pipeline is EXCLUDED
 from auto-generation -- a single literal test case can't encode "either pipeline
@@ -49,13 +48,8 @@ except ImportError:
     sys.exit(1)
 
 from scripts.lib.active_set import compute_active_set
-from scripts.lib.dod import resolve_dod
 from scripts.lib.io import yaml_safe_load
-from scripts.lib.pipelines import (
-    apply_overrides,
-    filter_pipelines_by_active_set,
-    load_quality_pipelines,
-)
+from scripts.lib.pipelines import effective_signal_pipelines
 
 DEFAULT_OUT_PATH = _REPO_ROOT / "tests" / "routing-llm-eval" / "catalog.generated.yaml"
 DEFAULT_PROJECT_CONFIG = _REPO_ROOT / ".meta-config" / "project.yaml"
@@ -83,42 +77,17 @@ def load_project_config(config_path: Path) -> dict:
 
 
 def filter_effective_pipelines(agent_meta_root: Path, project_config: dict) -> dict:
-    """Replicate the pipeline filter from scripts/lib/config.py:783-787.
+    """Pipelines that render a signal row in the generated intent-routing table.
 
-    Steps: load raw quality_pipelines -> apply project overrides -> drop
-    `se-`-prefixed pipelines unless `se-focus: true` -> drop structurally
-    malformed pipelines (mirrors config.py:802-805, audit #402/#403) -> keep
-    only pipelines with non-empty signal_keywords (the same set that
-    actually renders a row in the generated intent-routing table).
+    Computes the project's ActiveSet (IC-18 no. 2) and delegates the filter to
+    :func:`scripts.lib.pipelines.effective_signal_pipelines`.
     """
-    pipelines = load_quality_pipelines(str(agent_meta_root))
-    overrides = project_config.get("quality-pipelines", {})
-    effective = apply_overrides(pipelines, overrides)
-
-    se_focus = bool(project_config.get("se-focus", False))
-    if not se_focus:
-        effective = {
-            name: pl for name, pl in effective.items() if not name.startswith("se-")
-        }
-
-    effective = {
-        name: pl for name, pl in effective.items()
-        if isinstance(pl.get("stages", []), list)
-    }
-
-    # IC-18 no. 2: pipelines whose required roles are inactive are not rendered,
-    # so they must not be routing-eval targets either.
     active_warnings: list[str] = []
     active = compute_active_set(
         project_config, agent_meta_root, agent_meta_root, warn_sink=active_warnings)
     for warning in active_warnings:
         print(f"warning: {warning}", file=sys.stderr)
-    effective, _drops = filter_pipelines_by_active_set(
-        effective, active, {}, active_dod=resolve_dod(project_config, agent_meta_root))
-
-    return {
-        name: pl for name, pl in effective.items() if pl.get("signal_keywords")
-    }
+    return effective_signal_pipelines(agent_meta_root, project_config, active)
 
 
 def build_keyword_map(pipelines: dict) -> dict[str, list[str]]:

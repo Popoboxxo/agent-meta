@@ -9,8 +9,9 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
+from .dod import resolve_dod
 from .frontmatter import parse_frontmatter_text, split_frontmatter
 from .io import SyncError, load_yaml_cached, load_yaml_file
 from .providers import registered_provider_names
@@ -1249,6 +1250,38 @@ def filter_pipelines_by_active_set(
                 changed = True
 
     return result, [drops[n] for n in sorted(drops)]
+
+
+def effective_signal_pipelines(
+    agent_meta_root: Path, config: Mapping[str, Any], active_set: "ActiveSet",
+) -> dict:
+    """Effective pipelines whose ``signal_keywords`` render a routing-table row.
+
+    Mirrors the render path: framework pipelines plus project overrides,
+    ``se-`` pipelines only with ``se-focus``, malformed ``stages`` dropped and
+    the ActiveSet filter of IC-18 no. 2 applied. Only pipelines with signals
+    remain — the set that actually renders an intent-routing row.
+    """
+    pipelines = load_quality_pipelines(str(agent_meta_root))
+    effective = apply_overrides(pipelines, config.get("quality-pipelines", {}))
+
+    if not bool(config.get("se-focus", False)):
+        effective = {
+            name: pipeline for name, pipeline in effective.items()
+            if not name.startswith("se-")
+        }
+
+    effective = {
+        name: pipeline for name, pipeline in effective.items()
+        if isinstance(pipeline.get("stages", []), list)
+    }
+
+    effective, _drops = filter_pipelines_by_active_set(
+        effective, active_set, {}, active_dod=resolve_dod(config, agent_meta_root))
+    return {
+        name: pipeline for name, pipeline in effective.items()
+        if pipeline.get("signal_keywords")
+    }
 
 
 _ALLOWLIST_NOTE = (
