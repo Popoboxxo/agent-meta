@@ -6128,13 +6128,16 @@ def _build_pipeline_variables(
             _resolve_active_set(active_set, config, agent_meta_root).roles)
         # Same check as a save (IC-16), but only a warning during the grace period.
         # ``pipeline.invalid`` findings come from validate_pipelines(), which runs
-        # below against the active roles and reports them itself.
-        unmapped.extend(
-            f"{finding} (tolerated for now, will become an error)"
-            for finding in check_pipeline_config(
+        # below against the active roles and reports them itself. The double loop
+        # source does not depend on roles and keeps the IC-16 message format.
+        findings = [
+            finding for finding in check_pipeline_config(
                 pipelines, overrides, known_roles=set(all_roles),
                 reflection_pairs=_effective_pairs)
-            if not finding.startswith("pipeline.invalid: "))
+            if not finding.startswith("pipeline.invalid: ")
+            or "both 'loop' and 'loop_ref'" in finding]
+        unmapped.extend(f"{finding} (tolerated for now, will become an error)"
+                        for finding in findings)
         unmapped.extend(pipeline_config_notices(pipelines, overrides))
         roles_cfg_for_coupling = load_roles_config(agent_meta_root)
         pipeline_errors = validate_pipelines(
@@ -6151,6 +6154,7 @@ def _build_pipeline_variables(
             err for err in pipeline_errors
             if "not found in available roles" not in err
             and not str(err).startswith("Summary: ")
+            and not any(finding.endswith(f": {err}") for finding in findings)
         ]
         for err in pipeline_errors:
             unmapped.append(f"quality-pipelines: {err}")

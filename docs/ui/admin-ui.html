@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-hh1ZLJ7E3CPDCidZaSz3gmaNo/FQE+vAyk8FNzB5+nQ=' 'sha256-AVnipv0f3JUCzK5KKh8jjKCPpcV5oVxl7r85YMRupt4='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'self' http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-HPEZpKyFVOT8obGV+CNmBm8fYfXucyDusW15Xx/xUzk=' 'sha256-AVnipv0f3JUCzK5KKh8jjKCPpcV5oVxl7r85YMRupt4='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'self' http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>agent-meta Admin UI</title>
 <link rel="icon" type="image/png" href="/favicon.png">
 <style>
@@ -5751,6 +5751,7 @@ async function viewPipelines() {
       failed: saveFailed };
     if (target === "project") {
       const data = section();
+      const before = jsonCopy(project);
       await confirmPipelineSave({
         ...common,
         url: "/api/config/project/section",
@@ -5760,8 +5761,21 @@ async function viewPipelines() {
         saved: (result) => {
           baseHash = result.base_hash;
           savedProject = data;
-          project = jsonCopy(data);
           loaded = sent;
+          // Entries added, replaced or removed while the PUT ran stay on top of what was saved.
+          const live = project;
+          project = jsonCopy(data);
+          for (const part of ["overrides", "custom-pipelines"]) {
+            const [now, then] = [live, before].map((p) => (isMapping(p[part]) ? p[part] : {}));
+            for (const name of new Set([...Object.keys(now), ...Object.keys(then)])) {
+              if (deepEqual(now[name], then[name])) continue;
+              if (!hasKey(now, name)) dropEntry(part, name);
+              else {
+                project[part] = { ...project[part], [name]: now[name] };
+                delete loaded[name];
+              }
+            }
+          }
           render();
           saveDone("Pipelines saved to .meta-config/project.yaml");
         },
