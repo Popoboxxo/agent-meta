@@ -846,8 +846,24 @@ def test_ui_collision_box_shows_both_owners_and_accepts_with_reason():
     assert '"aria-label": label' in dialog
     assert "validate && validate(input.value)" in dialog
     # Focus returns to the triggering button after the dialog closes.
-    assert "focusControl(collisionControlId(pair))" in view
+    assert "focusControl(collisionControlId(pair, owner))" in view
     assert "innerHTML" not in view
+
+
+def test_ui_collision_controls_keep_focus_on_their_own_owner():
+    """Browser review F1/F2: one id per owner, focus after accept and withdraw."""
+    view = _routing_view()
+    # F1: the same pair is rendered in both owner boxes, so the pair alone must
+    # not be the DOM id — the owner belongs into the id (WCAG 4.1.1).
+    assert "const collisionControlId = (pair, owner) =>" in view
+    assert "`routing-collision-${encodeURIComponent(pair)}--${owner}`" in view
+    assert "`routing-collision-${encodeURIComponent(pair)}`" not in view
+    assert "id: collisionControlId(c.pair, name)" in view
+    assert "askReason(c.pair, name, reason => setResolved(" in view
+    # F2: withdraw re-renders the table, so the focus target is looked up again
+    # after the re-render — otherwise the active element is the page root.
+    box = view[view.index("const collisionBox = (name)"):view.index("// ── Findings:")]
+    assert "focusControl(collisionControlId(c.pair, name))" in box
 
 
 # --------------------------------------------------------------------------- #

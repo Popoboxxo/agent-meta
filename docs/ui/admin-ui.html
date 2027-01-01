@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-oG758V+E9rNkBf2u+SJiifCddbQUEHvGYW9BKvmy6IA=' 'sha256-AVnipv0f3JUCzK5KKh8jjKCPpcV5oVxl7r85YMRupt4='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'self' http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-eEsyetriDW4Fd5Ajkj1jfzvOSzvS+9gHU+HVCkb6VDU=' 'sha256-AVnipv0f3JUCzK5KKh8jjKCPpcV5oVxl7r85YMRupt4='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'self' http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>agent-meta Admin UI</title>
 <link rel="icon" type="image/png" href="/favicon.png">
 <style>
@@ -10479,7 +10479,10 @@ async function viewProjectRouting() {
   };
 
   // ── Collisions: one box per owner, acceptance stored in the draft ──────
-  const collisionControlId = (pair) => `routing-collision-${encodeURIComponent(pair)}`;
+  // A pair is shown at both of its owners, so the owner is part of the id:
+  // one DOM id must stay unique across the whole page (WCAG 4.1.1).
+  const collisionControlId = (pair, owner) =>
+    `routing-collision-${encodeURIComponent(pair)}--${owner}`;
   const resolved = () => overrides["resolved-collisions"] || [];
   const setResolved = (list) => {
     if (list.length) overrides["resolved-collisions"] = list;
@@ -10489,12 +10492,12 @@ async function viewProjectRouting() {
   };
   // Required reason dialog (reuses the "Add pipeline" promptDialog helper);
   // empty text keeps the dialog open. Focus returns to the triggering button.
-  const askReason = async (pair, onSave) => {
+  const askReason = async (pair, owner, onSave) => {
     const reason = await promptDialog(`Accept overlap — ${pair}`, "Reason", {
       validate: (text) => (text.trim() ? "" : "A reason is required."),
     });
     if (reason !== null) onSave(reason.trim());
-    focusControl(collisionControlId(pair));
+    focusControl(collisionControlId(pair, owner));
   };
   // Shown at both owners; only a pair with a project trigger can be accepted here.
   const collisionBox = (name) => el("ul",
@@ -10504,12 +10507,18 @@ async function viewProjectRouting() {
       const entry = resolved().find(r => r.pair === c.pair);
       const label = `${c.rule}: overlaps ${other[0]} ("${other[1]}")`;
       return el("li", {}, [label, " ", el("button", { type: "button", class: "btn btn-ghost",
-        id: collisionControlId(c.pair),
+        id: collisionControlId(c.pair, name),
         "aria-label": `${entry ? "Withdraw acceptance" : "Accept overlap"} — ${c.pair}`,
-        onclick: () => entry
-          ? setResolved(resolved().filter(r => r !== entry))
-          : askReason(c.pair, reason => setResolved(
-              [...resolved(), { pair: c.pair, resolved_by: "accepted", reason }])),
+        onclick: () => {
+          if (entry) {
+            setResolved(resolved().filter(r => r !== entry));
+            // setResolved re-renders the table: the button is a fresh node.
+            focusControl(collisionControlId(c.pair, name));
+            return;
+          }
+          askReason(c.pair, name, reason => setResolved(
+            [...resolved(), { pair: c.pair, resolved_by: "accepted", reason }]));
+        },
       }, [entry ? "Withdraw" : "Accept overlap"])]);
     }));
 

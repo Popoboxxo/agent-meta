@@ -289,9 +289,12 @@ The Routing view renders a collision box per role row (`collisionBox(name)` in `
   empty text keeps the dialog open) and adds `{pair, resolved_by: "accepted", reason}` to the draft
   `routing-overrides.resolved-collisions`.
 - **Withdraw** (shown when an entry for the pair exists in the draft) removes that entry from the draft; when the list
-  empties the key is deleted.
+  empties the key is deleted. A withdrawal is only savable together with a trigger change: while the trigger conflict
+  itself still exists, removing the entry reopens the ERROR collision and **Save** answers HTTP 400
+  (`invalid 'routing-overrides': exact collision …`) — the write guard refuses a newly open ERROR instead of storing it.
 - Both buttons carry an accessible name (`Accept overlap — <pair>` / `Withdraw acceptance — <pair>`), are reachable by
-  keyboard, and focus returns to the triggering button after the dialog (`focusControl`).
+  keyboard, and focus returns to the button of the same owner and collision after the dialog and after a withdrawal
+  (`focusControl`); the DOM id carries the owner, so the same pair has one distinct id per owner box.
 - Edits stay in the browser draft until **Save**; the server's write guard then accepts or rejects with HTTP 400 (see
   above). Only pairs with a project trigger appear — pure framework-stock pairs stay silent in the project scope.
 - There is no `innerHTML` in this view; the box is built with `el(...)`.
