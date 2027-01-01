@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-fjhnJa+A3FpLM6tMl/6Xr2TqfaegYC67qKuA0mAGJEI=' 'sha256-AVnipv0f3JUCzK5KKh8jjKCPpcV5oVxl7r85YMRupt4='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'self' http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-oInTwF/7DMXYPur8iu5qecDUYbwfpAjpeeeKnGgWWNk=' 'sha256-AVnipv0f3JUCzK5KKh8jjKCPpcV5oVxl7r85YMRupt4='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'self' http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>agent-meta Admin UI</title>
 <link rel="icon" type="image/png" href="/favicon.png">
 <style>
@@ -10512,13 +10512,16 @@ async function viewProjectRouting() {
       const withdrawHintId = `${collisionControlId(c.pair, name)}-hint`;
       return el("li", {}, [label, " ", el("button", { type: "button", class: "btn btn-ghost",
         id: collisionControlId(c.pair, name),
-        disabled: withdrawBlocked,
+        // aria-disabled instead of disabled: a disabled button drops focus
+        // when it appears after Accept, so focus would leave the control.
+        "aria-disabled": withdrawBlocked ? "true" : null,
         "aria-label": `${entry ? "Withdraw acceptance" : "Accept overlap"} — ${c.pair}`,
         "aria-describedby": withdrawBlocked ? withdrawHintId : null,
         title: withdrawBlocked
           ? "Change a trigger first: withdrawing reopens the exact collision." : null,
         onclick: () => {
           if (entry) {
+            if (withdrawBlocked) return;
             setResolved(resolved().filter(r => r !== entry));
             // setResolved re-renders the table: the button is a fresh node.
             focusControl(collisionControlId(c.pair, name));

@@ -931,7 +931,12 @@ def test_ui_collision_withdraw_is_disabled_for_exact_pairs():
     start = box.index("const collisionBox = (name)")
     box = box[start:box.index("// ── Findings:")]
     assert 'const withdrawBlocked = entry && c.rule === "exact";' in box
-    assert "disabled: withdrawBlocked" in box
+    # aria-disabled keeps the button focusable (the disabled attribute does
+    # not), the click handler still refuses the withdrawal.
+    assert '"aria-disabled": withdrawBlocked ? "true" : null' in box
+    assert "disabled: withdrawBlocked" not in box
+    assert "'disabled'" not in box and ' "disabled"' not in box
+    assert "if (withdrawBlocked) return;" in box
     assert '"aria-describedby": withdrawBlocked ?' in box
     assert "Change a trigger first" in box
     assert "innerHTML" not in box
