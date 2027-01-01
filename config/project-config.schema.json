@@ -3600,6 +3600,37 @@
       },
       "additionalProperties": false
     },
+    "routing-extensions": {
+      "type": "object",
+      "description": "SPEC-intent-routing-manifest IC-4: project routing fragment. Adds triggers to framework, project and skill roles so framework updates stay effective. Keys and field rules match the resolver validator (validate_routing_entry, kind contribution).",
+      "additionalProperties": false,
+      "required": ["schema", "roles"],
+      "properties": {
+        "schema": {
+          "type": "integer",
+          "enum": [1],
+          "description": "Version of the routing fragment format."
+        },
+        "roles": {
+          "type": "object",
+          "minProperties": 1,
+          "description": "Contribution per role; keys must be framework, project or skill role names.",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["triggers"],
+            "properties": {
+              "triggers": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 12,
+                "items": { "type": "string", "minLength": 2, "maxLength": 60 }
+              }
+            }
+          }
+        }
+      }
+    },
     "routing-overrides": {
       "type": "object",
       "description": "PR 4.1 / P26 (E-23): framework-default routing overrides. Format 'auto' (default) renders the compact line block for providers without a callable route_intent tool; 'json' restores the legacy render. Fields merge field-wise into the framework defaults; lists replace (no append). Unknown roles or keys abort the sync; an invalid value in a role field is ignored with a warning for now.",
@@ -5696,7 +5727,54 @@
           "description": "Project-relative .md path; default .meta-config/agents/<role>.md.",
           "pattern": "^(?!/)(?!.*//)(?!.*\\\\)(?!.*(?:^|/)\\.{1,2}/).+\\.md$"
         },
-        "routing": { "type": "object" },
+        "routing": {
+          "type": "object",
+          "description": "Routing entry of this project role (SPEC-intent-routing-manifest IC-4, kind project-role). Optional; 'schema' is optional for legacy files. Keys, types and enums match validate_routing_entry.",
+          "additionalProperties": false,
+          "properties": {
+            "schema": { "type": "integer", "enum": [1] },
+            "addressability": { "enum": ["keyword", "name_only"] },
+            "name_only_reason": { "type": "string", "minLength": 1, "maxLength": 250 },
+            "intents": { "type": "array", "items": { "type": "string" } },
+            "triggers": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 12,
+              "items": { "type": "string", "minLength": 2, "maxLength": 60 }
+            },
+            "examples": {
+              "type": ["array", "object"],
+              "maxItems": 3,
+              "items": { "type": "string", "minLength": 1, "maxLength": 160 },
+              "additionalProperties": {
+                "type": "array",
+                "maxItems": 3,
+                "items": { "type": "string", "minLength": 1, "maxLength": 160 }
+              }
+            },
+            "size_class": { "enum": ["S", "M", "L", "XL"] },
+            "direct_dispatch": { "type": "boolean" },
+            "direct_dispatch_order": { "type": "integer" },
+            "direct_dispatch_operation": { "type": "string", "minLength": 1, "maxLength": 250 },
+            "direct_dispatch_condition": { "type": "string", "minLength": 1, "maxLength": 250 },
+            "priority": { "type": "integer", "minimum": 1, "maximum": 100 },
+            "orchestrator_only": { "type": "boolean" },
+            "parallel": { "type": "boolean" },
+            "not_for": {
+              "type": "array",
+              "maxItems": 3,
+              "items": {
+                "type": "object",
+                "required": ["when"],
+                "additionalProperties": false,
+                "properties": {
+                  "when": { "type": "string", "minLength": 2, "maxLength": 60 },
+                  "delegate_to": { "type": "string", "minLength": 1 }
+                }
+              }
+            }
+          }
+        },
         "routing_patterns": { "type": "object" },
         "handoff": { "type": "object" }
       }

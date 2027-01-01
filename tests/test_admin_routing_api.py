@@ -852,3 +852,165 @@ def test_list_cases_lists_role_cases_without_llm(tmp_path: Path):
     expected = len((__import__("yaml").safe_load(catalog.read_text()) or {}).get("cases", []))
     assert len(lines) == expected
     assert all(line.split("\x1f")[0].startswith(("rk-", "rx-", "rn-", "rc-")) for line in lines)
+
+
+# --------------------------------------------------------------------------- #
+# Intent routing stage 3, Task 6 — schema and admin API                       #
+# --------------------------------------------------------------------------- #
+
+def _put(handler, section, data):
+    handler._read_body = lambda: {"section": section, "data": data}
+    handler._write_project_section()
+
+
+def test_routing_extensions_is_writable_section():
+    assert "routing-extensions" in admin_server.PROJECT_WRITABLE_SECTIONS
+    assert "routing-extensions" in admin_server.RoutingService.DRAFT_SECTIONS
+
+
+def test_valid_extension_is_saved_and_shown_with_its_source(tmp_path):
+    handler, captured = _make_handler(tmp_path)
+    data = {"schema": 1, "roles": {"tester": {"triggers": ["Regressionslauf"]}}}
+    _put(handler, "routing-extensions", data)
+    assert handler.config_manager.read("project")["routing-extensions"] == data
+    model = handler._routing_service().get_model()
+    assert "Regressionslauf" in model["roles"]["tester"]["triggers"]
+    assert model["sources"]["tester.triggers"] == "framework, extension"
+    # ``source`` keeps the coarse default/override classification.
+    assert model["source"]["roles.tester.triggers"] == "default"
+
+
+@pytest.mark.parametrize("data", [
+    {"roles": {"tester": {"triggers": ["X1"]}}},
+    {"schema": 1, "roles": {"tester": {"priority": 70}}},
+    {"schema": 1, "roles": {"tseter": {"triggers": ["X1"]}}},
+])
+def test_invalid_extension_is_rejected_and_nothing_is_written(tmp_path, data):
+    handler, _captured = _make_handler(tmp_path)
+    _put(handler, "routing-overrides", {"roles": {"tester": {"priority": 60}}})
+    before = _project_file(tmp_path).read_bytes()
+    with pytest.raises(ValueError, match="routing\\."):
+        _put(handler, "routing-extensions", data)
+    assert _project_file(tmp_path).read_bytes() == before
+
+
+def test_preview_accepts_routing_extensions_and_shows_the_trigger(tmp_path):
+    handler, captured = _make_handler(tmp_path)
+    handler.config_manager.write("project", {})
+    payload = _post_preview(handler, captured, {
+        "routing-extensions": {"schema": 1, "roles": {"tester": {
+            "triggers": ["Regressionslauf"]}}}})
+    assert payload["violations"] == []
+    assert "Regressionslauf" in payload["block"]
+
+
+@pytest.mark.parametrize("draft", [[], 5])
+def test_preview_rejects_non_mapping_routing_extensions(tmp_path, draft):
+    handler, captured = _make_handler(tmp_path)
+    handler.config_manager.write("project", {})
+    with pytest.raises(ValueError, match="routing-extensions"):
+        _post_preview(handler, captured, {"routing-extensions": draft})
+
+
+def test_get_model_shows_project_role_routing_with_its_source(tmp_path):
+    handler, _captured = _make_handler(tmp_path)
+    handler.config_manager.write("project", {"project-roles": {
+        "billing": {"short_desc": "Fachwissen Abrechnung", "routing": {
+            "schema": 1, "addressability": "keyword", "triggers": ["SEPA"]}}}})
+    model = handler._routing_service().get_model()
+    assert "SEPA" in model["roles"]["billing"]["triggers"]
+    assert model["sources"]["billing.triggers"] == "project"
+    assert model["source"]["roles.billing.triggers"] == "default"
+
+
+@pytest.mark.parametrize("routing", [
+    {"schema": 2, "triggers": ["SEPA"]},
+    {"schema": 1, "roles": {"tester": {"triggers": ["X1"]}}},
+    {"schema": 1, "priority": 200, "triggers": ["SEPA"]},
+])
+def test_guard_rejects_invalid_project_role_routing(tmp_path, routing):
+    handler, _captured = _make_handler(tmp_path)
+    existing = {"project-roles": {"billing": {"short_desc": "Fachwissen Abrechnung"}}}
+    candidate = {"project-roles": {"billing": {
+        "short_desc": "Fachwissen Abrechnung", "routing": routing}}}
+    with pytest.raises(ValueError, match=r"routing\."):
+        handler._guard_routing_overrides_write(existing, candidate)
+
+
+def test_guard_accepts_valid_project_role_routing(tmp_path):
+    handler, _captured = _make_handler(tmp_path)
+    existing = {"project-roles": {"billing": {"short_desc": "Fachwissen Abrechnung"}}}
+    candidate = {"project-roles": {"billing": {
+        "short_desc": "Fachwissen Abrechnung",
+        "routing": {"schema": 1, "addressability": "keyword", "triggers": ["SEPA"]}}}}
+    handler._guard_routing_overrides_write(existing, candidate)
+
+
+def test_routing_extensions_schema_and_validator_agree():
+    from scripts.lib import routing_manifest as rm
+
+    schema = json.loads((_PROJECT_ROOT / "config/project-config.schema.json")
+                        .read_text(encoding="utf-8"))
+    extension = schema["properties"]["routing-extensions"]
+    assert extension["additionalProperties"] is False
+    assert set(extension["properties"]) == {"schema", "roles"}
+    assert set(extension.get("required", [])) == {"schema", "roles"}
+    assert extension["properties"]["schema"]["enum"] == [rm.SCHEMA_VERSION]
+    contribution = extension["properties"]["roles"]["additionalProperties"]
+    assert contribution["additionalProperties"] is False
+    assert set(contribution["properties"]) == set(rm._FIELDS["contribution"])
+    assert contribution.get("required") == ["triggers"]
+
+
+@pytest.mark.parametrize("kind,node_path", [
+    ("project-role", ("$defs", "projectRole", "properties", "routing")),
+])
+def test_project_role_routing_schema_and_validator_agree(kind, node_path):
+    from scripts.lib import routing_manifest as rm
+
+    schema = json.loads((_PROJECT_ROOT / "config/project-config.schema.json")
+                        .read_text(encoding="utf-8"))
+    node = schema
+    for key in node_path:
+        node = node[key]
+    assert node["additionalProperties"] is False
+    assert set(node["properties"]) == set(rm._FIELDS[kind]) | {"schema"}
+    assert node["properties"]["schema"]["enum"] == [rm.SCHEMA_VERSION]
+
+
+_ROUTING_AGREEMENT_CASES = {
+    "contribution": [
+        ("triggers", ["Regressionslauf"]), ("triggers", []), ("triggers", ["x"]),
+        ("triggers", [f"T{n}" for n in range(13)]), ("triggers", "ok"), ("triggers", [1]),
+        ("priority", 70),
+    ],
+    "project-role": [
+        ("triggers", ["SEPA"]), ("triggers", []), ("triggers", "ok"),
+        ("examples", {"de": ["Rechnung prüfen."]}), ("examples", {"de": "x"}),
+        ("priority", 1), ("priority", 0), ("priority", 101), ("priority", True),
+        ("addressability", "keyword"), ("addressability", "name_only"),
+        ("addressability", "excluded"),
+        ("size_class", "XL"), ("size_class", "XXL"),
+        ("parallel", True), ("parallel", "no"),
+        ("direct_dispatch_order", 3), ("direct_dispatch_order", "3"),
+        ("direct_dispatch_operation", "run"), ("direct_dispatch_operation", "x" * 251),
+        ("orchestrator_only", False), ("orchestrator_only", "no"),
+    ],
+}
+
+
+@pytest.mark.parametrize("kind", ["contribution", "project-role"])
+def test_schema_and_validator_agree_on_routing_blocks(kind):
+    jsonschema = pytest.importorskip("jsonschema")
+    from scripts.lib import routing_manifest as rm
+
+    schema = json.loads((_PROJECT_ROOT / "config/project-config.schema.json")
+                        .read_text(encoding="utf-8"))
+    node = (schema["properties"]["routing-extensions"]["properties"]["roles"][
+                "additionalProperties"] if kind == "contribution"
+            else schema["$defs"]["projectRole"]["properties"]["routing"])
+    validator = jsonschema.Draft7Validator(node)
+    for field, value in _ROUTING_AGREEMENT_CASES[kind]:
+        findings = rm._entry_findings({field: value}, kind, {})
+        by_schema = validator.is_valid({field: value})
+        assert by_schema == (not findings), (kind, field, value)

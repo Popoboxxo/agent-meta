@@ -330,6 +330,9 @@ PROJECT_WRITABLE_SECTIONS: frozenset[str] = frozenset({
     # through the existing PUT /api/config/project/section route and guarded by
     # _guard_routing_overrides_write (resolver + IC-29 overlap, fail-closed).
     "routing-overrides",
+    # SPEC-intent-routing-manifest IC-4/IC-11 (stage 3): project routing
+    # fragment. Same write path and guard as routing-overrides.
+    "routing-extensions",
     # Test environments (issue #1089): validated by
     # _guard_test_environments_write so a bad payload never reaches disk.
     "test-environments",
@@ -3345,7 +3348,7 @@ class RoutingService:
     ``if provider ==`` branch (provider-agnostic policy).
     """
 
-    DRAFT_SECTIONS = ("routing-overrides", "quality-pipelines")
+    DRAFT_SECTIONS = ("routing-overrides", "routing-extensions", "quality-pipelines")
     _TOP_FIELDS = ("format", "detail-file")
     _ROLE_FIELDS = (
         "addressability", "intents", "triggers", "size_class", "priority",
@@ -6641,9 +6644,10 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         foreign = sorted(set(sections) - set(RoutingService.DRAFT_SECTIONS))
         if foreign:
             raise ValueError("section not allowed in a preview draft: " + ", ".join(foreign))
-        overrides = sections.get("routing-overrides")
-        if overrides is not None and not isinstance(overrides, dict):
-            raise ValueError("'routing-overrides' must be an object")
+        for name in ("routing-overrides", "routing-extensions"):
+            draft = sections.get(name)
+            if draft is not None and not isinstance(draft, dict):
+                raise ValueError(f"'{name}' must be an object")
         if "quality-pipelines" in sections:
             self._validate_project_section_schema(
                 "quality-pipelines", sections["quality-pipelines"])
@@ -8775,12 +8779,15 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
                 merged = self._deep_merge(existing, body)
                 self._guard_orchestrator_model_routing_write(
                     "orchestrator", merged.get("orchestrator"), merged)
+            # Routing write check runs before the schema check so invalid
+            # values keep the resolver's routing.* error codes (IC-4).
+            if any(section in body for section in (
+                    "routing-overrides", "routing-extensions", "project-roles")):
+                self._guard_routing_overrides_write(
+                    existing, self._deep_merge(existing, body))
             # Issue #1681: validate changed writable sections against the
             # project-config schema before any write.
             self._validate_project_document_schema(body, existing)
-            if "routing-overrides" in body:
-                self._guard_routing_overrides_write(
-                    existing, self._deep_merge(existing, body))
             if "quality-pipelines" in body:
                 _assert_no_findings(self._pipeline_service().project_save_errors(
                     existing, self._deep_merge(existing, body)))
@@ -8911,9 +8918,9 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             self._guard_test_environments_write(section, data, existing)
             data = self._guard_release_checklist_write(section, data)
             self._guard_commit_write({section: data})
-            if section == "routing-overrides":
-                if not isinstance(data, dict):
-                    raise ValueError("routing-overrides: expected a mapping")
+            if section in ("routing-overrides", "routing-extensions", "project-roles"):
+                if data is not None and not isinstance(data, dict):
+                    raise ValueError(f"{section}: expected a mapping")
                 self._guard_routing_overrides_write(
                     existing, {**existing, section: data})
             # Issue #1523 P0a: plugin activation/profile writes from the
@@ -9031,18 +9038,26 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         if errors:
             raise ValueError("invalid 'git': " + "; ".join(errors))
 
-    def _guard_routing_overrides_write(self, existing: dict, candidate: dict) -> None:
-        """Write check for ``routing-overrides``, shared by both project writers.
+    _ROUTING_WRITE_SECTIONS = (
+        "routing-overrides", "routing-extensions", "project-roles",
+    )
 
-        Runs only when the section changes. A resolver error rejects the save
-        unless the stored state already has it and the value at its path is
-        unchanged; then the IC-29 check rejects every overlap that the overrides
-        add to the framework baseline, including one already stored (the
-        baseline is the framework only). Raises ``ValueError`` (HTTP 400)
-        before any disk write.
+    def _guard_routing_overrides_write(self, existing: dict, candidate: dict) -> None:
+        """Write check for the project routing sections, shared by both writers.
+
+        Runs only when ``routing-overrides``, ``routing-extensions`` or
+        ``project-roles`` changes. A resolver error rejects the save unless the
+        stored state already has it and the value at its path is unchanged;
+        then the IC-29 check rejects every overlap that the new effective model
+        adds to the framework baseline. Raises ``ValueError`` (HTTP 400) before
+        any disk write.
         """
         # repr(), not ==: True == 1 would hide a type change.
-        if repr(existing.get("routing-overrides")) == repr(candidate.get("routing-overrides")):
+        changed = next(
+            (section for section in self._ROUTING_WRITE_SECTIONS
+             if repr(existing.get(section)) != repr(candidate.get(section))),
+            None)
+        if changed is None:
             return
         _ensure_scripts_on_path(self.__class__.root)
         from lib.config import _normalize_null_blocks, _normalize_routing_format
@@ -9057,11 +9072,11 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
                 _normalize_null_blocks(config)
                 _normalize_routing_format(config)
                 _active, model = self._routing_service()._resolve(config)
-                states.append((config, routing_write_errors(model)))
+                states.append((config, routing_write_errors(model), model))
         except SyncError as exc:
             # A hand-edited value (e.g. orchestrator mode) fails the active set.
             raise ValueError(str(exc)) from exc
-        (old, old_errors), (new, new_errors) = states
+        (old, old_errors, _old_model), (new, new_errors, new_model) = states
 
         def _value(config: Any, path: str) -> str:
             for key in path.split("."):
@@ -9074,27 +9089,23 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             if error not in old_errors or _value(old, path) != _value(new, path):
                 rejected.append(error)
         if rejected:
-            raise ValueError("invalid 'routing-overrides': " + "; ".join(rejected))
+            raise ValueError(f"invalid '{changed}': " + "; ".join(rejected))
 
         root = self._service_context().agent_meta_root()
         try:
             framework = load_routed_roles(root)
         except SyncError as exc:
             raise ValueError(str(exc)) from exc
-        role_overrides = (new.get("routing-overrides") or {}).get("roles")
-        effective = copy.deepcopy(framework)
-        for name, changes in (role_overrides if isinstance(role_overrides, dict) else {}).items():
-            triggers = changes.get("triggers") if isinstance(changes, dict) else None
-            # Unknown roles and non-lists can only be stored grace values here.
-            if name in effective and isinstance(triggers, list):
-                effective[name].setdefault("routing", {})["triggers"] = [
-                    t for t in triggers if isinstance(t, str)]
+        # Exact overlap uses the effective triggers of the new model (framework
+        # plus owners, plugins, extension and overrides), not only the override
+        # block. Stage 4 replaces this with the IC-9 rules.
+        effective = dict(new_model.roles)
         baseline = _routing_overlap_tokens(framework, frozenset(framework), root)
         after = _routing_overlap_tokens(effective, frozenset(effective), root)
         introduced = after - baseline
         if introduced:
             raise ValueError(
-                "routing-overrides: keyword overlap introduced by routing.triggers: "
+                f"{changed}: keyword overlap introduced by routing.triggers: "
                 + ", ".join(sorted(introduced)))
 
     def _guard_artifact_locations_write(self, section: str, data: Any) -> None:

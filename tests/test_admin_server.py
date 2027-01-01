@@ -2515,13 +2515,15 @@ class TestArtifactLocationsWhitelist(unittest.TestCase):
         # T17 added `artifact-locations`; PR 5.4 / P27 added `routing-overrides`;
         # #1188 T26 added `issue-conventions`; #1609 T4 added
         # `model-catalog-hotload`; PR2 (model catalog deprecation/source controls)
-        # added `model-catalog`; IC-16 added `quality-pipelines` (all go through
-        # the same PUT section route). No section was removed.
+        # added `model-catalog`; IC-16 added `quality-pipelines`; intent-routing
+        # stage 3 added `routing-extensions` (all go through the same PUT
+        # section route). No section was removed.
         added = (admin_server.PROJECT_WRITABLE_SECTIONS
                  - self._PRE_T17_WRITABLE_SECTIONS)
         removed = (self._PRE_T17_WRITABLE_SECTIONS
                    - admin_server.PROJECT_WRITABLE_SECTIONS)
         self.assertEqual(added, {"artifact-locations", "routing-overrides",
+                                 "routing-extensions",  # stage 3 IC-11
                                  "issue-conventions",  # #1188 T26
                                  "model-catalog-hotload",  # #1609 T4
                                  "model-catalog",  # PR2 model source controls
@@ -2529,7 +2531,7 @@ class TestArtifactLocationsWhitelist(unittest.TestCase):
                                  "quality-pipelines"})  # IC-16 project pipelines
         self.assertEqual(removed, set())
         self.assertEqual(len(admin_server.PROJECT_WRITABLE_SECTIONS),
-                         len(self._PRE_T17_WRITABLE_SECTIONS) + 7)
+                         len(self._PRE_T17_WRITABLE_SECTIONS) + 8)
 
     def test_no_derivation_in_this_task(self) -> None:
         tree = ast.parse(_ADMIN_SERVER_PATH.read_text(encoding="utf-8"))
@@ -4517,7 +4519,7 @@ def test_admin_status_stopped_reports_missing_pidfile_reason(
 
 
 class TestWritableSectionsDriftGuard(unittest.TestCase):
-    """Pin the 56 writable ``project.yaml`` sections (issue #1199).
+    """Pin the 57 writable ``project.yaml`` sections (issue #1199).
 
     ``PROJECT_WRITABLE_SECTIONS`` stays a hand-maintained literal -- see
     ``TestArtifactLocationsWhitelist.test_no_derivation_in_this_task``; no
@@ -4539,8 +4541,8 @@ class TestWritableSectionsDriftGuard(unittest.TestCase):
     # Exact snapshot of PROJECT_WRITABLE_SECTIONS at e29381db (51 entries) plus
     # `issue-conventions` (#1188 T26, 52 entries), `model-catalog-hotload`
     # (#1609 T4, 53 entries), `model-library` (54 entries), `model-catalog`
-    # (PR2 model source controls, 55 entries), and `quality-pipelines` (IC-16,
-    # 56 entries).
+    # (PR2 model source controls, 55 entries), `quality-pipelines` (IC-16,
+    # 56 entries), and `routing-extensions` (intent routing stage 3, 57 entries).
     _EXPECTED_WRITABLE_SECTIONS = frozenset({
         "admin-ui", "agent-prompts", "ai-providers", "artifact-locations", "auto_commit",
         "backup", "commit", "context-profile", "context_file", "conventions",
@@ -4551,7 +4553,8 @@ class TestWritableSectionsDriftGuard(unittest.TestCase):
         "model-inherit-main-chat", "model-library", "model-override-all", "model-overrides",
         "model-source-preference", "orchestrator", "permission-mode-overrides", "platforms", "plugins",
         "project", "project-context-injection", "provider-isolation", "provider-options", "provider-tier-overrides",
-        "quality-pipelines", "release-checklist", "repo_containment", "roles", "routing-overrides", "rules",
+        "quality-pipelines", "release-checklist", "repo_containment", "roles",
+        "routing-extensions", "routing-overrides", "rules",
         "rules-preset", "se-focus", "skills-registry", "speech-mode", "steps-overrides",
         "subagent_permissions", "submodule-protection", "test-environments", "tier-overrides", "tier-preset",
         "viz",
@@ -4580,11 +4583,12 @@ class TestWritableSectionsDriftGuard(unittest.TestCase):
         """
         naive = (admin_server.PROJECT_WRITABLE_SECTIONS
                  - self._RUNTIME_ONLY_SECTIONS)
-        # 56 pinned entries minus the 8 runtime-only sections (#1188 T26 grew
+        # 57 pinned entries minus the 8 runtime-only sections (#1188 T26 grew
         # the pin from 51 to 52, #1609 T4 to 53, `model-library` to 54,
-        # PR2 model-catalog to 55, IC-16 quality-pipelines to 56, so this
-        # cardinality moves 43 -> 44 -> 45 -> 46 -> 47 -> 48).
-        self.assertEqual(len(naive), 56 - 8)
+        # PR2 model-catalog to 55, IC-16 quality-pipelines to 56, stage 3
+        # routing-extensions to 57, so this cardinality moves
+        # 43 -> 44 -> 45 -> 46 -> 47 -> 48 -> 49).
+        self.assertEqual(len(naive), 57 - 8)
         self.assertEqual(
             self._EXPECTED_WRITABLE_SECTIONS - naive,
             self._RUNTIME_ONLY_SECTIONS,
