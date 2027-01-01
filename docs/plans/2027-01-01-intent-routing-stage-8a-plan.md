@@ -103,6 +103,8 @@ createRoutingViews({ el, api, a11yField, router, renderError, renderSyncHint })
 
 ## Neue offene Entscheidungen
 
+Alle OE-n dieses Abschnitts sind am 2027-01-01 vom Nutzer entschieden (Ergebnis siehe Übersicht: alle A, außer OE-21 = B).
+
 | ID | Widerspruch und Fundort | Optionen | Empfehlung | Etappe | Blockiert Start |
 |---|---|---|---|---|---|
 | OE-29 | IC-14 nennt Dateilisten „aus `git diff --name-only <basis>`“. Der Endpunkt `explain` hat aber kein Feld für die Basis | A: Der Nutzer fügt die Ausgabe ein; die Ansicht zeigt den Befehl. B: neues Feld `base`, der Server startet Git mit Nutzereingabe | **A**: bleibt beim festgelegten Endpunkt und gibt keinen Text des Browsers an Git. Für die Konsole gibt es `scripts/select_specialists.py --base` | 8a | nein |

@@ -109,6 +109,8 @@ def scale_view(model, base_model, cells: Sequence[Mapping]) -> dict | None: ...
 
 ## Neue offene Entscheidungen
 
+Alle OE-n dieses Abschnitts sind am 2027-01-01 vom Nutzer entschieden (Ergebnis siehe Übersicht: alle A, außer OE-21 = B).
+
 | ID | Widerspruch und Fundort | Optionen | Empfehlung | Etappe | Blockiert Start |
 |---|---|---|---|---|---|
 | OE-32 | IC-14: je Endpunkt „ein Eintrag“. Umbenennen eines Intents ändert aber auch Rollen; eine neue Framework-Klasse ist ohne Matrixspalte ungültig | A: diese zwei Folgeänderungen im selben Schreiben. B: ein Eintrag je Aufruf | **A**: bei B ist eine neue Klasse nicht speicherbar | 8b | ja, Task 3 |

@@ -98,6 +98,8 @@ class SimRuns:
 
 ## Neue offene Entscheidungen
 
+Alle OE-n dieses Abschnitts sind am 2027-01-01 vom Nutzer entschieden (Ergebnis siehe Übersicht: alle A, außer OE-21 = B).
+
 | ID | Widerspruch und Fundort | Optionen | Empfehlung | Etappe | Blockiert Start |
 |---|---|---|---|---|---|
 | OE-37 | `--approval yes` startet heute ohne Hash (`run_role_routing_eval.py:1161`); AC-48 verbietet das. Vier Testaufrufe und die README nutzen es | A: sofort verlangen, Aufrufe anpassen. B: Übergangsfrist | **A**: betrifft Kosten; kein Workflow nutzt den Aufruf | 9 | nein |

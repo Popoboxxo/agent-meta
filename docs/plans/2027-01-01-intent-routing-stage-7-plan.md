@@ -72,6 +72,8 @@ klasse: M
 
 ## Neue offene Entscheidungen
 
+Alle OE-n dieses Abschnitts sind am 2027-01-01 vom Nutzer entschieden (Ergebnis siehe Übersicht: alle A, außer OE-21 = B).
+
 | ID | Widerspruch und Fundort | Optionen | Empfehlung | Etappe | Blockiert Start |
 |---|---|---|---|---|---|
 | OE-26 | AC-27 verlangt für **jede** Zeile der Tabelle ein `not_for`. IC-10 lässt Einträge weichen, wenn das Budget nicht reicht. Die Einträge brauchen in der langen Fassung 416 Bytes, die Erklärung des Felds 41, zusammen 457 von 400 + E | A: kurze Texte (379 Bytes, Tabelle in Task 3); reicht auch das nicht, entscheidet der Nutzer über Weglassen oder einen Pin. B: Einträge nach IC-10 weglassen, AC-27 gilt als erfüllt | **A**: AC-27 ist das Abnahmekriterium. B würde es still abschwächen | 7 | nein, Task 1 misst; danach erst bei Bedarf |

@@ -68,15 +68,15 @@ Branch `fix/config-write-lock` (Commit 7390484a), beim Schreiben nicht in `origi
 
 ## Offene Entscheidungen
 
-Alle fünf sind **offen** und entscheidet der Nutzer. Der Plan ist mit der Empfehlung (A) ausgeschrieben.
+Alle fünf sind am 2027-01-01 vom Nutzer bestätigt (jeweils Option A). Der Plan ist mit der Empfehlung (A) ausgeschrieben.
 
-| ID | Frage | Optionen | Empfehlung | Betrifft |
-|---|---|---|---|---|
-| VE-1 | #1878 Ausweichen der Tabelle | A linke Spalte scrollt; B Vorschau unter ca. 1600 px darunter (Umbruch) | A | Task 1 |
-| VE-2 | #1857 Kommentar über gelöschtem Eintrag | A Kommentar geht mit, 409 `lossy`; B bleibt stehen, Hinweis | A | Task 8 |
-| VE-3 | R-07 welche unbekannten Schlüssel melden | A nur Tippfehler mit ähnlichem Namen; B alle | A | Task 5 |
-| VE-4 | #1880 gültige Rundenzahl | A Ganzzahl ab 1, keine Obergrenze; B höchstens 20, dann auch im Server | A | Task 13 |
-| VE-5 | #1876 Speichern mit Nicht-Text-Schlüssel | A 200, Schlüssel bleibt; B 400 | A | Task 7 |
+| ID | Frage | Optionen | Empfehlung | Betrifft | Ergebnis |
+|---|---|---|---|---|---|
+| VE-1 | #1878 Ausweichen der Tabelle | A linke Spalte scrollt; B Vorschau unter ca. 1600 px darunter (Umbruch) | A | Task 1 | bestätigt 2027-01-01 (A) |
+| VE-2 | #1857 Kommentar über gelöschtem Eintrag | A Kommentar geht mit, 409 `lossy`; B bleibt stehen, Hinweis | A | Task 8 | bestätigt 2027-01-01 (A) |
+| VE-3 | R-07 welche unbekannten Schlüssel melden | A nur Tippfehler mit ähnlichem Namen; B alle | A | Task 5 | bestätigt 2027-01-01 (A) |
+| VE-4 | #1880 gültige Rundenzahl | A Ganzzahl ab 1, keine Obergrenze; B höchstens 20, dann auch im Server | A | Task 13 | bestätigt 2027-01-01 (A) |
+| VE-5 | #1876 Speichern mit Nicht-Text-Schlüssel | A 200, Schlüssel bleibt; B 400 | A | Task 7 | bestätigt 2027-01-01 (A) |
 
 Hinweis zu VE-5 mit A: Ab Task 8 zählt die Schlüsselreihenfolge. Ein Nicht-Text-Schlüssel wird ans Abschnittsende geschrieben, der Abschnitt wird dann neu ausgegeben. Hat die Datei Kommentare, antwortet das Speichern einmalig mit 409 `lossy` statt 200.
 
@@ -321,7 +321,7 @@ und im Zweig `mode == "loop"`
 - [ ] Step 4: Grün beobachten. `config/role-defaults.yaml` hat in `quality_pipelines` keine Blockskalare, die Ausgabe bleibt gleich. Weicht `test_ac01_render_identity.py` trotzdem ab: melden, nicht neu pinnen.
 - [ ] Step 5: CHANGELOG `- Multi-line pipeline stage texts are rendered on one line.` und Commit `fix: render pipeline stage texts on one line`
 
-### Task 5: R-07, vertippte Schlüssel melden (VE-3, offen)
+### Task 5: R-07, vertippte Schlüssel melden (VE-3, entschieden: A)
 
 **Agent:** developer
 **Files:**
@@ -500,7 +500,7 @@ Ende von `_project_save_errors`
 - [ ] Step 4: Grün beobachten.
 - [ ] Step 5: CHANGELOG `- Saving a pipeline is no longer blocked by findings of a pipeline with a longer name (#1875).` und Commit `fix(admin): match findings to the longest pipeline name`
 
-### Task 7: #1876, Speichern neben einem Nicht-Text-Schlüssel (VE-5, offen)
+### Task 7: #1876, Speichern neben einem Nicht-Text-Schlüssel (VE-5, entschieden: A)
 
 **Agent:** developer
 **Files:**
@@ -544,7 +544,7 @@ def test_saving_next_to_a_non_string_pipeline_key(api: Api, key):              #
 - [ ] Step 4: Grün beobachten.
 - [ ] Step 5: CHANGELOG `- Saving pipelines no longer fails with HTTP 500 next to a non-text key (#1876).` und Commit `fix(admin): save pipelines next to non-string keys`
 
-### Task 8: #1857, Reihenfolge, Typ, Kommentar und `dry_run` (VE-2, offen)
+### Task 8: #1857, Reihenfolge, Typ, Kommentar und `dry_run` (VE-2, entschieden: A)
 
 **Agent:** senior-developer
 **Files:**
@@ -1056,7 +1056,7 @@ def test_pipeline_and_stage_are_labelled_groups():              # #1881
 - [ ] Step 5: Browser 1280x900: `browser_snapshot` zeigt beide Gruppenarten; `Tab`-Reihenfolge unverändert.
 - [ ] Step 6: CHANGELOG `- Admin UI: pipeline and stage fields are grouped and named for screen readers (#1881).` und Commit `fix(admin-ui): label pipeline and stage groups`
 
-### Task 13: #1880 (R-14), ungültige Rundenzahl ablehnen (VE-4, offen)
+### Task 13: #1880 (R-14), ungültige Rundenzahl ablehnen (VE-4, entschieden: A)
 
 **Agent:** developer
 **Files:**

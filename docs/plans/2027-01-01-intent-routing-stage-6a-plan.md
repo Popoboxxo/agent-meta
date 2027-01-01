@@ -106,6 +106,8 @@ def sync_pipeline_detail_files(..., extra_files: Mapping[str, str] | None = None
 
 ## Neue offene Entscheidungen
 
+Alle OE-n dieses Abschnitts sind am 2027-01-01 vom Nutzer entschieden (Ergebnis siehe Übersicht: alle A, außer OE-21 = B).
+
 | ID | Widerspruch und Fundort | Optionen | Empfehlung | Etappe | Blockiert Start |
 |---|---|---|---|---|---|
 | OE-13 | IC-12 sortiert Sicherheitsrollen zuerst, gibt `select_specialists` aber nur das Modell; `RoutingModel` kennt diese Rollen nicht | A: Feld `security_roles` ergänzen. B: Datei in der Funktion lesen | **A**, die Funktion bleibt rein | 6a | nein |

@@ -80,6 +80,8 @@ Meldungen folgen `<code>: <quelle>: <pfad>: <text>` mit Pfaden, die `_guard_rout
 
 ## Neue offene Entscheidungen
 
+Alle OE-n dieses Abschnitts sind am 2027-01-01 vom Nutzer entschieden (Ergebnis siehe Übersicht: alle A, außer OE-21 = B).
+
 | ID | Widerspruch und Fundort | Optionen | Empfehlung | Etappe | Blockiert Start |
 |---|---|---|---|---|---|
 | OE-23 | IC-17 verlangt: `base` liegt direkt unter oder über dem Platz. Die Rückfall-Tabelle lässt eine Framework-Klasse dazwischen zu und verlangt dann nur `routing.scale-drift`. Beide Lagen sehen gleich aus | A: `base` weiter oben ist Drift (Sync läuft, Speichern 400), `base` unterhalb von `after` ist ein Fehler. B: beides Fehler | **A**: nur die obere Lage kann durch ein Update entstehen; B bräche AC-72 | 6c | nein |
