@@ -650,23 +650,23 @@ Jeder Test führt die JS-Funktion in Node aus und vergleicht `apply_overrides(ba
 - [x] **Step 2:** AC-59: Tabelle aus IC-16 (ohne `select`) je Zeile für Speichern **und** Sync abdecken. AC-60 Ende-zu-Ende: speichern, wirksamen Stand lesen, zurücksetzen, `role-defaults.yaml` byteidentisch.
 - [x] **Step 3:** AC 53 (Teil `loop`/`loop_ref`, `null`), 57, 58, 59, 60, 61 (Teil) je einem Testnamen zuordnen; Lücken melden.
 - [x] **Step 4:** `python3 -m pytest tests/test_pipeline_editing.py tests/test_pipelines.py tests/test_ui_batch_4_1593_1594.py tests/test_admin_server.py tests/test_context_budgets.py` → PASS.
-- [ ] **Step 5:** Commit-Vorschlag: `test(pipelines): cover editing acceptance criteria`
+- [x] **Step 5:** Commit-Vorschlag: `test(pipelines): cover editing acceptance criteria` (Commit 14b2d4f0)
 
 ### Task 22: Doku und CHANGELOG für 1c
 
 **Agent:** `documenter` · **Depends on:** 21 · **Files:** Modify: `docs/guides/quality-pipelines.md`, `docs/api/admin-ui-reference.md` (Abschnitt „Pipelines“, ab 636: beschreibt heute das Verhalten im Modus `project_admin`), `CHANGELOG.md`
 
-- [ ] **Step 1:** Anleitung: Pflichtfelder je Modus, Override nach Stage-ID, `null`, `loop` gegen `loop_ref`, Folgen der Listenform, Zurücksetzen.
-- [ ] **Step 2:** Referenz: neue Antwortfelder, `dry_run`, `base_hash`, HTTP 400 und 409, Projektmodus.
-- [ ] **Step 3:** CHANGELOG: Übergangsfrist für ungültige Pipelines, `agent_decision` nicht mehr angeboten.
-- [ ] **Step 4:** Commit-Vorschlag: `docs(pipelines): describe project editing and validation`
+- [x] **Step 1:** Anleitung: Pflichtfelder je Modus, Override nach Stage-ID, `null`, `loop` gegen `loop_ref`, Folgen der Listenform, Zurücksetzen.
+- [x] **Step 2:** Referenz: neue Antwortfelder, `dry_run`, `base_hash`, HTTP 400 und 409, Projektmodus.
+- [x] **Step 3:** CHANGELOG: Übergangsfrist für ungültige Pipelines, `agent_decision` nicht mehr angeboten.
+- [x] **Step 4:** Commit-Vorschlag: `docs(pipelines): describe project editing and validation`
 
 ### Task 23: Commits, Push und PR für 1c
 
 **Agent:** `git` · **Depends on:** 22
 
-- [ ] **Step 1:** Vor Task 16 prüfen, ob der Fix `633285ea` in `main` ist (bei Squash-Merge am PR-Stand, nicht am Hash); sonst nicht beginnen. Branch `feat/pipeline-editing` von `main`.
-- [ ] **Step 2:** Commits je Task, Secret-Scan, Push, PR mit AC-Zuordnung. Kein Merge ohne Auftrag.
+- [x] **Step 1:** Vor Task 16 prüfen, ob der Fix `633285ea` in `main` ist (bei Squash-Merge am PR-Stand, nicht am Hash); sonst nicht beginnen. Branch `feat/pipeline-editing` von `main`.
+- [x] **Step 2:** Commits je Task, Secret-Scan, Push, PR mit AC-Zuordnung. Kein Merge ohne Auftrag.
 
 ---
 

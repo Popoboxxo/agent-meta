@@ -1,5 +1,11 @@
 # Quality Pipelines
 
+> **Zweck:** Anleitung und Referenz zu Pipelines: Pflichtfelder, Overrides, Bearbeitung in Framework und Projekt.
+> **Stand:** 2027-01-01. **Quellen (gelesen):** `scripts/lib/pipelines.py` (`PIPELINE_MODES`, `apply_overrides`,
+> `check_pipeline_config`, `pipeline_config_notices`), `scripts/admin-server.py` (`PipelineService`, `ReflectionService`,
+> `RoleDefaultsEditor.save_checked`), `scripts/lib/config.py` (`_build_pipeline_variables`), `docs/ui/admin-ui.html` (`viewPipelines`).
+> **Nicht abgedeckt:** Rendering der Pipeline-Blöcke und Provider-Notation (siehe Abschnitte unten).
+
 ## Konzept
 
 Quality Pipelines sind vordefinierte Multi-Agent-Ketten die wiederkehrende Workflows
@@ -15,6 +21,106 @@ zentral in `config/role-defaults.yaml` definiert und provider-optimiert injizier
 | `fanout` | Gleicher Agent, verschiedene Tasks | 3× developer für Bug A, B, C |
 | `loop` | Generator/Critic-Schleife | developer ↔ code-reviewer (max 3x) |
 | `conditional` | Bedingte Ausführung | termination: leaf or recurse |
+| `plan-driven` | Agent aus dem freigegebenen Plan, sonst `fallback_agent` | implement (feature-lifecycle) |
+| `run_pipeline` | Startet eine andere benannte Pipeline als Stage | Unter-Pipeline einbinden |
+
+Der Modus `agent_decision` ist nicht mehr wählbar. Ein unbekannter Modus wird nicht gerendert und beim Speichern abgewiesen.
+
+## Pflichtfelder je Modus
+
+Referenz. Jede Stage braucht `id`. Fehlt `mode`, gilt `sequential`. Geprüft wird der wirksame Stand (Framework plus Projekt-Override).
+
+| Modus | Pflichtfelder |
+|-------|---------------|
+| `sequential` | `agent`, `task` |
+| `fanout` | `agent`, dazu `task` oder `fanout_items` |
+| `parallel_group` | `parallel_group` mit je Mitglied `agent` und `task`; `agent` und `task` an der Stage selbst sind freiwillig |
+| `loop` | `agent`, `task`, dazu genau eine Schleifenquelle: `loop` oder `loop_ref` |
+| `conditional` | `agent`, `task`, `condition` |
+| `plan-driven` | `plan-driven.fallback_agent` |
+| `run_pipeline` | `run_pipeline` (Name einer anderen Pipeline) |
+
+### `loop` oder `loop_ref`: genau eines
+
+- `loop` ist inline: `generator`, `critic`, optional `max_iterations`.
+- `loop_ref` verweist per `id` auf ein Reflexionspaar (`reflection-pairs`).
+- Beides zugleich ist ein Fehler (Speichern: HTTP 400).
+- In einem Override entfällt das geerbte andere Feld, sobald ein Override das eine setzt.
+- Ein verschachteltes `loop` ersetzt das geerbte `loop` als Ganzes. `loop: {max_iterations: 5}` ohne `generator` und `critic` ist fehlerhaft.
+- Die Stages `review-req` und `review-quality` brauchen `loop_ref` auf ein Paar mit explizitem `max_iterations` (>= 1). Ihre Rundenzahl kommt aus dem Paar. Die Summe beider Stages ist durch `task-review.max-rounds` begrenzt (Standard 4).
+
+## Overrides nach Stage-ID
+
+Ein Projekt ändert eine Framework-Pipeline unter `quality-pipelines.overrides.<pipeline>`.
+
+```yaml
+quality-pipelines:
+  overrides:
+    feature-lifecycle:
+      stages:
+        implement:            # Stage-ID = Schlüssel
+          requires_approval: true
+          loop: null          # entfernt ein geerbtes Feld
+```
+
+- Das Mapping `stages` wird nach Stage-ID gelesen. Die ID kommt aus dem Schlüssel; nennt der Eintrag selbst eine `id`, gewinnt sie.
+- Ein Eintrag mit einer unbekannten Stage-ID und vollständigen Pflichtfeldern legt eine neue Stage an. Ein unvollständiger Eintrag wird abgewiesen (`pipeline.incomplete-stage`).
+- `null` an einer Stage entfernt das geerbte Feld.
+- Auf Pipeline-Ebene ist `null` bei bekannten Schlüsseln (z. B. `description`, `on_error`, `max_depth`) ein ungültiger Typ. Pipeline-Felder entfernt man nicht per `null`.
+- Einträge, die kein Mapping sind, werden ignoriert und gemeldet.
+- `enabled: false` deaktiviert eine Framework-Pipeline.
+
+### Listenform (`stages: [...]`)
+
+Eine Liste ersetzt alle Stages. Sie braucht man für Umsortieren und Entfernen.
+
+- Spätere Framework-Änderungen an dieser Pipeline kommen im Projekt nicht mehr an.
+- Die Admin-UI zeigt dafür eine Warnung (englischer Text in der UI: "Stages are saved as a full list: later framework changes to this pipeline no longer arrive.").
+- Ein vorhandenes Override in Listenform bleibt beim Speichern über die UI eine Liste.
+
+## Neue und eigene Pipelines
+
+Eine Pipeline, die es im Framework nicht gibt, gehört nach `quality-pipelines.custom-pipelines.<name>`. Sie wird vollständig geschrieben.
+
+- Ein Override für eine nicht vorhandene Pipeline wird abgewiesen (`pipeline.stale-override`), außer `enabled: false` (dann nur ein Hinweis).
+- Trägt eine eigene Pipeline den Namen einer Framework-Pipeline, ersetzt sie diese vollständig (Hinweis `pipeline.replaces-framework`).
+
+## Zurücksetzen
+
+- Admin-UI: „Reset“ je Pipeline entfernt `overrides.<name>`; danach gilt wieder der Framework-Stand. Eigene Pipelines löscht man statt sie zurückzusetzen.
+- API: den Eintrag aus `quality-pipelines.overrides` entfernen und den Abschnitt über `PUT /api/config/project/section` (Abschnitt `quality-pipelines`) speichern.
+
+## Bearbeiten: Projekt oder Framework
+
+| Ziel | Ort | Wer darf schreiben |
+|------|-----|--------------------|
+| Projekt | `.meta-config/project.yaml`, Schlüssel `quality-pipelines` (`overrides`, `custom-pipelines`) | `super_admin` und `project_admin` |
+| Framework | `config/role-defaults.yaml`, Schlüssel `quality_pipelines` | nur `super_admin` |
+
+- Reflexionspaare liegen im Framework (`reflection_pairs`, nur `super_admin`). Im Projekt ändert man sie nur in YAML über `reflection-pairs.overrides.<id>`, nicht über die Admin-UI. Ein Override mit `enabled: false` blendet das Paar im Projekt aus.
+- `project_admin` darf Projekt-Pipelines bearbeiten, aber nie `role-defaults.yaml`.
+
+## Prüfung beim Speichern und im Sync
+
+**Speichern** (Admin-UI und API): Befunde führen zu HTTP 400 mit der Liste `errors`; es wird nichts geschrieben. Blockiert wird nur, was neu ist oder an einem geänderten Eintrag hängt. Ein bereits gespeicherter Befund an einem unveränderten Eintrag blockiert nicht.
+
+**Sync**: Befunde erscheinen als WARNING im Sync-Log; der Sync bricht deswegen noch nicht ab. Die eigenen Codes dieser Prüfung und „`loop` und `loop_ref` zugleich“ tragen den Zusatz „(tolerated for now, will become an error)“. Die übrigen `pipeline.invalid`-Befunde meldet der Sync als `quality-pipelines: Pipeline '<name>': …` ohne Zusatz und prüft sie nur gegen aktive Rollen und DoD-Flags. Eine Pipeline mit inaktiver Pflichtrolle erscheint als `active-set.pipeline-dropped`. Ab wann der Sync abbricht, steht nicht im Code.
+
+Wichtige Befund-Codes:
+
+| Code | Bedeutung |
+|------|-----------|
+| `pipeline.invalid-type` | Wert hat den falschen Typ |
+| `pipeline.unknown-mode` | Unbekannter Modus |
+| `pipeline.missing-field` | Pflichtfeld des Modus fehlt |
+| `pipeline.incomplete-stage` | Neue Stage-ID mit unvollständigen Feldern |
+| `pipeline.stale-override` | Override für eine Pipeline, die es im Framework nicht gibt |
+| `pipeline.invalid` | Prüfung von `validate_pipelines()` (z. B. beide Schleifenquellen, unbekannte Rolle) |
+| `pipeline.out-of-range` | Zahl unter 1 bei `max-rounds` oder `max_iterations` |
+
+Hinweise ohne Blockade: `pipeline.disabled-unknown`, `pipeline.replaces-framework`.
+
+**Löschen benutzter Einträge** ist HTTP 409 (`in_use`) und nennt die Nutzer: `run_pipeline`-Verweise, `loop_ref`-Stages und Overrides. Das gilt mit und ohne Hash.
 
 ## Verfügbare Pipelines (8)
 
