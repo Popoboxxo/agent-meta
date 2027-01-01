@@ -51,7 +51,8 @@ def test_result_is_a_copy(tmp_path):
 
 def test_no_reader_of_the_old_form():
     """AC-13: only the legacy form of project roles may still be read."""
-    allowed = {"project_roles.py", "delegation_table.py", "routing_source.py"}
+    allowed = {"project_roles.py", "delegation_table.py", "routing_source.py",
+               "routing_fragments.py"}
     hits = {path.name for path in (_ROOT / "scripts").rglob("*.py")
             if "routing_patterns" in path.read_text(encoding="utf-8")}
     assert hits <= allowed

@@ -17,61 +17,41 @@ from __future__ import annotations
 
 import copy
 import difflib
-from collections.abc import Collection, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
 from .active_set import ActiveSet, role_emitted_for_provider
-from .delegation_table import _derive_addressability, _normalize_language
+from .delegation_table import _derive_addressability
 from .intent_routing import _VALID_FORMATS, resolve_routing_format
 from .io import SyncError
 from .pipelines import load_quality_pipelines, signal_problems
 from .providers import load_providers_config, resolve_providers
 from .role_config import _DEFAULT_SECURITY_CRITICAL_ROLES, load_roles_config
+from .routing_fragments import (  # noqa: F401 - entries and codes live in the fragment module
+    SCHEMA_VERSION, _BOOLEAN_FIELDS, _DEPRECATED, _DISPATCH_FIELDS, _FIELDS,
+    _INVALID, _NO_EFFECT, _NOT_ALLOWED, _OVERRIDE_FIELDS, _UNKNOWN_INTENT,
+    _entry_findings, _has_dispatch_texts, validate_routing_entry,
+)
 from .routing_source import (
     load_routed_roles,
     load_routing_manifest,
     manifest_location_findings,
 )
 from .routing_text import (
-    _bounded_text_problem, _join, _message, _not_for_problem, _shown, _yaml_list,
-    deprecated_config_keys, match_triggers, not_for_cycle_messages,
-    not_for_delegate_findings,
+    _join, _message, _shown, _yaml_list, deprecated_config_keys, match_triggers,
+    not_for_cycle_messages,
 )
 from .routing_text import find_not_for_cycles  # noqa: F401 - re-exported
 from .skills import load_external_skills_config
 
-SCHEMA_VERSION = 1
 # Hidden build variable that carries the per-sync model to the render stages.
 ROUTING_MODEL_KEY = "_ROUTING_MODEL"
-
-_INVALID = "routing.invalid-entry"
-_NOT_ALLOWED = "routing.field-not-allowed"
-_UNKNOWN_INTENT = "routing.unknown-intent"
-_DEPRECATED = "routing.deprecated-key"
-_NO_EFFECT = "routing.no-effect"
 
 # Warnings a sync tolerates for now but a new save must not introduce.
 _GRACE_CODES = frozenset({_INVALID, _UNKNOWN_INTENT, _DEPRECATED, _NO_EFFECT})
 _GRACE_HINT = " (ignored for now, will become an error)"
-
-_OVERRIDE_FIELDS = frozenset({
-    "triggers", "examples", "not_for", "priority", "addressability",
-    "name_only_reason", "orchestrator_only", "intents", "size_class",
-    "direct_dispatch",
-})
-# Fields each kind of entry may carry (IC-4).
-_FIELDS = {
-    "framework": _OVERRIDE_FIELDS | {
-        "direct_dispatch_order", "direct_dispatch_operation",
-        "direct_dispatch_condition", "parallel",
-    },
-    "override": _OVERRIDE_FIELDS,
-}
-_BOOLEAN_FIELDS = ("orchestrator_only", "direct_dispatch", "parallel")
-# Routing fields that only a keyword-addressable role may carry.
-_DISPATCH_FIELDS = ("triggers", "examples", "not_for")
 
 
 @dataclass(frozen=True)
@@ -92,120 +72,7 @@ class RoutingModel:
     detail_file: bool = True     # routing-overrides.detail-file, default when invalid
 
 
-# ---------------------------------------------------------------------------
-# Entry validation
-# ---------------------------------------------------------------------------
-
-def _examples_problem(value: object) -> str | None:
-    if isinstance(value, Mapping):
-        for language in value:
-            if _normalize_language(language) not in ("deutsch", "english"):
-                return f"unknown language {_shown(language)}, expected 'de' or 'en'"
-        variants = list(value.values())
-    else:
-        variants = [value]
-    for variant in variants:
-        if not isinstance(variant, list):
-            return f"expected a list or a mapping de/en of lists, got {_shown(variant)}"
-        if len(variant) > 3:
-            return f"has {len(variant)} examples, at most 3 per language"
-        for example in variant:
-            problem = _bounded_text_problem(example, 1, 160)
-            if problem:
-                return problem
-    return None
-
-
-def _field_problem(field: str, value: object, kind: str) -> str | None:
-    """Return the correction for one allowed field, or ``None`` when valid."""
-    if field == "triggers":
-        if not isinstance(value, list) or not 1 <= len(value) <= 12:
-            return (f"expected a list of 1-12 triggers, got {_shown(value)}; use "
-                    "addressability: name_only to take a role out of keyword routing")
-        return next(filter(None, (_bounded_text_problem(t, 2, 60) for t in value)), None)
-    if field == "examples":
-        return _examples_problem(value)
-    if field == "not_for":
-        return _not_for_problem(value)
-    if field in ("priority", "direct_dispatch_order"):
-        if type(value) is int and (field != "priority" or 1 <= value <= 100):
-            return None  # type() on purpose: bool is a subclass of int
-        limits = " 1-100" if field == "priority" else ""
-        return f"expected a whole number{limits}, got {_shown(value)}"
-    if field in _BOOLEAN_FIELDS:
-        return None if isinstance(value, bool) else f"expected true or false, got {_shown(value)}"
-    if field == "intents":
-        if isinstance(value, list) and all(isinstance(intent, str) for intent in value):
-            return None
-        return f"expected a list of intent names, got {_shown(value)}"
-    choices = {
-        "size_class": ("S", "M", "L", "XL"),
-        "addressability": ("keyword", "name_only")
-        + (("excluded",) if kind == "framework" else ()),
-    }.get(field)
-    if choices:
-        return None if value in choices else (
-            f"expected one of {', '.join(choices)}, got {_shown(value)}")
-    return _bounded_text_problem(value, 1, 250, allow_semicolon=True)
-
-
-def _entry_findings(
-    entry: object, kind: str, intents: Collection[str],
-    known_targets: Collection[str] = (),
-) -> list[tuple[str, str, str]]:
-    """Return ``(field, code, text)`` findings; field ``""`` is the entry itself."""
-    if not isinstance(entry, Mapping):
-        return [("", _INVALID, f"expected a mapping of routing fields, got {_shown(entry)}")]
-    findings = []
-    for field in sorted(entry, key=str):
-        value = entry[field]
-        if field not in _FIELDS[kind]:
-            allowed = ", ".join(sorted(_FIELDS[kind]))
-            findings.append((str(field), _NOT_ALLOWED,
-                             f"field is unknown or not allowed here; allowed: {allowed}"))
-            continue
-        problem = _field_problem(field, value, kind)
-        if problem:
-            findings.append((field, _INVALID, problem))
-        elif field == "intents":
-            unknown = [intent for intent in value if intent not in intents]
-            if unknown:
-                known = ", ".join(sorted(intents))
-                findings.append((field, _UNKNOWN_INTENT,
-                                 f"unknown intent(s) {_shown(unknown)}; known: {known}"))
-        elif field == "not_for":
-            findings.extend(not_for_delegate_findings(value, known_targets))
-    if kind == "framework":
-        if entry.get("direct_dispatch") is True and not _has_dispatch_texts(entry):
-            findings.append(("direct_dispatch", _INVALID,
-                             "needs direct_dispatch_operation and direct_dispatch_condition"))
-        if entry.get("addressability") == "name_only" and "name_only_reason" not in entry:
-            findings.append(("name_only_reason", _INVALID, "is mandatory for name_only roles"))
-        if entry.get("addressability") == "keyword" and not (
-                entry.get("triggers") or entry.get("examples")):
-            findings.append(("triggers", _INVALID,
-                             "a keyword role needs at least one trigger or example"))
-    return findings
-
-
-def validate_routing_entry(
-    entry: Any,
-    *,
-    path: str,
-    kind: str,
-    known_targets: Collection[str],
-    intents: Collection[str],
-) -> list[str]:
-    """Validate one routing entry and return its findings (empty = valid).
-
-    ``kind`` is ``"framework"`` or ``"override"``; the other kinds of IC-2 come
-    with their sources. ``known_targets`` is the set of valid ``delegate_to``
-    targets of ``not_for`` references. Whether a finding aborts or only warns
-    is the resolver's decision.
-    """
-    return [_message(code, kind, _join(path, field), text)
-            for field, code, text in _entry_findings(
-                entry, kind, intents, known_targets)]
+# Entry validation lives in routing_fragments.py (re-exported above).
 
 
 # ---------------------------------------------------------------------------
@@ -239,11 +106,6 @@ def _is_unreachable_keyword_role(role_info: dict) -> bool:
     if isinstance(examples, Mapping) and not any(examples.values()):
         routing = {**routing, "examples": None}
     return not (routing.get("triggers") or routing.get("examples"))
-
-
-def _has_dispatch_texts(routing: Mapping[str, Any]) -> bool:
-    return bool(routing.get("direct_dispatch_operation")
-                and routing.get("direct_dispatch_condition"))
 
 
 def _triggers(role_info: Mapping[str, Any]) -> list[str]:
