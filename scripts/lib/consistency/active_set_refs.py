@@ -55,7 +55,6 @@ CHECK_GATE_DROPPED = "active-set.gate-dropped"
 CHECK_UNKNOWN_ROLE = "active-set.unknown-role"
 CHECK_UNRESOLVED = "active-set.unresolved-placeholder"
 CHECK_PATTERN_MISSING = "active-set.dispatch-pattern-missing"
-CHECK_KEYWORD_OVERLAP = "routing.keyword-overlap"
 CHECK_INVALID_PHRASE = "active-set.invalid-dispatch-phrase"
 
 _AGENT_META_ROOT = Path(__file__).resolve().parents[3]
@@ -468,32 +467,3 @@ def check_unresolved_placeholder(project_root: Path, active_providers: Sequence[
                     f"unresolved placeholder {ph} ({n}x)",
                     "Set the variable in project.yaml or add it to placeholder_allow"))
     return _dedupe(findings)
-
-
-def check_keyword_overlap(project_root: Path, active_providers: Sequence[str],
-                          capabilities: Mapping[str, Mapping], active_set) -> list:
-    """IC-29 (INFO): keywords shared by >= 2 roles of ``ActiveSet.routable``."""
-    from ..routing_source import load_routed_roles
-
-    roles = load_routed_roles(_AGENT_META_ROOT) or {}
-    owners: dict = {}
-    for role in sorted(frozenset(active_set.routable)):
-        routing = (roles.get(role) or {}).get("routing") or {}
-        for kw in routing.get("triggers") or []:
-            owners.setdefault(str(kw).strip().casefold(), set()).add(role)
-    def _priority_note(rs: set) -> str:
-        # #1086h: informational only -- no resolution happens here.
-        prios = []
-        for r in rs:
-            p = ((roles.get(r) or {}).get("routing") or {}).get("priority")
-            if isinstance(p, int) and not isinstance(p, bool):
-                prios.append((-p, r, p))
-        prios.sort()
-        return "; priority: " + ", ".join(f"{r}={p}" for _, r, p in prios) if prios else ""
-
-    return [Finding(
-        Severity.INFO, CHECK_KEYWORD_OVERLAP, "config/role-defaults.yaml",
-        f"keyword '{tok}' is shared by routable roles: {', '.join(sorted(rs))}"
-        f"{_priority_note(rs)}",
-        "Sharpen the keyword or keep it covered by collision eval cases")
-        for tok, rs in sorted(owners.items()) if len(rs) >= 2]

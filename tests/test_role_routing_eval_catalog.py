@@ -6,7 +6,6 @@ curated extras live in ``tests/routing-llm-eval/roles/catalog.manual.yaml``.
 """
 from __future__ import annotations
 
-import importlib.util
 import subprocess
 import sys
 from collections import Counter, defaultdict
@@ -26,12 +25,20 @@ PROMPTFOO = ROLES_DIR / "promptfooconfig.generated.yaml"
 
 
 def _known_overlaps() -> dict:
-    """Read KNOWN_KEYWORD_OVERLAPS from tests/test_routing_overlap.py (no duplicate)."""
-    path = REPO_ROOT / "tests" / "test_routing_overlap.py"
-    spec = importlib.util.spec_from_file_location("_routing_overlap_ref", path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module.KNOWN_KEYWORD_OVERLAPS
+    """Overlap tokens from ``gen._overlap_index``, cross-checked with exact collisions."""
+    from scripts.lib.consistency import routing_collisions as rc
+    from scripts.lib.routing_manifest import framework_routing_model
+
+    index = gen._overlap_index(load_routed_roles(REPO_ROOT))
+    exact: dict = defaultdict(set)
+    for collision in rc.find_collisions(framework_routing_model(REPO_ROOT), {}):
+        owners = {collision.left[0], collision.right[0]}
+        if collision.rule != "exact" or any(owner.startswith("pipeline:") for owner in owners):
+            continue
+        exact[_norm(collision.left[1])].update(owners)
+    assert {token: sorted(owners) for token, owners in index.items()} == {
+        token: sorted(owners) for token, owners in exact.items()}
+    return {token: frozenset(owners) for token, owners in index.items()}
 
 
 def _norm(token: object) -> str:
@@ -144,7 +151,7 @@ def test_ac62_all_pattern_roles_have_de_and_en_cases(roles, all_cases):
 
 
 def test_ac62_each_overlap_token_has_at_least_two_cases(all_cases):
-    """[AC-62] >=2 cases per KNOWN_KEYWORD_OVERLAPS token (IC-29)."""
+    """[AC-62] >=2 cases per overlap token (IC-9)."""
     counts = Counter(c["overlap_token"] for c in all_cases if "overlap_token" in c)
     overlaps = _known_overlaps()
     assert overlaps

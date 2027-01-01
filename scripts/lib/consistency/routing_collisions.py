@@ -11,7 +11,7 @@ import json
 import re
 import sys
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -23,13 +23,13 @@ if __package__ in (None, ""):  # pragma: no cover - direct script invocation
     from lib.consistency.report import Finding, Severity
     from lib.consistency.template_rubric import (
         BaselineUnavailableError, load_baseline_entries)
-    from lib.pipelines import load_quality_pipelines
+    from lib.pipelines import effective_signal_pipelines, load_quality_pipelines
     from lib.routing_manifest import RoutingModel, framework_routing_model
     from lib.routing_text import _shown, match_triggers
 else:
     from .report import Finding, Severity
     from .template_rubric import BaselineUnavailableError, load_baseline_entries
-    from ..pipelines import load_quality_pipelines
+    from ..pipelines import effective_signal_pipelines, load_quality_pipelines
     from ..routing_manifest import RoutingModel, framework_routing_model
     from ..routing_text import _shown, match_triggers
 
@@ -264,6 +264,80 @@ def framework_collision_findings(agent_meta_root: Path) -> list[Finding]:
     return check_routing_collisions(
         framework_routing_model(root), load_quality_pipelines(str(root)),
         entries, surface="framework")
+
+
+def _project_entries(config: Mapping[str, Any]) -> list[Mapping[str, str]]:
+    """Read ``routing-overrides.resolved-collisions`` tolerantly (IC-9).
+
+    Shape validation of the entries arrives with the project entry schema; a
+    malformed block never crashes the lint here, it just yields no entries.
+    """
+    if not isinstance(config, Mapping):
+        return []
+    overrides = config.get("routing-overrides")
+    if not isinstance(overrides, Mapping):
+        return []
+    raw = overrides.get("resolved-collisions")
+    if not isinstance(raw, list):
+        return []
+    return [entry for entry in raw if isinstance(entry, Mapping)]
+
+
+def _framework_stock(agent_meta_root: Path) -> list[tuple[str, str]]:
+    """Every trigger text the framework owns: roles, fragments and pipeline signals."""
+    root = Path(agent_meta_root)
+    framework = framework_routing_model(root)
+    stock = [(role, trigger)
+             for role, info in framework.roles.items()
+             for trigger in ((info.get("routing") or {}).get("triggers") or [])]
+    for name, pipeline in load_quality_pipelines(str(root)).items():
+        stock += [(f"pipeline:{name}", signal)
+                  for signal in (pipeline.get("signal_keywords") or [])]
+    return stock
+
+
+def project_collision_findings(
+    agent_meta_root: Path,
+    config: Mapping[str, Any],
+    model: RoutingModel,
+    active_set,
+    *,
+    surface: str,
+) -> list[Finding]:
+    """Collision findings of a project for ``validate``, ``sync`` or ``admin`` (IC-9, AC-26).
+
+    Only active target roles count; pairs whose both triggers are framework
+    stock stay silent, so an override repeating framework triggers never
+    reports against the project.
+    """
+    root = Path(agent_meta_root)
+    targets = set(model.targets)
+    scoped = replace(
+        model, roles={name: info for name, info in model.roles.items() if name in targets})
+    return check_routing_collisions(
+        scoped,
+        effective_signal_pipelines(root, config, active_set),
+        _project_entries(config),
+        surface=surface,
+        stock=_framework_stock(root),
+    )
+
+
+def check_project_collisions(
+    project_root: Path,
+    active_providers: Sequence[str],
+    capabilities: Mapping[str, Mapping],
+    active_set,
+    *,
+    agent_meta_root: Path,
+    config: Mapping[str, Any],
+    model: RoutingModel | None,
+) -> list[Finding]:
+    """Sync-end adapter: project collision findings on the ``sync`` surface."""
+    if model is None:
+        return []
+    return project_collision_findings(
+        agent_meta_root, config, model, active_set, surface="sync")
 
 
 def _render_entry(entry: Mapping[str, str]) -> str:

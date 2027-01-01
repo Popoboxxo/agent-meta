@@ -116,7 +116,7 @@ EXPECTED_REF = {
     "declared-surface-empty": "context.declared-surface-empty",
     "legacy-artifact-present": "context.legacy-artifact-present",
     "routing-examples-language-fallback": "routing.examples-language-fallback",
-    "routing-keyword-overlap-active": "routing.keyword-overlap",
+    "routing-keyword-overlap-active": "routing.collision",
     "tmp-sink-outside-repo-or-system-temp": "doctor.tmp-sink-location",
     "model-library-submodule-dirty": "doctor.model-library-dirty",
 }

@@ -774,26 +774,31 @@ def _validate_schema_node(
 # Routing overlap helpers (PR 5.4 / P27, decision 3)                          #
 # --------------------------------------------------------------------------- #
 
-# check_keyword_overlap resolves ``lib.roles.load_roles_config`` at call time;
-# admin requests are threaded, so serialize the injection of the effective
-# (framework + override) roles view. No new lint module / RL-* codes: the
-# existing IC-29 validator is the single source of overlap semantics.
+# Exact trigger collisions of an injected roles view, computed with the shared
+# collision finder (IC-9). Stage 4 replaces this guard with the project check.
 _ROUTING_OVERLAP_LOCK = threading.Lock()
 
 
 def _routing_overlap_findings(roles: dict, routable: frozenset, root: Path) -> list:
-    """Run the existing IC-29 overlap validator against an injected roles view."""
+    """Exact trigger collisions of the injected roles view (IC-9 until stage 4)."""
     from types import SimpleNamespace
-    from unittest.mock import patch
 
-    from lib import routing_source as routing_source_lib
-    from lib.consistency import active_set_refs
+    from lib.consistency import routing_collisions
+    from lib.consistency.report import Finding, Severity
 
-    with _ROUTING_OVERLAP_LOCK, patch.object(
-        routing_source_lib, "load_routed_roles", lambda _root: roles
-    ):
-        return active_set_refs.check_keyword_overlap(
-            root, [], {}, SimpleNamespace(routable=routable))
+    scoped = {name: info for name, info in roles.items() if name in routable}
+    model = SimpleNamespace(roles=scoped, targets=tuple(sorted(scoped)))
+    findings = []
+    for collision in routing_collisions.find_collisions(model, {}):
+        if collision.rule != "exact":
+            continue
+        token = collision.left[1].strip().casefold()
+        owners = ", ".join(sorted({collision.left[0], collision.right[0]}))
+        findings.append(Finding(
+            Severity.INFO, routing_collisions.CHECK_COLLISION,
+            "config/role-defaults.yaml",
+            f"keyword '{token}' is shared by routable roles: {owners}"))
+    return findings
 
 
 def _routing_overlap_tokens(roles: dict, routable: frozenset, root: Path) -> set:

@@ -180,6 +180,8 @@ def test_seed_formalisations(registry):
     assert seeds["schema-validation-skipped"]["detector"]["source"] == "doctor"
     assert seeds["schema-validation-skipped"]["detector"]["check"] == "doctor.environment"
     assert seeds["routing-examples-language-fallback"]["detector"]["source"] == "sync-log"
+    assert seeds["routing-keyword-overlap-active"]["detector"] == {
+        "kind": "finding-ref", "check": "routing.collision", "source": "sync-log"}
 
 
 def test_tmp_sink_seeds(registry):

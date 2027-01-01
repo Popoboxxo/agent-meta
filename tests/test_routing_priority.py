@@ -5,8 +5,8 @@ import copy
 from pathlib import Path
 from types import SimpleNamespace
 
-from scripts.lib import delegation_table, routing_source
-from scripts.lib.consistency import active_set_refs
+from scripts.lib import delegation_table
+from scripts.lib.consistency import routing_collisions as rc
 from scripts.lib.routing_source import load_routed_roles
 
 _ROOT = Path(".")
@@ -46,17 +46,21 @@ def test_non_int_priority_ignored(monkeypatch):
     assert "priority" not in _rule(rules, "tester")
 
 
-def _overlap(monkeypatch, cfg):
-    monkeypatch.setattr(routing_source, "load_routed_roles", lambda _root: cfg)
-    aset = SimpleNamespace(routable=frozenset({"developer", "tester"}))
-    return [f for f in active_set_refs.check_keyword_overlap(_ROOT, [], {}, aset)
-            if "'zz-shared'" in f.message]
+def _overlap(cfg, entries=()):
+    model = SimpleNamespace(roles=cfg, targets=tuple(sorted(cfg)))
+    return [f for f in rc.check_routing_collisions(
+        model, {}, list(entries), surface="validate")
+        if "zz-shared" in f.message]
 
 
-def test_overlap_message_names_priority_and_keeps_finding_count(monkeypatch):
-    base = _overlap(monkeypatch, _roles_with({"developer": None, "tester": None}))
-    with_prio = _overlap(monkeypatch, _roles_with({"developer": 10, "tester": 0}))
+def test_priority_alone_does_not_change_the_overlap_finding():
+    base = _overlap(_roles_with({"developer": None, "tester": None}))
+    with_prio = _overlap(_roles_with({"developer": 10, "tester": 0}))
     assert len(base) == len(with_prio) == 1
     assert with_prio[0].severity == base[0].severity
-    assert with_prio[0].message.endswith("; priority: developer=10, tester=0")
-    assert "priority" not in base[0].message
+
+
+def test_priority_entry_resolves_only_with_different_priorities():
+    entry = {"pair": "developer:zz-shared ~ tester:zz-shared", "resolved_by": "priority"}
+    assert _overlap(_roles_with({"developer": 10, "tester": 0}), [entry]) == []
+    assert _overlap(_roles_with({"developer": None, "tester": None}), [entry])

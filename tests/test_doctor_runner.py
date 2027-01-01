@@ -182,7 +182,7 @@ def test_finding_ref_uses_the_phase0b_functions():
     assert resolve("context-budget", "context.dangling-pointer") is context_budget.check_dangling_pointer
     assert resolve("context-budget", "context.unread-channel") is context_budget.check_unread_channel
     assert resolve("active-set", "active-set.dangling-dispatch") is active_set_refs.check_dangling_dispatch
-    assert resolve("active-set", "routing.keyword-overlap") is active_set_refs.check_keyword_overlap
+    assert resolve("active-set", "routing.keyword-overlap") is None
 
 
 def test_doctor_modules_do_not_reimplement_checks():

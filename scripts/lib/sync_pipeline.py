@@ -2955,7 +2955,8 @@ def _sync_stage_context_checks(
         log.note("context-profile", message)
     try:
         from lib.consistency import (
-            active_set_refs, context_budget, doc_pointers, routing_fragments_check,
+            active_set_refs, context_budget, doc_pointers, routing_collisions,
+            routing_fragments_check,
         )
         from lib.context_report import measure_artifacts, merge_provider_mappings
 
@@ -3007,7 +3008,8 @@ def _sync_stage_context_checks(
             (active_set_refs, "check_dangling_dispatch", {}),
             (active_set_refs, "check_dangling_mention", {}),
             (active_set_refs, "check_unresolved_placeholder", {}),
-            (active_set_refs, "check_keyword_overlap", {}),
+            (routing_collisions, "check_project_collisions", {
+                "agent_meta_root": agent_meta_root, "config": config, "model": model}),
         ]
         if model is not None:
             checks.append(

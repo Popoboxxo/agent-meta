@@ -522,7 +522,7 @@ issues:
     title: Routing keywords overlap between active roles
     applies_to: []
     target: {artifact: agents_dir}
-    detector: {kind: finding-ref, check: routing.keyword-overlap, source: active-set}
+    detector: {kind: finding-ref, check: routing.collision, source: sync-log}
     severity: INFO
     verified-state: VERIFIED-SOURCE
     evidence: {kind: source, ref: "tests/test_routing_overlap.py:28 (#779)", date: '2026-10-11'}

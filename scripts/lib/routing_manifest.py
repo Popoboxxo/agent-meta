@@ -356,6 +356,9 @@ class _Resolver:
                 self._warning(_DEPRECATED, path, f"has no effect, remove it{_GRACE_HINT}")
             elif key == "pipelines":
                 self._warning(_DEPRECATED, path, self._pipelines_replacement(value) + _GRACE_HINT)
+            elif key == "resolved-collisions" and isinstance(value, list):
+                # Read by the collision lint (IC-9); shape validation follows.
+                continue
             elif key != "roles":
                 self._violation(_NOT_ALLOWED, path, "key is unknown or not allowed here")
         if overrides.get("roles") is not None:

@@ -2780,6 +2780,19 @@ def _handle_validate(ctx: _SyncContext, *, source_checks: bool = True) -> None:
     _strict_findings += _collect_extension_drift_findings(
         project_root, bool(args.strict), log,
     )
+    # Stage 4 (IC-9, AC-26): project trigger collisions. An own exact collision
+    # is an ERROR unless routing-overrides.resolved-collisions resolves it.
+    _routing_model = (ctx.variables or {}).get(ROUTING_MODEL_KEY)
+    if _routing_model is not None and ctx.active_set is not None:
+        from lib.consistency.routing_collisions import project_collision_findings
+
+        _collision_findings = project_collision_findings(
+            agent_meta_root, config, _routing_model, ctx.active_set,
+            surface="validate")
+        _strict_findings += _collision_findings
+        consistency_errors += sum(
+            1 for finding in _collision_findings
+            if finding.severity == Severity.ERROR)
     _strict_exit_code = 0
     if _strict_findings:
         _strict_exit_code = print_report(_strict_findings, project_root, changed_only=False)

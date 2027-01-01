@@ -138,6 +138,58 @@ def test_framework_baseline_is_current_and_does_not_grow():
     assert rc.open_entry_counts(_ROOT) == OPEN_BASELINE_ENTRIES
 
 
+def _project_findings(config, surface):
+    from lib.active_set import compute_active_set
+    from lib.routing_manifest import resolve_routing_model
+
+    nowhere = _ROOT / ".tmp" / "no-project"
+    config = {"ai-providers": ["Claude"], **config}
+    active = compute_active_set(config, _ROOT, nowhere, warn_sink=[])
+    model = resolve_routing_model(_ROOT, nowhere, config, active)
+    return rc.project_collision_findings(_ROOT, config, model, active, surface=surface)
+
+
+def _tester(*extra, **top):
+    from lib.routing_source import load_routed_roles
+
+    own = load_routed_roles(_ROOT)["tester"]["routing"]["triggers"]
+    return {"routing-overrides": {"roles": {"tester": {"triggers": [*own, *extra]}}, **top}}
+
+
+def test_project_without_own_triggers_is_silent():
+    for surface in ("validate", "sync", "admin"):
+        assert _project_findings({}, surface) == []
+
+
+def test_repeating_stock_and_adding_a_harmless_trigger_is_silent():
+    assert _project_findings(_tester("Zwiebelprobe"), "validate") == []
+
+
+def test_own_exact_collision_fails_validate_but_not_sync():
+    config = _tester("Bugfix")
+    assert [f.severity for f in _project_findings(config, "validate")][0] == Severity.ERROR
+    assert {f.severity for f in _project_findings(config, "sync")} <= {
+        Severity.WARNING, Severity.INFO}
+
+
+def test_accepted_project_entry_resolves_the_pair():
+    config = _tester("Bugfix", **{"resolved-collisions": [
+        {"pair": "developer:Bugfix ~ tester:Bugfix", "resolved_by": "accepted", "reason": "bewusst"}]})
+    assert all("developer:Bugfix" not in f.message for f in _project_findings(config, "validate"))
+
+
+def test_openscad_developer_has_no_exact_collisions():
+    """SPEC R5: the domain-specific openscad-developer triggers collide with no other owner exactly."""
+    from lib.pipelines import load_quality_pipelines
+    from lib.routing_manifest import framework_routing_model
+
+    collisions = rc.find_collisions(
+        framework_routing_model(_ROOT), load_quality_pipelines(str(_ROOT)))
+    exact = [c for c in collisions
+             if c.rule == "exact" and "openscad-developer" in (c.left[0], c.right[0])]
+    assert exact == []
+
+
 def test_effective_signal_pipelines_matches_catalog_filter():
     from lib.active_set import compute_active_set
     from lib.pipelines import effective_signal_pipelines

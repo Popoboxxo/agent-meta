@@ -111,15 +111,17 @@ def test_check_mode_exits_one_on_logged_error(tmp_path, monkeypatch):
 
 
 def test_info_findings_are_logged_as_info_not_warn(p10_synced, monkeypatch):
+    from lib.consistency import routing_collisions
     from lib.consistency.report import Finding, Severity
 
     project, _ = p10_synced
-    monkeypatch.setattr(active_set_refs, "check_keyword_overlap", lambda *a, **k: [
-        Finding(Severity.INFO, "routing.keyword-overlap", "config/role-defaults.yaml", "kw 'x'")])
+    monkeypatch.setattr(routing_collisions, "check_project_collisions", lambda *a, **k: [
+        Finding(Severity.INFO, "routing.collision", "config/routing/collision-baseline.yaml",
+                "known routing collisions: exact 0, token 0, substring 0")])
     log = SyncLog()
     _stage(project, log)
-    assert any("routing.keyword-overlap" in i for i in log.infos)
-    assert not any("routing.keyword-overlap" in w for w in log.warnings)
+    assert any("routing.collision" in i for i in log.infos)
+    assert not any("routing.collision" in w for w in log.warnings)
 
 
 def _stage(project: Path, log: SyncLog, **kwargs) -> None:
