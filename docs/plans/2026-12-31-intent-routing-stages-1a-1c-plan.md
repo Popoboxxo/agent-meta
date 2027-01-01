@@ -640,16 +640,16 @@ Jeder Test führt die JS-Funktion in Node aus und vergleicht `apply_overrides(ba
 - [x] **Step 4:** Projektansicht: wirksamer Stand mit Herkunft, „Reset“ je Pipeline, Warnung vor der Listenform („later framework changes to this pipeline no longer arrive“), Bestätigung bei Namensgleichheit mit dem Framework. Reflexionspaare nur lesbar.
 - [x] **Step 5:** Im Framework-Repo Zielwahl anzeigen, Vorgabe „this project only“. Im Modus `project_admin` gibt es keine Wahl.
 - [x] **Step 6:** `python3 -m pytest tests/test_pipeline_editing.py tests/test_ui_batch_4_1593_1594.py` → PASS.
-- [ ] **Step 7:** Commit-Vorschlag: `feat(admin-ui): edit pipelines per project`
+- [x] **Step 7:** Commit-Vorschlag: `feat(admin-ui): edit pipelines per project`
 
 ### Task 21: Abnahmetests für 1c
 
 **Agent:** `tester` · **Depends on:** 20 · **Files:** Modify: `tests/test_pipeline_editing.py`, `tests/test_pipelines.py`
 
-- [ ] **Step 1:** AC-58: Die Felder, die `pipelines.py` von Stage und Pipeline liest, per AST ermitteln (`stage.get`, `pipeline.get`, Index-Zugriffe) und je Feld über die API ändern und zurücklesen. Ein Feld ohne Fall lässt den Test scheitern.
-- [ ] **Step 2:** AC-59: Tabelle aus IC-16 (ohne `select`) je Zeile für Speichern **und** Sync abdecken. AC-60 Ende-zu-Ende: speichern, wirksamen Stand lesen, zurücksetzen, `role-defaults.yaml` byteidentisch.
-- [ ] **Step 3:** AC 53 (Teil `loop`/`loop_ref`, `null`), 57, 58, 59, 60, 61 (Teil) je einem Testnamen zuordnen; Lücken melden.
-- [ ] **Step 4:** `python3 -m pytest tests/test_pipeline_editing.py tests/test_pipelines.py tests/test_ui_batch_4_1593_1594.py tests/test_admin_server.py tests/test_context_budgets.py` → PASS.
+- [x] **Step 1:** AC-58: Die Felder, die `pipelines.py` von Stage und Pipeline liest, per AST ermitteln (`stage.get`, `pipeline.get`, Index-Zugriffe) und je Feld über die API ändern und zurücklesen. Ein Feld ohne Fall lässt den Test scheitern.
+- [x] **Step 2:** AC-59: Tabelle aus IC-16 (ohne `select`) je Zeile für Speichern **und** Sync abdecken. AC-60 Ende-zu-Ende: speichern, wirksamen Stand lesen, zurücksetzen, `role-defaults.yaml` byteidentisch.
+- [x] **Step 3:** AC 53 (Teil `loop`/`loop_ref`, `null`), 57, 58, 59, 60, 61 (Teil) je einem Testnamen zuordnen; Lücken melden.
+- [x] **Step 4:** `python3 -m pytest tests/test_pipeline_editing.py tests/test_pipelines.py tests/test_ui_batch_4_1593_1594.py tests/test_admin_server.py tests/test_context_budgets.py` → PASS.
 - [ ] **Step 5:** Commit-Vorschlag: `test(pipelines): cover editing acceptance criteria`
 
 ### Task 22: Doku und CHANGELOG für 1c

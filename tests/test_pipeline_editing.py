@@ -6,6 +6,7 @@ Every test works on a throw-away copy of ``config/role-defaults.yaml`` and
 """
 from __future__ import annotations
 
+import ast
 import copy
 import hashlib
 import importlib.util
@@ -22,7 +23,8 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 sys.path.insert(0, str(REPO_ROOT / "tests"))
 
-from lib.pipelines import PIPELINE_MODES, apply_overrides  # noqa: E402
+from lib.pipelines import (  # noqa: E402
+    PIPELINE_MODES, _PIPELINE_SHAPE, _REQUIRED_STAGE_FIELDS, _STAGE_SHAPE, apply_overrides)
 from test_ui_batch_4_1593_1594 import _html, _run_editor, _run_node, _slice  # noqa: E402
 
 
@@ -135,7 +137,7 @@ def test_get_returns_effective_state_origins_and_hashes(api: Api):
 # Used entries                                                                #
 # --------------------------------------------------------------------------- #
 
-def test_bulk_put_missing_used_pipeline_is_409_with_users(api: Api):
+def test_bulk_put_missing_used_pipeline_is_409_with_users(api: Api):         # AC-61
     """Review focus 4: an incomplete bulk PUT must not drop a used pipeline."""
     api.set_section({
         "overrides": {"quick-fix": {"description": "d"}},
@@ -160,7 +162,7 @@ def test_bulk_put_missing_used_pipeline_is_409_with_users(api: Api):
     assert api.snapshot() == before
 
 
-def test_bulk_put_missing_used_reflection_pair_is_409_with_users(api: Api):
+def test_bulk_put_missing_used_reflection_pair_is_409_with_users(api: Api):  # AC-61
     api.write_project(
         "quality-pipelines:\n  overrides:\n    refactor:\n      stages:\n"
         "        review: {loop_ref: concept-specify-loop}\n"
@@ -177,7 +179,7 @@ def test_bulk_put_missing_used_reflection_pair_is_409_with_users(api: Api):
     assert api.snapshot() == before
 
 
-def test_renaming_used_pair_is_409(api: Api):
+def test_renaming_used_pair_is_409(api: Api):                                # AC-61
     before, pairs = api.snapshot(), api.pairs()
     next(p for p in pairs if p["id"] == "task-req-review-loop")["id"] = "renamed"
     status, reply = api("PUT", "/api/reflection-pairs", {"reflection_pairs": pairs})
@@ -195,7 +197,7 @@ def test_deleting_unused_pipeline_works(api: Api):
     assert api("DELETE", "/api/pipelines/docs-update")[0] == 404
 
 
-def test_removing_used_custom_pipeline_from_project_is_409(api: Api):
+def test_removing_used_custom_pipeline_from_project_is_409(api: Api):        # AC-61
     section = {"custom-pipelines": {
         "mine": {"stages": [STAGE]},
         "caller": {"stages": [{"id": "sub", "mode": "run_pipeline", "run_pipeline": "mine"}]}}}
@@ -1126,6 +1128,56 @@ def test_edit_made_while_saving_stays_dirty(phase: str, target):                
     assert out == {"puts": 2, "dirty": True}
 
 
+_OWN = {"description": "mine", "stages": _FRAMEWORK["stages"]}
+
+
+def _change_while_saving(change: str, server: str) -> dict:
+    """Run ``change`` while the PUT is in flight, then save again; return both bodies."""
+    return _run_editor(f"""
+    const normal = answer;
+    let release;
+    answer = (url) => url.includes("dry_run=1") ? normal(url)
+      : new Promise(r => {{ release = () => r(normal(url)); }});
+    await type($("pl-0-desc"), "new");
+    await openSave();
+    const saving = press("Save");
+    {change}
+    release(); await saving; await tick();
+    answer = normal;
+    await save(); out.sent = puts.at(-1).body.data;
+    """, {"p": _FRAMEWORK}, setup=server, target=None)["sent"]
+
+
+def _own_server(name: str) -> str:
+    own = json.dumps(_OWN)
+    effective = {"p": _FRAMEWORK, name: _OWN}
+    return f"""
+    server.project = {{ "custom-pipelines": {{ {name}: {own} }} }};
+    server.effective = {json.dumps(effective)};
+    """
+
+
+_DELETE_OWN = 'await fire(button(view, "Delete pipeline"), "click");'
+
+
+def test_own_pipeline_deleted_while_saving_is_not_sent_again():
+    sent = _change_while_saving(_DELETE_OWN, _own_server("mine"))
+    assert "mine" not in sent.get("custom-pipelines", {})
+    assert sent["overrides"]["p"] == {"description": "new"}
+
+
+def test_framework_pipeline_replaced_while_saving_stays_an_own_pipeline():
+    sent = _change_while_saving(
+        'promptAnswer = "p"; await fire(button(view, "Add pipeline"), "click");', "")
+    assert sent["custom-pipelines"]["p"]["stages"][0]["task"] == "describe the work"
+    assert sent["overrides"]["p"] == {"description": "new"}   # the saved entry, unchanged
+
+
+def test_shadowing_pipeline_deleted_while_saving_leaves_no_copy():
+    sent = _change_while_saving(_DELETE_OWN, _own_server("p"))
+    assert sent == {}
+
+
 def test_get_survives_framework_pair_with_unhashable_id(api: Api):              # m1
     doc = _framework_doc(api)
     good = [pair["id"] for pair in doc["reflection_pairs"]]
@@ -1172,3 +1224,335 @@ def test_reflection_pair_option_is_disabled_without_pairs():                    
     out.ref = off("pl-0-2-loop-source");
     """, {"p": _FRAMEWORK}, setup="server.effectivePairs = [];", target=None)
     assert out == {"inline": True, "ref": False}
+
+
+# --------------------------------------------------------------------------- #
+# Acceptance tests for stage 1c (IC-16: AC-57 to AC-60, AC-53 part, AC-61 part)#
+# --------------------------------------------------------------------------- #
+
+_PIPELINES_SOURCE = REPO_ROOT / "scripts" / "lib" / "pipelines.py"
+_STAGE_RECEIVERS = {"stage", "s", "st", "_mapping(stage)"}
+_PIPELINE_RECEIVERS = {"pipeline", "current", "override", "merged_pipeline", "_mapping(pipeline)"}
+_BASE_STAGE = {"id": "s", "agent": "developer", "task": "t", "mode": "sequential"}
+_SECOND_STAGE = {"id": "u", "agent": "developer", "task": "u"}
+
+# AC-58: one case per top-level stage field; the value is a complete stage.
+STAGE_FIELD_CASES = {
+    "id": {**_BASE_STAGE, "id": "renamed"},
+    "agent": {**_BASE_STAGE, "agent": "code-reviewer"},
+    "task": {**_BASE_STAGE, "task": "changed task"},
+    "mode": {**_BASE_STAGE, "mode": "fanout"},
+    "optional": {**_BASE_STAGE, "optional": True},
+    "requires_approval": {**_BASE_STAGE, "requires_approval": True},
+    "allow_orchestrator": {**_BASE_STAGE, "allow_orchestrator": True},
+    "condition": {"id": "s", "agent": "developer", "task": "t", "mode": "conditional",
+                  "condition": {"payload_flag": "ready"}},
+    "fanout_items": {"id": "s", "agent": "developer", "mode": "fanout",
+                     "fanout_items": [{"agent": "developer", "task": "t"}]},
+    "parallel_group": {"id": "s", "mode": "parallel_group",
+                       "parallel_group": [{"agent": "developer", "task": "t"}]},
+    "loop": {"id": "s", "agent": "developer", "task": "t", "mode": "loop",
+             "loop": {"generator": "developer", "critic": "code-reviewer", "max_iterations": 2}},
+    "loop_ref": {"id": "s", "agent": "developer", "task": "t", "mode": "loop",
+                 "loop_ref": "dev-review-loop"},
+    "plan-driven": {"id": "s", "mode": "plan-driven", "plan-driven": {"fallback_agent": "developer"}},
+    "run_pipeline": {"id": "s", "mode": "run_pipeline", "run_pipeline": "quick-fix"},
+}
+# AC-58: one case per top-level pipeline field; the value is a complete pipeline.
+PIPELINE_FIELD_CASES = {
+    "description": {"description": "changed", "stages": [_BASE_STAGE]},
+    "enabled": {"enabled": False, "stages": [_BASE_STAGE]},
+    "max_depth": {"max_depth": 2, "stages": [_BASE_STAGE]},
+    "signal_keywords": {"signal_keywords": ["ship it"], "stages": [_BASE_STAGE]},
+    "approval_default": {"approval_default": True, "stages": [_BASE_STAGE]},
+    "providers": {"providers": {"include": ["Claude"]}, "stages": [_BASE_STAGE]},
+    "task-review": {"task-review": {"max-rounds": 2}, "stages": [_BASE_STAGE]},
+    "on_error": {"on_error": "abort", "stages": [_BASE_STAGE]},
+    "stages": {"stages": [_BASE_STAGE, _SECOND_STAGE]},
+}
+
+
+def _read_keys(source: str) -> tuple[set[str], set[str]]:
+    """Stage and pipeline keys read in ``source`` (AST).
+
+    Seen forms: ``.get("key")``, ``["key"]`` and ``"key" in ...`` on the receivers
+    above. Known limit: a read through a new variable name is not noticed.
+    """
+    stage, pipeline = set(), set()
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Compare) and isinstance(node.ops[0], (ast.In, ast.NotIn)):
+            key, receiver = node.left, node.comparators[0]
+        elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) \
+                and node.func.attr == "get" and node.args:
+            key, receiver = node.args[0], node.func.value
+        elif isinstance(node, ast.Subscript):
+            key, receiver = node.slice, node.value
+        else:
+            continue
+        if not (isinstance(key, ast.Constant) and isinstance(key.value, str)):
+            continue
+        name = ast.unparse(receiver)
+        if name in _STAGE_RECEIVERS:
+            stage.add(key.value)
+        elif name in _PIPELINE_RECEIVERS:
+            pipeline.add(key.value)
+    return stage, pipeline
+
+
+def _uncovered(source: str) -> tuple[set[str], set[str]]:
+    """Fields read from ``source`` or declared by the check that have no case above."""
+    stage, pipeline = _read_keys(source)
+    stage |= set(_STAGE_SHAPE).union(*_REQUIRED_STAGE_FIELDS.values())
+    pipeline |= set(_PIPELINE_SHAPE)
+    return stage - set(STAGE_FIELD_CASES), pipeline - set(PIPELINE_FIELD_CASES)
+
+
+def test_every_field_pipelines_py_reads_has_an_acceptance_case():           # AC-58 guard
+    source = _PIPELINES_SOURCE.read_text(encoding="utf-8")
+    stage, pipeline = _read_keys(source)
+    assert {"loop_ref", "optional", "requires_approval", "run_pipeline"} <= stage
+    assert {"enabled", "stages", "task-review"} <= pipeline
+    assert _uncovered(source) == (set(), set()), "new stage or pipeline field without a case"
+
+
+def test_guard_reports_a_synthetic_field_without_a_case(monkeypatch):       # AC-58 guard
+    synthetic = ("def f(stage, pipeline):\n"
+                 "    'in_stage_key' in stage, 'in_pipeline_key' not in pipeline\n"
+                 "    _mapping(stage).get('wrapped_stage_key')\n"
+                 "    _mapping(pipeline)['wrapped_pipeline_key']\n"
+                 "    return stage.get('new_stage_key'), pipeline['new_pipeline_key']\n")
+    monkeypatch.setitem(_STAGE_SHAPE, "shape_stage_key", str)
+    monkeypatch.setitem(_REQUIRED_STAGE_FIELDS, "new-mode", ("required_stage_key",))
+    monkeypatch.setitem(_PIPELINE_SHAPE, "shape_pipeline_key", str)
+    assert _uncovered(synthetic) == (
+        {"new_stage_key", "in_stage_key", "wrapped_stage_key", "shape_stage_key",
+         "required_stage_key"},
+        {"new_pipeline_key", "in_pipeline_key", "wrapped_pipeline_key", "shape_pipeline_key"})
+
+
+@pytest.mark.parametrize("field", sorted(STAGE_FIELD_CASES))
+def test_stage_field_is_saved_and_read_back_through_the_api(api: Api, field: str):  # AC-58
+    case = copy.deepcopy(STAGE_FIELD_CASES[field])
+    assert api("PUT", "/api/pipelines/c", {"stages": [_BASE_STAGE]})[0] == 200
+    assert case != _BASE_STAGE
+    status, reply = api("PUT", "/api/pipelines/c", {"stages": [case]})
+    assert status == 200, reply
+    stored = api.pipelines()["c"]["stages"][0]  # /api/pipelines/<name> writes the framework
+    assert field in stored and stored[field] == case[field]
+    assert stored == case
+
+
+@pytest.mark.parametrize("field", sorted(PIPELINE_FIELD_CASES))
+def test_pipeline_field_is_saved_and_read_back_through_the_api(api: Api, field: str):  # AC-58
+    case = copy.deepcopy(PIPELINE_FIELD_CASES[field])
+    base = {"stages": [_BASE_STAGE]}
+    assert api("PUT", "/api/pipelines/c", base)[0] == 200
+    assert case != base
+    status, reply = api("PUT", "/api/pipelines/c", case)
+    assert status == 200, reply
+    stored = api.pipelines()["c"]  # /api/pipelines/<name> writes the framework
+    assert field in stored and stored[field] == case[field]
+    assert stored == case
+
+
+# AC-59: every IC-16 row without `select`. Save: 400 with a byte-identical file, or
+# a notice where the table says "Hinweis"/"Bestätigung". Sync: WARNING (grace period).
+_IC16_ROWS = [
+    pytest.param(_custom(mode="agent_decision"), 400, "pipeline.unknown-mode", "mode",
+                 id="row1-unknown-mode"),
+    pytest.param(_custom(optional="yes"), 400, "pipeline.invalid-type", "optional",
+                 id="row1-wrong-type"),
+    pytest.param(_custom(agent=""), 400, "pipeline.missing-field", "stages.s.agent: required",
+                 id="row1-missing-field"),
+    pytest.param(_custom(mode="loop", loop_ref="dev-review-loop",
+                         loop={"generator": "developer", "critic": "code-reviewer"}),
+                 400, "pipeline.invalid", "both 'loop' and 'loop_ref'",
+                 id="row2-loop-and-loop-ref"),
+    pytest.param(_custom(mode="loop", loop_ref="dev-review-loop", loop={}),
+                 400, "pipeline.invalid", "both 'loop' and 'loop_ref'",
+                 id="row2-empty-loop-and-loop-ref"),
+    pytest.param({"overrides": {"gone": {"description": "d"}}}, 400, "pipeline.stale-override",
+                 "custom-pipelines", id="row4-override-of-unknown-pipeline"),
+    pytest.param({"overrides": {"quick-fix": {"stages": {"typo": {"task": "t"}}}}}, 400,
+                 "pipeline.incomplete-stage", "typo", id="row5-unknown-stage-id-incomplete"),
+    pytest.param({"overrides": {"gone": {"enabled": False}}}, 200, "pipeline.disabled-unknown",
+                 "gone", id="row6-disabled-unknown-pipeline"),
+    pytest.param({"custom-pipelines": {"quick-fix": {"stages": [_BASE_STAGE]}}}, 200,
+                 "pipeline.replaces-framework", "quick-fix",
+                 id="row7-own-pipeline-with-framework-name"),
+]
+
+
+def _sync_warnings(data: dict) -> list:
+    from lib.config import build_variables  # scripts/ is on sys.path
+
+    return build_variables({"quality-pipelines": data}, REPO_ROOT)[1]
+
+
+@pytest.mark.parametrize("data,save_status,code,text", _IC16_ROWS)
+def test_ic16_row_blocks_or_notices_on_save_and_warns_on_sync(
+        api: Api, data, save_status, code, text):
+    if save_status == 400:
+        before = api.snapshot()
+        status, reply = api.save_section(data)
+        assert (status, reply["error"]) == (400, "bad_request"), reply
+        assert any(e.startswith(f"{code}: ") and text in e for e in reply["errors"]), reply
+        assert api.snapshot() == before
+    else:
+        status, reply = api.save_section(data, "?dry_run=1")  # notices come with a dry run
+        assert status == 200 and reply["errors"] == [], reply
+        assert any(n.startswith(f"{code}: ") and text in n for n in reply["notices"]), reply
+        assert api.save_section(data)[0] == 200
+    warnings = _sync_warnings(data)
+    matching = [w for w in warnings if text in w]
+    assert len(matching) == 1 and matching[0].startswith(f"{code}: "), warnings
+
+
+def test_double_loop_source_still_warns_next_to_a_type_error():             # AC-59
+    # A type error skips validate_pipelines() in the shared check.
+    warnings = _sync_warnings(_custom(mode="loop", loop_ref="dev-review-loop",
+                                      loop={}, optional="yes"))
+    assert len([w for w in warnings if "both 'loop' and 'loop_ref'" in w]) == 1, warnings
+
+
+def test_shipped_pipelines_pass_the_save_check_through_the_api(api: Api):   # AC-59
+    # Under new names: the save check ignores findings of unchanged entries.
+    shipped = api.pipelines()
+    copies = {f"{name}-copy": copy.deepcopy(pipeline) for name, pipeline in shipped.items()}
+    url, body = "/api/pipelines?dry_run=1", {"pipelines": {**shipped, **copies}}
+    status, reply = api("PUT", url, body)
+    assert (status, reply["errors"]) == (200, []), reply
+    for pipeline in copies.values():
+        pipeline["stages"][0]["mode"] = "bogus"
+    status, reply = api("PUT", url, body)
+    for name in copies:
+        assert any(f".{name}." in error for error in reply["errors"]), (name, status, reply)
+
+
+# AC-57: an unchanged load and save through the API keeps every pipeline's data.
+def test_unchanged_save_through_the_api_keeps_every_pipeline(api: Api):    # AC-57
+    before = api("GET", "/api/pipelines")[1]
+    pipelines = {**before["pipelines"], "x-unknown-key": {
+        "description": "d", "mystery": {"a": [1, None]},
+        "stages": [{"id": "s", "agent": "developer", "task": "t", "extra": True}]}}
+    status, reply = api("PUT", "/api/pipelines?allow_lossy=1", {"pipelines": pipelines})
+    assert status == 200, reply
+    after = api("GET", "/api/pipelines")[1]
+    assert after["pipelines"] == pipelines
+    assert after["effective"] == {**before["effective"], "x-unknown-key": pipelines["x-unknown-key"]}
+
+
+# AC-60: end to end in the project. The override is built by the shipped JS
+# (buildPipelineOverride), saved, read as effective state, reset.
+
+def _shipped() -> dict:
+    return yaml.safe_load(
+        (REPO_ROOT / "config" / "role-defaults.yaml").read_text(encoding="utf-8"))["quality_pipelines"]
+
+
+def _stage_of(pipeline: dict, stage_id: str) -> dict:
+    return next(stage for stage in pipeline["stages"] if stage.get("id") == stage_id)
+
+
+def _first_stage(shipped: dict, predicate):
+    return next((name, stage) for name, pipeline in shipped.items()
+                for stage in pipeline.get("stages", [])
+                if isinstance(stage, dict) and predicate(stage))
+
+
+def _effective_of(api: Api, name: str) -> dict:
+    return api("GET", "/api/pipelines")[1]["effective"][name]
+
+
+def _save_reset_cycle(api: Api, name: str, shipped: dict, edited: dict, override: dict) -> None:
+    framework = api.framework.read_bytes()
+    assert api.save_section({"overrides": {name: override}})[0] == 200
+    assert yaml.safe_load(api.project.read_text(encoding="utf-8"))["quality-pipelines"] \
+        == {"overrides": {name: override}}
+    assert api.framework.read_bytes() == framework
+    assert _effective_of(api, name) == edited and edited != shipped[name]
+    assert api.save_section({})[0] == 200                       # reset
+    assert _effective_of(api, name) == shipped[name]
+    assert api.framework.read_bytes() == framework
+
+
+def test_round_count_change_saves_the_whole_loop_and_reset_restores(api: Api):  # AC-60
+    shipped = _shipped()
+    name, stage = _first_stage(shipped, lambda s: isinstance(s.get("loop"), dict))
+    edited = copy.deepcopy(shipped[name])
+    _stage_of(edited, stage["id"])["loop"]["max_iterations"] = stage["loop"]["max_iterations"] + 1
+    override = _build(edited, framework=shipped[name])
+    assert override == {"stages": {stage["id"]: {"loop": _stage_of(edited, stage["id"])["loop"]}}}
+    _save_reset_cycle(api, name, shipped, edited, override)
+
+
+def test_loop_ref_switched_to_inline_loop_saves_and_reset_restores(api: Api):  # AC-60
+    shipped = _shipped()
+    name, stage = _first_stage(shipped, lambda s: "loop_ref" in s)
+    edited = copy.deepcopy(shipped[name])
+    target = _stage_of(edited, stage["id"])
+    del target["loop_ref"]
+    target["loop"] = {"generator": "developer", "critic": "code-reviewer", "max_iterations": 2}
+    override = _build(edited, framework=shipped[name])
+    assert override == {"stages": {stage["id"]: {"loop": target["loop"]}}}
+    assert "loop_ref" not in _stage_of(_effective(override, framework=shipped[name]), stage["id"])
+    _save_reset_cycle(api, name, shipped, edited, override)
+
+
+def test_removed_stage_field_is_saved_as_null_and_gone_in_effective(api: Api):  # AC-60
+    shipped = _shipped()
+    edited = copy.deepcopy(shipped["feature-lifecycle"])
+    del _stage_of(edited, "approve")["requires_approval"]
+    override = _build(edited, framework=shipped["feature-lifecycle"])
+    assert override == {"stages": {"approve": {"requires_approval": None}}}
+    _save_reset_cycle(api, "feature-lifecycle", shipped, edited, override)
+
+
+# F7: write target switch with unsaved edits, and deleting an own project pipeline.
+
+def test_target_switch_with_unsaved_edits_cancel_keeps_target_and_draft():     # F7
+    out = _run_editor("""
+    out.gets = gets.length;
+    await type($("pl-0-desc"), "draft");
+    await pick(byId(view, "pipeline-target"), "framework");
+    out.target = $("pipeline-target").value;
+    out.desc = $("pl-0-desc").value;
+    out.dirty = router.dirty;
+    out.confirms = confirms.slice();
+    out.fetched = gets.length - out.gets;
+    out.puts = puts.length;
+    """, {"p": _FRAMEWORK}, setup="confirmAnswer = false;", target=None)
+    assert out["target"] == "project" and out["desc"] == "draft"
+    assert out["dirty"] is True and out["puts"] == 0 and out["fetched"] == 0
+    assert len(out["confirms"]) == 1 and "Discard" in out["confirms"][0]
+
+
+def test_target_switch_with_unsaved_edits_confirm_switches_and_discards():     # F7
+    out = _run_editor("""
+    await type($("pl-0-desc"), "draft");
+    await pick(byId(view, "pipeline-target"), "framework");
+    out.target = $("pipeline-target").value;
+    out.desc = $("pl-0-desc").value;
+    out.dirty = router.dirty;
+    out.confirms = confirms.length;
+    """, {"p": _FRAMEWORK}, target=None)
+    assert (out["target"], out["desc"], out["dirty"], out["confirms"]) == ("framework", "d", False, 1)
+
+
+def test_deleting_own_project_pipeline_removes_it_from_the_saved_payload():    # F7
+    project = {"custom-pipelines": {"mine": {"stages": [dict(STAGE)]}}, "unknown-key": True}
+    out = _run_editor("""
+    const deletes = all(view, n => n.tag === "button" && n.textContent === "Delete pipeline");
+    out.deleteButtons = deletes.length;
+    await fire(deletes[0], "click");
+    out.confirms = confirms.slice();
+    await save(); out.sent = puts.at(-1).body.data;
+    """, {"p": _FRAMEWORK}, setup=f"""
+    server.project = {json.dumps(project)};
+    server.effective = {{ p: {json.dumps(_FRAMEWORK)}, mine: {json.dumps({"stages": [STAGE]})} }};
+    """, target=None)
+    assert out["deleteButtons"] == 1
+    assert out["confirms"] == ['Delete pipeline "mine"?']
+    assert "mine" not in out["sent"].get("custom-pipelines", {})
+    assert "mine" not in out["sent"].get("overrides", {})
+    assert out["sent"]["unknown-key"] is True

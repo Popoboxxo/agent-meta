@@ -1154,7 +1154,9 @@ const state = { state: { mode: "super_admin" } };
 let promptAnswer = null;
 const prompt = () => promptAnswer;
 const confirms = [];
-const confirmDestructive = (message, fn) => { confirms.push(message); return fn(); };
+// Setup may set confirmAnswer = false to simulate pressing Cancel in the dialog.
+let confirmAnswer = true;
+const confirmDestructive = (message, fn) => { confirms.push(message); return confirmAnswer ? fn() : undefined; };
 const runDryRun = () => {};
 // Dispatch like a browser: the event bubbles up to delegated listeners.
 const emit = async (node, type) => {

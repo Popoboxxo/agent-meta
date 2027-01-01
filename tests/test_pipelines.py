@@ -1687,7 +1687,7 @@ def _merged_stage(stage_id, fields):
     return next(stage for stage in stages if stage["id"] == stage_id)
 
 
-def test_override_loop_drops_inherited_loop_ref_and_vice_versa():
+def test_override_loop_drops_inherited_loop_ref_and_vice_versa():  # AC-53
     loop = {"generator": "developer", "critic": "code-reviewer", "max_iterations": 5}
     merged = _merged_stage("ref", {"loop": loop})
     assert merged["loop"] == loop and "loop_ref" not in merged
@@ -1715,7 +1715,7 @@ def test_double_loop_source_is_reported_for_skipped_stages(fields):
     assert len([e for e in errors if "both 'loop' and 'loop_ref'" in e]) == 1, errors
 
 
-def test_null_removes_inherited_stage_field_including_condition():
+def test_null_removes_inherited_stage_field_including_condition():  # AC-53
     assert "condition" not in _merged_stage("cond", {"condition": None})
     assert "task" not in _merged_stage("fix", {"task": None})
     assert "condition" not in _merged_stage(
