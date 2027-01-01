@@ -124,7 +124,7 @@ The Orchestrator is the apex agent (`orchestrator.md`) responsible for interpret
 <!-- author: Agent Meta Admin -->
 The Routing view edits `routing-overrides` in `project.yaml` (Roadmap PR 5.4 / P27). It lists every active role with its effective intents, triggers, addressability, size class, priority, examples and direct-dispatch flag, and marks each field as **Default** (framework value from `config/role-defaults.yaml`) or **Override** (set in the project). Edits stay in the browser until **Save**; the framework defaults are never written to `project.yaml`. **Save** sends `PUT /api/config/project/section`; the server runs the same resolver as `sync.py` and answers HTTP 400 without writing when a value is rejected. A saved change reaches generated files only after a sync (see "Sync required"). Rules and limits are defined in `scripts/lib/routing_manifest.py`; the HTTP routes are defined in `scripts/admin-server.py` (`RoutingService`).
 
-**Source of each statement:** the field limits, codes and grace period below come from `scripts/lib/routing_manifest.py` and `scripts/lib/routing_text.py`; the routes and status codes come from `scripts/admin-server.py`; the controls and messages come from `docs/ui/admin-ui.html` (`viewProjectRouting`, `renderSyncHint`).
+**Source of each statement:** the field limits, codes and grace period below come from `scripts/lib/routing_manifest.py`, `scripts/lib/routing_fragments.py` (fragments and entry kinds) and `scripts/lib/routing_text.py`; the routes and status codes come from `scripts/admin-server.py`; the controls and messages come from `docs/ui/admin-ui.html` (`viewProjectRouting`, `renderSyncHint`, `sourceBadge`, `sourceLabel`).
 
 #### Keys of `routing-overrides`
 
@@ -157,6 +157,7 @@ Fields that exist only in `config/role-defaults.yaml` (`parallel`, `direct_dispa
 Each finding is one line `<code>: <source>: <path>: <text>`.
 
 - **Immediate errors** (`violations`): the sync aborts and the save fails with HTTP 400, nothing is written. Codes: `routing.unknown-role`, `routing.field-not-allowed`, `routing.unsupported-schema`, `routing.invalid-entry` for an invalid `format` (also under `provider-overrides.<P>.routing-overrides`), for a non-mapping `routing-overrides` or `roles` value, and for forbidden characters in `quality-pipelines.*.signal_keywords`; `routing.missing-entry` when the framework role or intent file cannot be read. Keyword overlaps that an override introduces are also refused with HTTP 400 (`routing-overrides: keyword overlap introduced by routing.triggers: ...`).
+- **Fragment errors (stage 3):** the same codes apply to fragments — `routing.invalid-entry`, `routing.field-not-allowed`, `routing.unsupported-schema`, `routing.unknown-role`. Two more abort a sync and a save: `routing.protected-trigger` in a skill or plugin fragment and `routing.owner-conflict` (two owners for one role). A deprecated `project-roles.<r>.routing_patterns` forms only a WARNING `config.deprecated-key`; both routing forms at once are `routing.invalid-entry`.
 - **Grace period** (WARNING, value ignored for now): codes `routing.invalid-entry` (role field values), `routing.unknown-intent`, `routing.deprecated-key`, `routing.no-effect`. A save is rejected with HTTP 400 when it introduces such a finding or changes its value; a stored, unchanged value does not block a save. The message ends with "will become an error".
 - **Not blocking:** other WARNINGs (`routing.inactive-role`, `routing.no-surface`, `routing.protected-trigger`, `config.deprecated-key`) and NOTEs (`routing.no-effect` for pattern fields of `name_only` roles).
 
@@ -185,13 +186,71 @@ After a successful **Save**, after **Remove** of `admin-ui.auto-sync-on-save`, a
 
 The preview panel renders the routing block of one provider, selected in the **Provider** field. It shows the bytes, lines and `tokens_est` (`bytes/4 (proxy)`), the violations and warnings, and the lint findings of the IC-29 overlap check.
 
-- **Draft preview** (what the view uses while editing): `POST /api/routing/preview` with `{"provider": "<name>", "sections": {"routing-overrides": {...}}}`. Only `routing-overrides` and `quality-pipelines` are accepted in `sections`; any other section, a non-object `sections` or a non-object `routing-overrides` answers HTTP 400. Nothing is written. The view refreshes it 400 ms after each edit.
+- **Draft preview** (what the view uses while editing): `POST /api/routing/preview` with `{"provider": "<name>", "sections": {"routing-overrides": {...}}}`. Only `routing-overrides`, `routing-extensions` and `quality-pipelines` (`RoutingService.DRAFT_SECTIONS`) are accepted in `sections`; any other section, a non-object `sections`, a non-object `routing-overrides` or a non-object `routing-extensions` answers HTTP 400. Nothing is written. The view refreshes it 400 ms after each edit.
 - **Stored preview**: `GET /api/routing/preview?provider=<name>` renders the saved config. A missing `provider` answers HTTP 400.
 - Response (both): `provider`, `format`, `block`, `violations`, `warnings`, `bytes`, `lines`, `tokens_est`, `token_basis`, `lint[]` (`severity`, `check`, `message`). When `violations` is not empty the view shows no block.
 
 #### Model
 
-`GET /api/routing/model` returns the effective model (HTTP 400 `bad_request` on a `SyncError`): `format`, `detail-file`, `roles` (per role: `addressability`, `intents`, `triggers`, `size_class`, `priority`, `direct_dispatch`, `orchestrator_only`, `parallel`, `examples`, `description`, `framework_patterns`, `direct_dispatch_available`), `pipelines`, `source` (per field `default` or `override`, keys `format`, `detail-file`, `roles.<role>.<field>`, `pipelines.<name>.signal_keywords`), `sources` (resolver origin, `framework` or `override`), `overrides`, `violations`, `warnings`, `notes`. `framework_patterns` is true when the framework role has its own triggers or examples; `direct_dispatch_available` is true when the framework defines operation and condition text.
+`GET /api/routing/model` returns the effective model (HTTP 400 `bad_request` on a `SyncError`): `format`, `detail-file`, `roles` (per role: `addressability`, `intents`, `triggers`, `size_class`, `priority`, `direct_dispatch`, `orchestrator_only`, `parallel`, `examples`, `description`, `framework_patterns`, `direct_dispatch_available`), `pipelines`, `source` (per field `default` or `override`, keys `format`, `detail-file`, `roles.<role>.<field>`, `pipelines.<name>.signal_keywords`), `sources` (resolver origin per field, keys `<role>.<field>`), `overrides`, `violations`, `warnings`, `notes`. `framework_patterns` is true when the framework role has its own triggers or examples; `direct_dispatch_available` is true when the framework defines operation and condition text. `source` stays the coarse switch (`default`/`override`); the exact origin of a role field sits in `sources`.
+
+#### Origin per field (`model.sources`)
+
+Since stage 3 the routing data is merged from owners, plugins, the project extension and overrides (see
+`scripts/lib/routing_fragments.py`, `scripts/lib/routing_manifest.py`). `sources["<role>.<field>"]` names the contributors:
+`framework`, `project`, `skill:<id>`, `plugin:<id>`, `extension` and `override`; several contributors to `triggers` are joined
+with `, ` in merge order (owner, plugins by id, extension, override).
+
+The Routing view renders that as a text badge per role field (`sourceBadge(name, key)` / `sourceLabel(name, key)` in
+`docs/ui/admin-ui.html`, no `innerHTML`):
+
+| `model.sources` value | Badge |
+|---|---|
+| entry missing | `Default` |
+| `override` | `Override` |
+| `framework` | `Framework` |
+| `framework, plugin:playwright` | `Framework + plugin playwright` |
+| `skill:home-organization` | `skill home-organization` |
+| `project` | `Project` |
+| `framework, extension` | `Framework + extension` |
+
+Each `part` is split at the first `:`; a part without an id only gets its first letter capitalised. Global fields
+(`format`, `detail-file`) keep the plain `Default` / `Override` label. The coarse `source` map (`default` / `override`) is
+unchanged.
+
+#### Section `routing-extensions`
+
+`routing-extensions` is a project-writable section of `project.yaml` (`PROJECT_WRITABLE_SECTIONS`): a project routing
+fragment `{"schema": 1, "roles": {"<role>": {"triggers": ["..."]}}}` with 1–12 triggers of 2–60 characters per role; the
+role may be a framework, project or skill role. `PUT /api/config/project/section` with `section: "routing-extensions"`
+writes it through `_locked_project_config()`. Before any write it is validated twice: the routing guard
+(`_guard_routing_overrides_write`, resolver codes `routing.*`) and the project-config schema
+(`config/project-config.schema.json`, `additionalProperties: false`). An invalid extension answers HTTP 400 and leaves
+`project.yaml` byte-unchanged.
+
+- Accepted in the draft preview (`POST /api/routing/preview`, `sections.routing-extensions`): `RoutingService.DRAFT_SECTIONS`
+  is `("routing-overrides", "routing-extensions", "quality-pipelines")`.
+- Protected triggers in `routing-extensions` are allowed and reported as WARNING `routing.protected-trigger`.
+- The Routing view has no dedicated input form for `routing-extensions` yet (planned for stage 8b); the section is
+  written in YAML until then, and a role that receives triggers from it names `extension` in its badge.
+
+#### Write guard `_guard_routing_overrides_write`
+
+`_guard_routing_overrides_write(existing, candidate)` runs whenever one of `routing-overrides`, `routing-extensions` or
+`project-roles` changes — on the partial-section route (`_write_project_section`) and on the full-document save
+(`PUT /api/config/project`) — and never for an unchanged section (`repr()` comparison, so a type change counts).
+
+1. It resolves the old and the new config to a routing model (`RoutingService._resolve`).
+2. Every resolver error that is new, or whose value at its path changed, rejects the save with HTTP 400
+   (`invalid '<section>': <code>: ...`). Stored errors that already existed at an unchanged path do not block a save.
+3. Every exact keyword overlap that the new effective model introduces over the framework baseline rejects the save with
+   HTTP 400 (`<section>: keyword overlap introduced by routing.triggers: ...`). The check uses the effective triggers of
+   the new model (framework, owners, plugins, extension and overrides), not only the override block; stage 4 replaces it
+   with the IC-9 rules.
+
+The plugin overlay write path has its own guard (`_guard_plugin_overlay_write`): a project catalog overlay
+(`.meta-config/plugin-catalog.yaml` or inline `plugin-catalog:`) may set `routing` only for its own plugins — for a
+framework plugin id the save answers HTTP 400 `PLUGIN_OVERRIDE_FORBIDDEN` and points to `routing-overrides`.
 
 #### Reset and Remove
 

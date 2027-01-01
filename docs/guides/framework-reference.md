@@ -373,4 +373,187 @@ Siehe auch `docs/concepts/agent-meta-version-badge.md`.
 
 **Feldorte (ADR 0027, DECISION 1 der Spec).** Jedes Routing-Feld hat genau einen Ort. In `config/routing/manifest.yaml` → `roles.<r>` stehen `triggers`, `examples`, `not_for`, `priority` und `intents`; das Intent-Vokabular steht in `intents` derselben Datei (16 Intents, `schema: 1`). `addressability`, `name_only_reason`, `orchestrator_only`, `size_class`, `direct_dispatch*` und `parallel` bleiben in `config/role-defaults.yaml` → `roles.<r>.routing`. `scripts/lib/routing_source.py` lädt das Manifest und mischt seine Felder in `roles.<r>.routing` (`load_routed_roles`, `scripts/lib/routing_source.py:43`); alle Leser nehmen dieses Ergebnis oder das `RoutingModel`. Ein Feld am falschen Ort meldet `manifest_location_findings` (`scripts/lib/routing_source.py:54`) als `routing.field-not-allowed`, eine Keyword-Rolle ohne Manifest-Eintrag als `routing.missing-entry`, ein unbekannter Manifest-Eintrag als `routing.unknown-role`.
 
+### Routing-Fragment schreiben
+
+**Wo ein Fragment stehen darf.** Routing steht nur an drei Orten: `config/skills-registry.yaml` → `skills.<id>.routing`,
+`config/plugin-catalog.yaml` → `<plugin-id>.routing` und `.meta-config/project.yaml` → `project-roles.<r>.routing` sowie
+`routing-extensions`. **Extension-Dateien (`.claude/3-project/<rolle>-ext.md` und die Entsprechungen der anderen Provider)
+tragen kein Routing:** sie sind Freitext und werden erst zur Laufzeit gelesen. Wer eine Rolle per Extension erweitert,
+schreibt die Trigger in `routing-extensions`. Externe Skill-Repos werden nie gelesen (OE-6 A); Name, Rolle und
+Beschreibung im Register sind die einzige Skill-Quelle. Gesammelt und geprüft wird in `scripts/lib/routing_fragments.py`
+(`collect_sources`), gemischt in `scripts/lib/routing_manifest.py`.
+
+**Hülle (Skill, Plugin, Projekt-Erweiterung).** Pflicht sind `schema: 1` und ein nicht leeres `roles`-Mapping; jeder weitere
+Schlüssel ist `routing.field-not-allowed`. `selections` und `path-groups` (ab Stufe 6a) sowie `complexity` (ab 6c) sind bis
+dahin nicht erlaubt und melden ebenfalls `routing.field-not-allowed`. Eine fehlende, höhere oder ungültige Version meldet
+`routing.unsupported-schema`.
+
+#### Skill-Fragment (`config/skills-registry.yaml`)
+
+```yaml
+# config/skills-registry.yaml
+skills:
+  billing-expert:
+    approved: true
+    role: billing-expert
+    # ... repo, source, entry, name, description wie bisher
+    routing:
+      schema: 1
+      roles:
+        billing-expert:
+          triggers: [Rechnungslauf, SEPA]
+          examples:
+            de: ["Warum fehlt im Rechnungslauf die SEPA-Datei?"]
+            en: ["Why is the SEPA file missing from the invoice run?"]
+          not_for:
+            - when: Code ändern
+              delegate_to: developer
+          priority: 40
+```
+
+- `roles` darf **nur die eigene Rolle** nennen (`skills.<id>.role`) und genau einen Schlüssel: jeder andere Name ist
+  `routing.field-not-allowed` (`a skill may only describe its own role '<role>'`).
+- Der Skill muss **freigegeben und aktiv** sein (`approved: true` und `_skill_is_active(...)`). Ohne `approved: true`
+  entsteht kein Eintrag und die WARNING `routing.skill-not-approved`; ein inaktiver Skill liefert still keinen Eintrag.
+- Pflichtfelder des Eintrags sind `triggers` (mindestens einer) und `examples` (mindestens ein Beispiel); `priority`
+  höchstens 50. Ein Skill beschreibt nur seine Rolle, er ergänzt nie eine fremde.
+- Ein geschützter Trigger in `triggers` oder `examples` ist ein **Fehler** (`routing.protected-trigger`), der den Sync
+  abbricht.
+- Je Rolle gibt es genau einen Eigentümer: zwei Skills (oder ein Skill und eine Framework-Rolle) mit derselben Rolle sind
+  `routing.owner-conflict`.
+
+#### Plugin-Fragment (`config/plugin-catalog.yaml`)
+
+```yaml
+# config/plugin-catalog.yaml
+plugins:
+  playwright:
+    kind: mcp-server
+    enabled-by-default: false
+    # ... übrige Felder unverändert
+    routing:
+      schema: 1
+      roles:
+        e2e-tester:
+          triggers: [Playwright, Browser-Automation]
+```
+
+- Ein Plugin-Fragment nennt **nur Framework-Rollen** (Projekt- oder Skill-Rolle: `routing.field-not-allowed`; unbekannter
+  Name: `routing.unknown-role`) und trägt nur `triggers` bei, höchstens 4 je Rolle.
+- Beiträge hängen nur an; vorhandene Trigger werden ohne Beachtung der Groß- und Kleinschreibung nicht doppelt aufgenommen.
+  Andere Felder (`examples`, `priority`, …) sind `routing.field-not-allowed`. Der Beitrag wirkt nur, wenn das Plugin aktiv
+  ist (MCP-Server oder CLI-Tool eingeschaltet).
+- Ein geschützter Trigger ist ein **Fehler** (`routing.protected-trigger`), **außer** das Framework führt den Trigger für
+  dieselbe Rolle schon (`exclude_own_role`): Bestand ist erlaubt und wird nicht gemeldet.
+- **Projekt-Overlay:** `.meta-config/plugin-catalog.yaml` oder inline `plugin-catalog:` in `project.yaml` (dort auch mit
+  `plugins:`-Hülle) darf `routing` nur für **eigene** Plugins setzen. Für eine Framework-Plugin-ID wird es abgewiesen mit
+  `PLUGIN_OVERRIDE_FORBIDDEN` und dem Hinweis auf `routing-overrides` (`plugin '<id>' sets 'routing'; use routing-overrides
+  to change the routing of a framework plugin`). Für Framework-Plugins ist `routing-overrides` der Weg. Ein eigenes
+  Plugin mit `routing` gilt als Plugin — die Schutzregel greift mit Abbruch. Die Prüfung liegt in
+  `validate_catalog_overrides(overrides, *, source, framework_ids)` (`scripts/lib/plugin_lifecycle.py`); `framework_ids`
+  stammt aus dem Framework-Katalog **vor** jedem Merge.
+
+#### Projektrolle (`project-roles.<r>.routing`)
+
+```yaml
+# .meta-config/project.yaml
+project-roles:
+  billing-expert:
+    short_desc: Fachwissen zur Abrechnung
+    routing:
+      schema: 1
+      addressability: keyword
+      triggers: [Rechnungslauf, SEPA]
+      examples:
+        de: ["Warum fehlt im Rechnungslauf die SEPA-Datei?"]
+        en: ["Why is the SEPA file missing from the invoice run?"]
+      not_for:
+        - when: Code ändern
+          delegate_to: developer
+      priority: 40
+      size_class: M
+```
+
+- `schema` ist hier **optional** (die Bestandsform gilt als Version 1 und darf `schema: 1` tragen). Erlaubt sind die
+  Override-Felder plus `direct_dispatch_order`, `direct_dispatch_operation`, `direct_dispatch_condition` und `parallel`:
+  `triggers`, `examples`, `not_for`, `priority`, `addressability`, `name_only_reason`, `orchestrator_only`, `intents`,
+  `size_class`, `direct_dispatch` (Art `project-role`). Der Rollenname muss `PROJECT_ROLE_KEY_RE` erfüllen.
+- **Altform:** `routing_patterns` (`keywords`, `examples`) wird noch gelesen, meldet aber WARNING `config.deprecated-key`
+  (`project-roles.<r>.routing_patterns: deprecated, use project-roles.<r>.routing`). Beide Formen gleichzeitig sind ein
+  Fehler (`routing.invalid-entry`, `both routing forms at once; use only project-roles.<r>.routing`).
+- Ungültige Inhalte in `project-roles.<r>.routing` sind ein **Fehler** (`routing.invalid-entry`,
+  `routing.field-not-allowed`, `routing.unsupported-schema`): der Sync bricht vor dem ersten Schreiben ab,
+  `--validate` meldet ERROR, das Speichern in der Admin-UI antwortet HTTP 400.
+- Ein geschützter Trigger ist erlaubt und meldet nur WARNING `routing.protected-trigger`.
+
+#### Projekt-Erweiterung (`routing-extensions`)
+
+```yaml
+# .meta-config/project.yaml
+routing-extensions:
+  schema: 1
+  roles:
+    tester:
+      triggers: [Regressionslauf, Abnahmelauf]
+    billing-expert:
+      triggers: [Mahnlauf]
+```
+
+- Beitrag (Art `contribution`): nur `triggers`, 1–12 je Rolle. Als Rolle sind Framework-, Projekt- und Skill-Rollen des
+  Registers erlaubt; ein unbekannter Name ist `routing.unknown-role`.
+- Die Quelle wird immer gelesen, hängt nach Eigentümern und Plugins an und nimmt vorhandene Trigger (Groß-/Kleinschreibung
+  egal) nicht doppelt auf; `name_only`-Rollen ignorieren Beiträge. Ist die genannte Rolle im Projekt nicht aktiv, meldet
+  der Sync WARNING `routing.inactive-role`.
+- Ein geschützter Trigger ist erlaubt und meldet nur WARNING `routing.protected-trigger`.
+- Der Abschnitt ist projekt-schreibbar (`PUT /api/config/project/section`, `section: "routing-extensions"`) und steht in der
+  Vorschau (`POST /api/routing/preview`, `sections.routing-extensions`).
+
+#### Grenzwerte
+
+| Quelle | Art | Rollen | Felder des Eintrags | `triggers` |
+|---|---|---|---|---|
+| `skills.<id>.routing` | `skill` | nur `skills.<id>.role`, genau ein Schlüssel | `triggers`, `examples`, `not_for`, `priority`, `intents` | 1–12, `priority` ≤ 50 |
+| `<plugin-id>.routing` | `contribution` | nur Framework-Rolle | `triggers` | 1–4 |
+| `routing-extensions` | `contribution` | Framework-, Projekt- oder Skill-Rolle | `triggers` | 1–12 |
+| `project-roles.<r>.routing` | `project-role` | eigener Schlüssel | Override-Felder + `direct_dispatch_order/-operation/-condition`, `parallel` | 1–12 |
+
+- `triggers` je 2–60 Zeichen; `examples` höchstens 3 je Sprache und je 1–160 Zeichen, als Liste oder Mapping `de`/`en`
+  (mindestens eine Sprache, im Skill Pflicht); `not_for` höchstens 3 Fälle, `when` 2–60 Zeichen, `delegate_to` optional;
+  `priority` 1–100 (im Skill höchstens 50); `name_only_reason` höchstens 250 Zeichen; `size_class` `S`, `M`, `L`, `XL`.
+- Textregeln (IC-7) für alle Textfelder: kein führender oder folgender Leerraum, kein leerer Text, keine Überlänge; verboten
+  sind `|`, `` ` ``, `<`, `>`, `{`, `}` und `;` (ausgenommen `name_only_reason`) sowie Steuer- und Formatzeichen (Unicode
+  `Cc`, `Cf`, `Zl`, `Zp`). Verstoß: `routing.invalid-entry`.
+- `selections`, `path-groups` und `complexity` sind bis 6a/6c nicht erlaubt (`routing.field-not-allowed`).
+
+#### Geschützte Trigger
+
+Schutzliste sind die Framework-Trigger der Rollen in `tier-override-policy.security-critical-roles`
+(`config/role-defaults.yaml`; derzeit `security-auditor`, `code-reviewer`) — heute `Security`, `Audit`, `OWASP`
+(`security-auditor`) und `Code Review`, `Code-Qualität`, `Audit` (`code-reviewer`). Die Übereinstimmung zählt per
+`exact` oder `token` (`match_triggers`, `scripts/lib/routing_text.py`).
+
+| Quelle | Treffer auf einen geschützten Trigger |
+|---|---|
+| Skill (`triggers`, `examples`) | **Fehler** `routing.protected-trigger`, Sync-Abbruch |
+| Plugin, an einer anderen Rolle | **Fehler** `routing.protected-trigger`, Sync-Abbruch |
+| Plugin, Trigger den das Framework für dieselbe Rolle schon führt | Bestand, keine Meldung |
+| `routing-extensions`, `project-roles`, `routing-overrides` | erlaubt, WARNING `routing.protected-trigger` bei jedem Sync und Hinweis beim Speichern |
+
+Der Projekteigentümer entscheidet über sein Projekt selbst, soll die Umleitung aber sehen. Die Liste gilt auch dann, wenn
+die geschützte Rolle im Projekt inaktiv ist.
+
+#### Meldungen und Prüfungen
+
+- **Fehler (Sync-Abbruch vor dem ersten Schreiben, ERROR in `--validate`, HTTP 400 beim Speichern):**
+  `routing.invalid-entry`, `routing.field-not-allowed`, `routing.unsupported-schema`, `routing.unknown-role`,
+  `routing.protected-trigger` (Skill/Plugin), `routing.owner-conflict`.
+- **Warnungen:** `routing.skill-not-approved`, `routing.protected-trigger` (Projektquellen), `config.deprecated-key`,
+  `routing.inactive-role`.
+- Format jeder Meldung: `<code>: <quelle>: <pfad>: <text>`.
+- `check_routing_fragments` (`scripts/lib/consistency/routing_fragments_check.py`, eingehängt in
+  `scripts/consistency-check.py`) prüft im Framework-Repo **alle** ausgelieferten Fragmente, auch die inaktiver Skills und
+  Plugins (`everything=True`).
+- `check_routing_targets` läuft am Sync-Ende und meldet WARNING `routing.target-missing`, wenn eine aktive Skill-Rolle
+  keine Wrapper-Datei beim Provider hat.
+
 **Sprache der Begriffe.** `triggers` sind kanonisch und sprachneutral: sie sind die einzige Quelle der Routing-Begriffe und werden unverändert durch alle Provider und Sprachen gereicht. Sprachliche Nuance liegt ausschließlich in `examples`: eine Liste ist sprachneutral, ein sprachgetagtes Mapping nutzt die Schlüssel `de` und `en` (Aliase `de` → `deutsch`, `en` → `english`). Der Generator löst die Variante über `COMMUNICATION_LANGUAGE` auf (`_select_examples`, `scripts/lib/delegation_table.py:267`) und fällt bei unbekanntem Schlüssel deterministisch auf die erste Variante zurück (nur Log als INFO `routing.examples-language-fallback`). Die 16 Einträge in `config/routing-language.yaml:keyword_allow` sind die eingefrorene Ist-Menge historisch gewachsener DE-Keywords (Entscheidung D-H3): bestehende DE-Keywords bleiben erlaubt, neue Umlaut- oder Stoppwort-Keywords sind verboten und die Liste darf nur schrumpfen (`PHASE0_ALLOW_MAX = 16`, Ratchet in `tests/test_routing_keywords_language_neutral.py`, Guard in `tests/test_routing_language_guard.py`).
