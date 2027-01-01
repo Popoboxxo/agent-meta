@@ -60,9 +60,9 @@ cases:
 - id: rx-developer-02
   role: developer
   category: example
-  lang: de
-  task: Fixe den Bug in cache.py.
-  source_example: Fixe den Bug in cache.py.
+  lang: en
+  task: Implement feature X.
+  source_example: Implement feature X.
   expected:
     target: developer
     tier_escalation: false
@@ -90,6 +90,15 @@ cases:
   lang: de
   task: 'Bitte übernimm: ≤2 Dateien.'
   source_keyword: ≤2 Dateien
+  expected:
+    target: junior-developer
+    tier_escalation: false
+- id: rk-junior-developer-04
+  role: junior-developer
+  category: keyword
+  lang: de
+  task: 'Bitte übernimm: trivial fix.'
+  source_keyword: trivial fix
   expected:
     target: junior-developer
     tier_escalation: false
@@ -151,12 +160,21 @@ cases:
   role: senior-developer
   category: keyword
   lang: de
-  task: 'Bitte übernimm: Architektur.'
-  source_keyword: Architektur
+  task: 'Bitte übernimm: Architekturentscheidung.'
+  source_keyword: Architekturentscheidung
   expected:
     target: senior-developer
     tier_escalation: false
 - id: rk-senior-developer-03
+  role: senior-developer
+  category: keyword
+  lang: de
+  task: 'Bitte übernimm: Architektur-Entscheidung.'
+  source_keyword: Architektur-Entscheidung
+  expected:
+    target: senior-developer
+    tier_escalation: false
+- id: rk-senior-developer-04
   role: senior-developer
   category: keyword
   lang: de
@@ -165,7 +183,7 @@ cases:
   expected:
     target: senior-developer
     tier_escalation: false
-- id: rk-senior-developer-04
+- id: rk-senior-developer-05
   role: senior-developer
   category: keyword
   lang: de
@@ -538,8 +556,8 @@ cases:
   role: tester
   category: example
   lang: de
-  task: Deutsch
-  source_example: Deutsch
+  task: Schreibe Tests für das Modul (TDD).
+  source_example: Schreibe Tests für das Modul (TDD).
   expected:
     target: tester
     tier_escalation: false
@@ -547,8 +565,26 @@ cases:
   role: tester
   category: example
   lang: de
-  task: English
-  source_example: English
+  task: Sichere die Testabdeckung für dieses Modul.
+  source_example: Sichere die Testabdeckung für dieses Modul.
+  expected:
+    target: tester
+    tier_escalation: false
+- id: rx-tester-03
+  role: tester
+  category: example
+  lang: en
+  task: Write tests for the module (TDD).
+  source_example: Write tests for the module (TDD).
+  expected:
+    target: tester
+    tier_escalation: false
+- id: rx-tester-04
+  role: tester
+  category: example
+  lang: en
+  task: Ensure test coverage for this module.
+  source_example: Ensure test coverage for this module.
   expected:
     target: tester
     tier_escalation: false
@@ -606,6 +642,15 @@ cases:
   expected:
     target: e2e-tester
     tier_escalation: false
+- id: rk-e2e-tester-07
+  role: e2e-tester
+  category: keyword
+  lang: de
+  task: 'Bitte übernimm: Browser-Barrierefreiheit.'
+  source_keyword: Browser-Barrierefreiheit
+  expected:
+    target: e2e-tester
+    tier_escalation: false
 - id: rk-e2e-tester-en
   role: e2e-tester
   category: keyword
@@ -619,8 +664,17 @@ cases:
   role: e2e-tester
   category: example
   lang: de
-  task: Führe einen E2E-Browser-Test für den Login-Flow aus.
-  source_example: Führe einen E2E-Browser-Test für den Login-Flow aus.
+  task: Prüfe die Barrierefreiheit der Login-Seite im Browser.
+  source_example: Prüfe die Barrierefreiheit der Login-Seite im Browser.
+  expected:
+    target: e2e-tester
+    tier_escalation: false
+- id: rx-e2e-tester-02
+  role: e2e-tester
+  category: example
+  lang: en
+  task: Check the accessibility of the login page in a real browser.
+  source_example: Check the accessibility of the login page in a real browser.
   expected:
     target: e2e-tester
     tier_escalation: false
@@ -669,6 +723,24 @@ cases:
   expected:
     target: test-executor
     tier_escalation: false
+- id: rk-test-executor-06
+  role: test-executor
+  category: keyword
+  lang: de
+  task: 'Bitte übernimm: run tests.'
+  source_keyword: run tests
+  expected:
+    target: test-executor
+    tier_escalation: false
+- id: rk-test-executor-07
+  role: test-executor
+  category: keyword
+  lang: de
+  task: 'Bitte übernimm: vorhandene Tests.'
+  source_keyword: vorhandene Tests
+  expected:
+    target: test-executor
+    tier_escalation: false
 - id: rk-test-executor-en
   role: test-executor
   category: keyword
@@ -682,8 +754,17 @@ cases:
   role: test-executor
   category: example
   lang: de
-  task: Führe die bestehende Test-Suite aus und melde die Counts.
-  source_example: Führe die bestehende Test-Suite aus und melde die Counts.
+  task: Führe nur die vorhandenen Tests aus.
+  source_example: Führe nur die vorhandenen Tests aus.
+  expected:
+    target: test-executor
+    tier_escalation: false
+- id: rx-test-executor-02
+  role: test-executor
+  category: example
+  lang: en
+  task: Just run the existing tests.
+  source_example: Just run the existing tests.
   expected:
     target: test-executor
     tier_escalation: false
@@ -781,8 +862,17 @@ cases:
   role: documenter
   category: example
   lang: de
-  task: Aktualisiere README und CODEBASE_OVERVIEW.
-  source_example: Aktualisiere README und CODEBASE_OVERVIEW.
+  task: Aktualisiere CODEBASE_OVERVIEW und ARCHITECTURE.
+  source_example: Aktualisiere CODEBASE_OVERVIEW und ARCHITECTURE.
+  expected:
+    target: documenter
+    tier_escalation: false
+- id: rx-documenter-02
+  role: documenter
+  category: example
+  lang: en
+  task: Update CODEBASE_OVERVIEW and ARCHITECTURE.
+  source_example: Update CODEBASE_OVERVIEW and ARCHITECTURE.
   expected:
     target: documenter
     tier_escalation: false
@@ -1213,8 +1303,8 @@ cases:
   role: release
   category: keyword
   lang: de
-  task: 'Bitte übernimm: Version.'
-  source_keyword: Version
+  task: 'Bitte übernimm: version bump.'
+  source_keyword: version bump
   expected:
     target: release
     tier_escalation: false
@@ -1222,8 +1312,26 @@ cases:
   role: release
   category: keyword
   lang: de
+  task: 'Bitte übernimm: neue Version.'
+  source_keyword: neue Version
+  expected:
+    target: release
+    tier_escalation: false
+- id: rk-release-04
+  role: release
+  category: keyword
+  lang: de
   task: 'Bitte übernimm: Changelog.'
   source_keyword: Changelog
+  expected:
+    target: release
+    tier_escalation: false
+- id: rk-release-05
+  role: release
+  category: keyword
+  lang: de
+  task: 'Bitte übernimm: release notes.'
+  source_keyword: release notes
   expected:
     target: release
     tier_escalation: false
@@ -1240,8 +1348,17 @@ cases:
   role: release
   category: example
   lang: de
-  task: Erstelle den Release mit Changelog.
-  source_example: Erstelle den Release mit Changelog.
+  task: Schreibe die Release Notes und erstelle den Release.
+  source_example: Schreibe die Release Notes und erstelle den Release.
+  expected:
+    target: release
+    tier_escalation: false
+- id: rx-release-02
+  role: release
+  category: example
+  lang: en
+  task: Write the release notes and cut the release.
+  source_example: Write the release notes and cut the release.
   expected:
     target: release
     tier_escalation: false
@@ -1285,8 +1402,35 @@ cases:
   role: git
   category: keyword
   lang: de
-  task: 'Bitte übernimm: Pull.'
-  source_keyword: Pull
+  task: 'Bitte übernimm: git pull.'
+  source_keyword: git pull
+  expected:
+    target: git
+    tier_escalation: false
+- id: rk-git-06
+  role: git
+  category: keyword
+  lang: de
+  task: 'Bitte übernimm: open PR.'
+  source_keyword: open PR
+  expected:
+    target: git
+    tier_escalation: false
+- id: rk-git-07
+  role: git
+  category: keyword
+  lang: de
+  task: 'Bitte übernimm: create PR.'
+  source_keyword: create PR
+  expected:
+    target: git
+    tier_escalation: false
+- id: rk-git-08
+  role: git
+  category: keyword
+  lang: de
+  task: 'Bitte übernimm: PR erstellen.'
+  source_keyword: PR erstellen
   expected:
     target: git
     tier_escalation: false
@@ -1330,8 +1474,17 @@ cases:
   role: meta-feedback
   category: keyword
   lang: de
-  task: 'Bitte übernimm: Verbesserung.'
-  source_keyword: Verbesserung
+  task: 'Bitte übernimm: Framework-Verbesserung.'
+  source_keyword: Framework-Verbesserung
+  expected:
+    target: meta-feedback
+    tier_escalation: false
+- id: rk-meta-feedback-03
+  role: meta-feedback
+  category: keyword
+  lang: de
+  task: 'Bitte übernimm: Framework-Feedback.'
+  source_keyword: Framework-Feedback
   expected:
     target: meta-feedback
     tier_escalation: false
@@ -1483,21 +1636,12 @@ cases:
   role: incident-responder
   category: keyword
   lang: de
-  task: 'Bitte übernimm: hotfix.'
-  source_keyword: hotfix
-  expected:
-    target: incident-responder
-    tier_escalation: false
-- id: rk-incident-responder-06
-  role: incident-responder
-  category: keyword
-  lang: de
   task: 'Bitte übernimm: P0.'
   source_keyword: P0
   expected:
     target: incident-responder
     tier_escalation: false
-- id: rk-incident-responder-07
+- id: rk-incident-responder-06
   role: incident-responder
   category: keyword
   lang: de
@@ -1537,8 +1681,8 @@ cases:
   role: feedback
   category: keyword
   lang: de
-  task: 'Bitte übernimm: Issue.'
-  source_keyword: Issue
+  task: 'Bitte übernimm: Bug melden.'
+  source_keyword: Bug melden
   expected:
     target: feedback
     tier_escalation: false
@@ -1546,8 +1690,53 @@ cases:
   role: feedback
   category: keyword
   lang: de
-  task: 'Bitte übernimm: Bug melden.'
-  source_keyword: Bug melden
+  task: 'Bitte übernimm: report a bug.'
+  source_keyword: report a bug
+  expected:
+    target: feedback
+    tier_escalation: false
+- id: rk-feedback-04
+  role: feedback
+  category: keyword
+  lang: de
+  task: 'Bitte übernimm: create issue.'
+  source_keyword: create issue
+  expected:
+    target: feedback
+    tier_escalation: false
+- id: rk-feedback-05
+  role: feedback
+  category: keyword
+  lang: de
+  task: 'Bitte übernimm: Issue anlegen.'
+  source_keyword: Issue anlegen
+  expected:
+    target: feedback
+    tier_escalation: false
+- id: rk-feedback-06
+  role: feedback
+  category: keyword
+  lang: de
+  task: 'Bitte übernimm: Issue erstellen.'
+  source_keyword: Issue erstellen
+  expected:
+    target: feedback
+    tier_escalation: false
+- id: rk-feedback-07
+  role: feedback
+  category: keyword
+  lang: de
+  task: 'Bitte übernimm: GitHub-Issue.'
+  source_keyword: GitHub-Issue
+  expected:
+    target: feedback
+    tier_escalation: false
+- id: rk-feedback-08
+  role: feedback
+  category: keyword
+  lang: de
+  task: 'Bitte übernimm: Feature-Request.'
+  source_keyword: Feature-Request
   expected:
     target: feedback
     tier_escalation: false
@@ -1566,6 +1755,15 @@ cases:
   lang: de
   task: Melde diesen Bug als GitHub-Issue.
   source_example: Melde diesen Bug als GitHub-Issue.
+  expected:
+    target: feedback
+    tier_escalation: false
+- id: rx-feedback-02
+  role: feedback
+  category: example
+  lang: en
+  task: Report this bug as a GitHub issue.
+  source_example: Report this bug as a GitHub issue.
   expected:
     target: feedback
     tier_escalation: false
@@ -1596,6 +1794,15 @@ cases:
   expected:
     target: bug-feature-analyzer
     tier_escalation: true
+- id: rk-bug-feature-analyzer-04
+  role: bug-feature-analyzer
+  category: keyword
+  lang: de
+  task: 'Bitte übernimm: Issue triagieren.'
+  source_keyword: Issue triagieren
+  expected:
+    target: bug-feature-analyzer
+    tier_escalation: true
 - id: rk-bug-feature-analyzer-en
   role: bug-feature-analyzer
   category: keyword
@@ -1609,8 +1816,17 @@ cases:
   role: bug-feature-analyzer
   category: example
   lang: de
-  task: Triagiere die neue Issue-Meldung.
-  source_example: Triagiere die neue Issue-Meldung.
+  task: 'Triagiere das Issue: Bug oder Feature?'
+  source_example: 'Triagiere das Issue: Bug oder Feature?'
+  expected:
+    target: bug-feature-analyzer
+    tier_escalation: true
+- id: rx-bug-feature-analyzer-02
+  role: bug-feature-analyzer
+  category: example
+  lang: en
+  task: 'Triage this issue: bug or feature request?'
+  source_example: 'Triage this issue: bug or feature request?'
   expected:
     target: bug-feature-analyzer
     tier_escalation: true
@@ -1767,15 +1983,6 @@ cases:
   expected:
     target: se-critic
     tier_escalation: false
-- id: rk-se-critic-02
-  role: se-critic
-  category: keyword
-  lang: de
-  task: 'Bitte übernimm: Architektur Review.'
-  source_keyword: Architektur Review
-  expected:
-    target: se-critic
-    tier_escalation: false
 - id: rk-se-critic-en
   role: se-critic
   category: keyword
@@ -1807,8 +2014,8 @@ cases:
   role: se-interface-mgr
   category: keyword
   lang: de
-  task: 'Bitte übernimm: Schnittstellen.'
-  source_keyword: Schnittstellen
+  task: 'Bitte übernimm: SE Schnittstellen.'
+  source_keyword: SE Schnittstellen
   expected:
     target: se-interface-mgr
     tier_escalation: false
@@ -2190,6 +2397,24 @@ cases:
   expected:
     target: concept-reviewer
     tier_escalation: false
+- id: rk-concept-reviewer-03
+  role: concept-reviewer
+  category: keyword
+  lang: de
+  task: 'Bitte übernimm: concept review.'
+  source_keyword: concept review
+  expected:
+    target: concept-reviewer
+    tier_escalation: false
+- id: rk-concept-reviewer-04
+  role: concept-reviewer
+  category: keyword
+  lang: de
+  task: 'Bitte übernimm: Design-Dokument.'
+  source_keyword: Design-Dokument
+  expected:
+    target: concept-reviewer
+    tier_escalation: false
 - id: rk-concept-reviewer-en
   role: concept-reviewer
   category: keyword
@@ -2203,8 +2428,17 @@ cases:
   role: concept-reviewer
   category: example
   lang: de
-  task: Reviewe das Konzept auf Vollständigkeit und Risiken.
-  source_example: Reviewe das Konzept auf Vollständigkeit und Risiken.
+  task: Prüfe das Design-Dokument auf Lücken und Risiken.
+  source_example: Prüfe das Design-Dokument auf Lücken und Risiken.
+  expected:
+    target: concept-reviewer
+    tier_escalation: false
+- id: rx-concept-reviewer-02
+  role: concept-reviewer
+  category: example
+  lang: en
+  task: Review the design document for gaps and risks.
+  source_example: Review the design document for gaps and risks.
   expected:
     target: concept-reviewer
     tier_escalation: false
@@ -2298,6 +2532,15 @@ cases:
   expected:
     target: concept-architect
     tier_escalation: false
+- id: rk-concept-architect-05
+  role: concept-architect
+  category: keyword
+  lang: de
+  task: 'Bitte übernimm: Trade-offs.'
+  source_keyword: Trade-offs
+  expected:
+    target: concept-architect
+    tier_escalation: false
 - id: rk-concept-architect-en
   role: concept-architect
   category: keyword
@@ -2311,17 +2554,17 @@ cases:
   role: concept-architect
   category: example
   lang: de
-  task: Entwirf das Systemdesign für die komplexe Änderung.
-  source_example: Entwirf das Systemdesign für die komplexe Änderung.
+  task: Entwirf die Systemarchitektur für das Event-System.
+  source_example: Entwirf die Systemarchitektur für das Event-System.
   expected:
     target: concept-architect
     tier_escalation: false
 - id: rx-concept-architect-02
   role: concept-architect
   category: example
-  lang: de
-  task: Analysiere die Trade-offs für die Komponenten-Grenzen.
-  source_example: Analysiere die Trade-offs für die Komponenten-Grenzen.
+  lang: en
+  task: Design the system architecture for the event system.
+  source_example: Design the system architecture for the event system.
   expected:
     target: concept-architect
     tier_escalation: false
@@ -2500,12 +2743,30 @@ cases:
   role: api-specialist
   category: keyword
   lang: de
-  task: 'Bitte übernimm: API.'
-  source_keyword: API
+  task: 'Bitte übernimm: REST endpoint.'
+  source_keyword: REST endpoint
   expected:
     target: api-specialist
     tier_escalation: false
 - id: rk-api-specialist-02
+  role: api-specialist
+  category: keyword
+  lang: de
+  task: 'Bitte übernimm: API design.'
+  source_keyword: API design
+  expected:
+    target: api-specialist
+    tier_escalation: false
+- id: rk-api-specialist-03
+  role: api-specialist
+  category: keyword
+  lang: de
+  task: 'Bitte übernimm: API contract.'
+  source_keyword: API contract
+  expected:
+    target: api-specialist
+    tier_escalation: false
+- id: rk-api-specialist-04
   role: api-specialist
   category: keyword
   lang: de
@@ -2514,7 +2775,7 @@ cases:
   expected:
     target: api-specialist
     tier_escalation: false
-- id: rk-api-specialist-03
+- id: rk-api-specialist-05
   role: api-specialist
   category: keyword
   lang: de
@@ -2527,8 +2788,8 @@ cases:
   role: api-specialist
   category: keyword
   lang: mixed
-  task: 'Please handle this: API.'
-  source_keyword: API
+  task: 'Please handle this: REST endpoint.'
+  source_keyword: REST endpoint
   expected:
     target: api-specialist
     tier_escalation: false
@@ -2554,12 +2815,21 @@ cases:
   role: database-engineer
   category: keyword
   lang: de
+  task: 'Bitte übernimm: schema.'
+  source_keyword: schema
+  expected:
+    target: database-engineer
+    tier_escalation: false
+- id: rk-database-engineer-03
+  role: database-engineer
+  category: keyword
+  lang: de
   task: 'Bitte übernimm: migration.'
   source_keyword: migration
   expected:
     target: database-engineer
     tier_escalation: false
-- id: rk-database-engineer-03
+- id: rk-database-engineer-04
   role: database-engineer
   category: keyword
   lang: de
@@ -2568,7 +2838,7 @@ cases:
   expected:
     target: database-engineer
     tier_escalation: false
-- id: rk-database-engineer-04
+- id: rk-database-engineer-05
   role: database-engineer
   category: keyword
   lang: de
@@ -2577,7 +2847,7 @@ cases:
   expected:
     target: database-engineer
     tier_escalation: false
-- id: rk-database-engineer-05
+- id: rk-database-engineer-06
   role: database-engineer
   category: keyword
   lang: de
@@ -2586,7 +2856,7 @@ cases:
   expected:
     target: database-engineer
     tier_escalation: false
-- id: rk-database-engineer-06
+- id: rk-database-engineer-07
   role: database-engineer
   category: keyword
   lang: de
@@ -2860,21 +3130,12 @@ cases:
   role: technical-writer
   category: keyword
   lang: de
-  task: 'Bitte übernimm: release notes.'
-  source_keyword: release notes
-  expected:
-    target: technical-writer
-    tier_escalation: false
-- id: rk-technical-writer-06
-  role: technical-writer
-  category: keyword
-  lang: de
   task: 'Bitte übernimm: quickstart.'
   source_keyword: quickstart
   expected:
     target: technical-writer
     tier_escalation: false
-- id: rk-technical-writer-07
+- id: rk-technical-writer-06
   role: technical-writer
   category: keyword
   lang: de
@@ -2883,12 +3144,30 @@ cases:
   expected:
     target: technical-writer
     tier_escalation: false
-- id: rk-technical-writer-08
+- id: rk-technical-writer-07
   role: technical-writer
   category: keyword
   lang: de
   task: 'Bitte übernimm: microcopy.'
   source_keyword: microcopy
+  expected:
+    target: technical-writer
+    tier_escalation: false
+- id: rk-technical-writer-08
+  role: technical-writer
+  category: keyword
+  lang: de
+  task: 'Bitte übernimm: externe Leser.'
+  source_keyword: externe Leser
+  expected:
+    target: technical-writer
+    tier_escalation: false
+- id: rk-technical-writer-09
+  role: technical-writer
+  category: keyword
+  lang: de
+  task: 'Bitte übernimm: external documentation.'
+  source_keyword: external documentation
   expected:
     target: technical-writer
     tier_escalation: false
@@ -2905,8 +3184,17 @@ cases:
   role: technical-writer
   category: example
   lang: de
-  task: Schreibe die Getting-Started-Doku.
-  source_example: Schreibe die Getting-Started-Doku.
+  task: Schreibe die Anleitung für externe Nutzer.
+  source_example: Schreibe die Anleitung für externe Nutzer.
+  expected:
+    target: technical-writer
+    tier_escalation: false
+- id: rx-technical-writer-02
+  role: technical-writer
+  category: example
+  lang: en
+  task: Write the getting-started guide for external users.
+  source_example: Write the getting-started guide for external users.
   expected:
     target: technical-writer
     tier_escalation: false
@@ -3378,6 +3666,15 @@ cases:
   expected:
     target: product-manager
     tier_escalation: false
+- id: rk-product-manager-09
+  role: product-manager
+  category: keyword
+  lang: de
+  task: 'Bitte übernimm: sprint planen.'
+  source_keyword: sprint planen
+  expected:
+    target: product-manager
+    tier_escalation: false
 - id: rk-product-manager-en
   role: product-manager
   category: keyword
@@ -3391,8 +3688,17 @@ cases:
   role: product-manager
   category: example
   lang: de
-  task: Priorisiere das Backlog für den Sprint.
-  source_example: Priorisiere das Backlog für den Sprint.
+  task: Plane den Sprint und priorisiere das Backlog.
+  source_example: Plane den Sprint und priorisiere das Backlog.
+  expected:
+    target: product-manager
+    tier_escalation: false
+- id: rx-product-manager-02
+  role: product-manager
+  category: example
+  lang: en
+  task: Plan the sprint and prioritise the backlog.
+  source_example: Plan the sprint and prioritise the backlog.
   expected:
     target: product-manager
     tier_escalation: false
@@ -3454,8 +3760,8 @@ cases:
   role: export-manager
   category: keyword
   lang: de
-  task: 'Bitte übernimm: Routing.'
-  source_keyword: Routing
+  task: 'Bitte übernimm: Confluence.'
+  source_keyword: Confluence
   expected:
     target: export-manager
     tier_escalation: false
@@ -3463,8 +3769,8 @@ cases:
   role: export-manager
   category: keyword
   lang: de
-  task: 'Bitte übernimm: Target.'
-  source_keyword: Target
+  task: 'Bitte übernimm: Jira XRay.'
+  source_keyword: Jira XRay
   expected:
     target: export-manager
     tier_escalation: false
@@ -3589,15 +3895,6 @@ cases:
   role: claude-expert
   category: keyword
   lang: de
-  task: 'Bitte übernimm: Claude.'
-  source_keyword: Claude
-  expected:
-    target: claude-expert
-    tier_escalation: false
-- id: rk-claude-expert-02
-  role: claude-expert
-  category: keyword
-  lang: de
   task: 'Bitte übernimm: Claude Code.'
   source_keyword: Claude Code
   expected:
@@ -3607,8 +3904,8 @@ cases:
   role: claude-expert
   category: keyword
   lang: mixed
-  task: 'Please handle this: Claude.'
-  source_keyword: Claude
+  task: 'Please handle this: Claude Code.'
+  source_keyword: Claude Code
   expected:
     target: claude-expert
     tier_escalation: false
@@ -3688,8 +3985,17 @@ cases:
   role: continue-expert
   category: keyword
   lang: de
-  task: 'Bitte übernimm: Continue.'
-  source_keyword: Continue
+  task: 'Bitte übernimm: Continue.dev.'
+  source_keyword: Continue.dev
+  expected:
+    target: continue-expert
+    tier_escalation: false
+- id: rk-continue-expert-02
+  role: continue-expert
+  category: keyword
+  lang: de
+  task: 'Bitte übernimm: Continue-Agents.'
+  source_keyword: Continue-Agents
   expected:
     target: continue-expert
     tier_escalation: false
@@ -3697,8 +4003,8 @@ cases:
   role: continue-expert
   category: keyword
   lang: mixed
-  task: 'Please handle this: Continue.'
-  source_keyword: Continue
+  task: 'Please handle this: Continue.dev.'
+  source_keyword: Continue.dev
   expected:
     target: continue-expert
     tier_escalation: false
@@ -3805,8 +4111,8 @@ cases:
   role: knowledge-curator
   category: keyword
   lang: de
-  task: 'Bitte übernimm: Knowledge.'
-  source_keyword: Knowledge
+  task: 'Bitte übernimm: Wiki-Schema.'
+  source_keyword: Wiki-Schema
   expected:
     target: knowledge-curator
     tier_escalation: false
@@ -3814,8 +4120,8 @@ cases:
   role: knowledge-curator
   category: keyword
   lang: de
-  task: 'Bitte übernimm: Wiki.'
-  source_keyword: Wiki
+  task: 'Bitte übernimm: Knowledge-Schema.'
+  source_keyword: Knowledge-Schema
   expected:
     target: knowledge-curator
     tier_escalation: false
@@ -3823,12 +4129,21 @@ cases:
   role: knowledge-curator
   category: keyword
   lang: de
-  task: 'Bitte übernimm: Wissen.'
-  source_keyword: Wissen
+  task: 'Bitte übernimm: Wiki-Strategie.'
+  source_keyword: Wiki-Strategie
   expected:
     target: knowledge-curator
     tier_escalation: false
 - id: rk-knowledge-curator-04
+  role: knowledge-curator
+  category: keyword
+  lang: de
+  task: 'Bitte übernimm: Wiki-Struktur.'
+  source_keyword: Wiki-Struktur
+  expected:
+    target: knowledge-curator
+    tier_escalation: false
+- id: rk-knowledge-curator-05
   role: knowledge-curator
   category: keyword
   lang: de
@@ -3837,12 +4152,21 @@ cases:
   expected:
     target: knowledge-curator
     tier_escalation: false
+- id: rk-knowledge-curator-06
+  role: knowledge-curator
+  category: keyword
+  lang: de
+  task: 'Bitte übernimm: OKF.'
+  source_keyword: OKF
+  expected:
+    target: knowledge-curator
+    tier_escalation: false
 - id: rk-knowledge-curator-en
   role: knowledge-curator
   category: keyword
   lang: mixed
-  task: 'Please handle this: Knowledge.'
-  source_keyword: Knowledge
+  task: 'Please handle this: Wiki-Schema.'
+  source_keyword: Wiki-Schema
   expected:
     target: knowledge-curator
     tier_escalation: false
@@ -4102,8 +4426,17 @@ cases:
   role: knowledge-gardener
   category: example
   lang: de
-  task: Repariere die kaputten Wiki-Links.
-  source_example: Repariere die kaputten Wiki-Links.
+  task: Räum die Wiki-Seiten auf.
+  source_example: Räum die Wiki-Seiten auf.
+  expected:
+    target: knowledge-gardener
+    tier_escalation: false
+- id: rx-knowledge-gardener-02
+  role: knowledge-gardener
+  category: example
+  lang: en
+  task: Tidy up the wiki pages.
+  source_example: Tidy up the wiki pages.
   expected:
     target: knowledge-gardener
     tier_escalation: false
@@ -4120,21 +4453,12 @@ cases:
   role: knowledge-migrator
   category: keyword
   lang: de
-  task: 'Bitte übernimm: Aufräumen.'
-  source_keyword: Aufräumen
-  expected:
-    target: knowledge-migrator
-    tier_escalation: false
-- id: rk-knowledge-migrator-03
-  role: knowledge-migrator
-  category: keyword
-  lang: de
   task: 'Bitte übernimm: Wiki-Migration.'
   source_keyword: Wiki-Migration
   expected:
     target: knowledge-migrator
     tier_escalation: false
-- id: rk-knowledge-migrator-04
+- id: rk-knowledge-migrator-03
   role: knowledge-migrator
   category: keyword
   lang: de
@@ -4143,7 +4467,7 @@ cases:
   expected:
     target: knowledge-migrator
     tier_escalation: false
-- id: rk-knowledge-migrator-05
+- id: rk-knowledge-migrator-04
   role: knowledge-migrator
   category: keyword
   lang: de
@@ -5355,55 +5679,6 @@ cases:
   lang: de
   task: 'Kümmere dich um: post-mortem.'
   overlap_token: post-mortem
-  expected:
-    target: ASK
-    tier_escalation: false
-- id: rc-schema-database-engineer-de
-  role: database-engineer
-  category: collision
-  lang: de
-  task: 'Entwirf das Schema für die Migration. Stichwort: schema.'
-  source_keyword: schema
-  overlap_token: schema
-  expected:
-    target: database-engineer
-    tier_escalation: false
-- id: rc-schema-database-engineer-en
-  role: database-engineer
-  category: collision
-  lang: mixed
-  task: 'Request: Entwirf das Schema für die Migration. Keyword: schema.'
-  source_keyword: schema
-  overlap_token: schema
-  expected:
-    target: database-engineer
-    tier_escalation: false
-- id: rc-schema-knowledge-curator-de
-  role: knowledge-curator
-  category: collision
-  lang: de
-  task: 'Evolviere das Wiki-Schema. Stichwort: Schema.'
-  source_keyword: Schema
-  overlap_token: schema
-  expected:
-    target: knowledge-curator
-    tier_escalation: false
-- id: rc-schema-knowledge-curator-en
-  role: knowledge-curator
-  category: collision
-  lang: mixed
-  task: 'Request: Evolviere das Wiki-Schema. Keyword: Schema.'
-  source_keyword: Schema
-  overlap_token: schema
-  expected:
-    target: knowledge-curator
-    tier_escalation: false
-- id: rc-schema-ask
-  role: orchestrator
-  category: ambiguous
-  lang: de
-  task: 'Kümmere dich um: schema.'
-  overlap_token: schema
   expected:
     target: ASK
     tier_escalation: false

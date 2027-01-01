@@ -44,7 +44,7 @@ except ImportError:
     print("PyYAML is required (pip install pyyaml).", file=sys.stderr)
     sys.exit(1)
 
-from scripts.lib.delegation_table import _derive_addressability
+from scripts.lib.delegation_table import _derive_addressability, _normalize_language
 from scripts.lib.io import yaml_safe_load
 from scripts.lib.roles import load_roles_config
 
@@ -83,6 +83,14 @@ def _expected(roles: dict, target: str) -> dict:
     return {"target": target, "tier_escalation": escalate}
 
 
+def _examples(raw: object) -> list:
+    """(lang, text) per example; a de/en mapping is flattened, a flat list counts as de."""
+    if isinstance(raw, dict):
+        return [("en" if _normalize_language(key) == "english" else "de", text)
+                for key, texts in raw.items() for text in texts]
+    return [("de", text) for text in raw or []]
+
+
 def _patterns(info: dict) -> tuple:
     """Return ``(triggers, examples)`` from P26's ``routing.*`` model.
 
@@ -99,7 +107,7 @@ def _patterns(info: dict) -> tuple:
     examples = routing.get("examples")
     if examples is None:
         examples = legacy.get("examples") or []
-    return list(triggers), list(examples)
+    return list(triggers), _examples(examples)
 
 
 def _addressability(info: dict) -> str:
@@ -163,8 +171,8 @@ def generate_catalog(agent_meta_root: Path) -> dict:
         if first_plain is not None:
             add(f"rk-{name}-en", name, "keyword", "mixed",
                 f"Please handle this: {first_plain}.", name, source_keyword=first_plain)
-        for n_ex, example in enumerate(examples, start=1):
-            add(f"rx-{name}-{n_ex:02d}", name, "example", "de", example, name,
+        for n_ex, (lang, example) in enumerate(examples, start=1):
+            add(f"rx-{name}-{n_ex:02d}", name, "example", lang, example, name,
                 source_example=example)
 
     # Collision cases: one DE + one EN case per owner role of every overlap token,
@@ -174,7 +182,7 @@ def generate_catalog(agent_meta_root: Path) -> dict:
         for owner in owners:
             keywords, examples = _patterns(roles[owner])
             kw = next(k for k in keywords if _norm(k) == token)
-            base = examples[0] if examples else (roles[owner].get("description") or owner)
+            base = examples[0][1] if examples else (roles[owner].get("description") or owner)
             add(f"rc-{slug}-{owner}-de", owner, "collision", "de",
                 f"{base} Stichwort: {kw}.", owner,
                 source_keyword=kw, overlap_token=token)

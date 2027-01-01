@@ -363,3 +363,20 @@ mit den Flags und `prio:<N>`, die Match-Reihenfolge, die Routing-policy- und
   Replay-Vertrag und wird nicht neu erzeugt.
 - `schema-property-paths.json` und die `a2a-delegation-gates.*`-Fixtures sind
   unverändert.
+
+## Änderungen durch die Intent-Routes-Korrektur PR #1888 (2027-01-01)
+
+**Grund:** PR #1888 korrigiert die Routing-Daten in `config/role-defaults.yaml`
+(Rollen-Keywords/-Beispiele und die `signal_keywords` der vier Pipelines
+`quick-fix`, `concept-development`, `refactor`, `docs-update`). Dadurch ändern
+sich in den Orchestrator-Renders nur die §2-Pipeline-Tabelle und die
+§3-Routing-Zeilen.
+
+- Equality-Goldens, neu gerendert mit `render_orchestrator`:
+  `orchestrator.declared-primary.md`, `orchestrator.declared-subagent.md`,
+  `orchestrator.derived-primary.opencode.md`.
+- `orchestrator.unset-derived-subagent.*` (neun Provider) wurden auf den
+  aktuellen Render neu gepinnt; die Body-Masken bleiben unverändert.
+- Diff je Datei: nur Routing-Zeilen und Pipeline-Signal-Zeilen, 0 andere
+  Zeilen. `baseline-aaed14c2-orchestrator.md`, `schema-property-paths.json`
+  und die `a2a-delegation-gates.*`-Fixtures sind unverändert.

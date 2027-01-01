@@ -103,12 +103,12 @@ Delegation-first is a soft prompt heuristic — there is no runtime enforcement.
 | Signal | Pipeline |
 |--------|----------|
 | Feature implementieren / Feature bauen / neues Feature | `feature-lifecycle` |
-| Bug fixen / Bug beheben / Triage | `quick-fix` |
+| schneller Fix / Hotfix / quick fix | `quick-fix` |
 | Bug fixen / Bug beheben / Fehler beheben | `bugfix` |
-| Konzept / Design-Doc / Architektur-Recherche | `concept-development` |
+| Konzept erarbeiten / Konzept erstellen / Design-Doc | `concept-development` |
 | concept-driven-dev / Konzept-Pipeline / gegen Spezifikation implementieren | `concept-driven-dev` |
-| Refactoring / aufräumen / Cleanup | `refactor` |
-| Dokumentation / README / Docs | `docs-update` |
+| Refactoring / Code aufräumen / Cleanup | `refactor` |
+| Doku-Update / Dokumentation aktualisieren / README aktualisieren | `docs-update` |
 
 Signal → confirmation (NO auto-run) → pipeline or ad-hoc. Do not suggest disabled pipelines.
 
@@ -238,15 +238,15 @@ In dieser Runtime ist **kein** natives `route_intent`-Tool registriert. Leite di
 accessibility-specialist||accessibility;a11y;WCAG;ARIA;screen reader;keyboard navigation;color contrast;focus management|Audite die Komponente auf WCAG-Konformität.
 agent-meta-manager||Meta-Fragen;agent-meta;Agenten verwalten|Upgrade agent-meta im Projekt und sync neu.
 agent-meta-scout||Scout;neue Skills;Ökosystem|Scoute neue Skills und Rollen für Claude Code.
-api-specialist||API;OpenAPI;Contract-First|Entwirf die OpenAPI-Spec für den Endpoint.
+api-specialist||REST endpoint;API design;API contract;OpenAPI;Contract-First|Entwirf die OpenAPI-Spec für den Endpoint.
 app-lifecycle-governor||App Ownership;orphan app;Lifecycle Management;Deprecation Plan;SLA Validation;Data Classification;App Inventory|Prüfe Ownership und Deprecation-Plan der App.
-bug-feature-analyzer|rec,orch-only|Triage;Bug/Feature;klassifizieren|Triagiere die neue Issue-Meldung.
-claude-expert||Claude;Claude Code|Wie konfiguriere ich Hooks in Claude Code?
+bug-feature-analyzer|rec,orch-only|Triage;Bug/Feature;klassifizieren;Issue triagieren|Triagiere das Issue: Bug oder Feature?
+claude-expert||Claude Code|Wie konfiguriere ich Hooks in Claude Code?
 code-reviewer|rec|Code Review;Code-Qualität;Audit|Reviewe den Merge-Request auf Code-Qualität.
-concept-architect||Systemdesign;Systemarchitektur;Komponenten-Design;Trade-off|Entwirf das Systemdesign für die komplexe Änderung.
-concept-reviewer||Konzept Review;Design Review|Reviewe das Konzept auf Vollständigkeit und Risiken.
+concept-architect||Systemdesign;Systemarchitektur;Komponenten-Design;Trade-off;Trade-offs|Entwirf die Systemarchitektur für das Event-System.
+concept-reviewer||Konzept Review;Design Review;concept review;Design-Dokument|Prüfe das Design-Dokument auf Lücken und Risiken.
 concept-specifier||Spezifikation;Konzept-Spezifikation;Interface-Contracts|Schreibe die technische Spezifikation aus dem Konzept.
-continue-expert||Continue|Wie konfiguriere ich Continue-Agents?
+continue-expert||Continue.dev;Continue-Agents|Wie konfiguriere ich Continue-Agents?
 copilot-expert||Copilot;GitHub Copilot|Wie richte ich Copilot-Agenten ein?
 data-engineer||ETL;ELT;data pipeline;data quality;lineage;streaming;batch;schema registry|Baue die ETL-Pipeline.
 dependency-auditor||dependency;license;SBOM;package audit;vulnerability;outdated;supply chain|Prüfe die Dependencies auf veraltete und verwundbare Pakete.
@@ -254,49 +254,49 @@ design-system-architect||Design-System;Design-Token;Design-Tokens;Farbschema;Var
 developer|req|Bugfix;Implementierung;Code schreiben;small refactor|Implementiere das Feature X.
 devops-engineer||CI/CD;Kubernetes;Infrastruktur|Richte die CI/CD-Pipeline ein.
 docker||Docker;Dev-Stack;Container|Starte den Dev-Stack.
-documenter|rec|Dokumentation;README;Docs;Doku|Aktualisiere README und CODEBASE_OVERVIEW.
-e2e-tester||E2E;End-to-End;Browser-Test;visuelle Regression;browser accessibility;browser a11y check|Führe einen E2E-Browser-Test für den Login-Flow aus.
+documenter|rec|Dokumentation;README;Docs;Doku|Aktualisiere CODEBASE_OVERVIEW und ARCHITECTURE.
+e2e-tester||E2E;End-to-End;Browser-Test;visuelle Regression;browser accessibility;browser a11y check;Browser-Barrierefreiheit|Prüfe die Barrierefreiheit der Login-Seite im Browser.
 effort-estimator||Aufwand;Schätzung;Kosten|Schätze den Aufwand für dieses Feature.
 explorer||Codebase;Dependencies;Impact;Recherche|Recherchiere die Codebase-Abhängigkeiten (read-only).
-export-manager||Export;Routing;Target|Exportiere den Bericht nach Confluence.
-feedback|req|Feedback;Issue;Bug melden|Melde diesen Bug als GitHub-Issue.
+export-manager||Export;Confluence;Jira XRay|Exportiere den Bericht nach Confluence.
+feedback|req|Feedback;Bug melden;report a bug;create issue;Issue anlegen;Issue erstellen;GitHub-Issue;Feature-Request|Melde diesen Bug als GitHub-Issue.
 frontend-component-engineer||UI-Komponente;React-Komponente;Frontend-Komponente;Komponente bauen|Baue die React-Komponente nach der Screen-Spec.
 gemini-expert||Gemini;Antigravity|Wie registriere ich Agenten in Gemini/Antigravity?
-git|req|Git;Commit;Branch;Push;Pull|Committe die Änderungen auf einem Feature-Branch.
+git|req|Git;Commit;Branch;Push;git pull;open PR;create PR;PR erstellen|Committe die Änderungen auf einem Feature-Branch.
 ideation||Idee;Konzept;product vision;product idea|Erkunde Ideen für das Plugin-System.
-incident-responder||incident;outage;RCA;root cause;post-mortem;hotfix;P0;P1|P0-Incident: Produktion down — koordiniere das RCA.
-junior-developer||Trivialer Fix;kleiner Fix;≤2 Dateien|Kleiner Fix in maximal zwei Dateien.
-knowledge-curator||Knowledge;Wiki;Wissen;Schema;Knowledge-Engine|Evolviere das Wiki-Schema.
-knowledge-gardener||Wiki-Pflege;Links reparieren;Tags aufräumen;Wiki aufräumen|Repariere die kaputten Wiki-Links.
+incident-responder||incident;outage;RCA;root cause;post-mortem;P0;P1|P0-Incident: Produktion down — koordiniere das RCA.
+junior-developer||Trivialer Fix;kleiner Fix;≤2 Dateien;trivial fix|Kleiner Fix in maximal zwei Dateien.
+knowledge-curator||Wiki-Schema;Knowledge-Schema;Wiki-Strategie;Wiki-Struktur;Knowledge-Engine;OKF|Evolviere das Wiki-Schema.
+knowledge-gardener||Wiki-Pflege;Links reparieren;Tags aufräumen;Wiki aufräumen|Räum die Wiki-Seiten auf.
 knowledge-indexer|orch-only|Index aktualisieren;Index pflegen;log pflegen|Aktualisiere den Wiki-Index.
 knowledge-ingestor||Ingest;Source verarbeiten;einlesen|Ingestiere die neue Source ins Wiki.
 knowledge-linter||Wiki-Lint;Wiki-Check;Knowledge Lint;Wiki-Gesundheit|Prüfe das Wiki auf Orphans und veraltete Claims.
-knowledge-migrator||Migrieren;Aufräumen;Wiki-Migration;Docs migrieren;Vorhandene Docs ins Wiki|Migriere die vorhandenen Docs ins Knowledge-Wiki.
+knowledge-migrator||Migrieren;Wiki-Migration;Docs migrieren;Vorhandene Docs ins Wiki|Migriere die vorhandenen Docs ins Knowledge-Wiki.
 knowledge-querier||Wiki-Frage;Was wissen wir;Knowledge Query;Recherche im Wiki|Was wissen wir über das A2A-Protokoll?
 log-analyzer|req|Log;Logs;Fehleranalyse|Analysiere die Fehler-Logs der letzten Session.
 mammouth-expert||Mammouth;Mammouth Code|Wie nutze ich die Mammouth-Plan/Build-Modes?
-meta-feedback||Meta-Feedback;Verbesserung|Reiche den Verbesserungsvorschlag als Issue ein.
+meta-feedback||Meta-Feedback;Framework-Verbesserung;Framework-Feedback|Reiche den Verbesserungsvorschlag als Issue ein.
 opencode-expert||Opencode|Wie konfiguriere ich das Opencode-Modell?
 performance-optimizer||Performance;Bottleneck;Optimierung|Optimiere die Performance der langsamen Query.
 planner|rec|Plan;Planung;Schritte;Umsetzungsplan;wie setzen wir das um;plane;Plan erstellen;Umsetzungsplan erstellen;Implementierungsplan|Plane die Umsetzung in konkrete Schritte.
-product-manager||backlog;user story;sprint planning;prioritization;RICE;MoSCoW;roadmap;KPI|Priorisiere das Backlog für den Sprint.
+product-manager||backlog;user story;sprint planning;prioritization;RICE;MoSCoW;roadmap;KPI;sprint planen|Plane den Sprint und priorisiere das Backlog.
 prompt-engineer||Prompt;Prompt Engineering;Agenten-Definition|Optimiere die Agenten-Definition für weniger Token.
 refactoring-specialist||refactoring;strangler fig;legacy modernization;code smell;systematic transformation;framework upgrade|Modernisiere das Legacy-Modul mit Strangler-Fig.
-release||Release;Version;Changelog|Erstelle den Release mit Changelog.
+release||Release;version bump;neue Version;Changelog;release notes|Schreibe die Release Notes und erstelle den Release.
 requirements|rec|Anforderungen;REQ-ID;Requirements|Nimm diese Anforderung auf und vergib eine REQ-ID.
-senior-developer||Komplex;Architektur;schwieriger Bug;Cross-Cutting|Triff die Architektur-Entscheidung für das Auth-Modul.
-technical-writer||API reference;getting started;tutorial;SDK docs;release notes;quickstart;user guide;microcopy|Schreibe die Getting-Started-Doku.
-test-executor||Tests ausführen;Test-Suite;Re-Run;Fix-Verify;CI-Verify|Führe die bestehende Test-Suite aus und melde die Counts.
+senior-developer||Komplex;Architekturentscheidung;Architektur-Entscheidung;schwieriger Bug;Cross-Cutting|Triff die Architektur-Entscheidung für das Auth-Modul.
+technical-writer||API reference;getting started;tutorial;SDK docs;quickstart;user guide;microcopy;externe Leser;external documentation|Schreibe die Anleitung für externe Nutzer.
+test-executor||Tests ausführen;Test-Suite;Re-Run;Fix-Verify;CI-Verify;run tests;vorhandene Tests|Führe nur die vorhandenen Tests aus.
 tester|rec|Tests;TDD;Testabdeckung|Schreibe Tests für das Modul (TDD).
 ui-ux-designer||UI;UX;Mockup;Design|Erstelle das UI-Mockup für den Screen.
 validator|rec|Validierung;DoD;Traceability|Prüfe den Code gegen die REQs und die DoD-Checkliste.
 pipeline:bugfix|Bug fixen;Bug beheben;Fehler beheben
-pipeline:concept-development|Konzept;Design-Doc;Architektur-Recherche;Trade-offs
+pipeline:concept-development|Konzept erarbeiten;Konzept erstellen;Design-Doc;Architektur-Recherche
 pipeline:concept-driven-dev|concept-driven-dev;Konzept-Pipeline;gegen Spezifikation implementieren;spec-first
-pipeline:docs-update|Dokumentation;README;Docs;Doku
+pipeline:docs-update|Doku-Update;Dokumentation aktualisieren;README aktualisieren;update docs
 pipeline:feature-lifecycle|Feature implementieren;Feature bauen;neues Feature;Funktion bauen;Feature Lifecycle;komplexes Feature;Feature Pipeline
-pipeline:quick-fix|Bug fixen;Bug beheben;Triage;schneller Fix;Hotfix
-pipeline:refactor|Refactoring;aufräumen;Cleanup;Code verbessern
+pipeline:quick-fix|schneller Fix;Hotfix;quick fix
+pipeline:refactor|Refactoring;Code aufräumen;Cleanup;Code verbessern
 name-only: intern-developer (Easter-egg gag role with no real routing surface; reachable only via explicit name dispatch.); principal-developer (Last-resort escalation tier; reached only via explicit name dispatch from the orchestrator, never via keyword routing.)
 
 

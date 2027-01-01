@@ -270,9 +270,10 @@ def test_compact_default_renders_lines_instead_of_tool_json():
     assert not body.lstrip().startswith("{"), "compact must not emit the JSON tool envelope"
     assert '"tool"' not in body, "tool{} is absent while ROUTE_INTENT_CALLABLE=false (AC-31)"
     dev_line = next(line for line in body.splitlines() if line.startswith("developer|"))
+    # No COMMUNICATION_LANGUAGE in _BASE_VARIABLES → renderer default ("en").
     assert dev_line == (
         "developer|req|Bugfix;Implementierung;Code schreiben;small refactor"
-        "|Implementiere das Feature X."
+        "|Implement feature X."
     )
 
 

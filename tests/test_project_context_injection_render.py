@@ -972,7 +972,7 @@ def test_all_prose_matches_golden(tmp_path):
 # Issue #1696 audit template version stabilization: seven goldens
 # (0.x -> 1.0.0 version/generated-from pins only), the in-corpus reason log and
 # the README diff-manifest entry move the corpus; reviewed pin advance.
-_GOLDEN_CORPUS_SHA256 = "a308a52ac5f3acd56db8437fbd3a0045e2fc9dd52beed02311afaef65b06f82d"
+_GOLDEN_CORPUS_SHA256 = "8b0af3d2bf607c2190d3cce44e157416070701bfb4986887bd91ea3b8fb9f7b7"
 
 
 def _golden_corpus_paths():
