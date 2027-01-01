@@ -864,6 +864,17 @@ def test_malformed_not_for_override_is_in_grace(value):
     assert _codes(model.warnings) == ["routing.invalid-entry"]
 
 
+@pytest.mark.parametrize("not_for", [[{"delegate_to": "tester"}], ["x"]])
+def test_malformed_framework_not_for_never_raises(tmp_path, not_for):
+    root = _framework_root(
+        tmp_path,
+        {"roles": {"tester": {"routing": {"addressability": "keyword"}}}},
+        manifest={"schema": 1, "intents": {},
+                  "roles": {"tester": {"triggers": ["Test"], "not_for": not_for}}})
+    model = _resolve_against(root, {})
+    assert _codes(model.violations) == ["routing.invalid-entry"]
+
+
 @pytest.mark.parametrize("chain", [
     {"developer": "tester", "tester": "developer"},
     {"developer": "tester", "tester": "feedback", "feedback": "developer"}])

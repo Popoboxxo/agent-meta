@@ -793,6 +793,8 @@ def _generator():
 
 def test_generator_prefers_routing_triggers(monkeypatch):
     """The generator reads ``routing.triggers``/``routing.examples`` (manifest form)."""
+    from scripts.lib import routing_source
+
     gen = _generator()
     roles = {
         "developer": {
@@ -802,7 +804,7 @@ def test_generator_prefers_routing_triggers(monkeypatch):
             "routing": {"triggers": ["Tests schreiben"], "examples": []},
         },
     }
-    monkeypatch.setattr(gen, "load_roles_config", lambda _root: {"roles": roles})
+    monkeypatch.setattr(routing_source, "load_routed_roles", lambda _root: roles)
     cases = gen.generate_catalog(_PROJECT_ROOT)["cases"]
     tasks = [c["task"] for c in cases]
     assert any("Feature bauen" in t for t in tasks)

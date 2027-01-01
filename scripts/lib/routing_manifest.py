@@ -34,8 +34,8 @@ from .routing_source import (
     load_routing_manifest,
     manifest_location_findings,
 )
-from .routing_text import (
-    _bounded_text_problem, _not_for_problem, _shown, _yaml_list,
+from .routing_text import (  # noqa: F401 - find_not_for_cycles is re-exported
+    _bounded_text_problem, _join, _message, _not_for_problem, _shown, _yaml_list,
     deprecated_config_keys, find_not_for_cycles, match_triggers, not_for_cycle_messages,
     not_for_delegate_findings,
 )
@@ -187,14 +187,6 @@ def _entry_findings(
     return findings
 
 
-def _message(code: str, source: str, path: str, text: str) -> str:
-    return "\\n".join(f"{code}: {source}: {path}: {text}".splitlines())  # one line per finding
-
-
-def _join(path: str, field: str) -> str:
-    return f"{path}.{field}" if field else path
-
-
 def validate_routing_entry(
     entry: Any,
     *,
@@ -206,9 +198,9 @@ def validate_routing_entry(
     """Validate one routing entry and return its findings (empty = valid).
 
     ``kind`` is ``"framework"`` or ``"override"``; the other kinds of IC-2 come
-    with their sources. ``known_targets`` is reserved for ``not_for`` references
-    (stage 2) and unused until then. Whether a finding aborts or only warns is
-    the resolver's decision.
+    with their sources. ``known_targets`` is the set of valid ``delegate_to``
+    targets of ``not_for`` references. Whether a finding aborts or only warns
+    is the resolver's decision.
     """
     return [_message(code, kind, _join(path, field), text)
             for field, code, text in _entry_findings(

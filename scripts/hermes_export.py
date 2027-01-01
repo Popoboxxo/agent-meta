@@ -122,7 +122,6 @@ from scripts.lib.config import read_version
 from scripts.lib.discovery import AGENTS_DIR, GENERIC_DIR, role_path
 from scripts.lib.frontmatter import is_deprecated_template, parse_frontmatter_text
 from scripts.lib.io import yaml_safe_load
-from scripts.lib.roles import load_roles_config
 from scripts.lib.routing_source import load_routed_roles
 from scripts.lib.standalone import discover_standalone_roles, render_standalone_agent
 

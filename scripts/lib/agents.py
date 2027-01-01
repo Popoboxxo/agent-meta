@@ -510,8 +510,9 @@ def render_routing_lines(
                     _guard_routing_text(
                         f"role '{agent}'", str(case["delegate_to"]), kind="not_for")
             fields.append("not:" + ";".join(
-                f"{case['when']}>{case['delegate_to']}" if case.get("delegate_to")
-                else str(case["when"]) for case in cases))
+                f"{case.get('when', '')}>{case.get('delegate_to')}"
+                if case.get("delegate_to") else str(case.get("when", ""))
+                for case in cases))
         lines.append("|".join(fields))
     for pipeline in sorted(pipelines, key=lambda entry: str(entry.get("pipeline", ""))):
         name = str(pipeline.get("pipeline", ""))

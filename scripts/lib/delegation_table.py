@@ -340,10 +340,11 @@ def get_routing_rules(
     """Build structured routing rules for the native intent-routing tool (issue #264).
 
     Data layer of the #264 generation pipeline: resolves each active role's
-    ``routing_patterns`` (``config/role-defaults.yaml`` → ``roles.<role>.routing_patterns``
-    with ``keywords``/``examples``) into provider-neutral rule dicts. The
-    emission layer (``agents.build_routing_tool_definition``) turns these into
-    a tool definition; this function is deliberately format-agnostic.
+    ``routing.triggers``/``routing.examples`` (``config/routing/manifest.yaml``
+    → ``roles.<role>``, merged by ``routing_source``) into provider-neutral
+    rule dicts. The emission layer
+    (``agents.build_routing_tool_definition``) turns these into a tool
+    definition; this function is deliberately format-agnostic.
 
     Resolution rules:
 

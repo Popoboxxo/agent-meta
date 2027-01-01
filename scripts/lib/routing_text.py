@@ -20,6 +20,14 @@ def _shown(value: object) -> str:
     return f"{value!r:.80}"
 
 
+def _message(code: str, source: str, path: str, text: str) -> str:
+    return "\\n".join(f"{code}: {source}: {path}: {text}".splitlines())  # one line per finding
+
+
+def _join(path: str, field: str) -> str:
+    return f"{path}.{field}" if field else path
+
+
 def text_problem(text: str, *, allow_semicolon: bool = False) -> str | None:
     """Return why ``text`` must not reach a routing line (IC-7), else ``None``."""
     if not text.strip():
@@ -102,15 +110,17 @@ def find_not_for_cycles(
 
     def walk(role: str, case: str | None, trail: tuple[str, ...]) -> None:
         for item in entries.get(role, ()):
-            target = item.get("delegate_to")
-            if not target or (case is not None and
-                              match_triggers(case, item["when"]) not in ("exact", "token")):
+            when = item.get("when") if isinstance(item, Mapping) else None
+            target = item.get("delegate_to") if isinstance(item, Mapping) else None
+            if not isinstance(when, str) or not isinstance(target, str) or not target:
+                continue
+            if case is not None and match_triggers(case, when) not in ("exact", "token"):
                 continue
             if target == trail[0]:
                 pivot = trail.index(min(trail))
                 cycles.add(trail[pivot:] + trail[:pivot])
             elif target not in trail:
-                walk(target, item["when"], (*trail, target))
+                walk(target, when, (*trail, target))
 
     for role in sorted(entries):
         walk(role, None, (role,))

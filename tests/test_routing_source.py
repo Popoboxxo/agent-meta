@@ -82,6 +82,17 @@ def test_manifest_entry_without_a_role_is_unknown():
     assert [c for _p, c, _t in found] == ["routing.unknown-role"]
 
 
+def test_non_mapping_role_entry_is_a_finding_not_a_crash():
+    found = rs.manifest_location_findings({"a": "junk"}, {"roles": {}})
+    assert [(p, c) for p, c, _t in found] == [("roles.a", "routing.invalid-entry")]
+
+
+def test_non_mapping_manifest_role_entry_is_an_error():
+    found = rs.manifest_location_findings(
+        {"a": {"routing": {"addressability": "name_only"}}}, {"roles": {"a": "junk"}})
+    assert [(p, c) for p, c, _t in found] == [("roles.a", "routing.invalid-entry")]
+
+
 def test_intents_moved_completely():
     assert not (_ROOT / "config" / "routing" / "intents.yaml").exists()
     assert sorted(rs.load_routing_manifest(_ROOT)["intents"]) == [

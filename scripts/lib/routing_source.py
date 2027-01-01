@@ -56,12 +56,21 @@ def manifest_location_findings(
 ) -> list[tuple[str, str, str]]:
     """``(path, code, text)`` for every field or entry in the wrong file."""
     entries, findings = manifest["roles"], []
-    for role in entries:
-        if role not in roles:
+    for role, entry in entries.items():
+        if not isinstance(entry, Mapping):
+            findings.append((f"roles.{role}", "routing.invalid-entry",
+                             f"expected a mapping, got {entry!r}"))
+        elif role not in roles:
             findings.append((f"roles.{role}", "routing.unknown-role",
                              "has no entry in config/role-defaults.yaml"))
     for role, info in roles.items():
+        if not isinstance(info, Mapping):
+            findings.append((f"roles.{role}", "routing.invalid-entry",
+                             f"expected a mapping, got {info!r}"))
+            continue
         routing, entry = info.get("routing") or {}, entries.get(role)
+        if not isinstance(routing, Mapping):
+            routing = {}
         if "routing_patterns" in info:
             findings.append((f"roles.{role}.routing_patterns", "routing.field-not-allowed",
                              f"moved to {MANIFEST_FILE}"))

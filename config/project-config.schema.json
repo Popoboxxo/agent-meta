@@ -3660,7 +3660,7 @@
                   "additionalProperties": false,
                   "properties": {
                     "when": { "type": "string", "minLength": 2, "maxLength": 60 },
-                    "delegate_to": { "type": "string" }
+                    "delegate_to": { "type": "string", "minLength": 1 }
                   }
                 }
               }

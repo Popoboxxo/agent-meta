@@ -3403,13 +3403,17 @@ class RoutingService:
 
     def get_model(self) -> dict:
         """Effective routing model with a per-field ``default``/``override`` map."""
+        from lib.io import SyncError
         from lib.pipelines import apply_overrides, load_quality_pipelines
         from lib.routing_source import load_routed_roles
 
         config, problems = self._effective_config({})
         _active, model = self._resolve(config)
         root = self._ctx.agent_meta_root()
-        framework = load_routed_roles(root)
+        try:
+            framework = load_routed_roles(root)
+        except SyncError as exc:
+            raise SaveRejectedError(400, "bad_request", str(exc)) from exc
         overrides = config.get("routing-overrides")
         overrides = overrides if isinstance(overrides, dict) else {}
         source = {field: "override" if field in overrides else "default"
@@ -6611,6 +6615,8 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         from lib.io import SyncError  # type: ignore[import]
         try:
             model = self._routing_service().get_model()
+        except SaveRejectedError as exc:
+            return self._send_json(exc.payload, status=exc.status)
         except SyncError as exc:
             return self._send_json({"error": "bad_request", "detail": str(exc)}, status=400)
         return self._send_json(model)
@@ -9057,7 +9063,10 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             raise ValueError("invalid 'routing-overrides': " + "; ".join(rejected))
 
         root = self._service_context().agent_meta_root()
-        framework = load_routed_roles(root)
+        try:
+            framework = load_routed_roles(root)
+        except SyncError as exc:
+            raise ValueError(str(exc)) from exc
         role_overrides = (new.get("routing-overrides") or {}).get("roles")
         effective = copy.deepcopy(framework)
         for name, changes in (role_overrides if isinstance(role_overrides, dict) else {}).items():
