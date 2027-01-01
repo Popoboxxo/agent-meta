@@ -38,6 +38,7 @@ Unified entry-point:
 from __future__ import annotations
 
 import argparse
+import contextlib
 import copy
 import difflib
 import errno
@@ -1966,8 +1967,17 @@ def _label_transport():
 
 # C26 / #1592: project.yaml writes are read-modify-write cycles executed by the
 # ThreadingHTTPServer, so concurrent requests can interleave and lose updates.
-# This process-wide lock serializes the two request paths; never nest it.
+# Every writer in this process holds this lock from the read to the write
+# (#1860); never nest it. A sync.py subprocess is outside of it.
 _PROJECT_CONFIG_WRITE_LOCK = threading.Lock()
+
+# Write routes that check ``base_hash`` (#1856); all others answer HTTP 400.
+_BASE_HASH_PATHS = frozenset({
+    "/api/config/project", "/api/config/project/section", "/api/config/role-defaults",
+    "/api/submodule-protection", "/api/model-source", "/api/model-source/batch",
+    "/api/model-sources", "/api/model-inherit", "/api/config-audit/apply",
+    "/api/pipelines", "/api/reflection-pairs"})
+_BASE_HASH_PREFIXES = ("/api/pipelines/", "/api/reflection-pairs/", "/api/environments/")
 
 # Same for role-defaults.yaml. A framework save also looks for users in
 # project.yaml, so it takes both locks: always this one first.
@@ -6617,10 +6627,6 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             raise ValueError("expected JSON body")
 
         root = self.__class__.root
-        project_config = self.__class__.config_manager.read("project")
-        if not isinstance(project_config, dict):
-            project_config = {}
-
         restore_default = body.get("restore_default", False)
         enabled = body.get("enabled", True)
         override_text = body.get("override_text", "")
@@ -6637,37 +6643,35 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         # causes a partial write (WP3 / #730).
         self._assert_project_sections_writable(("submodule-protection", "rules"))
 
-        if restore_default:
-            # Remove from project.yaml
-            project_config.pop("submodule-protection", None)
-            project_config.pop("submodule_protection", None)
+        with self._locked_project_config() as manager:
+            project_config = manager.read("project")
+            if not isinstance(project_config, dict):
+                project_config = {}
+            # Clean up a stale nested override so only one representation exists.
             rules_cfg = project_config.get("rules")
             if isinstance(rules_cfg, dict):
                 rules_cfg.pop("submodule-protection", None)
 
+            if restore_default:
+                # Remove from project.yaml
+                project_config.pop("submodule-protection", None)
+                project_config.pop("submodule_protection", None)
+            elif not enabled:
+                project_config["submodule-protection"] = False
+            else:
+                project_config["submodule-protection"] = override_text
+
             # Persist the config change BEFORE deleting the override files:
             # if the write fails, no override file is lost.
-            self.__class__.config_manager.write("project", project_config)
-            for p in [
-                root / ".claude" / "rules" / "submodule-protection.md",
-                root / "rules" / "3-project" / "submodule-protection.md",
-                root / ".meta-config" / "submodule-protection.md",
-            ]:
-                p.unlink(missing_ok=True)
-            return self._send_json({"status": "restored"})
-
-        if not enabled:
-            project_config["submodule-protection"] = False
-        else:
-            project_config["submodule-protection"] = override_text
-
-        # Clean up a stale nested override so only one representation exists.
-        rules_cfg = project_config.get("rules")
-        if isinstance(rules_cfg, dict):
-            rules_cfg.pop("submodule-protection", None)
-
-        self.__class__.config_manager.write("project", project_config)
-        return self._send_json({"status": "saved"})
+            manager.write("project", project_config)
+            if restore_default:
+                for p in [
+                    root / ".claude" / "rules" / "submodule-protection.md",
+                    root / "rules" / "3-project" / "submodule-protection.md",
+                    root / ".meta-config" / "submodule-protection.md",
+                ]:
+                    p.unlink(missing_ok=True)
+        return self._send_json({"status": "restored" if restore_default else "saved"})
 
     # ------------------------------------------------------------------ #
     # DELETE routes                                                      #
@@ -6681,14 +6685,33 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         self._guard_dry_run(path)
         return handler()
 
+    def _base_hash(self) -> str | None:
+        """The ``base_hash`` query parameter; ``None`` when it was not sent."""
+        # getattr: handlers driven without a socket may have no request line.
+        query = parse_qs(urlparse(getattr(self, "path", "")).query, keep_blank_values=True)
+        return query.get("base_hash", [None])[-1]
+
+    @contextlib.contextmanager
+    def _locked_project_config(self):
+        """Hold the write lock over one whole read-modify-write of project.yaml.
+
+        Yields the config manager; an outdated ``base_hash`` raises HTTP 409.
+        Not re-entrant, and send the response only after leaving the block.
+        """
+        manager = self.__class__.config_manager
+        base_hash = self._base_hash()
+        with _PROJECT_CONFIG_WRITE_LOCK:
+            if base_hash is not None:
+                _assert_fresh(manager.resolve_path("project"), base_hash)
+            yield manager
+
     def _save_options(self) -> dict:
         """``base_hash``, ``dry_run`` and ``allow_lossy`` from the query string.
 
         An unknown flag value is an error: a mistyped ``dry_run`` must not write.
         """
-        # getattr: handlers driven without a socket may have no request line.
         query = parse_qs(urlparse(getattr(self, "path", "")).query, keep_blank_values=True)
-        options: dict[str, Any] = {"base_hash": query.get("base_hash", [None])[-1]}
+        options: dict[str, Any] = {"base_hash": self._base_hash()}
         for flag in ("dry_run", "allow_lossy"):
             value = query.get(flag, ["0"])[-1].lower()
             if value not in ("0", "1", "false", "true"):
@@ -6702,8 +6725,15 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         if query.get("dry_run", ["0"])[-1].lower() not in ("0", "false"):
             raise ValueError("dry_run is not supported on this route; nothing was written")
 
+    def _guard_base_hash(self, path: str) -> None:
+        """HTTP 400 for ``base_hash`` on a route that cannot check it (#1856)."""
+        if self._base_hash() is not None and not (
+                path in _BASE_HASH_PATHS or path.startswith(_BASE_HASH_PREFIXES)):
+            raise ValueError("base_hash is not supported on this route; nothing was written")
+
     def _guard_dry_run(self, path: str) -> None:
-        """Central guard of all write methods; only the listed paths preview."""
+        """Central query guard of all write methods; only the listed paths preview."""
+        self._guard_base_hash(path)
         # The section route decides by body, in _write_project_section().
         if path == "/api/config/project/section" or path.startswith(
                 ("/api/pipelines", "/api/reflection-pairs")):
@@ -6795,8 +6825,8 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
 
                 body = dict(body)
                 allow_lossy = body.pop(ALLOW_LOSSY_KEY, False) is True
-            with _PROJECT_CONFIG_WRITE_LOCK:
-                existing = self.__class__.config_manager.read("project")
+            with self._locked_project_config() as manager:
+                existing = manager.read("project")
                 if not isinstance(existing, dict):
                     existing = {}
                 # Validate before mutating so a rejected section never leaves a
@@ -6804,13 +6834,16 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
                 # explicitly — it used to be discarded, silently dropping every
                 # full-document save while still reporting success.
                 self._validate_project_document(body, existing)
-                result = self.__class__.config_manager.write(
+                result = manager.write(
                     "project", self._deep_merge(existing, body),
                     allow_lossy=allow_lossy)
         elif key == "role-defaults":
             manager = self.__class__.config_manager
+            base_hash = self._base_hash()
             with _ROLE_DEFAULTS_WRITE_LOCK, _PROJECT_CONFIG_WRITE_LOCK:
                 # Other modes fall through to the HTTP 403 of write().
+                if manager.mode == "super_admin" and base_hash is not None:
+                    _assert_fresh(manager.resolve_path(key), base_hash)
                 if manager.mode == "super_admin" and isinstance(body, dict):
                     _assert_no_findings(_framework_save_errors(
                         _as_dict(manager.read(key)), body, manager.read("project")))
@@ -6939,7 +6972,9 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             # redirect the payload; _write_config owns and closes fd.
             _write_config(tmp, config, fd=fd)
             try:
-                _publish_create_only(tmp, target)
+                # Not between the read and write of a writer that saw no file.
+                with _PROJECT_CONFIG_WRITE_LOCK:
+                    _publish_create_only(tmp, target)
             except FileExistsError:
                 return self._send_json({"error": "already_configured"}, status=409)
         finally:
@@ -7175,7 +7210,9 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         return self._send_sync_result(self.__class__.sync_executor.render_standalone())
 
     def _route_post_config_audit_apply(self) -> None:
-        return self._send_json(self._audit_service().apply_config_audit())
+        with self._locked_project_config():
+            result = self._audit_service().apply_config_audit()
+        return self._send_json(result)
 
     def _route_post_reflection_pair(self) -> None:
         body = self._read_body()
@@ -7743,15 +7780,16 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             except ValueError as exc:
                 # Non-writable section: explicit 400, no write (ADM-03 / AC-11).
                 return self._send_json({"error": str(exc)}, status=400)
-            project = self.__class__.config_manager.read("project")
-            if not isinstance(project, dict):
-                project = {}
-            prefs = project.get("model-source-preference")
-            if not isinstance(prefs, dict):
-                prefs = {}
-            prefs[provider] = source
-            project["model-source-preference"] = prefs
-            self.__class__.config_manager.write("project", project)
+            with self._locked_project_config() as manager:
+                project = manager.read("project")
+                if not isinstance(project, dict):
+                    project = {}
+                prefs = project.get("model-source-preference")
+                if not isinstance(prefs, dict):
+                    prefs = {}
+                prefs[provider] = source
+                project["model-source-preference"] = prefs
+                manager.write("project", project)
 
             return self._send_json({
                 "success": True,
@@ -7760,6 +7798,8 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
                     if isinstance(v, str) and v in VALID_MODEL_SOURCES
                 },
             })
+        except SaveRejectedError:
+            raise  # 409 stale, answered by do_POST
         except Exception as exc:  # noqa: BLE001
             status, body = self._handle_error(exc, "ERR_MODEL_SOURCE")
             return self._send_json(body, status=status)
@@ -7794,16 +7834,17 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             except ValueError as exc:
                 # Non-writable section: explicit 400, no write (ADM-03 / AC-11).
                 return self._send_json({"error": str(exc)}, status=400)
-            project = self.__class__.config_manager.read("project")
-            if not isinstance(project, dict):
-                project = {}
-            prefs = project.get("model-source-preference")
-            if not isinstance(prefs, dict):
-                prefs = {}
-            for provider, source in incoming.items():
-                prefs[str(provider)] = str(source)
-            project["model-source-preference"] = prefs
-            self.__class__.config_manager.write("project", project)
+            with self._locked_project_config() as manager:
+                project = manager.read("project")
+                if not isinstance(project, dict):
+                    project = {}
+                prefs = project.get("model-source-preference")
+                if not isinstance(prefs, dict):
+                    prefs = {}
+                for provider, source in incoming.items():
+                    prefs[str(provider)] = str(source)
+                project["model-source-preference"] = prefs
+                manager.write("project", project)
 
             return self._send_json({
                 "success": True,
@@ -7812,6 +7853,8 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
                     if isinstance(v, str) and v in VALID_MODEL_SOURCES
                 },
             })
+        except SaveRejectedError:
+            raise
         except Exception as exc:
             status, body = self._handle_error(exc, "ERR_MODEL_SOURCE_BATCH")
             return self._send_json(body, status=status)
@@ -7872,20 +7915,15 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
                     unknown_sources.append(name)
                     warnings.append(f"model-catalog: unknown source {name!r} ignored")
 
-            project = self.__class__.config_manager.read("project")
-            if not isinstance(project, dict):
-                project = {}
-            existing_block = project.get("model-catalog")
-            # Merge with existing project block so partial POSTs (UI sends only the
-            # changed field) do not wipe other model-catalog keys. Unknown keys are
-            # preserved; only fields present in the request are updated.
-            new_block: dict[str, Any] = dict(existing_block) if isinstance(existing_block, dict) else {}
+            # Only the fields present in the request; merged into the stored block below.
+            updates: dict[str, Any] = {}
+            drop_overrides = False
 
             if "include_deprecated" in body:
                 val = body.get("include_deprecated")
                 if not isinstance(val, bool):
                     return self._send_json({"error": "include_deprecated must be a boolean"}, status=400)
-                new_block["include_deprecated"] = val
+                updates["include_deprecated"] = val
 
             if "enabled_sources" in body:
                 raw_enabled = body.get("enabled_sources")
@@ -7900,7 +7938,7 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
                         continue
                     if item not in normalized_enabled:
                         normalized_enabled.append(item)
-                new_block["enabled_sources"] = normalized_enabled
+                updates["enabled_sources"] = normalized_enabled
 
             if "source_overrides" in body:
                 raw_overrides = body.get("source_overrides")
@@ -7917,14 +7955,25 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
                         return self._send_json({"error": f"source_overrides.{name} must be an object"}, status=400)
                     normalized_overrides[name] = dict(override)
                 if normalized_overrides:
-                    new_block["source_overrides"] = normalized_overrides
+                    updates["source_overrides"] = normalized_overrides
                 else:
                     # Request explicitly provided source_overrides but all entries
                     # were unknown/empty; remove stale key instead of keeping old value.
-                    new_block.pop("source_overrides", None)
+                    drop_overrides = True
 
-            project["model-catalog"] = new_block
-            self.__class__.config_manager.write("project", project)
+            with self._locked_project_config() as manager:
+                project = manager.read("project")
+                if not isinstance(project, dict):
+                    project = {}
+                existing_block = project.get("model-catalog")
+                # Merge with the existing block so partial POSTs (UI sends only the
+                # changed field) do not wipe other model-catalog keys.
+                new_block = dict(existing_block) if isinstance(existing_block, dict) else {}
+                new_block.update(updates)
+                if drop_overrides:
+                    new_block.pop("source_overrides", None)
+                project["model-catalog"] = new_block
+                manager.write("project", project)
 
             effective = service._effective_model_catalog_config()
             sources = effective.get("sources") if isinstance(effective, dict) else {}
@@ -7942,6 +7991,8 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
                 "unknown_sources": unknown_sources,
                 "warnings": warnings,
             })
+        except SaveRejectedError:
+            raise
         except Exception as exc:  # noqa: BLE001
             status, body = self._handle_error(exc, "ERR_MODEL_SOURCES")
             return self._send_json(body, status=status)
@@ -7995,39 +8046,42 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             except ValueError as exc:
                 # Non-writable section: explicit 400, no write (ADM-03 / AC-11).
                 return self._send_json({"error": str(exc)}, status=400)
-            project = self.__class__.config_manager.read("project")
-            if not isinstance(project, dict):
-                project = {}
+            with self._locked_project_config() as manager:
+                project = manager.read("project")
+                if not isinstance(project, dict):
+                    project = {}
 
-            if enabled:
                 override_all = project.get("model-override-all")
-                if isinstance(override_all, dict) and override_all.get(provider):
-                    other = _other_model_block("model-inherit-main-chat")
-                    return self._send_json(
-                        {
-                            "error": (
-                                f"conflicting model configuration for provider "
-                                f"'{provider}': '{other}' and "
-                                f"'model-inherit-main-chat' are mutually "
-                                f"exclusive per provider — clear the '{other}' "
-                                f"entry for '{provider}' first."
-                            )
-                        },
-                        status=409,
-                    )
+                conflict = bool(enabled and isinstance(override_all, dict)
+                                and override_all.get(provider))
+                if not conflict:
+                    inherit = project.get("model-inherit-main-chat")
+                    if not isinstance(inherit, dict):
+                        inherit = {}
+                    if enabled:
+                        inherit[provider] = True
+                    else:
+                        inherit.pop(provider, None)
+                    if inherit:
+                        project["model-inherit-main-chat"] = inherit
+                    else:
+                        project.pop("model-inherit-main-chat", None)
+                    manager.write("project", project)
 
-            inherit = project.get("model-inherit-main-chat")
-            if not isinstance(inherit, dict):
-                inherit = {}
-            if enabled:
-                inherit[provider] = True
-            else:
-                inherit.pop(provider, None)
-            if inherit:
-                project["model-inherit-main-chat"] = inherit
-            else:
-                project.pop("model-inherit-main-chat", None)
-            self.__class__.config_manager.write("project", project)
+            if conflict:
+                other = _other_model_block("model-inherit-main-chat")
+                return self._send_json(
+                    {
+                        "error": (
+                            f"conflicting model configuration for provider "
+                            f"'{provider}': '{other}' and "
+                            f"'model-inherit-main-chat' are mutually "
+                            f"exclusive per provider — clear the '{other}' "
+                            f"entry for '{provider}' first."
+                        )
+                    },
+                    status=409,
+                )
 
             return self._send_json({
                 "success": True,
@@ -8035,6 +8089,8 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
                 "enabled": enabled,
                 "inherit_main_chat": dict(inherit),
             })
+        except SaveRejectedError:
+            raise
         except Exception as exc:
             status, body = self._handle_error(exc, "ERR_MODEL_INHERIT")
             return self._send_json(body, status=status)
@@ -8782,13 +8838,12 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             # ''/None = unset (enabled default). Never persist the empty string;
             # schema allows only "disabled" or an absent key (#1715).
             if data == "" or data is None:
-                with _PROJECT_CONFIG_WRITE_LOCK:
-                    existing = self.__class__.config_manager.read("project")
+                with self._locked_project_config() as manager:
+                    existing = manager.read("project")
                     if not isinstance(existing, dict):
                         existing = {}
                     existing.pop("provider-isolation", None)
-                    result = self.__class__.config_manager.write(
-                        "project", existing, allow_lossy=allow_lossy)
+                    result = manager.write("project", existing, allow_lossy=allow_lossy)
                 return self._send_json(result)
             if data != "disabled":
                 raise ValueError(
@@ -8799,8 +8854,8 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             # disk write so a bad value is rejected with HTTP 400 and leaves
             # the persisted file untouched.
             self._validate_project_provider_options(data)
-        with _PROJECT_CONFIG_WRITE_LOCK:
-            existing = self.__class__.config_manager.read("project")
+        with self._locked_project_config() as manager:
+            existing = manager.read("project")
             if not isinstance(existing, dict):
                 existing = {}
             self._guard_model_block_write(section, data, existing)
@@ -8829,8 +8884,7 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             # any backup or disk write (runs after guards that normalize data).
             self._validate_project_section_schema(section, data)
             existing[section] = data
-            result = self.__class__.config_manager.write(
-                "project", existing, allow_lossy=allow_lossy)
+            result = manager.write("project", existing, allow_lossy=allow_lossy)
         return self._send_json(result)
 
     def _guard_plugin_overlay_write(self, section: str, data: Any) -> None:
@@ -9653,23 +9707,24 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
     def _delete_environment(self, name: str) -> dict:
         """Remove a single env var from the environments section of project.yaml."""
         self._assert_project_sections_writable(("environments",))
-        project_config = self.__class__.config_manager.read("project")
-        if not isinstance(project_config, dict):
-            # A missing/unreadable project.yaml is a server-side state problem:
-            # raising maps it to HTTP 500 (do_DELETE). Returning an ``error``
-            # body here answered 200 and made clients treat the delete as done.
-            raise _ProjectConfigMissingError("project config not found")
-        envs = project_config.get("environments", {})
-        if not isinstance(envs, dict) or name not in envs:
-            raise FileNotFoundError(f"environment variable '{name}' not found")
-        del envs[name]
-        project_config["environments"] = envs
-        # Deleting an env var that a surviving ``test-environments.token-env``
-        # still references would persist a broken reference and abort the next
-        # sync (issue #1089). Validate the resulting document before the write
-        # so the request fails with HTTP 400 and the file stays untouched.
-        self._guard_test_environments_config(project_config)
-        result = self.__class__.config_manager.write("project", project_config)
+        with self._locked_project_config() as manager:
+            project_config = manager.read("project")
+            if not isinstance(project_config, dict):
+                # A missing/unreadable project.yaml is a server-side state problem:
+                # raising maps it to HTTP 500 (do_DELETE). Returning an ``error``
+                # body here answered 200 and made clients treat the delete as done.
+                raise _ProjectConfigMissingError("project config not found")
+            envs = project_config.get("environments", {})
+            if not isinstance(envs, dict) or name not in envs:
+                raise FileNotFoundError(f"environment variable '{name}' not found")
+            del envs[name]
+            project_config["environments"] = envs
+            # Deleting an env var that a surviving ``test-environments.token-env``
+            # still references would persist a broken reference and abort the next
+            # sync (issue #1089). Validate the resulting document before the write
+            # so the request fails with HTTP 400 and the file stays untouched.
+            self._guard_test_environments_config(project_config)
+            result = manager.write("project", project_config)
         return {"ok": True, "deleted": name, "result": result}
 
     def _handle_deactivate_providers(self) -> None:
@@ -9704,7 +9759,10 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             raise ValueError("expected JSON body object")
         try:
             providers = _provider_selection(body)
-            return self._send_json(self._audit_service().activate_providers(providers))
+            # Reactivation restores project.yaml from the deactivation archive.
+            with _PROJECT_CONFIG_WRITE_LOCK:
+                result = self._audit_service().activate_providers(providers)
+            return self._send_json(result)
         except _UnknownProviderError as exc:
             # S27: see _handle_deactivate_providers.
             return self._send_json({"error": str(exc)}, status=400)
@@ -9779,10 +9837,12 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             provider_config = load_providers_config(root)
 
             log = SyncLog()
-            result = restore_backup(
-                root, archive_name, provider_config, project_config, log,
-                providers=providers, force=force
-            )
+            # Restore replaces project.yaml: not between another writer's read and write.
+            with _PROJECT_CONFIG_WRITE_LOCK:
+                result = restore_backup(
+                    root, archive_name, provider_config, project_config, log,
+                    providers=providers, force=force
+                )
             return self._send_json(result)
         except Exception as exc:  # noqa: BLE001
             status, body = self._handle_error(exc, "ERR_RESTORE_BACKUP")
@@ -10037,34 +10097,36 @@ def _fleet_put_config_handler(args: Mapping[str, Any]) -> dict:
     try:
         config_manager = AdminRequestHandler.config_manager
         path = config_manager.resolve_path("project")
-        if not path.exists() or not hmac.compare_digest(
-                config_file_sha256(path), str(args.get("base_sha256", ""))):
-            return _error("base_hash_mismatch", "project.yaml changed since get-config")
-        existing = config_manager.read("project")
-        if not isinstance(existing, dict):
-            existing = {}
-        ops = args.get("ops")
-        if ops is None:
-            return _error("invalid_args", "missing 'ops'")
-        try:
-            new = apply_config_ops(existing, ops, REMOTE_WRITE_ALLOWLIST)
-        except ValueError as exc:
-            return _error("invalid_args", str(exc))
-        try:
-            handler = AdminRequestHandler.__new__(AdminRequestHandler)
-            handler._assert_project_sections_writable(set(existing) - set(new))
-            handler._validate_project_document(new, existing)
-        except ValueError as exc:
-            return _error("invalid_config", str(exc))
-        try:
-            res = config_manager.write("project", new, roundtrip_guard=True)
-        except YamlRoundTripLoss:
-            # No remote opt-in: do not forward the UI-oriented resend hint.
-            return _error("comments_lost",
-                          "Write refused: it would drop comments or change key "
-                          "order (file with comments not patchable, comment in a "
-                          "changed section, or commented section deleted). "
-                          "Edit locally.")
+        # The hash check belongs to the write: both under the lock (#1860).
+        with _PROJECT_CONFIG_WRITE_LOCK:
+            if not path.exists() or not hmac.compare_digest(
+                    config_file_sha256(path), str(args.get("base_sha256", ""))):
+                return _error("base_hash_mismatch", "project.yaml changed since get-config")
+            existing = config_manager.read("project")
+            if not isinstance(existing, dict):
+                existing = {}
+            ops = args.get("ops")
+            if ops is None:
+                return _error("invalid_args", "missing 'ops'")
+            try:
+                new = apply_config_ops(existing, ops, REMOTE_WRITE_ALLOWLIST)
+            except ValueError as exc:
+                return _error("invalid_args", str(exc))
+            try:
+                handler = AdminRequestHandler.__new__(AdminRequestHandler)
+                handler._assert_project_sections_writable(set(existing) - set(new))
+                handler._validate_project_document(new, existing)
+            except ValueError as exc:
+                return _error("invalid_config", str(exc))
+            try:
+                res = config_manager.write("project", new, roundtrip_guard=True)
+            except YamlRoundTripLoss:
+                # No remote opt-in: do not forward the UI-oriented resend hint.
+                return _error("comments_lost",
+                              "Write refused: it would drop comments or change key "
+                              "order (file with comments not patchable, comment in a "
+                              "changed section, or commented section deleted). "
+                              "Edit locally.")
         return {"status": "ok", "result": {"backup": res.get("backup")}, "error": None}
     except Exception as exc:  # noqa: BLE001 - details only to the server log
         print(f"  !  Fleet put-config failed: {type(exc).__name__}", file=sys.stderr)
