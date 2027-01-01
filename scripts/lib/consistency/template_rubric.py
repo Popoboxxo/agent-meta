@@ -25,7 +25,7 @@ import sys
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
-from typing import Mapping
+from typing import Mapping, Sequence
 
 if __package__ in (None, ""):  # pragma: no cover - direct script invocation
     _SCRIPTS_DIR = Path(__file__).resolve().parents[2]
@@ -315,6 +315,55 @@ def measure_violations(agent_meta_root: Path) -> list[RubricViolation]:
     return violations
 
 
+def load_baseline_entries(
+    path: Path, label: str, *, required: Sequence[str]
+) -> list[dict]:
+    """Read the ``entries`` list of a baseline YAML and check its shape.
+
+    ``label`` is the path shown in messages; ``required`` names the fields every
+    entry must carry as a string, so rubric and collision baselines share one
+    reader (IC-9).
+
+    Raises:
+        BaselineUnavailableError: file missing, unreadable, malformed or
+            structurally invalid (fail-closed; never "everything tolerated").
+    """
+    try:
+        text = Path(path).read_text(encoding="utf-8")
+    except (OSError, UnicodeError) as exc:
+        raise BaselineUnavailableError(
+            f"cannot read {label}: {exc}"
+        ) from exc
+    try:
+        data = yaml_safe_load(text)
+    except Exception as exc:  # noqa: BLE001 - any parse failure is fail-closed
+        raise BaselineUnavailableError(
+            f"cannot parse {label}: {exc}"
+        ) from exc
+    if not isinstance(data, dict):
+        raise BaselineUnavailableError(
+            f"{label}: top-level document must be a mapping"
+        )
+    entries = data.get("entries")
+    if entries is None:
+        entries = []
+    if not isinstance(entries, list):
+        raise BaselineUnavailableError(
+            f"{label}: 'entries' must be a list"
+        )
+    fields = " and ".join(f"'{name}'" for name in required)
+    for index, item in enumerate(entries):
+        if not isinstance(item, dict):
+            raise BaselineUnavailableError(
+                f"{label}: entries[{index}] must be a mapping"
+            )
+        if any(not isinstance(item.get(name), str) for name in required):
+            raise BaselineUnavailableError(
+                f"{label}: entries[{index}] needs string {fields}"
+            )
+    return entries
+
+
 def load_baseline(agent_meta_root: Path) -> frozenset[tuple[str, str]]:
     """Load the tolerated ``(rule, role)`` pairs from the baseline YAML.
 
@@ -323,43 +372,8 @@ def load_baseline(agent_meta_root: Path) -> frozenset[tuple[str, str]]:
             structurally invalid (fail-closed; never "everything tolerated").
     """
     path = Path(agent_meta_root) / BASELINE_RELPATH
-    try:
-        text = path.read_text(encoding="utf-8")
-    except (OSError, UnicodeError) as exc:
-        raise BaselineUnavailableError(
-            f"cannot read {BASELINE_RELPATH}: {exc}"
-        ) from exc
-    try:
-        data = yaml_safe_load(text)
-    except Exception as exc:  # noqa: BLE001 - any parse failure is fail-closed
-        raise BaselineUnavailableError(
-            f"cannot parse {BASELINE_RELPATH}: {exc}"
-        ) from exc
-    if not isinstance(data, dict):
-        raise BaselineUnavailableError(
-            f"{BASELINE_RELPATH}: top-level document must be a mapping"
-        )
-    entries = data.get("entries")
-    if entries is None:
-        entries = []
-    if not isinstance(entries, list):
-        raise BaselineUnavailableError(
-            f"{BASELINE_RELPATH}: 'entries' must be a list"
-        )
-    pairs: set[tuple[str, str]] = set()
-    for index, item in enumerate(entries):
-        if not isinstance(item, dict):
-            raise BaselineUnavailableError(
-                f"{BASELINE_RELPATH}: entries[{index}] must be a mapping"
-            )
-        rule = item.get("rule")
-        role = item.get("role")
-        if not isinstance(rule, str) or not isinstance(role, str):
-            raise BaselineUnavailableError(
-                f"{BASELINE_RELPATH}: entries[{index}] needs string 'rule' and 'role'"
-            )
-        pairs.add((rule, role))
-    return frozenset(pairs)
+    entries = load_baseline_entries(path, BASELINE_RELPATH, required=("rule", "role"))
+    return frozenset((item["rule"], item["role"]) for item in entries)
 
 
 def check_template_rubric(agent_meta_root: Path) -> list[ConsistencyFinding]:

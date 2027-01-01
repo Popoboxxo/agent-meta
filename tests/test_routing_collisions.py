@@ -12,7 +12,7 @@ if str(_ROOT) not in sys.path:
     sys.path.append(str(_ROOT))
 
 from lib.consistency import routing_collisions as rc
-from lib.consistency.report import Severity  # noqa: F401
+from lib.consistency.report import Severity
 
 
 def _model(**roles):
@@ -61,6 +61,81 @@ def test_framework_comparison_is_fast_enough():
     started = time.monotonic()
     rc.find_collisions(framework_routing_model(_ROOT), {})
     assert time.monotonic() - started < 10   # guard against quadratic surprises, not a benchmark
+
+
+_DELEGATED = {"triggers": ["Docs"], "not_for": [{"when": "Nur lesen", "delegate_to": "b"}]}
+
+
+def _check(model, entries=(), surface="framework", pipes=None, stock=()):
+    return [(f.severity.value, f.check) for f in rc.check_routing_collisions(
+        model, pipes or {}, list(entries), surface=surface, stock=stock)]
+
+
+@pytest.mark.parametrize("surface,exact,token,substring", [
+    ("framework", "ERROR", "ERROR", "WARNING"), ("validate", "ERROR", "WARNING", "INFO"),
+    ("sync", "WARNING", "INFO", None), ("admin", "ERROR", "WARNING", "WARNING"),
+])
+def test_severity_table(surface, exact, token, substring):
+    for left, right, severity in (("Docs", "docs", exact), ("docs", "sdk docs", token),
+                                  ("design", "systemdesign", substring)):
+        expected = [(severity, "routing.collision")] if severity else []
+        assert _check(_model(a=[left], b=[right]), surface=surface) == expected
+
+
+@pytest.mark.parametrize("a,entry,resolved", [
+    (_DELEGATED, {"resolved_by": "not_for"}, True),
+    (["Docs"], {"resolved_by": "not_for"}, False),
+    ({"triggers": ["Docs"], "priority": 70}, {"resolved_by": "priority"}, True),
+    (["Docs"], {"resolved_by": "priority"}, False),
+    ({"triggers": ["Docs"], "priority": 50}, {"resolved_by": "priority"}, False),
+    (["Docs"], {"resolved_by": "accepted", "reason": "bewusst"}, True),
+    (["Docs"], {"resolved_by": "accepted"}, False),
+])
+def test_an_entry_must_be_backed_by_the_data(a, entry, resolved):
+    found = _check(_model(a=a, b=["docs"]), [{"pair": "a:Docs ~ b:docs", **entry}])
+    assert found == ([] if resolved else [("ERROR", "routing.collision-baseline")])
+
+
+@pytest.mark.parametrize("a", [_DELEGATED, {"triggers": ["Docs"], "priority": 51}])
+def test_data_without_an_entry_changes_nothing(a):
+    assert _check(_model(a=a, b=["docs"])) == [("ERROR", "routing.collision")]
+
+
+def test_an_entry_resolves_exactly_one_pair():
+    model = _model(a=["Docs", "Plan"], b=["docs", "plan"])
+    entry = {"pair": "a:Docs ~ b:docs", "resolved_by": "accepted", "reason": "bewusst"}
+    findings = rc.check_routing_collisions(model, {}, [entry], surface="framework")
+    assert [f.message.count("Plan") for f in findings] == [1]
+
+
+def test_open_entries_give_one_summary_line_and_stale_ones_fail():
+    model = _model(a=["Docs"], b=["docs"])
+    assert _check(model, [{"pair": "a:Docs ~ b:docs"}]) == [("INFO", "routing.collision")]
+    assert _check(model, [{"pair": "a:Docs ~ b:docs"}, {"pair": "a:Old ~ b:old"}]) == [
+        ("ERROR", "routing.collision-baseline"), ("INFO", "routing.collision")]
+    stale = [{"pair": "a:Old ~ b:old", "resolved_by": "accepted", "reason": "x"}]
+    assert _check(_model(a=["X1"]), stale, surface="validate") == [
+        ("WARNING", "routing.collision-baseline")]
+
+
+def test_pipelines_have_no_priority():
+    entry = {"pair": "pipeline:p:Docs ~ pipeline:q:docs", "resolved_by": "priority"}
+    assert _check(_model(), [entry], pipes=_pipes(p=["Docs"], q=["docs"])) == [
+        ("ERROR", "routing.collision-baseline")]
+
+
+def test_missing_framework_baseline_is_an_error(tmp_path, monkeypatch):
+    monkeypatch.setattr(rc, "BASELINE_RELPATH", str(tmp_path / "missing.yaml"))
+    assert [f.severity for f in rc.framework_collision_findings(_ROOT)] == [Severity.ERROR]
+
+
+OPEN_BASELINE_ENTRIES = {"exact": 1, "token": 78, "substring": 547}   # measured from the file
+
+
+def test_framework_baseline_is_current_and_does_not_grow():
+    findings = rc.framework_collision_findings(_ROOT)
+    assert [f.severity for f in findings] == [Severity.INFO], [f.message for f in findings[:5]]
+    assert rc.open_entry_counts(_ROOT) == OPEN_BASELINE_ENTRIES
 
 
 def test_effective_signal_pipelines_matches_catalog_filter():

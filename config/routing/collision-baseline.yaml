@@ -1,0 +1,635 @@
+# Gemessen, nicht erfunden: erzeugt von `python3 scripts/lib/consistency/routing_collisions.py --write`.
+# Nur schrumpfen. Jede Vergrößerung ist eine Review-Entscheidung (Pin im Test).
+schema: 1
+measured: "2027-01-01"
+pairs: {exact: 4, token: 78, substring: 547}
+entries:
+  - {pair: "accessibility-specialist:ARIA ~ design-system-architect:Variant-Contract"}
+  - {pair: "accessibility-specialist:a11y ~ e2e-tester:browser a11y check"}
+  - {pair: "accessibility-specialist:accessibility ~ e2e-tester:browser accessibility"}
+  - {pair: "accessibility-specialist:focus management ~ app-lifecycle-governor:Lifecycle Management"}
+  - {pair: "agent-meta-manager:Agenten verwalten ~ ai-observability-engineer:Agenten-Observability"}
+  - {pair: "agent-meta-manager:Agenten verwalten ~ ai-observability-engineer:Agenten-Telemetrie"}
+  - {pair: "agent-meta-manager:Agenten verwalten ~ prompt-engineer:Agenten-Definition"}
+  - {pair: "agent-meta-manager:Meta-Fragen ~ knowledge-querier:Wiki-Frage"}
+  - {pair: "agent-meta-manager:Meta-Fragen ~ meta-feedback:Meta-Feedback"}
+  - {pair: "agent-meta-manager:agent-meta ~ ai-observability-engineer:Agenten-Observability"}
+  - {pair: "agent-meta-manager:agent-meta ~ ai-observability-engineer:Agenten-Telemetrie"}
+  - {pair: "agent-meta-manager:agent-meta ~ continue-expert:Continue-Agents"}
+  - {pair: "agent-meta-manager:agent-meta ~ meta-feedback:Meta-Feedback"}
+  - {pair: "agent-meta-manager:agent-meta ~ prompt-engineer:Agenten-Definition"}
+  - {pair: "agent-meta-scout:neue Skills ~ pipeline:feature-lifecycle:neues Feature"}
+  - {pair: "agent-meta-scout:neue Skills ~ release:neue Version"}
+  - {pair: "agent-meta-scout:Ökosystem ~ design-system-architect:Design-System"}
+  - {pair: "ai-governance-engineer:KI-Governance ~ prompt-governor:Prompt Governance"}
+  - {pair: "ai-governance-engineer:Model Card ~ openscad-developer:3D-Modell"}
+  - {pair: "ai-governance-engineer:Model Card ~ openscad-developer:CAD-Modell"}
+  - {pair: "ai-governance-engineer:Model Card ~ openscad-developer:parametrisches Modell"}
+  - {pair: "ai-governance-engineer:Modellrisiko ~ openscad-developer:3D-Modell"}
+  - {pair: "ai-governance-engineer:Modellrisiko ~ openscad-developer:CAD-Modell"}
+  - {pair: "ai-governance-engineer:Modellrisiko ~ openscad-developer:parametrisches Modell"}
+  - {pair: "ai-observability-engineer:Agenten-Observability ~ prompt-engineer:Agenten-Definition"}
+  - {pair: "ai-observability-engineer:Agenten-Telemetrie ~ prompt-engineer:Agenten-Definition"}
+  - {pair: "ai-observability-engineer:Approval Request Rate ~ change-manager:Change Request"}
+  - {pair: "ai-observability-engineer:Approval Request Rate ~ feedback:Feature-Request"}
+  - {pair: "ai-observability-engineer:Approval Request Rate ~ knowledge-curator:Wiki-Strategie"}
+  - {pair: "ai-observability-engineer:Reasoning Quality ~ data-engineer:data quality"}
+  - {pair: "ai-observability-engineer:Reasoning Quality ~ quality-auditor:Requirements Quality"}
+  - {pair: "ai-observability-engineer:Task Success Rate ~ knowledge-curator:Wiki-Strategie"}
+  - {pair: "ai-observability-engineer:Token-Kosten pro Task ~ design-system-architect:Design-Token"}
+  - {pair: "ai-observability-engineer:Token-Kosten pro Task ~ design-system-architect:Design-Tokens"}
+  - {pair: "ai-observability-engineer:Token-Kosten pro Task ~ effort-estimator:Kosten"}
+  - {pair: "ai-observability-engineer:Token-Kosten pro Task ~ ui-reviewer:Design-Token prüfen"}
+  - {pair: "ai-security-guardian:AI code security ~ claude-expert:Claude Code"}
+  - {pair: "ai-security-guardian:AI code security ~ code-reviewer:Code Review"}
+  - {pair: "ai-security-guardian:AI code security ~ code-reviewer:Code-Qualität"}
+  - {pair: "ai-security-guardian:AI code security ~ developer:Code schreiben"}
+  - {pair: "ai-security-guardian:AI code security ~ explorer:Codebase"}
+  - {pair: "ai-security-guardian:AI code security ~ mammouth-expert:Mammouth Code"}
+  - {pair: "ai-security-guardian:AI code security ~ opencode-expert:Opencode"}
+  - {pair: "ai-security-guardian:AI code security ~ pipeline:refactor:Code aufräumen"}
+  - {pair: "ai-security-guardian:AI code security ~ pipeline:refactor:Code verbessern"}
+  - {pair: "ai-security-guardian:AI code security ~ refactoring-specialist:code smell"}
+  - {pair: "ai-security-guardian:AI code security ~ security-auditor:Security"}
+  - {pair: "ai-security-guardian:fake packages ~ dependency-auditor:package audit"}
+  - {pair: "ai-security-guardian:halluzinierte Dependencies ~ explorer:Dependencies"}
+  - {pair: "ai-security-guardian:phantom endpoints ~ api-specialist:REST endpoint"}
+  - {pair: "ai-security-guardian:vibe coding security ~ security-auditor:Security"}
+  - {pair: "api-specialist:API contract ~ concept-specifier:Interface-Contracts"}
+  - {pair: "api-specialist:API contract ~ design-system-architect:Variant-Contract"}
+  - {pair: "api-specialist:API design ~ concept-architect:Komponenten-Design"}
+  - {pair: "api-specialist:API design ~ concept-architect:Systemdesign"}
+  - {pair: "api-specialist:API design ~ concept-reviewer:Design Review"}
+  - {pair: "api-specialist:API design ~ concept-reviewer:Design-Dokument"}
+  - {pair: "api-specialist:API design ~ database-engineer:db-design"}
+  - {pair: "api-specialist:API design ~ design-system-architect:Design-System"}
+  - {pair: "api-specialist:API design ~ design-system-architect:Design-Token"}
+  - {pair: "api-specialist:API design ~ design-system-architect:Design-Tokens"}
+  - {pair: "api-specialist:API design ~ pipeline:concept-development:Design-Doc"}
+  - {pair: "api-specialist:API design ~ test-engineer:Test Case Design"}
+  - {pair: "api-specialist:API design ~ ui-reviewer:Design-Token prüfen"}
+  - {pair: "api-specialist:API design ~ ui-ux-designer:Design"}
+  - {pair: "api-specialist:Contract-First ~ concept-specifier:Interface-Contracts"}
+  - {pair: "api-specialist:Contract-First ~ design-system-architect:Variant-Contract"}
+  - {pair: "api-specialist:Contract-First ~ pipeline:concept-driven-dev:spec-first"}
+  - {pair: "api-specialist:OpenAPI ~ git:open PR"}
+  - {pair: "api-specialist:REST endpoint ~ control-framework-assessor:Restrisiko bewerten"}
+  - {pair: "api-specialist:REST endpoint ~ risk-based-audit-planner:Inhaerentes und Restrisiko"}
+  - {pair: "app-lifecycle-governor:Data Classification ~ data-engineer:data pipeline"}
+  - {pair: "app-lifecycle-governor:Data Classification ~ data-engineer:data quality"}
+  - {pair: "app-lifecycle-governor:Data Classification ~ database-engineer:database"}
+  - {pair: "app-lifecycle-governor:Data Classification ~ llm-evaluator:Golden Dataset"}
+  - {pair: "app-lifecycle-governor:Deprecation Plan ~ planner:Implementierungsplan"}
+  - {pair: "app-lifecycle-governor:Deprecation Plan ~ planner:Plan"}
+  - {pair: "app-lifecycle-governor:Deprecation Plan ~ planner:Plan erstellen"}
+  - {pair: "app-lifecycle-governor:Deprecation Plan ~ planner:Planung"}
+  - {pair: "app-lifecycle-governor:Deprecation Plan ~ planner:Umsetzungsplan"}
+  - {pair: "app-lifecycle-governor:Deprecation Plan ~ planner:Umsetzungsplan erstellen"}
+  - {pair: "app-lifecycle-governor:Deprecation Plan ~ planner:plane"}
+  - {pair: "app-lifecycle-governor:Deprecation Plan ~ product-manager:sprint planen"}
+  - {pair: "app-lifecycle-governor:Deprecation Plan ~ product-manager:sprint planning"}
+  - {pair: "app-lifecycle-governor:Deprecation Plan ~ risk-based-audit-planner:risikobasierte Pruefungsplanung"}
+  - {pair: "app-lifecycle-governor:Deprecation Plan ~ risk-based-audit-planner:risikobasierter Pruefungsplan"}
+  - {pair: "app-lifecycle-governor:Deprecation Plan ~ sre-engineer:capacity planning"}
+  - {pair: "app-lifecycle-governor:Deprecation Plan ~ test-engineer:Verification Plan"}
+  - {pair: "app-lifecycle-governor:Lifecycle Management ~ pipeline:feature-lifecycle:Feature Lifecycle"}
+  - {pair: "app-lifecycle-governor:SLA Validation ~ se-validator:SE Validation"}
+  - {pair: "backend-reviewer:API prüfen ~ database-reviewer:Migration prüfen"}
+  - {pair: "backend-reviewer:API prüfen ~ frontend-reviewer:Komponenten prüfen"}
+  - {pair: "backend-reviewer:API prüfen ~ frontend-reviewer:React/Vue prüfen"}
+  - {pair: "backend-reviewer:API prüfen ~ proofreader:Grammatik prüfen"}
+  - {pair: "backend-reviewer:API prüfen ~ ui-reviewer:Design-Token prüfen"}
+  - {pair: "backend-reviewer:Backend Review ~ code-reviewer:Code Review"}
+  - {pair: "backend-reviewer:Backend Review ~ concept-reviewer:Design Review"}
+  - {pair: "backend-reviewer:Backend Review ~ concept-reviewer:Konzept Review"}
+  - {pair: "backend-reviewer:Backend Review ~ concept-reviewer:concept review"}
+  - {pair: "backend-reviewer:Backend Review ~ database-reviewer:Datenbank Review"}
+  - {pair: "backend-reviewer:Backend Review ~ database-reviewer:SQL Review"}
+  - {pair: "backend-reviewer:Backend Review ~ frontend-reviewer:Frontend Review"}
+  - {pair: "backend-reviewer:Backend Review ~ se-testreviewer:SE Test Review"}
+  - {pair: "backend-reviewer:Backend Review ~ ui-reviewer:UI Review"}
+  - {pair: "bug-feature-analyzer:Bug/Feature ~ feedback:Feature-Request"}
+  - {pair: "bug-feature-analyzer:Bug/Feature ~ pipeline:feature-lifecycle:Feature Lifecycle"}
+  - {pair: "bug-feature-analyzer:Bug/Feature ~ pipeline:feature-lifecycle:Feature Pipeline"}
+  - {pair: "bug-feature-analyzer:Bug/Feature ~ pipeline:feature-lifecycle:Feature bauen"}
+  - {pair: "bug-feature-analyzer:Bug/Feature ~ pipeline:feature-lifecycle:Feature implementieren"}
+  - {pair: "bug-feature-analyzer:Bug/Feature ~ pipeline:feature-lifecycle:komplexes Feature"}
+  - {pair: "bug-feature-analyzer:Bug/Feature ~ pipeline:feature-lifecycle:neues Feature"}
+  - {pair: "bug-feature-analyzer:Issue triagieren ~ feedback:GitHub-Issue"}
+  - {pair: "bug-feature-analyzer:Issue triagieren ~ feedback:Issue anlegen"}
+  - {pair: "bug-feature-analyzer:Issue triagieren ~ feedback:Issue erstellen"}
+  - {pair: "bug-feature-analyzer:Issue triagieren ~ feedback:create issue"}
+  - {pair: "change-manager:Change Impact ~ explorer:Impact"}
+  - {pair: "change-manager:Change Impact ~ release:Changelog"}
+  - {pair: "change-manager:Change Request ~ feedback:Feature-Request"}
+  - {pair: "change-manager:Change Request ~ release:Changelog"}
+  - {pair: "claude-expert:Claude Code ~ code-reviewer:Code Review"}
+  - {pair: "claude-expert:Claude Code ~ code-reviewer:Code-Qualität"}
+  - {pair: "claude-expert:Claude Code ~ developer:Code schreiben"}
+  - {pair: "claude-expert:Claude Code ~ explorer:Codebase"}
+  - {pair: "claude-expert:Claude Code ~ mammouth-expert:Mammouth Code"}
+  - {pair: "claude-expert:Claude Code ~ opencode-expert:Opencode"}
+  - {pair: "claude-expert:Claude Code ~ pipeline:refactor:Code aufräumen"}
+  - {pair: "claude-expert:Claude Code ~ pipeline:refactor:Code verbessern"}
+  - {pair: "claude-expert:Claude Code ~ refactoring-specialist:code smell"}
+  - {pair: "code-reviewer:Audit ~ dependency-auditor:package audit"}
+  - {pair: "code-reviewer:Audit ~ prompt-governor:Prompt Audit"}
+  - {pair: "code-reviewer:Audit ~ risk-based-audit-planner:Auditable Area"}
+  - {pair: "code-reviewer:Audit ~ risk-based-audit-planner:audit universe"}
+  - {pair: "code-reviewer:Audit ~ security-auditor:Audit", resolved_by: "accepted", reason: "code-reviewer audits code, security-auditor (inactive) audits security posture."}
+  - {pair: "code-reviewer:Code Review ~ concept-reviewer:Design Review"}
+  - {pair: "code-reviewer:Code Review ~ concept-reviewer:Konzept Review"}
+  - {pair: "code-reviewer:Code Review ~ concept-reviewer:concept review"}
+  - {pair: "code-reviewer:Code Review ~ database-reviewer:Datenbank Review"}
+  - {pair: "code-reviewer:Code Review ~ database-reviewer:SQL Review"}
+  - {pair: "code-reviewer:Code Review ~ developer:Code schreiben"}
+  - {pair: "code-reviewer:Code Review ~ explorer:Codebase"}
+  - {pair: "code-reviewer:Code Review ~ frontend-reviewer:Frontend Review"}
+  - {pair: "code-reviewer:Code Review ~ mammouth-expert:Mammouth Code"}
+  - {pair: "code-reviewer:Code Review ~ opencode-expert:Opencode"}
+  - {pair: "code-reviewer:Code Review ~ pipeline:refactor:Code aufräumen"}
+  - {pair: "code-reviewer:Code Review ~ pipeline:refactor:Code verbessern"}
+  - {pair: "code-reviewer:Code Review ~ refactoring-specialist:code smell"}
+  - {pair: "code-reviewer:Code Review ~ se-testreviewer:SE Test Review"}
+  - {pair: "code-reviewer:Code Review ~ ui-reviewer:UI Review"}
+  - {pair: "code-reviewer:Code-Qualität ~ developer:Code schreiben"}
+  - {pair: "code-reviewer:Code-Qualität ~ explorer:Codebase"}
+  - {pair: "code-reviewer:Code-Qualität ~ mammouth-expert:Mammouth Code"}
+  - {pair: "code-reviewer:Code-Qualität ~ opencode-expert:Opencode"}
+  - {pair: "code-reviewer:Code-Qualität ~ pipeline:refactor:Code aufräumen"}
+  - {pair: "code-reviewer:Code-Qualität ~ pipeline:refactor:Code verbessern"}
+  - {pair: "code-reviewer:Code-Qualität ~ refactoring-specialist:code smell"}
+  - {pair: "concept-architect:Komponenten-Design ~ concept-reviewer:Design Review"}
+  - {pair: "concept-architect:Komponenten-Design ~ concept-reviewer:Design-Dokument"}
+  - {pair: "concept-architect:Komponenten-Design ~ database-engineer:db-design"}
+  - {pair: "concept-architect:Komponenten-Design ~ design-system-architect:Design-System"}
+  - {pair: "concept-architect:Komponenten-Design ~ design-system-architect:Design-Token"}
+  - {pair: "concept-architect:Komponenten-Design ~ design-system-architect:Design-Tokens"}
+  - {pair: "concept-architect:Komponenten-Design ~ frontend-component-engineer:Frontend-Komponente"}
+  - {pair: "concept-architect:Komponenten-Design ~ frontend-component-engineer:Komponente bauen"}
+  - {pair: "concept-architect:Komponenten-Design ~ frontend-component-engineer:React-Komponente"}
+  - {pair: "concept-architect:Komponenten-Design ~ frontend-component-engineer:UI-Komponente"}
+  - {pair: "concept-architect:Komponenten-Design ~ frontend-reviewer:Komponenten prüfen"}
+  - {pair: "concept-architect:Komponenten-Design ~ pipeline:concept-development:Design-Doc"}
+  - {pair: "concept-architect:Komponenten-Design ~ se-component-requirements:Komponenten-Anforderungen"}
+  - {pair: "concept-architect:Komponenten-Design ~ test-engineer:Test Case Design"}
+  - {pair: "concept-architect:Komponenten-Design ~ ui-reviewer:Design-Token prüfen"}
+  - {pair: "concept-architect:Komponenten-Design ~ ui-ux-designer:Design"}
+  - {pair: "concept-architect:Systemarchitektur ~ design-system-architect:Design-System"}
+  - {pair: "concept-architect:Systemarchitektur ~ pipeline:concept-development:Architektur-Recherche"}
+  - {pair: "concept-architect:Systemarchitektur ~ se-architect:SE Architektur"}
+  - {pair: "concept-architect:Systemarchitektur ~ senior-developer:Architektur-Entscheidung"}
+  - {pair: "concept-architect:Systemdesign ~ concept-reviewer:Design Review"}
+  - {pair: "concept-architect:Systemdesign ~ concept-reviewer:Design-Dokument"}
+  - {pair: "concept-architect:Systemdesign ~ database-engineer:db-design"}
+  - {pair: "concept-architect:Systemdesign ~ design-system-architect:Design-System"}
+  - {pair: "concept-architect:Systemdesign ~ design-system-architect:Design-Token"}
+  - {pair: "concept-architect:Systemdesign ~ design-system-architect:Design-Tokens"}
+  - {pair: "concept-architect:Systemdesign ~ pipeline:concept-development:Design-Doc"}
+  - {pair: "concept-architect:Systemdesign ~ test-engineer:Test Case Design"}
+  - {pair: "concept-architect:Systemdesign ~ ui-reviewer:Design-Token prüfen"}
+  - {pair: "concept-architect:Systemdesign ~ ui-ux-designer:Design"}
+  - {pair: "concept-reviewer:Design Review ~ database-engineer:db-design"}
+  - {pair: "concept-reviewer:Design Review ~ database-reviewer:Datenbank Review"}
+  - {pair: "concept-reviewer:Design Review ~ database-reviewer:SQL Review"}
+  - {pair: "concept-reviewer:Design Review ~ design-system-architect:Design-System"}
+  - {pair: "concept-reviewer:Design Review ~ design-system-architect:Design-Token"}
+  - {pair: "concept-reviewer:Design Review ~ design-system-architect:Design-Tokens"}
+  - {pair: "concept-reviewer:Design Review ~ frontend-reviewer:Frontend Review"}
+  - {pair: "concept-reviewer:Design Review ~ pipeline:concept-development:Design-Doc"}
+  - {pair: "concept-reviewer:Design Review ~ se-testreviewer:SE Test Review"}
+  - {pair: "concept-reviewer:Design Review ~ test-engineer:Test Case Design"}
+  - {pair: "concept-reviewer:Design Review ~ ui-reviewer:Design-Token prüfen"}
+  - {pair: "concept-reviewer:Design Review ~ ui-reviewer:UI Review"}
+  - {pair: "concept-reviewer:Design Review ~ ui-ux-designer:Design"}
+  - {pair: "concept-reviewer:Design-Dokument ~ database-engineer:db-design"}
+  - {pair: "concept-reviewer:Design-Dokument ~ design-system-architect:Design-System"}
+  - {pair: "concept-reviewer:Design-Dokument ~ design-system-architect:Design-Token"}
+  - {pair: "concept-reviewer:Design-Dokument ~ design-system-architect:Design-Tokens"}
+  - {pair: "concept-reviewer:Design-Dokument ~ documenter:Doku"}
+  - {pair: "concept-reviewer:Design-Dokument ~ documenter:Dokumentation"}
+  - {pair: "concept-reviewer:Design-Dokument ~ pipeline:concept-development:Design-Doc"}
+  - {pair: "concept-reviewer:Design-Dokument ~ pipeline:docs-update:Doku-Update"}
+  - {pair: "concept-reviewer:Design-Dokument ~ pipeline:docs-update:Dokumentation aktualisieren"}
+  - {pair: "concept-reviewer:Design-Dokument ~ test-engineer:Test Case Design"}
+  - {pair: "concept-reviewer:Design-Dokument ~ ui-reviewer:Design-Token prüfen"}
+  - {pair: "concept-reviewer:Design-Dokument ~ ui-ux-designer:Design"}
+  - {pair: "concept-reviewer:Konzept Review ~ concept-specifier:Konzept-Spezifikation"}
+  - {pair: "concept-reviewer:Konzept Review ~ database-reviewer:Datenbank Review"}
+  - {pair: "concept-reviewer:Konzept Review ~ database-reviewer:SQL Review"}
+  - {pair: "concept-reviewer:Konzept Review ~ frontend-reviewer:Frontend Review"}
+  - {pair: "concept-reviewer:Konzept Review ~ ideation:Konzept"}
+  - {pair: "concept-reviewer:Konzept Review ~ pipeline:concept-development:Konzept erarbeiten"}
+  - {pair: "concept-reviewer:Konzept Review ~ pipeline:concept-development:Konzept erstellen"}
+  - {pair: "concept-reviewer:Konzept Review ~ pipeline:concept-driven-dev:Konzept-Pipeline"}
+  - {pair: "concept-reviewer:Konzept Review ~ se-testreviewer:SE Test Review"}
+  - {pair: "concept-reviewer:Konzept Review ~ ui-reviewer:UI Review"}
+  - {pair: "concept-reviewer:concept review ~ database-reviewer:Datenbank Review"}
+  - {pair: "concept-reviewer:concept review ~ database-reviewer:SQL Review"}
+  - {pair: "concept-reviewer:concept review ~ frontend-reviewer:Frontend Review"}
+  - {pair: "concept-reviewer:concept review ~ pipeline:concept-driven-dev:concept-driven-dev"}
+  - {pair: "concept-reviewer:concept review ~ se-testreviewer:SE Test Review"}
+  - {pair: "concept-reviewer:concept review ~ ui-reviewer:UI Review"}
+  - {pair: "concept-specifier:Interface-Contracts ~ design-system-architect:Variant-Contract"}
+  - {pair: "concept-specifier:Interface-Contracts ~ se-interface-mgr:SE Interface"}
+  - {pair: "concept-specifier:Konzept-Spezifikation ~ ideation:Konzept"}
+  - {pair: "concept-specifier:Konzept-Spezifikation ~ pipeline:concept-development:Konzept erarbeiten"}
+  - {pair: "concept-specifier:Konzept-Spezifikation ~ pipeline:concept-development:Konzept erstellen"}
+  - {pair: "concept-specifier:Konzept-Spezifikation ~ pipeline:concept-driven-dev:Konzept-Pipeline"}
+  - {pair: "concept-specifier:Konzept-Spezifikation ~ pipeline:concept-driven-dev:gegen Spezifikation implementieren"}
+  - {pair: "concept-specifier:Spezifikation ~ pipeline:concept-driven-dev:gegen Spezifikation implementieren"}
+  - {pair: "control-framework-assessor:Kontrollaktivitaeten bewerten ~ fraud-risk-assessor:Betrugsrisiko bewerten"}
+  - {pair: "control-framework-assessor:Kontrollaktivitaeten bewerten ~ fraud-risk-assessor:Red Flags bewerten"}
+  - {pair: "control-framework-assessor:Kontrollaktivitaeten bewerten ~ llm-evaluator:Prompt-Änderung bewerten"}
+  - {pair: "control-framework-assessor:Restrisiko bewerten ~ fraud-risk-assessor:Betrugsrisiko bewerten"}
+  - {pair: "control-framework-assessor:Restrisiko bewerten ~ fraud-risk-assessor:Red Flags bewerten"}
+  - {pair: "control-framework-assessor:Restrisiko bewerten ~ llm-evaluator:Prompt-Änderung bewerten"}
+  - {pair: "control-framework-assessor:Restrisiko bewerten ~ risk-based-audit-planner:Inhaerentes und Restrisiko"}
+  - {pair: "copilot-expert:GitHub Copilot ~ feedback:GitHub-Issue"}
+  - {pair: "copyeditor:Stil verbessern ~ pipeline:refactor:Code verbessern"}
+  - {pair: "data-engineer:data pipeline ~ database-engineer:database"}
+  - {pair: "data-engineer:data pipeline ~ llm-evaluator:Golden Dataset"}
+  - {pair: "data-engineer:data pipeline ~ pipeline:concept-driven-dev:Konzept-Pipeline"}
+  - {pair: "data-engineer:data pipeline ~ pipeline:feature-lifecycle:Feature Pipeline"}
+  - {pair: "data-engineer:data quality ~ database-engineer:database"}
+  - {pair: "data-engineer:data quality ~ llm-evaluator:Golden Dataset"}
+  - {pair: "data-engineer:data quality ~ quality-auditor:Requirements Quality"}
+  - {pair: "data-engineer:schema registry ~ database-engineer:schema"}
+  - {pair: "data-engineer:schema registry ~ design-system-architect:Farbschema"}
+  - {pair: "data-engineer:schema registry ~ knowledge-curator:Knowledge-Schema"}
+  - {pair: "data-engineer:schema registry ~ knowledge-curator:Wiki-Schema"}
+  - {pair: "database-engineer:SQL ~ database-reviewer:SQL Review"}
+  - {pair: "database-engineer:db-design ~ design-system-architect:Design-System"}
+  - {pair: "database-engineer:db-design ~ design-system-architect:Design-Token"}
+  - {pair: "database-engineer:db-design ~ design-system-architect:Design-Tokens"}
+  - {pair: "database-engineer:db-design ~ pipeline:concept-development:Design-Doc"}
+  - {pair: "database-engineer:db-design ~ test-engineer:Test Case Design"}
+  - {pair: "database-engineer:db-design ~ ui-reviewer:Design-Token prüfen"}
+  - {pair: "database-engineer:db-design ~ ui-ux-designer:Design"}
+  - {pair: "database-engineer:index ~ knowledge-indexer:Index aktualisieren"}
+  - {pair: "database-engineer:index ~ knowledge-indexer:Index pflegen"}
+  - {pair: "database-engineer:migration ~ database-reviewer:Migration prüfen"}
+  - {pair: "database-engineer:migration ~ knowledge-migrator:Wiki-Migration"}
+  - {pair: "database-engineer:query optimization ~ knowledge-querier:Knowledge Query"}
+  - {pair: "database-engineer:schema ~ design-system-architect:Farbschema"}
+  - {pair: "database-engineer:schema ~ knowledge-curator:Knowledge-Schema"}
+  - {pair: "database-engineer:schema ~ knowledge-curator:Wiki-Schema"}
+  - {pair: "database-reviewer:Datenbank Review ~ frontend-reviewer:Frontend Review"}
+  - {pair: "database-reviewer:Datenbank Review ~ rag-engineer:Vektordatenbank"}
+  - {pair: "database-reviewer:Datenbank Review ~ se-testreviewer:SE Test Review"}
+  - {pair: "database-reviewer:Datenbank Review ~ ui-reviewer:UI Review"}
+  - {pair: "database-reviewer:Migration prüfen ~ frontend-reviewer:Komponenten prüfen"}
+  - {pair: "database-reviewer:Migration prüfen ~ frontend-reviewer:React/Vue prüfen"}
+  - {pair: "database-reviewer:Migration prüfen ~ knowledge-migrator:Wiki-Migration"}
+  - {pair: "database-reviewer:Migration prüfen ~ proofreader:Grammatik prüfen"}
+  - {pair: "database-reviewer:Migration prüfen ~ ui-reviewer:Design-Token prüfen"}
+  - {pair: "database-reviewer:SQL Review ~ frontend-reviewer:Frontend Review"}
+  - {pair: "database-reviewer:SQL Review ~ se-testreviewer:SE Test Review"}
+  - {pair: "database-reviewer:SQL Review ~ ui-reviewer:UI Review"}
+  - {pair: "dependency-auditor:package audit ~ prompt-governor:Prompt Audit"}
+  - {pair: "dependency-auditor:package audit ~ risk-based-audit-planner:Auditable Area"}
+  - {pair: "dependency-auditor:package audit ~ risk-based-audit-planner:audit universe"}
+  - {pair: "dependency-auditor:package audit ~ security-auditor:Audit"}
+  - {pair: "design-system-architect:Design-System ~ pipeline:concept-development:Design-Doc"}
+  - {pair: "design-system-architect:Design-System ~ pipeline:se-cascade:Systems Engineering"}
+  - {pair: "design-system-architect:Design-System ~ refactoring-specialist:systematic transformation"}
+  - {pair: "design-system-architect:Design-System ~ test-engineer:Test Case Design"}
+  - {pair: "design-system-architect:Design-System ~ ui-reviewer:Design-Token prüfen"}
+  - {pair: "design-system-architect:Design-System ~ ui-ux-designer:Design"}
+  - {pair: "design-system-architect:Design-Token ~ pipeline:concept-development:Design-Doc"}
+  - {pair: "design-system-architect:Design-Token ~ test-engineer:Test Case Design"}
+  - {pair: "design-system-architect:Design-Token ~ ui-reviewer:Design-Token prüfen"}
+  - {pair: "design-system-architect:Design-Token ~ ui-ux-designer:Design"}
+  - {pair: "design-system-architect:Design-Tokens ~ pipeline:concept-development:Design-Doc"}
+  - {pair: "design-system-architect:Design-Tokens ~ test-engineer:Test Case Design"}
+  - {pair: "design-system-architect:Design-Tokens ~ ui-reviewer:Design-Token prüfen"}
+  - {pair: "design-system-architect:Design-Tokens ~ ui-ux-designer:Design"}
+  - {pair: "design-system-architect:Farbschema ~ knowledge-curator:Knowledge-Schema"}
+  - {pair: "design-system-architect:Farbschema ~ knowledge-curator:Wiki-Schema"}
+  - {pair: "developer:Code schreiben ~ explorer:Codebase"}
+  - {pair: "developer:Code schreiben ~ mammouth-expert:Mammouth Code"}
+  - {pair: "developer:Code schreiben ~ opencode-expert:Opencode"}
+  - {pair: "developer:Code schreiben ~ pipeline:refactor:Code aufräumen"}
+  - {pair: "developer:Code schreiben ~ pipeline:refactor:Code verbessern"}
+  - {pair: "developer:Code schreiben ~ refactoring-specialist:code smell"}
+  - {pair: "developer:Implementierung ~ planner:Implementierungsplan"}
+  - {pair: "developer:Implementierung ~ se-developer:SE Implementierung"}
+  - {pair: "developer:small refactor ~ pipeline:refactor:Refactoring"}
+  - {pair: "developer:small refactor ~ refactoring-specialist:refactoring"}
+  - {pair: "devops-engineer:Infrastruktur ~ knowledge-curator:Wiki-Struktur"}
+  - {pair: "documenter:Docs ~ knowledge-migrator:Docs migrieren"}
+  - {pair: "documenter:Docs ~ knowledge-migrator:Vorhandene Docs ins Wiki"}
+  - {pair: "documenter:Docs ~ pipeline:docs-update:update docs"}
+  - {pair: "documenter:Docs ~ technical-writer:SDK docs"}
+  - {pair: "documenter:Doku ~ pipeline:docs-update:Doku-Update"}
+  - {pair: "documenter:Doku ~ pipeline:docs-update:Dokumentation aktualisieren"}
+  - {pair: "documenter:Dokumentation ~ pipeline:docs-update:Doku-Update"}
+  - {pair: "documenter:Dokumentation ~ pipeline:docs-update:Dokumentation aktualisieren"}
+  - {pair: "documenter:README ~ pipeline:docs-update:README aktualisieren"}
+  - {pair: "e2e-tester:Browser-Test ~ se-test-engineer:MBSE Tests"}
+  - {pair: "e2e-tester:Browser-Test ~ se-test-engineer:SE Test"}
+  - {pair: "e2e-tester:Browser-Test ~ se-testreviewer:SE Test Review"}
+  - {pair: "e2e-tester:Browser-Test ~ test-engineer:Test Case Design"}
+  - {pair: "e2e-tester:Browser-Test ~ test-executor:Test-Suite"}
+  - {pair: "e2e-tester:Browser-Test ~ test-executor:Tests ausführen"}
+  - {pair: "e2e-tester:Browser-Test ~ test-executor:run tests"}
+  - {pair: "e2e-tester:Browser-Test ~ test-executor:vorhandene Tests"}
+  - {pair: "e2e-tester:Browser-Test ~ tester:Testabdeckung"}
+  - {pair: "e2e-tester:Browser-Test ~ tester:Tests"}
+  - {pair: "e2e-tester:browser a11y check ~ knowledge-linter:Wiki-Check"}
+  - {pair: "e2e-tester:browser a11y check ~ quality-auditor:Traceability Check"}
+  - {pair: "e2e-tester:visuelle Regression ~ llm-evaluator:Regressions-Gate"}
+  - {pair: "explorer:Codebase ~ mammouth-expert:Mammouth Code"}
+  - {pair: "explorer:Codebase ~ pipeline:refactor:Code aufräumen"}
+  - {pair: "explorer:Codebase ~ pipeline:refactor:Code verbessern"}
+  - {pair: "explorer:Codebase ~ refactoring-specialist:code smell"}
+  - {pair: "explorer:Recherche ~ knowledge-querier:Recherche im Wiki"}
+  - {pair: "explorer:Recherche ~ pipeline:concept-development:Architektur-Recherche"}
+  - {pair: "export-manager:Export ~ openscad-developer:STL-Export"}
+  - {pair: "feedback:Feature-Request ~ pipeline:feature-lifecycle:Feature Lifecycle"}
+  - {pair: "feedback:Feature-Request ~ pipeline:feature-lifecycle:Feature Pipeline"}
+  - {pair: "feedback:Feature-Request ~ pipeline:feature-lifecycle:Feature bauen"}
+  - {pair: "feedback:Feature-Request ~ pipeline:feature-lifecycle:Feature implementieren"}
+  - {pair: "feedback:Feature-Request ~ pipeline:feature-lifecycle:komplexes Feature"}
+  - {pair: "feedback:Feature-Request ~ pipeline:feature-lifecycle:neues Feature"}
+  - {pair: "feedback:Feedback ~ meta-feedback:Framework-Feedback"}
+  - {pair: "feedback:Feedback ~ meta-feedback:Meta-Feedback"}
+  - {pair: "feedback:Issue erstellen ~ git:PR erstellen"}
+  - {pair: "feedback:Issue erstellen ~ pipeline:concept-development:Konzept erstellen"}
+  - {pair: "feedback:Issue erstellen ~ planner:Plan erstellen"}
+  - {pair: "feedback:Issue erstellen ~ planner:Umsetzungsplan erstellen"}
+  - {pair: "feedback:Issue erstellen ~ risk-based-audit-planner:Pruefungsprogramm erstellen"}
+  - {pair: "feedback:create issue ~ git:create PR"}
+  - {pair: "fraud-risk-assessor:Anti-Fraud-Programm ~ gemini-expert:Antigravity"}
+  - {pair: "fraud-risk-assessor:Anti-Fraud-Programm ~ risk-based-audit-planner:Fraud-Brainstorming"}
+  - {pair: "fraud-risk-assessor:Anti-Fraud-Programm ~ risk-based-audit-planner:Pruefungsprogramm erstellen"}
+  - {pair: "fraud-risk-assessor:Betrugsrisiko bewerten ~ llm-evaluator:Prompt-Änderung bewerten"}
+  - {pair: "fraud-risk-assessor:Fraud Hexagon ~ risk-based-audit-planner:Fraud-Brainstorming"}
+  - {pair: "fraud-risk-assessor:Fraud Triangle ~ risk-based-audit-planner:Fraud-Brainstorming"}
+  - {pair: "fraud-risk-assessor:Red Flags bewerten ~ llm-evaluator:Prompt-Änderung bewerten"}
+  - {pair: "fraud-risk-assessor:fraud risk assessment ~ risk-analyst:Risk Assessment"}
+  - {pair: "fraud-risk-assessor:fraud risk assessment ~ risk-based-audit-planner:Fraud-Brainstorming"}
+  - {pair: "fraud-risk-assessor:occupational fraud ~ risk-based-audit-planner:Fraud-Brainstorming"}
+  - {pair: "frontend-component-engineer:Frontend-Komponente ~ frontend-reviewer:Frontend Review"}
+  - {pair: "frontend-component-engineer:Frontend-Komponente ~ frontend-reviewer:Komponenten prüfen"}
+  - {pair: "frontend-component-engineer:Frontend-Komponente ~ se-component-requirements:Komponenten-Anforderungen"}
+  - {pair: "frontend-component-engineer:Komponente bauen ~ frontend-reviewer:Komponenten prüfen"}
+  - {pair: "frontend-component-engineer:Komponente bauen ~ pipeline:feature-lifecycle:Feature bauen"}
+  - {pair: "frontend-component-engineer:Komponente bauen ~ pipeline:feature-lifecycle:Funktion bauen"}
+  - {pair: "frontend-component-engineer:Komponente bauen ~ se-component-requirements:Komponenten-Anforderungen"}
+  - {pair: "frontend-component-engineer:React-Komponente ~ frontend-reviewer:Komponenten prüfen"}
+  - {pair: "frontend-component-engineer:React-Komponente ~ frontend-reviewer:React/Vue prüfen"}
+  - {pair: "frontend-component-engineer:React-Komponente ~ se-component-requirements:Komponenten-Anforderungen"}
+  - {pair: "frontend-component-engineer:UI-Komponente ~ frontend-reviewer:Komponenten prüfen"}
+  - {pair: "frontend-component-engineer:UI-Komponente ~ se-component-requirements:Komponenten-Anforderungen"}
+  - {pair: "frontend-component-engineer:UI-Komponente ~ ui-ux-designer:UI"}
+  - {pair: "frontend-reviewer:Frontend Review ~ se-testreviewer:SE Test Review"}
+  - {pair: "frontend-reviewer:Frontend Review ~ ui-reviewer:UI Review"}
+  - {pair: "frontend-reviewer:Komponenten prüfen ~ proofreader:Grammatik prüfen"}
+  - {pair: "frontend-reviewer:Komponenten prüfen ~ se-component-requirements:Komponenten-Anforderungen"}
+  - {pair: "frontend-reviewer:Komponenten prüfen ~ ui-reviewer:Design-Token prüfen"}
+  - {pair: "frontend-reviewer:React/Vue prüfen ~ proofreader:Grammatik prüfen"}
+  - {pair: "frontend-reviewer:React/Vue prüfen ~ ui-reviewer:Design-Token prüfen"}
+  - {pair: "git:PR erstellen ~ pipeline:concept-development:Konzept erstellen"}
+  - {pair: "git:PR erstellen ~ planner:Plan erstellen"}
+  - {pair: "git:PR erstellen ~ planner:Umsetzungsplan erstellen"}
+  - {pair: "git:PR erstellen ~ risk-based-audit-planner:Pruefungsprogramm erstellen"}
+  - {pair: "git:open PR ~ opencode-expert:Opencode"}
+  - {pair: "git:open PR ~ opengrid-designer:OpenGrid"}
+  - {pair: "git:open PR ~ openscad-developer:OpenSCAD"}
+  - {pair: "ideation:Konzept ~ pipeline:concept-development:Konzept erarbeiten"}
+  - {pair: "ideation:Konzept ~ pipeline:concept-development:Konzept erstellen"}
+  - {pair: "ideation:Konzept ~ pipeline:concept-driven-dev:Konzept-Pipeline"}
+  - {pair: "incident-responder:post-mortem ~ sre-engineer:post-mortem", resolved_by: "accepted", reason: "incident-responder and sre-engineer (inactive) share the post-incident ritual."}
+  - {pair: "junior-developer:Trivialer Fix ~ se-junior-developer:SE trivial"}
+  - {pair: "junior-developer:trivial fix ~ se-junior-developer:SE trivial"}
+  - {pair: "knowledge-curator:Knowledge-Engine ~ knowledge-linter:Knowledge Lint"}
+  - {pair: "knowledge-curator:Knowledge-Engine ~ knowledge-querier:Knowledge Query"}
+  - {pair: "knowledge-curator:Knowledge-Engine ~ pipeline:se-cascade:Systems Engineering"}
+  - {pair: "knowledge-curator:Knowledge-Engine ~ prompt-engineer:Prompt Engineering"}
+  - {pair: "knowledge-curator:Knowledge-Schema ~ knowledge-linter:Knowledge Lint"}
+  - {pair: "knowledge-curator:Knowledge-Schema ~ knowledge-querier:Knowledge Query"}
+  - {pair: "knowledge-curator:Wiki-Schema ~ knowledge-gardener:Wiki aufräumen"}
+  - {pair: "knowledge-curator:Wiki-Schema ~ knowledge-gardener:Wiki-Pflege"}
+  - {pair: "knowledge-curator:Wiki-Schema ~ knowledge-linter:Wiki-Check"}
+  - {pair: "knowledge-curator:Wiki-Schema ~ knowledge-linter:Wiki-Gesundheit"}
+  - {pair: "knowledge-curator:Wiki-Schema ~ knowledge-linter:Wiki-Lint"}
+  - {pair: "knowledge-curator:Wiki-Schema ~ knowledge-migrator:Vorhandene Docs ins Wiki"}
+  - {pair: "knowledge-curator:Wiki-Schema ~ knowledge-migrator:Wiki-Migration"}
+  - {pair: "knowledge-curator:Wiki-Schema ~ knowledge-querier:Recherche im Wiki"}
+  - {pair: "knowledge-curator:Wiki-Schema ~ knowledge-querier:Wiki-Frage"}
+  - {pair: "knowledge-curator:Wiki-Strategie ~ knowledge-gardener:Wiki aufräumen"}
+  - {pair: "knowledge-curator:Wiki-Strategie ~ knowledge-gardener:Wiki-Pflege"}
+  - {pair: "knowledge-curator:Wiki-Strategie ~ knowledge-linter:Wiki-Check"}
+  - {pair: "knowledge-curator:Wiki-Strategie ~ knowledge-linter:Wiki-Gesundheit"}
+  - {pair: "knowledge-curator:Wiki-Strategie ~ knowledge-linter:Wiki-Lint"}
+  - {pair: "knowledge-curator:Wiki-Strategie ~ knowledge-migrator:Vorhandene Docs ins Wiki"}
+  - {pair: "knowledge-curator:Wiki-Strategie ~ knowledge-migrator:Wiki-Migration"}
+  - {pair: "knowledge-curator:Wiki-Strategie ~ knowledge-querier:Recherche im Wiki"}
+  - {pair: "knowledge-curator:Wiki-Strategie ~ knowledge-querier:Wiki-Frage"}
+  - {pair: "knowledge-curator:Wiki-Struktur ~ knowledge-gardener:Wiki aufräumen"}
+  - {pair: "knowledge-curator:Wiki-Struktur ~ knowledge-gardener:Wiki-Pflege"}
+  - {pair: "knowledge-curator:Wiki-Struktur ~ knowledge-linter:Wiki-Check"}
+  - {pair: "knowledge-curator:Wiki-Struktur ~ knowledge-linter:Wiki-Gesundheit"}
+  - {pair: "knowledge-curator:Wiki-Struktur ~ knowledge-linter:Wiki-Lint"}
+  - {pair: "knowledge-curator:Wiki-Struktur ~ knowledge-migrator:Vorhandene Docs ins Wiki"}
+  - {pair: "knowledge-curator:Wiki-Struktur ~ knowledge-migrator:Wiki-Migration"}
+  - {pair: "knowledge-curator:Wiki-Struktur ~ knowledge-querier:Recherche im Wiki"}
+  - {pair: "knowledge-curator:Wiki-Struktur ~ knowledge-querier:Wiki-Frage"}
+  - {pair: "knowledge-gardener:Tags aufräumen ~ pipeline:refactor:Code aufräumen"}
+  - {pair: "knowledge-gardener:Wiki aufräumen ~ knowledge-linter:Wiki-Check"}
+  - {pair: "knowledge-gardener:Wiki aufräumen ~ knowledge-linter:Wiki-Gesundheit"}
+  - {pair: "knowledge-gardener:Wiki aufräumen ~ knowledge-linter:Wiki-Lint"}
+  - {pair: "knowledge-gardener:Wiki aufräumen ~ knowledge-migrator:Vorhandene Docs ins Wiki"}
+  - {pair: "knowledge-gardener:Wiki aufräumen ~ knowledge-migrator:Wiki-Migration"}
+  - {pair: "knowledge-gardener:Wiki aufräumen ~ knowledge-querier:Recherche im Wiki"}
+  - {pair: "knowledge-gardener:Wiki aufräumen ~ knowledge-querier:Wiki-Frage"}
+  - {pair: "knowledge-gardener:Wiki aufräumen ~ pipeline:refactor:Code aufräumen"}
+  - {pair: "knowledge-gardener:Wiki-Pflege ~ knowledge-indexer:Index pflegen"}
+  - {pair: "knowledge-gardener:Wiki-Pflege ~ knowledge-indexer:log pflegen"}
+  - {pair: "knowledge-gardener:Wiki-Pflege ~ knowledge-linter:Wiki-Check"}
+  - {pair: "knowledge-gardener:Wiki-Pflege ~ knowledge-linter:Wiki-Gesundheit"}
+  - {pair: "knowledge-gardener:Wiki-Pflege ~ knowledge-linter:Wiki-Lint"}
+  - {pair: "knowledge-gardener:Wiki-Pflege ~ knowledge-migrator:Vorhandene Docs ins Wiki"}
+  - {pair: "knowledge-gardener:Wiki-Pflege ~ knowledge-migrator:Wiki-Migration"}
+  - {pair: "knowledge-gardener:Wiki-Pflege ~ knowledge-querier:Recherche im Wiki"}
+  - {pair: "knowledge-gardener:Wiki-Pflege ~ knowledge-querier:Wiki-Frage"}
+  - {pair: "knowledge-indexer:Index aktualisieren ~ pipeline:docs-update:Dokumentation aktualisieren"}
+  - {pair: "knowledge-indexer:Index aktualisieren ~ pipeline:docs-update:README aktualisieren"}
+  - {pair: "knowledge-indexer:log pflegen ~ log-analyzer:Log"}
+  - {pair: "knowledge-ingestor:Source verarbeiten ~ pipeline:concept-development:Konzept erarbeiten"}
+  - {pair: "knowledge-linter:Knowledge Lint ~ knowledge-querier:Knowledge Query"}
+  - {pair: "knowledge-linter:Wiki-Check ~ knowledge-migrator:Vorhandene Docs ins Wiki"}
+  - {pair: "knowledge-linter:Wiki-Check ~ knowledge-migrator:Wiki-Migration"}
+  - {pair: "knowledge-linter:Wiki-Check ~ knowledge-querier:Recherche im Wiki"}
+  - {pair: "knowledge-linter:Wiki-Check ~ knowledge-querier:Wiki-Frage"}
+  - {pair: "knowledge-linter:Wiki-Check ~ quality-auditor:Traceability Check"}
+  - {pair: "knowledge-linter:Wiki-Gesundheit ~ knowledge-migrator:Vorhandene Docs ins Wiki"}
+  - {pair: "knowledge-linter:Wiki-Gesundheit ~ knowledge-migrator:Wiki-Migration"}
+  - {pair: "knowledge-linter:Wiki-Gesundheit ~ knowledge-querier:Recherche im Wiki"}
+  - {pair: "knowledge-linter:Wiki-Gesundheit ~ knowledge-querier:Wiki-Frage"}
+  - {pair: "knowledge-linter:Wiki-Lint ~ knowledge-migrator:Vorhandene Docs ins Wiki"}
+  - {pair: "knowledge-linter:Wiki-Lint ~ knowledge-migrator:Wiki-Migration"}
+  - {pair: "knowledge-linter:Wiki-Lint ~ knowledge-querier:Recherche im Wiki"}
+  - {pair: "knowledge-linter:Wiki-Lint ~ knowledge-querier:Wiki-Frage"}
+  - {pair: "knowledge-migrator:Docs migrieren ~ pipeline:docs-update:update docs"}
+  - {pair: "knowledge-migrator:Docs migrieren ~ technical-writer:SDK docs"}
+  - {pair: "knowledge-migrator:Vorhandene Docs ins Wiki ~ knowledge-querier:Recherche im Wiki"}
+  - {pair: "knowledge-migrator:Vorhandene Docs ins Wiki ~ knowledge-querier:Wiki-Frage"}
+  - {pair: "knowledge-migrator:Vorhandene Docs ins Wiki ~ pipeline:docs-update:update docs"}
+  - {pair: "knowledge-migrator:Vorhandene Docs ins Wiki ~ technical-writer:SDK docs"}
+  - {pair: "knowledge-migrator:Vorhandene Docs ins Wiki ~ test-executor:vorhandene Tests"}
+  - {pair: "knowledge-migrator:Wiki-Migration ~ knowledge-querier:Recherche im Wiki"}
+  - {pair: "knowledge-migrator:Wiki-Migration ~ knowledge-querier:Wiki-Frage"}
+  - {pair: "knowledge-querier:Recherche im Wiki ~ pipeline:concept-development:Architektur-Recherche"}
+  - {pair: "llm-evaluator:Eval-Suite ~ rag-engineer:Retrieval"}
+  - {pair: "llm-evaluator:Eval-Suite ~ test-executor:Test-Suite"}
+  - {pair: "llm-evaluator:Prompt-Änderung bewerten ~ prompt-engineer:Prompt"}
+  - {pair: "llm-evaluator:Prompt-Änderung bewerten ~ prompt-engineer:Prompt Engineering"}
+  - {pair: "llm-evaluator:Prompt-Änderung bewerten ~ prompt-governor:Prompt Audit"}
+  - {pair: "llm-evaluator:Prompt-Änderung bewerten ~ prompt-governor:Prompt Governance"}
+  - {pair: "llm-evaluator:Prompt-Änderung bewerten ~ prompt-governor:Prompt Provenance"}
+  - {pair: "llm-evaluator:Prompt-Änderung bewerten ~ prompt-governor:Prompt Safety"}
+  - {pair: "llm-evaluator:Prompt-Änderung bewerten ~ prompt-governor:PromptBOM"}
+  - {pair: "llm-evaluator:Prompt-Änderung bewerten ~ prompt-governor:banned prompt pattern"}
+  - {pair: "log-analyzer:Fehleranalyse ~ pipeline:bugfix:Fehler beheben"}
+  - {pair: "mammouth-expert:Mammouth Code ~ opencode-expert:Opencode"}
+  - {pair: "mammouth-expert:Mammouth Code ~ pipeline:refactor:Code aufräumen"}
+  - {pair: "mammouth-expert:Mammouth Code ~ pipeline:refactor:Code verbessern"}
+  - {pair: "mammouth-expert:Mammouth Code ~ refactoring-specialist:code smell"}
+  - {pair: "meta-feedback:Framework-Feedback ~ refactoring-specialist:framework upgrade"}
+  - {pair: "meta-feedback:Framework-Verbesserung ~ refactoring-specialist:framework upgrade"}
+  - {pair: "opencode-expert:Opencode ~ pipeline:refactor:Code aufräumen"}
+  - {pair: "opencode-expert:Opencode ~ pipeline:refactor:Code verbessern"}
+  - {pair: "opencode-expert:Opencode ~ refactoring-specialist:code smell"}
+  - {pair: "pipeline:bugfix:Fehler beheben ~ proofreader:Tippfehler"}
+  - {pair: "pipeline:concept-development:Architektur-Recherche ~ se-architect:SE Architektur"}
+  - {pair: "pipeline:concept-development:Architektur-Recherche ~ senior-developer:Architektur-Entscheidung"}
+  - {pair: "pipeline:concept-development:Architektur-Recherche ~ senior-developer:Architekturentscheidung"}
+  - {pair: "pipeline:concept-development:Design-Doc ~ test-engineer:Test Case Design"}
+  - {pair: "pipeline:concept-development:Design-Doc ~ ui-reviewer:Design-Token prüfen"}
+  - {pair: "pipeline:concept-development:Design-Doc ~ ui-ux-designer:Design"}
+  - {pair: "pipeline:concept-development:Konzept erarbeiten ~ pipeline:concept-driven-dev:Konzept-Pipeline"}
+  - {pair: "pipeline:concept-development:Konzept erstellen ~ pipeline:concept-driven-dev:Konzept-Pipeline"}
+  - {pair: "pipeline:concept-development:Konzept erstellen ~ planner:Plan erstellen"}
+  - {pair: "pipeline:concept-development:Konzept erstellen ~ planner:Umsetzungsplan erstellen"}
+  - {pair: "pipeline:concept-development:Konzept erstellen ~ risk-based-audit-planner:Pruefungsprogramm erstellen"}
+  - {pair: "pipeline:concept-driven-dev:Konzept-Pipeline ~ pipeline:feature-lifecycle:Feature Pipeline"}
+  - {pair: "pipeline:concept-driven-dev:gegen Spezifikation implementieren ~ pipeline:feature-lifecycle:Feature implementieren"}
+  - {pair: "pipeline:docs-update:update docs ~ technical-writer:SDK docs"}
+  - {pair: "pipeline:feature-lifecycle:komplexes Feature ~ se-senior-developer:SE komplex"}
+  - {pair: "pipeline:feature-lifecycle:komplexes Feature ~ senior-developer:Komplex"}
+  - {pair: "pipeline:feature-lifecycle:neues Feature ~ release:neue Version"}
+  - {pair: "pipeline:quick-fix:quick fix ~ technical-writer:quickstart"}
+  - {pair: "pipeline:refactor:Code aufräumen ~ refactoring-specialist:code smell"}
+  - {pair: "pipeline:refactor:Code verbessern ~ refactoring-specialist:code smell"}
+  - {pair: "pipeline:refactor:Refactoring ~ refactoring-specialist:refactoring"}
+  - {pair: "pipeline:se-cascade:SE-Breakdown ~ requirements-architect:Requirements Breakdown"}
+  - {pair: "pipeline:se-cascade:Systems Engineering ~ prompt-engineer:Prompt Engineering"}
+  - {pair: "planner:Implementierungsplan ~ se-developer:SE Implementierung"}
+  - {pair: "planner:Implementierungsplan ~ test-engineer:Verification Plan"}
+  - {pair: "planner:Plan erstellen ~ product-manager:sprint planen"}
+  - {pair: "planner:Plan erstellen ~ product-manager:sprint planning"}
+  - {pair: "planner:Plan erstellen ~ risk-based-audit-planner:Pruefungsprogramm erstellen"}
+  - {pair: "planner:Plan erstellen ~ risk-based-audit-planner:risikobasierte Pruefungsplanung"}
+  - {pair: "planner:Plan erstellen ~ risk-based-audit-planner:risikobasierter Pruefungsplan"}
+  - {pair: "planner:Plan erstellen ~ sre-engineer:capacity planning"}
+  - {pair: "planner:Plan erstellen ~ test-engineer:Verification Plan"}
+  - {pair: "planner:Plan ~ product-manager:sprint planen"}
+  - {pair: "planner:Plan ~ product-manager:sprint planning"}
+  - {pair: "planner:Plan ~ risk-based-audit-planner:risikobasierte Pruefungsplanung"}
+  - {pair: "planner:Plan ~ risk-based-audit-planner:risikobasierter Pruefungsplan"}
+  - {pair: "planner:Plan ~ sre-engineer:capacity planning"}
+  - {pair: "planner:Plan ~ test-engineer:Verification Plan"}
+  - {pair: "planner:Planung ~ risk-based-audit-planner:risikobasierte Pruefungsplanung"}
+  - {pair: "planner:Planung ~ test-engineer:Verification Plan"}
+  - {pair: "planner:Umsetzungsplan erstellen ~ risk-based-audit-planner:Pruefungsprogramm erstellen"}
+  - {pair: "planner:Umsetzungsplan erstellen ~ test-engineer:Verification Plan"}
+  - {pair: "planner:Umsetzungsplan ~ test-engineer:Verification Plan"}
+  - {pair: "planner:plane ~ product-manager:sprint planen"}
+  - {pair: "planner:plane ~ test-engineer:Verification Plan"}
+  - {pair: "product-manager:sprint planen ~ test-engineer:Verification Plan"}
+  - {pair: "product-manager:sprint planning ~ sre-engineer:capacity planning"}
+  - {pair: "product-manager:sprint planning ~ test-engineer:Verification Plan"}
+  - {pair: "product-manager:user story ~ technical-writer:user guide"}
+  - {pair: "prompt-engineer:Prompt Engineering ~ prompt-governor:Prompt Audit"}
+  - {pair: "prompt-engineer:Prompt Engineering ~ prompt-governor:Prompt Governance"}
+  - {pair: "prompt-engineer:Prompt Engineering ~ prompt-governor:Prompt Provenance"}
+  - {pair: "prompt-engineer:Prompt Engineering ~ prompt-governor:Prompt Safety"}
+  - {pair: "prompt-engineer:Prompt Engineering ~ prompt-governor:PromptBOM"}
+  - {pair: "prompt-engineer:Prompt Engineering ~ prompt-governor:banned prompt pattern"}
+  - {pair: "prompt-engineer:Prompt ~ prompt-governor:Prompt Audit"}
+  - {pair: "prompt-engineer:Prompt ~ prompt-governor:Prompt Governance"}
+  - {pair: "prompt-engineer:Prompt ~ prompt-governor:Prompt Provenance"}
+  - {pair: "prompt-engineer:Prompt ~ prompt-governor:Prompt Safety"}
+  - {pair: "prompt-engineer:Prompt ~ prompt-governor:PromptBOM"}
+  - {pair: "prompt-engineer:Prompt ~ prompt-governor:banned prompt pattern"}
+  - {pair: "prompt-governor:Prompt Audit ~ risk-based-audit-planner:Auditable Area"}
+  - {pair: "prompt-governor:Prompt Audit ~ risk-based-audit-planner:audit universe"}
+  - {pair: "prompt-governor:Prompt Audit ~ security-auditor:Audit"}
+  - {pair: "proofreader:Grammatik prüfen ~ ui-reviewer:Design-Token prüfen"}
+  - {pair: "quality-auditor:Requirements Quality ~ requirements-architect:Requirements Architecture"}
+  - {pair: "quality-auditor:Requirements Quality ~ requirements-architect:Requirements Breakdown"}
+  - {pair: "quality-auditor:Requirements Quality ~ requirements:Requirements"}
+  - {pair: "quality-auditor:Requirements Quality ~ se-component-requirements:SE Component Requirements"}
+  - {pair: "quality-auditor:Requirements Quality ~ se-requirements:SE Requirements"}
+  - {pair: "quality-auditor:Traceability Check ~ validator:Traceability"}
+  - {pair: "requirements-architect:Requirements Architecture ~ se-component-requirements:SE Component Requirements"}
+  - {pair: "requirements-architect:Requirements Architecture ~ se-requirements:SE Requirements"}
+  - {pair: "requirements-architect:Requirements Breakdown ~ se-component-requirements:SE Component Requirements"}
+  - {pair: "requirements-architect:Requirements Breakdown ~ se-requirements:SE Requirements"}
+  - {pair: "requirements:Anforderungen ~ se-component-requirements:Komponenten-Anforderungen"}
+  - {pair: "requirements:Requirements ~ requirements-architect:Requirements Architecture"}
+  - {pair: "requirements:Requirements ~ requirements-architect:Requirements Breakdown"}
+  - {pair: "requirements:Requirements ~ se-component-requirements:SE Component Requirements"}
+  - {pair: "requirements:Requirements ~ se-requirements:SE Requirements"}
+  - {pair: "risk-based-audit-planner:Auditable Area ~ security-auditor:Audit"}
+  - {pair: "risk-based-audit-planner:audit universe ~ security-auditor:Audit"}
+  - {pair: "risk-based-audit-planner:risikobasierte Pruefungsplanung ~ test-engineer:Verification Plan"}
+  - {pair: "risk-based-audit-planner:risikobasierter Pruefungsplan ~ test-engineer:Verification Plan"}
+  - {pair: "se-architect:SE Architektur ~ senior-developer:Architektur-Entscheidung"}
+  - {pair: "se-architect:SE Architektur ~ senior-developer:Architekturentscheidung"}
+  - {pair: "se-component-requirements:SE Component Requirements ~ se-requirements:SE Requirements"}
+  - {pair: "se-developer:SE Leaf ~ se-junior-developer:SE Leaf", resolved_by: "accepted", reason: "se-developer and se-junior-developer (both inactive) split SE work by difficulty."}
+  - {pair: "se-senior-developer:SE komplex ~ senior-developer:Komplex"}
+  - {pair: "se-test-engineer:MBSE Tests ~ se-testreviewer:SE Test Review"}
+  - {pair: "se-test-engineer:MBSE Tests ~ test-engineer:Test Case Design"}
+  - {pair: "se-test-engineer:MBSE Tests ~ test-executor:Test-Suite"}
+  - {pair: "se-test-engineer:MBSE Tests ~ test-executor:Tests ausführen"}
+  - {pair: "se-test-engineer:MBSE Tests ~ test-executor:run tests"}
+  - {pair: "se-test-engineer:MBSE Tests ~ test-executor:vorhandene Tests"}
+  - {pair: "se-test-engineer:MBSE Tests ~ tester:Tests"}
+  - {pair: "se-test-engineer:SE Test ~ se-testreviewer:SE Test Review"}
+  - {pair: "se-test-engineer:SE Test ~ test-engineer:Test Case Design"}
+  - {pair: "se-test-engineer:SE Test ~ test-executor:Test-Suite"}
+  - {pair: "se-test-engineer:SE Test ~ test-executor:Tests ausführen"}
+  - {pair: "se-test-engineer:SE Test ~ test-executor:run tests"}
+  - {pair: "se-test-engineer:SE Test ~ test-executor:vorhandene Tests"}
+  - {pair: "se-test-engineer:SE Test ~ tester:Testabdeckung"}
+  - {pair: "se-test-engineer:SE Test ~ tester:Tests"}
+  - {pair: "se-testreviewer:SE Test Review ~ test-engineer:Test Case Design"}
+  - {pair: "se-testreviewer:SE Test Review ~ test-executor:Test-Suite"}
+  - {pair: "se-testreviewer:SE Test Review ~ test-executor:Tests ausführen"}
+  - {pair: "se-testreviewer:SE Test Review ~ test-executor:run tests"}
+  - {pair: "se-testreviewer:SE Test Review ~ test-executor:vorhandene Tests"}
+  - {pair: "se-testreviewer:SE Test Review ~ tester:Testabdeckung"}
+  - {pair: "se-testreviewer:SE Test Review ~ tester:Tests"}
+  - {pair: "se-testreviewer:SE Test Review ~ ui-reviewer:UI Review"}
+  - {pair: "se-verifier:SE Verification ~ test-engineer:Verification Plan"}
+  - {pair: "sre-engineer:capacity planning ~ test-engineer:Verification Plan"}
+  - {pair: "test-engineer:Test Case Design ~ test-executor:Test-Suite"}
+  - {pair: "test-engineer:Test Case Design ~ test-executor:Tests ausführen"}
+  - {pair: "test-engineer:Test Case Design ~ test-executor:run tests"}
+  - {pair: "test-engineer:Test Case Design ~ test-executor:vorhandene Tests"}
+  - {pair: "test-engineer:Test Case Design ~ tester:Testabdeckung"}
+  - {pair: "test-engineer:Test Case Design ~ tester:Tests"}
+  - {pair: "test-engineer:Test Case Design ~ ui-reviewer:Design-Token prüfen"}
+  - {pair: "test-engineer:Test Case Design ~ ui-ux-designer:Design"}
+  - {pair: "test-executor:Test-Suite ~ tester:Testabdeckung"}
+  - {pair: "test-executor:Test-Suite ~ tester:Tests"}
+  - {pair: "test-executor:Tests ausführen ~ tester:Tests"}
+  - {pair: "test-executor:run tests ~ tester:Tests"}
+  - {pair: "test-executor:vorhandene Tests ~ tester:Tests"}
+  - {pair: "ui-reviewer:Design-Token prüfen ~ ui-ux-designer:Design"}
+  - {pair: "ui-reviewer:UI Review ~ ui-ux-designer:UI"}
+  - {pair: "ui-reviewer:UI-Konsistenz ~ ui-ux-designer:UI"}
