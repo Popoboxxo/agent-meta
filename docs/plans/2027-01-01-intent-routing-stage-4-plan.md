@@ -551,6 +551,7 @@ def test_malformed_project_entries_are_rejected(tmp_path, entries):
 **Beleg:** verified: `python3 -m pytest -p no:homeassistant tests/test_admin_routing_api.py -k collision` → vorher 1 failed, danach 4 passed; ganze Datei 104 passed; CSP-Hash neu erzeugt (`python3 tests/test_ui_security_csp_1593_1594.py --fix`, `sha256-oG758V+E9rNkBf2u+SJiifCddbQUEHvGYW9BKvmy6IA=`), `tests/test_ui_security_csp_1593_1594.py` → 54 passed
 verified: Browserprüfung e2e-tester → Paar an beiden Besitzern, Accept/Withdraw per Tastatur, Reason-Pflicht; Findings F1/F2 (Fokus) behoben, F3 (Withdraw nur mit Trigger-Änderung speicherbar) dokumentiert
 verified: Fokus-Fix → `python3 -m pytest -p no:homeassistant tests/test_admin_routing_api.py -k collision` vorher 2 failed, danach 5 passed; ganze Datei 105 passed; CSP-Hash neu (`python3 tests/test_ui_security_csp_1593_1594.py --fix`, `sha256-eEsyetriDW4Fd5Ajkj1jfzvOSzvS+9gHU+HVCkb6VDU=`), `tests/test_ui_security_csp_1593_1594.py` → 54 passed
+verified: Review-F3 → Withdraw für exakte Paare (`rule: exact`) deaktiviert (`disabled`) mit sichtbarem/assistivem Hinweis („Change a trigger first to withdraw.“, `aria-describedby`/`title`), Fokus-/ID-Fix aus `d83363b9` bleibt; Test `test_ui_collision_withdraw_is_disabled_for_exact_pairs` in `tests/test_admin_routing_api.py`, `docs/api/admin-ui-reference.md` aktualisiert
 
 - [x] Step 1: Test schreiben (rot): Ansicht enthält `collisionBox(`, den Knopftext `Accept overlap`, ein Eingabefeld mit verknüpfter Beschriftung und kein `innerHTML`.
 - [x] Step 2: Umsetzen

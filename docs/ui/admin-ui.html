@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-eEsyetriDW4Fd5Ajkj1jfzvOSzvS+9gHU+HVCkb6VDU=' 'sha256-AVnipv0f3JUCzK5KKh8jjKCPpcV5oVxl7r85YMRupt4='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'self' http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-fjhnJa+A3FpLM6tMl/6Xr2TqfaegYC67qKuA0mAGJEI=' 'sha256-AVnipv0f3JUCzK5KKh8jjKCPpcV5oVxl7r85YMRupt4='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'self' http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>agent-meta Admin UI</title>
 <link rel="icon" type="image/png" href="/favicon.png">
 <style>
@@ -10500,15 +10500,23 @@ async function viewProjectRouting() {
     focusControl(collisionControlId(pair, owner));
   };
   // Shown at both owners; only a pair with a project trigger can be accepted here.
+  // An exact pair on the admin surface cannot be withdrawn alone: removing the
+  // entry reopens the ERROR the write guard refuses (F3, AC-32).
   const collisionBox = (name) => el("ul",
     { class: "field-help", "aria-label": `Overlaps — ${name}` },
     (model.collisions || []).filter(c => c.left[0] === name || c.right[0] === name).map(c => {
       const other = c.left[0] === name ? c.right : c.left;
       const entry = resolved().find(r => r.pair === c.pair);
       const label = `${c.rule}: overlaps ${other[0]} ("${other[1]}")`;
+      const withdrawBlocked = entry && c.rule === "exact";
+      const withdrawHintId = `${collisionControlId(c.pair, name)}-hint`;
       return el("li", {}, [label, " ", el("button", { type: "button", class: "btn btn-ghost",
         id: collisionControlId(c.pair, name),
+        disabled: withdrawBlocked,
         "aria-label": `${entry ? "Withdraw acceptance" : "Accept overlap"} — ${c.pair}`,
+        "aria-describedby": withdrawBlocked ? withdrawHintId : null,
+        title: withdrawBlocked
+          ? "Change a trigger first: withdrawing reopens the exact collision." : null,
         onclick: () => {
           if (entry) {
             setResolved(resolved().filter(r => r !== entry));
@@ -10519,7 +10527,9 @@ async function viewProjectRouting() {
           askReason(c.pair, name, reason => setResolved(
             [...resolved(), { pair: c.pair, resolved_by: "accepted", reason }]));
         },
-      }, [entry ? "Withdraw" : "Accept overlap"])]);
+      }, [entry ? "Withdraw" : "Accept overlap"]),
+      withdrawBlocked ? el("span", { class: "field-help", id: withdrawHintId },
+        ["Change a trigger first to withdraw."]) : null]);
     }));
 
   // ── Findings: server text, shown next to the field its path names ──────

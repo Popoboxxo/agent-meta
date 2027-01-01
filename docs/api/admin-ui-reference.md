@@ -205,14 +205,14 @@ The preview panel renders the routing block of one provider, selected in the **P
 
 `GET /api/routing/model` returns the effective model (HTTP 400 `bad_request` on a `SyncError`): `format`, `detail-file`, `roles` (per role: `addressability`, `intents`, `triggers`, `size_class`, `priority`, `direct_dispatch`, `orchestrator_only`, `parallel`, `examples`, `description`, `framework_patterns`, `direct_dispatch_available`), `pipelines`, `source` (per field `default` or `override`, keys `format`, `detail-file`, `roles.<role>.<field>`, `pipelines.<name>.signal_keywords`), `sources` (resolver origin per field, keys `<role>.<field>`), `overrides`, `violations`, `warnings`, `notes`, `collisions`. `framework_patterns` is true when the framework role has its own triggers or examples; `direct_dispatch_available` is true when the framework defines operation and condition text. `source` stays the coarse switch (`default`/`override`); the exact origin of a role field sits in `sources`.
 
-`collisions[]` (stage 4, IC-9/IC-11) lists every collision hint of the project scope (`_project_collision_hints`, scoped to active targets, pairs of pure framework stock omitted), sorted by severity then pair:
+`collisions[]` (stage 4, IC-9/IC-11) lists every collision hint of the project scope (`collision_hints` in `scripts/lib/consistency/routing_collisions.py`, scoped to active targets, pairs of pure framework stock omitted, same evaluation as lint and write guard), sorted by severity then pair:
 
 | Field | Value |
 |---|---|
 | `pair` | sorted pair text `<owner>:<trigger> ~ <owner>:<trigger>` (pipeline as `pipeline:<name>`) |
 | `rule` | `exact`, `token` or `substring` |
 | `left`, `right` | two-item lists `[owner, trigger]` |
-| `severity` | `ERROR`, `WARNING` or `INFO` of the `admin` surface; `INFO` when an entry resolves the pair; `ERROR` when an entry for the pair is unbacked |
+| `severity` | highest finding of the same check on the `admin` surface: `ERROR` for an unbacked entry or an unbaselined `exact` pair, `WARNING` for duplicate/stale entries and token/substring pairs, `INFO` when an entry resolves the pair |
 | `resolvable_by` | first data-backed resolution kind of `not_for`, `priority`, else `accepted` |
 
 A pair without an entry has `severity` `ERROR` for `exact` and `WARNING` for `token`/`substring` (IC-9 admin column).
@@ -292,6 +292,9 @@ The Routing view renders a collision box per role row (`collisionBox(name)` in `
   empties the key is deleted. A withdrawal is only savable together with a trigger change: while the trigger conflict
   itself still exists, removing the entry reopens the ERROR collision and **Save** answers HTTP 400
   (`invalid 'routing-overrides': exact collision …`) — the write guard refuses a newly open ERROR instead of storing it.
+  For an exact pair (`rule: exact`) the button is therefore disabled (`disabled`) and carries a visible and assistive
+  hint (`Change a trigger first to withdraw.`, linked via `aria-describedby` and `title`) — IC-9, F3, AC-32: no
+  control that creates a value the save guard inevitably rejects.
 - Both buttons carry an accessible name (`Accept overlap — <pair>` / `Withdraw acceptance — <pair>`), are reachable by
   keyboard, and focus returns to the button of the same owner and collision after the dialog and after a withdrawal
   (`focusControl`); the DOM id carries the owner, so the same pair has one distinct id per owner box.

@@ -277,6 +277,65 @@ def test_malformed_project_entries_are_rejected(tmp_path, entries):
     with pytest.raises(ValueError, match="resolved-collisions"):
         _put_routing(handler, {"resolved-collisions": entries})
 
+def test_duplicate_project_triggers_yield_one_hint_and_one_error(tmp_path):
+    handler, captured = _make_handler(tmp_path)
+    handler.config_manager.write("project", {"routing-overrides": {"roles": {
+        "tester": {"triggers": ["Bugfix", "Bugfix"]}}}})
+    hints = [hint for hint in handler._routing_service().get_model()["collisions"]
+             if hint["pair"] == "developer:Bugfix ~ tester:Bugfix"]
+    assert len(hints) == 1
+    lint = _post_preview(handler, captured, {})["lint"]
+    collisions = [entry for entry in lint
+                  if entry["check"] == "routing.collision"
+                  and "'developer':'Bugfix' ~ 'tester':'Bugfix'" in entry["message"]]
+    assert len(collisions) == 1
+
+
+def test_stored_collision_error_does_not_block_an_unrelated_save(tmp_path):
+    """Only NEW ERRORs reject a save: a stored ERROR stays and the save passes."""
+    handler, _captured = _make_handler(tmp_path)
+    handler.config_manager.write("project", {"routing-overrides": {
+        "roles": {"tester": {"triggers": ["Bugfix"]}}}})
+    _put_routing(handler, {"format": "compact",
+                           "roles": {"tester": {"triggers": ["Bugfix"]}}})
+    stored = handler.config_manager.read("project")["routing-overrides"]
+    assert stored["format"] == "compact"
+
+
+def test_routing_extensions_triggers_run_through_the_collision_guard(tmp_path):
+    handler, _captured = _make_handler(tmp_path)
+    handler.config_manager.write("project", {})
+    data = {"schema": 1, "roles": {"tester": {"triggers": ["Bugfix"]}}}
+    with pytest.raises(ValueError, match="developer:Bugfix ~ tester:Bugfix"):
+        _put(handler, "routing-extensions", data)
+    assert "routing-extensions" not in handler.config_manager.read("project")
+
+
+def test_project_role_triggers_run_through_the_collision_guard(tmp_path):
+    handler, _captured = _make_handler(tmp_path)
+    (tmp_path / ".agent-meta").symlink_to(_PROJECT_ROOT, target_is_directory=True)
+    template = tmp_path / ".meta-config" / "agents" / "billing.md"
+    template.parent.mkdir(parents=True, exist_ok=True)
+    template.write_text(
+        "---\nname: billing\nversion: 1.0.0\ndescription: fixture\ntools: Read\n---\n\n"
+        "# billing\n", encoding="utf-8")
+    handler.config_manager.write("project", {"project-roles": {
+        "billing": {"short_desc": "Fachwissen Abrechnung"}}})
+    existing = {"project-roles": {"billing": {"short_desc": "Fachwissen Abrechnung"}}}
+    candidate = {"project-roles": {"billing": {
+        "short_desc": "Fachwissen Abrechnung",
+        "routing": {"schema": 1, "addressability": "keyword",
+                    "triggers": ["Bugfix"]}}}}
+    old_root = admin_server.AdminRequestHandler.root
+    old_manager = admin_server.AdminRequestHandler.config_manager
+    admin_server.AdminRequestHandler.root = tmp_path
+    try:
+        with pytest.raises(ValueError, match="Bugfix"):
+            handler._guard_routing_overrides_write(existing, candidate)
+    finally:
+        admin_server.AdminRequestHandler.root = old_root
+        admin_server.AdminRequestHandler.config_manager = old_manager
+
 
 # --------------------------------------------------------------------------- #
 # Intent routing 1a, Task 5 — draft preview and write check                   #
@@ -864,6 +923,18 @@ def test_ui_collision_controls_keep_focus_on_their_own_owner():
     # after the re-render — otherwise the active element is the page root.
     box = view[view.index("const collisionBox = (name)"):view.index("// ── Findings:")]
     assert "focusControl(collisionControlId(c.pair, name))" in box
+
+
+def test_ui_collision_withdraw_is_disabled_for_exact_pairs():
+    """Review F3: withdrawing an exact pair would only reopen an admin ERROR."""
+    box = _routing_view()
+    start = box.index("const collisionBox = (name)")
+    box = box[start:box.index("// ── Findings:")]
+    assert 'const withdrawBlocked = entry && c.rule === "exact";' in box
+    assert "disabled: withdrawBlocked" in box
+    assert '"aria-describedby": withdrawBlocked ?' in box
+    assert "Change a trigger first" in box
+    assert "innerHTML" not in box
 
 
 # --------------------------------------------------------------------------- #
