@@ -1,15 +1,15 @@
 ---
 pipeline_stages:
   implement: 2
-status: DRAFT
+status: APPROVED
 date: 2027-01-01
 spec-id: SPEC-intent-routing-manifest
 klasse: XL
 ---
 # Intent-Routing Etappe 6b (Umsetzung nach Größe und Komplexität) Implementation Plan
 
-> Status: DRAFT
-> Freigabe nur durch den Nutzer. Übersicht, Reihenfolge, offene Entscheidungen (OE-n): `docs/plans/2027-01-01-intent-routing-stages-2-9-overview-plan.md`.
+> Status: APPROVED
+> Freigabe: 2027-01-01 durch den Nutzer, übermittelt von der zuweisenden Session. Implementierung und Merge je Etappe bleiben eigene Freigabe. Übersicht, Reihenfolge, offene Entscheidungen (OE-n): `docs/plans/2027-01-01-intent-routing-stages-2-9-overview-plan.md`.
 **Goal:** Die umsetzende Rolle folgt aus Größe und Komplexität. Die Zuordnung steht nur noch im Manifest.
 
 **Architecture:** Das Manifest bekommt `complexity` (Klassen mit Ja/Nein-Fragen) und `selections.implement` (Regeln, Matrix, Rückfall). Ein neues reines Modul `routing_complexity.py` prüft und rendert die Skala. `routing_selection.py` wertet `pick: one` aus und prüft die Bewertungszeile. Orchestrator, Junior und Senior bekommen ihre Texte daraus als Template-Variablen.

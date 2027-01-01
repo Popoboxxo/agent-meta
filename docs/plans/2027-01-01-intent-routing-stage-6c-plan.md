@@ -1,15 +1,15 @@
 ---
 pipeline_stages:
   implement: 1
-status: DRAFT
+status: APPROVED
 date: 2027-01-01
 spec-id: SPEC-intent-routing-manifest
 klasse: M
 ---
 # Intent-Routing Etappe 6c (Skala und Matrix je Projekt) Implementation Plan
 
-> Status: DRAFT
-> Freigabe nur durch den Nutzer. Übersicht, Reihenfolge, offene Entscheidungen (OE-n): `docs/plans/2027-01-01-intent-routing-stages-2-9-overview-plan.md`.
+> Status: APPROVED
+> Freigabe: 2027-01-01 durch den Nutzer, übermittelt von der zuweisenden Session. Implementierung und Merge je Etappe bleiben eigene Freigabe. Übersicht, Reihenfolge, offene Entscheidungen (OE-n): `docs/plans/2027-01-01-intent-routing-stages-2-9-overview-plan.md`.
 **Goal:** Projekte ergänzen Komplexitätsklassen, ändern einzelne Zellen und den Standard in ihrer YAML-Datei. Ein Framework-Update bricht das nicht und verändert es nicht still.
 
 **Architecture:** Ein reines Modul `routing_scale.py` mischt Projektangaben in die normalisierte Skala und Matrix des Frameworks. Es liefert Ergebnis, Fehler und Warnungen. Alle Nutzer aus 6b (Auswahl, Bewertungszeile, `_rating.md`, Templates) lesen danach nur das gemischte Modell und ändern sich nicht.

@@ -1,16 +1,16 @@
 ---
 pipeline_stages:
   implement: 1
-status: DRAFT
+status: APPROVED
 date: 2027-01-01
 spec-id: SPEC-intent-routing-manifest
 klasse: XL
 ---
 # Intent-Routing Etappen 2 bis 9 Overview Plan
 
-> Status: DRAFT
-> Freigabe nur durch den Nutzer. Diese Datei ordnet die Etappen. Die Tasks stehen in den Etappenplänen.
-> **Review am 2027-01-01:** Runde 1 `docs/reviews/2027-01-01-intent-routing-plans-review.md` (CHANGES_REQUESTED, 3 major/16 minor), Runde 2 `docs/reviews/2027-01-01-intent-routing-plans-review-r2.md` (APPROVED, 0 major). Die Befunde sind eingearbeitet. Kein Code daraus wurde ausgeführt; die Freigabe durch den Nutzer steht aus.
+> Status: APPROVED
+> Freigabe: 2027-01-01 durch den Nutzer, übermittelt von der zuweisenden Session. Freigegeben ist der Plan-Satz; Implementierung und Merge je Etappe bleiben eigene Freigabe. Diese Datei ordnet die Etappen. Die Tasks stehen in den Etappenplänen.
+> **Review am 2027-01-01:** Runde 1 `docs/reviews/2027-01-01-intent-routing-plans-review.md` (CHANGES_REQUESTED, 3 major/16 minor), Runde 2 `docs/reviews/2027-01-01-intent-routing-plans-review-r2.md` (APPROVED, 0 major). Die Befunde sind eingearbeitet. Kein Code daraus wurde ausgeführt; die Freigabe durch den Nutzer erfolgte am 2027-01-01.
 > Die Pläne 8b und 9 sind knappe Fassungen: ein Teil des UI-Codes von 8b steht nur als Tabelle, weitere Testfälle und einige Hilfsfunktionen sind nur benannt.
 
 **Goal:** Alle restlichen Etappen der Intent-Routing-Spec sind geordnet, ihren Anforderungen, Abnahmekriterien und offenen Befunden zugeordnet und einzeln umsetzbar.
@@ -384,7 +384,7 @@ Belege der Etappen 1a–1c stammen aus dem Umsetzungsreview (Zeilen an 2555cdd8)
 | OE-42 | Prüfung „erzeugte Dateien aktuell“ | A: nur den Routing-Block vergleichen | **A** | 9 | nein | A, entschieden 2027-01-01 |
 | OE-43 | Baseline schreiben | A: nicht mit `--run-dir` | **A** | 9 | nein | A, entschieden 2027-01-01 |
 
-OE-14 ist nicht vergeben. Am 2027-01-01 hat der Nutzer alle Entscheidungen getroffen: OE-1 bis OE-43 (ohne OE-14) jeweils wie empfohlen (A), außer OE-21 = B (höherer Pin). OE-5, OE-6, OE-8, OE-16, OE-26 und OE-32 wurden einzeln vorgelegt, die übrigen gesammelt. Die ausführliche Fassung ab OE-13 steht im jeweiligen Etappenplan; bei OE-29 bis OE-43 stehen die Alternativen zu A nur dort. Der Plan bleibt `Status: DRAFT`; die Freigabe des Nutzers steht aus.
+OE-14 ist nicht vergeben. Am 2027-01-01 hat der Nutzer alle Entscheidungen getroffen: OE-1 bis OE-43 (ohne OE-14) jeweils wie empfohlen (A), außer OE-21 = B (höherer Pin). OE-5, OE-6, OE-8, OE-16, OE-26 und OE-32 wurden einzeln vorgelegt, die übrigen gesammelt. Die ausführliche Fassung ab OE-13 steht im jeweiligen Etappenplan; bei OE-29 bis OE-43 stehen die Alternativen zu A nur dort. Der Plan steht auf `Status: APPROVED`; die Freigabe erfolgte am 2027-01-01 durch den Nutzer.
 
 ### Vorab-PRs
 

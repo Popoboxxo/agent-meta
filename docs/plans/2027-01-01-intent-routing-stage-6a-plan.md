@@ -1,15 +1,15 @@
 ---
 pipeline_stages:
   implement: 2
-status: DRAFT
+status: APPROVED
 date: 2027-01-01
 spec-id: SPEC-intent-routing-manifest
 klasse: XL
 ---
 # Intent-Routing Etappe 6a (Spezialisten im Review) Implementation Plan
 
-> Status: DRAFT
-> Freigabe nur durch den Nutzer. Übersicht, Reihenfolge, offene Entscheidungen (OE-n): `docs/plans/2027-01-01-intent-routing-stages-2-9-overview-plan.md`.
+> Status: APPROVED
+> Freigabe: 2027-01-01 durch den Nutzer, übermittelt von der zuweisenden Session. Implementierung und Merge je Etappe bleiben eigene Freigabe. Übersicht, Reihenfolge, offene Entscheidungen (OE-n): `docs/plans/2027-01-01-intent-routing-stages-2-9-overview-plan.md`.
 **Goal:** Reviews bekommen passende Prüfer nach den geänderten Dateien, in Pipelines und bei direkten Aufträgen.
 
 **Architecture:** Auswahlen und Pfadgruppen stehen im Manifest. Ein reines Modul `routing_selection.py` prüft sie, wertet sie aus und rendert `_selections.md`. Pipelines verweisen mit `select` und `rework_from` darauf. Der Orchestrator liest die Datei nur bei Bedarf.

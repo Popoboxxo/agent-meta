@@ -1,15 +1,15 @@
 ---
 pipeline_stages:
   implement: 1
-status: DRAFT
+status: APPROVED
 date: 2027-01-01
 spec-id: SPEC-intent-routing-manifest
 klasse: L
 ---
 # Intent-Routing Vorab-PRs V1, V2, V3 Implementation Plan
 
-> Status: DRAFT
-> Freigabe nur durch den Nutzer. Nichts wurde ausgeführt; Code und erwartete Fehlschläge sind aus dem Quelltext abgeleitet.
+> Status: APPROVED
+> Freigabe: 2027-01-01 durch den Nutzer, übermittelt von der zuweisenden Session. Implementierung und Merge je Etappe bleiben eigene Freigabe. Nichts wurde ausgeführt; Code und erwartete Fehlschläge sind aus dem Quelltext abgeleitet.
 > Übersicht der Etappen: `docs/plans/2027-01-01-intent-routing-stages-2-9-overview-plan.md`.
 
 **Goal:** Befunde vor Etappe 3 (V1) und vor 6a (V2, V3) in drei PRs beheben.

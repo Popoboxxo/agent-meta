@@ -1,15 +1,15 @@
 ---
 pipeline_stages:
   implement: 2
-status: DRAFT
+status: APPROVED
 date: 2027-01-01
 spec-id: SPEC-intent-routing-manifest
 klasse: XL
 ---
 # Intent-Routing Etappe 8b (Admin-UI: Bearbeiten und Speichern) Implementation Plan
 
-> Status: DRAFT
-> Freigabe nur durch den Nutzer. Übersicht, Reihenfolge, offene Entscheidungen (OE-n): `docs/plans/2027-01-01-intent-routing-stages-2-9-overview-plan.md`.
+> Status: APPROVED
+> Freigabe: 2027-01-01 durch den Nutzer, übermittelt von der zuweisenden Session. Implementierung und Merge je Etappe bleiben eigene Freigabe. Übersicht, Reihenfolge, offene Entscheidungen (OE-n): `docs/plans/2027-01-01-intent-routing-stages-2-9-overview-plan.md`.
 > **Knappe Fassung:** Kernverhalten mit Test- und Umsetzungscode; weitere Testfälle stehen je Task als Liste.
 **Goal:** Alle Routing-Daten sind in der Admin-UI bearbeitbar: Rollen, Intents, Auswahlen, Pfadgruppen, Einstufung und Szenarien, im Framework-Repo wahlweise als Standard oder nur für dieses Projekt.
 

@@ -1,15 +1,15 @@
 ---
 pipeline_stages:
   implement: 2
-status: DRAFT
+status: APPROVED
 date: 2027-01-01
 spec-id: SPEC-intent-routing-manifest
 klasse: L
 ---
 # Intent-Routing Etappe 8a (Admin-UI: Übersicht, „Wohin?“, Lücken, Regelebene) Implementation Plan
 
-> Status: DRAFT
-> Freigabe nur durch den Nutzer. Übersicht, Reihenfolge, offene Entscheidungen (OE-n): `docs/plans/2027-01-01-intent-routing-stages-2-9-overview-plan.md`.
+> Status: APPROVED
+> Freigabe: 2027-01-01 durch den Nutzer, übermittelt von der zuweisenden Session. Implementierung und Merge je Etappe bleiben eigene Freigabe. Übersicht, Reihenfolge, offene Entscheidungen (OE-n): `docs/plans/2027-01-01-intent-routing-stages-2-9-overview-plan.md`.
 **Goal:** Der Nutzer sieht das ganze Routing an einer Stelle, probiert Dateilisten und Anfragetexte aus, findet Lücken und prüft Szenarien, ohne etwas zu speichern.
 
 **Architecture:** Alle Routing-Endpunkte ziehen aus `scripts/admin-server.py` in `scripts/lib/admin_routing.py`, als Mixin-Klasse mit eigenen Routentabellen. Die Berechnungen liegen ohne HTTP in `scripts/lib/routing_insight.py`. Die neuen Ansichten liegen in `docs/ui/admin-routing.js`, einem Modul mit genau einer festen Route. 8a schreibt keine Datei.

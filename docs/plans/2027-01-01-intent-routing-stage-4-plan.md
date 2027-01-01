@@ -1,15 +1,15 @@
 ---
 pipeline_stages:
   implement: 1
-status: DRAFT
+status: APPROVED
 date: 2027-01-01
 spec-id: SPEC-intent-routing-manifest
 klasse: L
 ---
 # Intent-Routing Etappe 4 (Kollisions-Lint) Implementation Plan
 
-> Status: DRAFT
-> Freigabe nur durch den Nutzer. Übersicht, Reihenfolge, offene Entscheidungen (OE-n): `docs/plans/2027-01-01-intent-routing-stages-2-9-overview-plan.md`.
+> Status: APPROVED
+> Freigabe: 2027-01-01 durch den Nutzer, übermittelt von der zuweisenden Session. Implementierung und Merge je Etappe bleiben eigene Freigabe. Übersicht, Reihenfolge, offene Entscheidungen (OE-n): `docs/plans/2027-01-01-intent-routing-stages-2-9-overview-plan.md`.
 
 **Goal:** Neue Überschneidungen von Triggern und Pipeline-Signalen fallen beim Schreiben auf. Bekannte stehen in einer gemessenen Baseline. Projekte bestätigen ihre eigenen.
 

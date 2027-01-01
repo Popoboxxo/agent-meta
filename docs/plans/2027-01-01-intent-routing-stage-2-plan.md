@@ -1,15 +1,15 @@
 ---
 pipeline_stages:
   implement: 1
-status: DRAFT
+status: APPROVED
 date: 2027-01-01
 spec-id: SPEC-intent-routing-manifest
 klasse: XL
 ---
 # Intent-Routing Etappe 2 (Manifest) Implementation Plan
 
-> Status: DRAFT
-> Freigabe nur durch den Nutzer. Übersicht, Reihenfolge, offene Entscheidungen (OE-n): `docs/plans/2027-01-01-intent-routing-stages-2-9-overview-plan.md`.
+> Status: APPROVED
+> Freigabe: 2027-01-01 durch den Nutzer, übermittelt von der zuweisenden Session. Implementierung und Merge je Etappe bleiben eigene Freigabe. Übersicht, Reihenfolge, offene Entscheidungen (OE-n): `docs/plans/2027-01-01-intent-routing-stages-2-9-overview-plan.md`.
 
 **Goal:** Trigger, Beispiele, Abgrenzungen, Vorrang und Intents aller Framework-Rollen stehen in einer Datei. `not_for` ist nutzbar. Die gerenderten Agenten- und Baseline-Dateien bleiben byteidentisch (AC-13); geänderte Kopien der geänderten Konventionsregel sind die dokumentierte Ausnahme (Task 3, Step 7).
 

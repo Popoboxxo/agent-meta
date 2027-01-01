@@ -95,20 +95,20 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 
 | Datei | Titel | Status | Datum |
 |---|---|---|---|
-| [plans/2027-01-01-intent-routing-stages-2-9-overview-plan.md](plans/2027-01-01-intent-routing-stages-2-9-overview-plan.md) | Intent-Routing Etappen 2 bis 9 Overview Plan | DRAFT | 2027-01-01 |
+| [plans/2027-01-01-intent-routing-stages-2-9-overview-plan.md](plans/2027-01-01-intent-routing-stages-2-9-overview-plan.md) | Intent-Routing Etappen 2 bis 9 Overview Plan | APPROVED (2027-01-01) | 2027-01-01 |
 | [plans/2027-01-01-handover.md](plans/2027-01-01-handover.md) | Übergabe-Prompt Intent-Routing, Fleet und offene Branches | DRAFT | 2027-01-01 |
-| [plans/2027-01-01-intent-routing-stage-2-plan.md](plans/2027-01-01-intent-routing-stage-2-plan.md) | Intent-Routing Etappe 2 (Manifest) Implementation Plan | DRAFT | 2027-01-01 |
-| [plans/2027-01-01-intent-routing-stage-3-plan.md](plans/2027-01-01-intent-routing-stage-3-plan.md) | Intent-Routing Etappe 3 (Fragmente) Implementation Plan | DRAFT | 2027-01-01 |
-| [plans/2027-01-01-intent-routing-stage-4-plan.md](plans/2027-01-01-intent-routing-stage-4-plan.md) | Intent-Routing Etappe 4 (Kollisions-Lint) Implementation Plan | DRAFT | 2027-01-01 |
-| [plans/2027-01-01-intent-routing-stage-5-plan.md](plans/2027-01-01-intent-routing-stage-5-plan.md) | Intent-Routing Etappe 5 (Szenarien und Regelebene) Implementation Plan | DRAFT | 2027-01-01 |
-| [plans/2027-01-01-intent-routing-stage-6a-plan.md](plans/2027-01-01-intent-routing-stage-6a-plan.md) | Intent-Routing Etappe 6a (Spezialisten im Review) Implementation Plan | DRAFT | 2027-01-01 |
-| [plans/2027-01-01-intent-routing-stage-6b-plan.md](plans/2027-01-01-intent-routing-stage-6b-plan.md) | Intent-Routing Etappe 6b (Umsetzung nach Größe und Komplexität) Implementation Plan | DRAFT | 2027-01-01 |
-| [plans/2027-01-01-intent-routing-stage-6c-plan.md](plans/2027-01-01-intent-routing-stage-6c-plan.md) | Intent-Routing Etappe 6c (Skala und Matrix je Projekt) Implementation Plan | DRAFT | 2027-01-01 |
-| [plans/2027-01-01-intent-routing-stage-7-plan.md](plans/2027-01-01-intent-routing-stage-7-plan.md) | Intent-Routing Etappe 7 (Inhalte schärfen) Implementation Plan | DRAFT | 2027-01-01 |
-| [plans/2027-01-01-intent-routing-stage-8a-plan.md](plans/2027-01-01-intent-routing-stage-8a-plan.md) | Intent-Routing Etappe 8a (Admin-UI: Übersicht, „Wohin?“, Lücken, Regelebene) Implementation Plan | DRAFT | 2027-01-01 |
-| [plans/2027-01-01-intent-routing-stage-8b-plan.md](plans/2027-01-01-intent-routing-stage-8b-plan.md) | Intent-Routing Etappe 8b (Admin-UI: Bearbeiten und Speichern) Implementation Plan | DRAFT | 2027-01-01 |
-| [plans/2027-01-01-intent-routing-stage-9-plan.md](plans/2027-01-01-intent-routing-stage-9-plan.md) | Intent-Routing Etappe 9 (Simulation mit Modell) Implementation Plan | DRAFT | 2027-01-01 |
-| [plans/2027-01-01-intent-routing-preliminary-fixes-plan.md](plans/2027-01-01-intent-routing-preliminary-fixes-plan.md) | Intent-Routing Vorab-PRs V1, V2, V3 Implementation Plan | DRAFT | 2027-01-01 |
+| [plans/2027-01-01-intent-routing-stage-2-plan.md](plans/2027-01-01-intent-routing-stage-2-plan.md) | Intent-Routing Etappe 2 (Manifest) Implementation Plan | APPROVED (2027-01-01) | 2027-01-01 |
+| [plans/2027-01-01-intent-routing-stage-3-plan.md](plans/2027-01-01-intent-routing-stage-3-plan.md) | Intent-Routing Etappe 3 (Fragmente) Implementation Plan | APPROVED (2027-01-01) | 2027-01-01 |
+| [plans/2027-01-01-intent-routing-stage-4-plan.md](plans/2027-01-01-intent-routing-stage-4-plan.md) | Intent-Routing Etappe 4 (Kollisions-Lint) Implementation Plan | APPROVED (2027-01-01) | 2027-01-01 |
+| [plans/2027-01-01-intent-routing-stage-5-plan.md](plans/2027-01-01-intent-routing-stage-5-plan.md) | Intent-Routing Etappe 5 (Szenarien und Regelebene) Implementation Plan | APPROVED (2027-01-01) | 2027-01-01 |
+| [plans/2027-01-01-intent-routing-stage-6a-plan.md](plans/2027-01-01-intent-routing-stage-6a-plan.md) | Intent-Routing Etappe 6a (Spezialisten im Review) Implementation Plan | APPROVED (2027-01-01) | 2027-01-01 |
+| [plans/2027-01-01-intent-routing-stage-6b-plan.md](plans/2027-01-01-intent-routing-stage-6b-plan.md) | Intent-Routing Etappe 6b (Umsetzung nach Größe und Komplexität) Implementation Plan | APPROVED (2027-01-01) | 2027-01-01 |
+| [plans/2027-01-01-intent-routing-stage-6c-plan.md](plans/2027-01-01-intent-routing-stage-6c-plan.md) | Intent-Routing Etappe 6c (Skala und Matrix je Projekt) Implementation Plan | APPROVED (2027-01-01) | 2027-01-01 |
+| [plans/2027-01-01-intent-routing-stage-7-plan.md](plans/2027-01-01-intent-routing-stage-7-plan.md) | Intent-Routing Etappe 7 (Inhalte schärfen) Implementation Plan | APPROVED (2027-01-01) | 2027-01-01 |
+| [plans/2027-01-01-intent-routing-stage-8a-plan.md](plans/2027-01-01-intent-routing-stage-8a-plan.md) | Intent-Routing Etappe 8a (Admin-UI: Übersicht, „Wohin?“, Lücken, Regelebene) Implementation Plan | APPROVED (2027-01-01) | 2027-01-01 |
+| [plans/2027-01-01-intent-routing-stage-8b-plan.md](plans/2027-01-01-intent-routing-stage-8b-plan.md) | Intent-Routing Etappe 8b (Admin-UI: Bearbeiten und Speichern) Implementation Plan | APPROVED (2027-01-01) | 2027-01-01 |
+| [plans/2027-01-01-intent-routing-stage-9-plan.md](plans/2027-01-01-intent-routing-stage-9-plan.md) | Intent-Routing Etappe 9 (Simulation mit Modell) Implementation Plan | APPROVED (2027-01-01) | 2027-01-01 |
+| [plans/2027-01-01-intent-routing-preliminary-fixes-plan.md](plans/2027-01-01-intent-routing-preliminary-fixes-plan.md) | Intent-Routing Vorab-PRs V1, V2, V3 Implementation Plan | APPROVED (2027-01-01) | 2027-01-01 |
 | [plans/2027-01-01-intent-routes-correction-plan.md](plans/2027-01-01-intent-routes-correction-plan.md) | Intent-Routen: Korrektur im heutigen Format — Implementation Plan | APPROVED (2027-01-01) | 2027-01-01 |
 
 ### 2026-12
