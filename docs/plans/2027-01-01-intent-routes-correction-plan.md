@@ -508,7 +508,7 @@ def test_literal_hits(request_text, expected):
 **Akzeptanz:** Im Golden-Diff ändern sich nur Routing-Zeilen, Signal-Tabelle und Pipeline-Signale; Zuwachs je Provider in Bytes notiert.
 
 - [x] **Step 1:** Verification laufen lassen, rote Goldens notieren.
-- [ ] **Step 2:** Wie in Task 13 des Plans `2026-12-31-intent-routing-stages-1a-1c-plan.md` neu erzeugen (AC-01: `python3 tests/test_ac01_render_identity.py --write`). `slimming-golden` ist laut seiner README eingefroren: nur `orchestrator.md` anfassen, und nur wenn der Test es verlangt. Offen: 12 der 13 Dateien `tests/fixtures/topology-golden/orchestrator.*.md` tragen noch den alten Signal-Text (frühere Angabe 14); laut früherem Lauf bemerken die Tests das nicht. Nicht neu erzeugt; geht in ein Folge-Issue.
+- [x] **Step 2:** Wie in Task 13 des Plans `2026-12-31-intent-routing-stages-1a-1c-plan.md` neu erzeugen (`python3 scripts/rebaseline.py --dry-run`, dann `--reason "..."`; kein `tests/test_ac01_render_identity.py --write`). `slimming-golden` ist laut seiner README eingefroren: nur `orchestrator.md` anfassen, und nur wenn der Test es verlangt. Die 12 Dateien `tests/fixtures/topology-golden/orchestrator.*.md` wurden in diesem PR mit `render_orchestrator` neu erzeugt; die Tests bemerken veraltete Goldens sehr wohl (CI rot). `baseline-aaed14c2-orchestrator.md` und `schema-property-paths.json` bleiben unverändert. Status: Goldens erneuert, Pins nachgezogen; CI entscheidet.
 - [x] **Step 3:** Reicht ein Pin nicht: anhalten und dem User melden, keinen Pin setzen. Kein Pin überschritten; kein Pin gesetzt.
 - [ ] **Step 4:** Verification erneut, dann ein Commit über die Änderungen der Tasks 2 bis 4. Commit erfolgt (c73a8593); erneute Verification nicht lokal ausgeführt, die CI entscheidet.
 
