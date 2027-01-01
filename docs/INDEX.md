@@ -2,7 +2,7 @@
 
 Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-plan-workflow` (`.meta-config/project.yaml`, Schlüssel `fallback-index`).
 
-- Stand: 2026-12-31 — 732 Dateien unter `docs/`, davon 635 Markdown-Dateien.
+- Stand: 2027-01-01 — 734 Dateien unter `docs/`, davon 637 Markdown-Dateien.
 - Pflege: neue Datei unter `docs/` -> hier eintragen. Titel, Status und Datum nur aus dem Dateikopf übernehmen; fehlender Status = „—“.
 - Weitere Übersichten: [plans/README.md](plans/README.md), [concepts/archive/README.md](concepts/archive/README.md).
 - `knowledge/wiki/index.md` ist ein separater (Wiki-)Index und hier nicht enthalten.
@@ -24,7 +24,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [spec-plan-workflow-coverage.md](spec-plan-workflow-coverage.md) | Spec/Plan-Workflow — Coverage-Matrix | — | — |
 | [test-validation-checklist.md](test-validation-checklist.md) | Test Validation Checklist — SE Framework Extensions | — | — |
 
-## analysis (48)
+## analysis (49)
 
 | Datei | Titel | Status | Datum |
 |---|---|---|---|
@@ -56,6 +56,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [analysis/2026-11-20-issue-946-decision-table.md](analysis/2026-11-20-issue-946-decision-table.md) | Entscheidungstabelle #946 / PR 1.4 — Konfigurations-Hygiene (Entwurf) | **ENTWURF — dem Nutzer vorzulegen.** Es wurde **nichts gelöscht**, kein | 2026-11-20 |
 | [analysis/2026-12-25-config-defaults-audit.md](analysis/2026-12-25-config-defaults-audit.md) | Audit: Projekt-Config und Framework-Defaults | ABGESCHLOSSEN | 2026-12-25 |
 | [analysis/2026-12-30-intent-routing-analysis.md](analysis/2026-12-30-intent-routing-analysis.md) | Intent-Routing des Orchestrators: Analyse (2026-12-30) | — | 2026-12-30 |
+| [analysis/2026-12-31-fleet-host-connector-audit.md](analysis/2026-12-31-fleet-host-connector-audit.md) | Audit: Fleet Host-Connector (Spec, ADR, Plan, Entscheidungsstand) gegen Code und v15-Entwurf | ABGESCHLOSSEN | 2026-12-31 |
 | [analysis/analysis-2026-12-13-review-provenance-778.md](analysis/analysis-2026-12-13-review-provenance-778.md) | Analyse: Review-Provenienz — Quellklassen und Prüfstatus der Review-Rollen (F-5) | FINAL | 2026-12-13 |
 | [analysis/analysis-2026-12-13-mcp-tool-needs-778.md](analysis/analysis-2026-12-13-mcp-tool-needs-778.md) | Analyse: MCP-/Tool-Bedarf — Bedarfsentscheidung je Item (F-4) | FINAL | 2026-12-13 |
 
@@ -138,8 +139,8 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [plans/2026-12-23-fleet-oidc-generic-plan.md](plans/2026-12-23-fleet-oidc-generic-plan.md) | Fleet-OIDC generisch Implementation Plan | APPROVED (2026-12-23) | 2026-12-23 |
 | [plans/2026-12-25-config-defaults-followup-plan.md](plans/2026-12-25-config-defaults-followup-plan.md) | Config-Defaults-Folgearbeiten Implementation Plan | Entwurf | 2026-12-25 |
 | [plans/2026-12-26-local-model-routing-plan.md](plans/2026-12-26-local-model-routing-plan.md) | Local Model Routing Implementation Plan | APPROVED (2026-12-26) | 2026-12-26 |
-| [plans/2026-12-28-fleet-host-connector-decisions.md](plans/2026-12-28-fleet-host-connector-decisions.md) | Fleet Host-Connector / Multi-Host Bridge — Entscheidungsstand v0.3 | Detail-Entscheidungen komplett | 2026-12-28 |
-| [plans/2026-12-28-fleet-host-connector-plan.md](plans/2026-12-28-fleet-host-connector-plan.md) | Umsetzungsplan — Fleet Host-Connector / Multi-Host Hub (v1.0) | DRAFT (Review) | 2026-12-28 |
+| [plans/2026-12-28-fleet-host-connector-decisions.md](plans/2026-12-28-fleet-host-connector-decisions.md) | Fleet Host-Connector / Multi-Host Bridge — Entscheidungsstand | E-1 bis E-14, N-1 bis N-7, D-1 bis D-4, O-3 und O-4 entschieden (2027-01-01) | 2026-12-28 |
+| [plans/2026-12-28-fleet-host-connector-plan.md](plans/2026-12-28-fleet-host-connector-plan.md) | Fleet Host-Connector Implementation Plan | APPROVED (2027-01-01) | 2027-01-01 |
 | [plans/2026-12-28-hermes-plugin-hardening-demo-plan.md](plans/2026-12-28-hermes-plugin-hardening-demo-plan.md) | Umsetzungsplan — Hermes-Plugin-Härtung & repo-gebundene agent-meta-Abarbeitung (v0.1 draft) | DRAFT (Review) | 2026-12-28 |
 | [plans/2026-12-29-hermes-repo-scoped-activation-plan.md](plans/2026-12-29-hermes-repo-scoped-activation-plan.md) | Hermes repo-scoped agent-meta activation — Umsetzungsplan / implementation plan | Draft for review (docs-only) | 2026-12-29 |
 | [plans/2026-12-29-model-inherit-scope-plan.md](plans/2026-12-29-model-inherit-scope-plan.md) | model-inherit-main-chat Scope (off\|all\|orchestrator) Implementation Plan | geplant | 2026-12-29 |
@@ -270,7 +271,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [plans/issue-540-baseline.md](plans/issue-540-baseline.md) | Issue #540 — Context-Baseline (Phase A2) | — | — |
 | [plans/issue-540-context-compression.md](plans/issue-540-context-compression.md) | Implementation Plan: #540 Context-File-Overhead Compression | — | — |
 
-## specs (169)
+## specs (170)
 
 ### 2026-12
 
@@ -457,7 +458,8 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [specs/2026-12-06-handoff-command-spec.md](specs/2026-12-06-handoff-command-spec.md) | `/handoff` — resumable Session-Prompt erzeugen (#1405) — Spec | APPROVED (2026-12-06) | 2026-12-06 |
 | [specs/2026-12-07-viz-event-source-spec.md](specs/2026-12-07-viz-event-source-spec.md) | Viz Event Source (`viz.event_source`) — Spec | APPROVED (2026-12-07) | 2026-12-07 |
 | [specs/2026-12-07-viz-event-writers-spec.md](specs/2026-12-07-viz-event-writers-spec.md) | Viz Event Writers: ein Writer, Lock-Verfall, Legacy-Rotation (#1267) | APPROVED (2026-12-07) | 2026-12-07 |
-| [specs/2026-12-28-fleet-host-connector-spec.md](specs/2026-12-28-fleet-host-connector-spec.md) | Fleet Host-Connector & Multi-Host Hub — Specification (draft v1.0) | DRAFT (Review) | 2026-12-28 |
+| [specs/2026-12-28-fleet-host-connector-spec.md](specs/2026-12-28-fleet-host-connector-spec.md) | Fleet Host-Connector — Spec | APPROVED (2027-01-01) | 2026-12-28 |
+| [specs/2027-01-01-fleet-pixel-office-spec.md](specs/2027-01-01-fleet-pixel-office-spec.md) | Fleet Live-Ansicht („Pixel-Büro“) — Spec | Entwurf (DRAFT) | 2027-01-01 |
 | [specs/2026-12-28-hermes-plugin-hardening-demo-spec.md](specs/2026-12-28-hermes-plugin-hardening-demo-spec.md) | Hermes-Plugin-Härtung & repo-gebundene agent-meta-Abarbeitung — Specification (draft v0.1) | DRAFT (Review) | 2026-12-28 |
 
 ### ohne Datum
@@ -491,7 +493,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [adr/0020-hermes-plugin-install-contract.md](adr/0020-hermes-plugin-install-contract.md) | ADR 0020: Plugin-Installation als separater Schritt — `$HERMES_HOME/plugins/agent-meta` (#800) | Accepted (Gate 1, 2026-12-20) | 2026-12-20 |
 | [adr/0021-changelog-default-ebenen.md](adr/0021-changelog-default-ebenen.md) | ADR 0021: CHANGELOG-Default in drei Ebenen — `entry_prefix` folgt der REQ-Traceability | Accepted | 2026-12-23 |
 | [adr/0022-self-host-root-sync-allow.md](adr/0022-self-host-root-sync-allow.md) | ADR 0022: Self-Host Root Full-Sync Allow für Claude Code (Option B) — governte Umkehr des #1735-Root-Ausschlusses mit akzeptiertem Selbstmodifikations-/TOCTOU-/`provider-isolation`-Auto-Run-Risiko (Q1=B/Q2=Claude Code, #1735, PR #1736) | Accepted (APPROVED 2026-12-25) | 2026-12-25 |
-| [adr/0023-fleet-host-connector.md](adr/0023-fleet-host-connector.md) | ADR-0023: Fleet Host-Connector — multi-host hub-and-spoke instead of per-repo sidecars | Proposed (draft) | 2026-12-28 |
+| [adr/0023-fleet-host-connector.md](adr/0023-fleet-host-connector.md) | ADR-0023: Fleet Host-Connector — ein Client-Dienst je Host für mehrere Repos | Accepted (2027-01-01) | 2026-12-28 |
 | [adr/0024-opencode-default-surface-version-v2.md](adr/0024-opencode-default-surface-version-v2.md) | ADR 0024: OpenCode-Default `surface-version` v2 — v1 bleibt expliziter Opt-in | Accepted | 2026-12-30 |
 | [adr/0025-commit-sentinel-refusal-fallback.md](adr/0025-commit-sentinel-refusal-fallback.md) | ADR 0025: Abgelehnter Sentinel-Commit — dokumentierter Fallback über die `git`-Rolle | Accepted | 2026-12-30 |
 | [adr/0026-user-approved-release-command-main-chat.md](adr/0026-user-approved-release-command-main-chat.md) | ADR 0026: Nutzer-freigegebener Release-Befehl im strict Main Chat — dokumentierter Fallback statt Guard-Lockerung | Accepted | 2026-12-31 |

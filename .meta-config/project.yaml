@@ -421,6 +421,10 @@ security:
           - tests/test_mcp_stale_servers_key.py
           - tests/test_hook_mod_guards.py
         reason: "synthetic redaction fixture from #1594, not a credential"
+      - regex: '^Bearer\s<Host-Token>`:$'
+        paths:
+          - docs/specs/2026-12-28-fleet-host-connector-spec.md
+        reason: "documentation placeholder for the fleet host token, not a credential"
 rules:
   working-tree-rules:
     text: |

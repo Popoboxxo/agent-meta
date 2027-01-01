@@ -1,51 +1,69 @@
-# ADR-0023 (draft): Fleet Host-Connector — multi-host hub-and-spoke instead of per-repo sidecars
+# ADR-0023: Fleet Host-Connector — ein Client-Dienst je Host für mehrere Repos
 
-Status: **Proposed (draft)** · Date: 2026-12-28 · Public-safe (no internal hosts/domains/IPs).
-Related: `fleet-host-connector-spec-v1.0-draft.md`, `fleet-host-connector-umsetzungsplan-v1.0.md`, `fleet-host-connector-brainstorm-v0.3.md`.
+Status: **Accepted** (2027-01-01) · Datum: 2026-12-28 · Überarbeitet: 2027-01-01
 
-## Context
+## Kontext
 
-Today each agent-meta repo runs its own always-on sidecar (Admin Server embedding the Fleet Client) with its own instance credential (`inst_…`), heartbeat/poll/ack, and write-gate chain; `scripts/sync.py` is a pinned one-shot CLI executed per repo/version. Managing many repos across multiple hosts means many sidecars/tokens, and there is no central place for cross-host inventory, on-demand logs, repo-scoped config pushes or triggered local syncs.
+Der Fleet-Server leistet bereits Inventar, Health, Log-Abruf, Config-Änderung und Sync-Anstoß für beliebige Hosts, ausgehend und je Repo (`scripts/lib/fleet_protocol.py:44`, Basis-Spec `docs/specs/2026-10-23-fleet-server-spec.md`).
 
-A proposal: a small per-host **Host-Connector** container (with mounts to the host's repos) that connects to a central **Fleet Hub** and multiplexes its repos, while keeping per-repo mode allowed.
+Der Client läuft aber nur im Admin-Server eines Repos (`scripts/admin-server.py:9494`). Typisch sind mehr als 10 Repos je Server im Heimnetz. Jeder Token wird bei gestopptem Server ausgestellt und widerrufen.
 
-## Decision
+## Entscheidung
 
-Adopt an optional **Hub-and-Spoke** architecture:
+Die Punkte folgen den Nutzerentscheidungen E-1 bis E-14, N-1 bis N-7, D-1 bis D-4, O-3 und O-4 vom 2027-01-01 (`docs/plans/2026-12-28-fleet-host-connector-decisions.md`).
 
-1. **Central Fleet Hub** (Fleet Server + UI/API, TLS, OIDC for humans, token/mTLS for connectors).
-2. **One outbound Host-Connector container per host** (Linux native; Windows/Mac via Docker Desktop; one codebase), with an explicit repo list, multiplexing repo telemetry/logs/commands.
-3. **Orchestrator, not central runner:** execution stays local and **pinned** — the connector invokes the target repo's own `.agent-meta/scripts/sync.py` under existing guards and a per-repo lock. No central framework version is applied across repos.
-4. **Unique server-assigned identities:** `host_id` (`hst_…`) and `repo_id`/logical `inst_…` bound to host+repo; commands/nonce/audit/logs/tokens/revoke are scoped accordingly; `name_mismatch` is a flag.
-5. **Repo-scoped management:** fixed verbs only (`get-config`, `get-logs`, `put-config`, `trigger-sync validate|run`, `refresh-models`, enroll/revoke/rotate); existing write-gate chain unchanged (write token, `allow_remote_write`, liveness, single-use nonce bound to host+repo+type+args, audit, granular revoke/rotation).
-6. **Config changes:** direct secured write/merge into the target repo with backup, schema validation and repo lock (not an autonomous git push to the default branch).
-7. **Logs:** on-demand pull + local ring buffer; no mandatory central log retention.
-8. **Isolation:** foreign/customer repos are handled like own repos plus `owner`/`org` metadata/filter; no hard multi-tenant boundary by default; a strong boundary (dedicated connector/hub area) stays an optional future option.
-9. **Visualization:** later read-only "agent office" pixel UI using Fleet/agent-meta telemetry only.
+1. Ein Client-Dienst je Host mit ausdrücklicher Repo-Liste, als Container, ausgehend verbunden. Der Client im Admin-Server bleibt vorerst (E-1).
+2. Ein Host-Credential je Host. Jedes Repo bleibt eine eigene Instanz, identifiziert durch (Host, Eintragsname), gebunden durch Admin-Freigabe (E-5, E-12, N-1).
+3. Zugänge werden im laufenden Server über Admin-Endpunkte ausgestellt, rotiert und widerrufen (E-7, N-3).
+4. Die erste Lieferung liest nur und bietet eine lesende Diagnose ohne Repo-Code. `validate` folgt später mit Schreibfreigabe (E-3, E-13).
+5. Lesen aktiviert die Connector-Config. Schreiben braucht zusätzlich die Zustimmung im Repo und den Write-Token (E-6, E-14). Der Write-Token ist schon ab `validate` (Stufe 3) Pflicht (D-1); als Zustimmung genügt `fleet.allow-remote-write`, ohne `fleet.enabled` (D-2).
+6. Ansicht nach Besitzer, Organisation und Server (E-10). Besitzer und Organisation kommen aus dem Git-Remote `origin`, die Connector-Config gewinnt. Sie sind geprüfte Anzeige-Labels, nie Grundlage für Identität, Rechte, Freigabe oder Pfade; gelesen wird ohne `git`-Aufruf (N-2). Besitzer (`owner`) ist der oberste Namensraum, Organisation (`org`) eine optionale Untergruppe, deren leere Ebene ausgeblendet wird; eine Host-Vorgabe der Config verdeckt je Feld den Remote aller Repos (N-5). Ein in der Config gesetzter `owner` (je Repo oder als Host-Vorgabe) verdrängt auch die Organisation aus dem Remote (N-6). Ein `owner` am Repo-Eintrag verdrängt auch die Organisation aus der Host-Vorgabe (N-7).
+7. Ein Connector für alle Repos eines Hosts (E-2).
+8. Vertrauensanker ist der Zertifikats-Pin (E-4). Ausführung bleibt lokal mit dem gepinnten `sync.py` des Repos.
+9. Kein eigener Log-Puffer (E-11). Die Live-Ansicht ist eine eigene Spec (E-9). v15 wird als ersetzt gekennzeichnet (E-8).
+10. Grenzen: 64 Repos je Host; darüber wird nur der neue Eintrag abgelehnt (`repo_limit`, O-3). 64 Hosts; widerrufene und abgelaufene zählen nicht und geben ihren Namen frei, ab 256 Host-Einträgen werden die ältesten davon gelöscht (D-3, O-4).
 
-## Consequences
+Stufen und Verträge: `docs/specs/2026-12-28-fleet-host-connector-spec.md`.
 
-**Positive**
-- One always-on connector per host instead of one sidecar per repo; central inventory/status/logs/config/sync for multi-host setups.
-- Preserves reproducible per-repo pinning and all existing Fleet security guarantees.
-- Outbound connectors avoid inbound ports/tunnels on hosts; works for NAT/Windows.
+## Konsequenzen
 
-**Negative / risks**
-- A host-level connector has a larger blast radius than a single-repo sidecar → mitigated by explicit repo mounts, hardened container, repo-scoped tokens/nonce/audit/revoke, write opt-in.
-- `owner`/`org` is metadata/filter, not a hard security boundary (documented; strong boundary optional).
-- Direct config write is more powerful than a PR gate → mitigated by backup/merge/schema/lock + write-gate chain; no auto git push to default.
-- Windows Docker Desktop bind mounts/UID/git locks need pilot validation.
-- Protocol/Server extension (host-connector scope) adds complexity (phased: mux existing instances first, native scope later).
+Positiv:
 
-## Alternatives considered
+- Ein Prozess und ein Zugang je Server statt N Admin-Servern und N Tokens.
+- Zugangsverwaltung ohne Ausfall des Hubs.
+- Dasselbe Repo auf zwei Servern ist eindeutig.
+- Bestehende Clients und Tokens laufen unverändert; Serveränderungen sind additiv und zurücknehmbar.
 
-- **Status quo (per-repo sidecar only):** simple, isolated, but no central multi-host inventory/logs/config/sync; many tokens/processes. Chosen as still-supported opt-in, not the only mode.
-- **One server-level container with mounts (not multi-host):** rejected — requirement is multiple hosts including Windows.
-- **Central `sync.py` runner using one framework version for all repos:** rejected — breaks per-repo pinning/reproducibility and existing version guarantees.
-- **Expose each host via inbound tunnel/reverse proxy:** rejected — more attack surface/ops complexity; outbound connector is simpler and safer.
-- **Native Windows/Mac agent instead of Docker Desktop:** decision was containers everywhere for one operational model (K2); native form may be revisited only if Docker Desktop proves unsuitable.
-- **Read-only default for customer repos / mandatory PR path:** considered; overridden by owner decision (K1: same handling + `owner` flag; Git path: direct secured write/merge with backup).
+Negativ und Risiken:
 
-## Implementation notes
+- **Akzeptiertes Risiko:** Sobald Repo-Code läuft (ab `validate`), erreicht ein bösartiges Repo alle anderen Repos und das Host-Credential.
+- Ein verlorenes Host-Credential betrifft alle Repos des Hosts.
+- Neue Angriffsfläche am Server: Admin-Endpunkte und Token-Speicher im laufenden Betrieb.
+- Stufe 1 ändert Server, Protokoll, UI und Client.
+- Zwei Startwege während der Übergangszeit; Umstellung je Repo nötig.
+- `owner`/`org` aus dem Remote sind vom Repo steuerbar, und die URL kann Zugangsdaten enthalten; Rechte je Besitzer (Stufe 5) brauchen eine eigene Zuordnung am Server.
+- Schreiben ist mit dem heutigen Code nicht möglich (Handler an ein Repo gebunden, kein Lock je Repo).
 
-See `fleet-host-connector-umsetzungsplan-v1.0.md` (WP0–WP6, tests, rollout) and spec draft. Phasing: WP0 connector mux (Linux pilot) → WP1 hub/identities/auth → WP2 log/config pull + UI → WP3 config write/sync trigger → WP4 native host-connector scope/mTLS/batch → WP5 Windows pilot → WP6 pixel office. Open details: enrollment/mTLS policy, connector rollout, optional central log retention.
+## Betrachtete Alternativen
+
+| Alternative | Ergebnis |
+|---|---|
+| Status quo: Admin-Server je Repo | Am stärksten getrennt. Bleibt unterstützt. |
+| Token je Repo im Connector | Nicht gewählt (E-5): ohne Serveränderung, aber viele Dateien. |
+| Ein Connector je Vertrauensbereich; Fremd-Repos nur lesend | Nicht gewählt (E-2, K1). |
+| Token-Verwaltung nur offline | Nicht gewählt (E-7). |
+| `owner`/`org` nur aus der Connector-Config oder nur aus dem Remote | Nicht gewählt (N-2). |
+| Client-Dienst je Repo (v15 D17/IC-16) | Derselbe Baustein für ein Repo; ein Listeneintrag deckt ihn ab (E-1). |
+| Zentraler `sync.py`-Runner mit einer Version | Abgelehnt. Bricht das Pinning je Repo. |
+| Eingehende Tunnel je Host | Abgelehnt. Mehr Angriffsfläche und Betrieb. |
+| Native Agenten unter Windows/macOS | Nicht gewählt: K2, überall Container. |
+
+## Referenzen
+
+- Spec: `docs/specs/2026-12-28-fleet-host-connector-spec.md`
+- Entscheidungsstand: `docs/plans/2026-12-28-fleet-host-connector-decisions.md`
+- Umsetzungsplan: `docs/plans/2026-12-28-fleet-host-connector-plan.md` (APPROVED, Stufe 1)
+- Live-Ansicht: `docs/specs/2027-01-01-fleet-pixel-office-spec.md`
+- Audit: `docs/analysis/2026-12-31-fleet-host-connector-audit.md`
+- Basis-Spec: `docs/specs/2026-10-23-fleet-server-spec.md`
+- v15-Entwurf: nur im Branch `docs/fleet-v15-design` (Commit `a2a36503`), nicht auf `main`
