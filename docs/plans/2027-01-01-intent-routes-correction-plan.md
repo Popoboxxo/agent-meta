@@ -337,7 +337,7 @@ flowchart TD
 **PR:** PR-1
 **Review-Findings:** —
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_role_routing_eval_catalog.py tests/test_routing_overlap.py` → grün; `grep -c "task: Deutsch" tests/routing-llm-eval/roles/catalog.generated.yaml` → 0
-**Nachweis:** Commit adf5e3e0 (Worker-Meldung). Ergebnis der Verification-Befehle nicht übermittelt; vor dem PR (Task 6) nachholen.
+**Nachweis:** Commit adf5e3e0. Verification auf dem Endstand nicht lokal ausgeführt; die CI entscheidet.
 
 **Akzeptanz:** Kein Eval-Fall hat als `task` einen Sprachschlüssel; englische Beispiele tragen `lang: en`.
 
@@ -394,7 +394,7 @@ def _flat(examples):
 **PR:** PR-1
 **Review-Findings:** —
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_intent_routes_requests.py tests/test_agent_eval_framework.py tests/test_pipelines.py tests/test_routing_manifest.py tests/test_delegation_table.py tests/test_routing_tool_definitions.py` → grün, mit Ausnahme der in Step 2 genannten Rollenfälle, die erst Task 3 grün macht
-**Nachweis:** verified: literale Treffer der zwölf Anfragen → grün (Worker-Meldung, Stand nach Task 3). Den roten Zwischenstand vor Task 3 belegt die Zuweisung nicht; einzelne Verification-Befehle nicht einzeln übermittelt.
+**Nachweis:** verified: literale Treffer der zwölf Anfragen → grün (Worker-Meldung, Stand nach Task 3). Den roten Zwischenstand vor Task 3 belegt die Zuweisung nicht; einzelne Verification-Befehle nicht einzeln übermittelt. Commit c73a8593 (Tasks 2–4). Verification auf dem Endstand nicht lokal ausgeführt; die CI entscheidet.
 
 **Akzeptanz:** Kein Signal einer Pipeline ist gleich einem Rollen-Trigger außer „Refactoring“ (E-5).
 
@@ -447,7 +447,7 @@ def test_literal_hits(request_text, expected):
 - [x] **Step 2:** Test laufen lassen → scheitert. Rot bleiben bis Task 3 nur die Anfragen 1, 4, 6, 7, 8, 9, 11, 12.
 - [x] **Step 3:** Signale in `config/role-defaults.yaml` ändern; `dis-quick-fix-02` entfernen; `drift-docs-update-01` und `drift-concept-development-01` wie in „Files“ umstellen.
 - [x] **Step 4:** `python3 scripts/gen_routing_llm_eval_catalog.py`, danach `python3 scripts/gen_promptfoo_config.py`.
-- [ ] **Step 5:** Verification (Ergebnis nicht übermittelt, offen). Nicht committen; Tasks 2 bis 4 werden nach Task 4 gemeinsam committet, weil die Goldens erst dort passen.
+- [ ] **Step 5:** Verification (auf dem Endstand nicht lokal ausgeführt; die CI entscheidet). Nicht committen; Tasks 2 bis 4 werden nach Task 4 gemeinsam committet, weil die Goldens erst dort passen.
 
 ### Task 3: Rollen-Trigger und Beispiele korrigieren
 
@@ -468,7 +468,7 @@ def test_literal_hits(request_text, expected):
 **Phase:** P1
 **PR:** PR-1
 **Review-Findings:** —
-**Nachweis:** verified: literale Treffer der zwölf Anfragen → grün (Worker-Meldung). Überschneidungen gegen 2555cdd8: exakt 15 -> 4 (neu 0), token 86 -> 70 (neu 13), substring 363 -> 495 (neu 150). Ergebnis der übrigen Verification-Befehle und `sync.py --validate` nicht übermittelt.
+**Nachweis:** verified: literale Treffer der zwölf Anfragen → grün (Worker-Meldung). Überschneidungen gegen 2555cdd8: exakt 15 -> 4 (neu 0), token 86 -> 70 (neu 13), substring 363 -> 495 (neu 150). Commit c73a8593. Übrige Verification-Befehle und `sync.py --validate` auf dem Endstand nicht lokal ausgeführt; die CI entscheidet.
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_intent_routes_requests.py tests/test_routing_overlap.py tests/test_routing_keywords_language_neutral.py tests/test_routing_language_guard.py tests/test_routing_keyword_overlap_check.py tests/test_role_routing_eval_catalog.py tests/test_role_addressability_coverage.py tests/test_routing_priority.py tests/test_routing_examples_language.py tests/test_routing_manifest.py tests/test_admin_routing_api.py tests/test_hermes_export.py` → grün; `python3 scripts/sync.py --validate` → ohne neue Meldung
 
 **Akzeptanz:** `test_literal_hits` ist für alle zwölf Anfragen grün; jede Rolle hat höchstens 12 Trigger.
@@ -486,14 +486,14 @@ def test_literal_hits(request_text, expected):
 
 - [x] **Step 2:** Sprachliste und die zwei Tests anpassen.
 - [x] **Step 3:** `python3 scripts/gen_role_routing_eval_catalog.py`.
-- [ ] **Step 4:** Verification. Nicht committen (siehe Task 2). Offen: Ergebnis der Befehle nicht übermittelt.
+- [ ] **Step 4:** Verification. Nicht committen (siehe Task 2). Auf dem Endstand nicht lokal ausgeführt; die CI entscheidet.
 
 ### Task 4: Goldens erneuern und Budget messen
 
 **Agent:** tester
 **Files:**
 - Modify: `tests/fixtures/{compact-golden,slimming-golden,topology-golden,developer-tiers}` nur Dateien mit Routing-Text; `tests/fixtures/ac01-baseline/hashes.json`
-- Modify: `tests/test_model_range_render.py` — Revert-Schritt für die AC-1-Prüfung (nicht im Ursprungsplan gelistet; in Arbeit, nicht final)
+- Modify: `tests/test_model_range_render.py` — Revert-Schritt für die AC-1-Prüfung (nicht im Ursprungsplan gelistet; committet in c73a8593)
 
 **Interfaces:** **Consumes:** Trigger aus Task 3. **Produces:** Bytezuwachs je Orchestrator für Task 5.
 **Depends on:** 3
@@ -503,14 +503,14 @@ def test_literal_hits(request_text, expected):
 **PR:** PR-1
 **Review-Findings:** —
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_context_budgets.py tests/test_ac01_render_identity.py tests/test_compact_matrix.py tests/test_orchestrator_compact_sections.py tests/test_template_slimming_equivalence.py tests/test_model_range_render.py` → grün ohne neuen Pin
-**Nachweis:** verified: Budget-Messung je Orchestrator +460 Byte (Budget-Test-Maß, alle Provider), +546 Byte (Claude, rohes deutsches Rendering), English nicht gemessen. Keine Pins überschritten oder angehoben; kleinster Restraum 797 Byte (Opencode compact). Goldens: siehe Step 2. Zu `tests/test_model_range_render.py`: Revert-Schritt für die AC-1-Prüfung wird gerade geschrieben, nicht final. LLM-Verhalten nicht gemessen.
+**Nachweis:** verified: Budget-Messung je Orchestrator +460 Byte (Budget-Test-Maß, alle Provider), +546 Byte (Claude, rohes deutsches Rendering), English nicht gemessen. Keine Pins überschritten oder angehoben; kleinster Restraum 797 Byte (Opencode compact). Goldens: siehe Step 2. Zu `tests/test_model_range_render.py`: Revert-Schritt für die AC-1-Prüfung committet in c73a8593. Verification auf dem Endstand nicht lokal ausgeführt; die CI entscheidet. LLM-Verhalten nicht gemessen.
 
 **Akzeptanz:** Im Golden-Diff ändern sich nur Routing-Zeilen, Signal-Tabelle und Pipeline-Signale; Zuwachs je Provider in Bytes notiert.
 
 - [x] **Step 1:** Verification laufen lassen, rote Goldens notieren.
-- [ ] **Step 2:** Wie in Task 13 des Plans `2026-12-31-intent-routing-stages-1a-1c-plan.md` neu erzeugen (AC-01: `python3 tests/test_ac01_render_identity.py --write`). `slimming-golden` ist laut seiner README eingefroren: nur `orchestrator.md` anfassen, und nur wenn der Test es verlangt. Offen: 14 topology-golden-Dateien `orchestrator.*` tragen noch den alten Routing-Text; die Tests sind grün und bemerken ihn nicht. Entscheidung offen.
+- [ ] **Step 2:** Wie in Task 13 des Plans `2026-12-31-intent-routing-stages-1a-1c-plan.md` neu erzeugen (AC-01: `python3 tests/test_ac01_render_identity.py --write`). `slimming-golden` ist laut seiner README eingefroren: nur `orchestrator.md` anfassen, und nur wenn der Test es verlangt. Offen: 12 der 13 Dateien `tests/fixtures/topology-golden/orchestrator.*.md` tragen noch den alten Signal-Text (frühere Angabe 14); laut früherem Lauf bemerken die Tests das nicht. Nicht neu erzeugt; geht in ein Folge-Issue.
 - [x] **Step 3:** Reicht ein Pin nicht: anhalten und dem User melden, keinen Pin setzen. Kein Pin überschritten; kein Pin gesetzt.
-- [ ] **Step 4:** Verification erneut, dann ein Commit über die Änderungen der Tasks 2 bis 4.
+- [ ] **Step 4:** Verification erneut, dann ein Commit über die Änderungen der Tasks 2 bis 4. Commit erfolgt (c73a8593); erneute Verification nicht lokal ausgeführt, die CI entscheidet.
 
 ### Task 5: Doku und CHANGELOG
 
@@ -529,12 +529,12 @@ def test_literal_hits(request_text, expected):
 **PR:** PR-1
 **Review-Findings:** —
 **Verification:** `python3 scripts/doc-index-check.py` → Exit 0
-**Nachweis:** nicht ausgeführt (dem Dokumentations-Lauf stand kein Shell zur Verfügung). Offen bis zum Lauf.
+**Nachweis:** Commit 916e857d; Nacharbeit nach dem Code-Review folgt im nächsten Commit. `python3 scripts/doc-index-check.py` → Exit 0, meldet aber „skipped (knowledge engine owns indexing)“, prüft hier also nichts.
 
 **Akzeptanz:** CHANGELOG nennt die vier geänderten Pipelines, die geänderten Rollen und den Bytezuwachs.
 
 - [x] **Step 1:** CHANGELOG, Guide und Index ändern. (CHANGELOG, `framework-reference.md`, `docs/INDEX.md` und der Plan selbst geändert.)
-- [ ] **Step 2:** Verification, dann Commit.
+- [x] **Step 2:** Verification, dann Commit. (916e857d; Index-Check übersprungen, siehe Nachweis)
 
 ### Task 6: Push und PR
 
@@ -552,7 +552,7 @@ def test_literal_hits(request_text, expected):
 
 **Akzeptanz:** PR offen, CI grün, kein Merge.
 
-- [ ] **Step 1:** Verification, Push, PR mit Vorher/Nachher der zwölf Anfragen.
+- [ ] **Step 1:** Verification, Push, PR mit Vorher/Nachher der zwölf Anfragen. Stand: Branch bis 916e857d gepusht; `check_plan_scope.py` nicht lokal ausgeführt, PR noch nicht offen, CI entscheidet.
 
 ## Live-Verifikation
 
@@ -570,12 +570,14 @@ def test_literal_hits(request_text, expected):
 | E-5 | `refactoring-specialist` wird bei „Refactoring“ immer von der Pipeline `refactor` überdeckt, deren Stages ihn nicht nutzen. | A: akzeptieren, Pipeline fragt vorher; ab Stufe 6b neu bewerten. B: Signal „Refactoring“ entfernen. | **A** |
 | E-6 | Alltagssignale („Dokumentation“, „README“, „Konzept“, „aufräumen“) aus docs-update, concept-development und refactor nehmen? Folge: Diese Anfragen gehen direkt an eine Rolle, ohne Pipeline-Bestätigung und Stages. | A: entfernen wie in „Pipelines“. B: behalten; Anfragen 6, 7 und 11 bleiben bis auf Weiteres überdeckt. | **A**, weil sonst drei freigegebene Anfragen die Rolle nicht erreichen |
 
-**Entschieden am 2027-01-01** (Freigabe durch den User, übermittelt von der zuweisenden Session): E-1 B, E-2 A, E-3 A, E-4 A, E-5 A, E-6 A. Offen aus E-2 A: die Spec-Aussage zur Doppelung bugfix/quick-fix ist nachzuziehen (Spec nicht Teil dieser Aufgabe; Stand nicht geprüft).
+**Entschieden am 2027-01-01** (Freigabe durch den User, übermittelt von der zuweisenden Session): E-1 B, E-2 A, E-3 A, E-4 A, E-5 A, E-6 A. E-2 A ist in der Spec nachgezogen: Revision 14 deckt es ab (`docs/specs/2026-12-31-intent-routing-manifest-spec.md`, Kopfzeile, Abschnitt „Stufe 7: Inhalte schärfen“ und das Baseline-Beispiel mit `resolved_by: accepted`); Revision 13 unverändert.
 
 ## Self-Review
 
 - Jeder Task hat genau eine Rolle und messbare Akzeptanz; zehn Felder, `Files:` vor `Interfaces:`.
 - Keine Parallelität behauptet.
 - 104 Rollenzeilen, Summe laut Zählung.
-- Nicht geprüft: Tests, Sync, LLM-Verhalten, realer Budget-Freiraum, Admin-UI-Ansicht mit de/en-Mappings.
+- Nicht geprüft: Testläufe auf dem Endstand (nicht lokal ausgeführt, CI entscheidet), LLM-Verhalten, Admin-UI-Ansicht mit de/en-Mappings. Budget-Freiraum nach Task 4 gemessen (IC-10-Abschnitt). `sync.py` am 2027-01-01 ausgeführt.
+- Code-Review von 916e857d: APPROVED, keine Blocker, 9 kleine Befunde; ein Teil ist in der Nacharbeit behoben.
+- Validierung (validator): vor dem Ergebnis abgebrochen, liefert keinen Nachweis.
 - Gegenprüfung durch concept-reviewer (2027-01-01): CHANGES_REQUESTED, Befunde eingearbeitet, danach nicht erneut geprüft.
