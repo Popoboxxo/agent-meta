@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-lQptJGfedeCC1j9M/b9+9qB4sUUFTghc6s34+VG841o=' 'sha256-AVnipv0f3JUCzK5KKh8jjKCPpcV5oVxl7r85YMRupt4='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'self' http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-oG758V+E9rNkBf2u+SJiifCddbQUEHvGYW9BKvmy6IA=' 'sha256-AVnipv0f3JUCzK5KKh8jjKCPpcV5oVxl7r85YMRupt4='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'self' http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>agent-meta Admin UI</title>
 <link rel="icon" type="image/png" href="/favicon.png">
 <style>
@@ -10478,6 +10478,41 @@ async function viewProjectRouting() {
     } else focusRole(name);
   };
 
+  // ── Collisions: one box per owner, acceptance stored in the draft ──────
+  const collisionControlId = (pair) => `routing-collision-${encodeURIComponent(pair)}`;
+  const resolved = () => overrides["resolved-collisions"] || [];
+  const setResolved = (list) => {
+    if (list.length) overrides["resolved-collisions"] = list;
+    else delete overrides["resolved-collisions"];
+    renderTable();
+    edited();
+  };
+  // Required reason dialog (reuses the "Add pipeline" promptDialog helper);
+  // empty text keeps the dialog open. Focus returns to the triggering button.
+  const askReason = async (pair, onSave) => {
+    const reason = await promptDialog(`Accept overlap — ${pair}`, "Reason", {
+      validate: (text) => (text.trim() ? "" : "A reason is required."),
+    });
+    if (reason !== null) onSave(reason.trim());
+    focusControl(collisionControlId(pair));
+  };
+  // Shown at both owners; only a pair with a project trigger can be accepted here.
+  const collisionBox = (name) => el("ul",
+    { class: "field-help", "aria-label": `Overlaps — ${name}` },
+    (model.collisions || []).filter(c => c.left[0] === name || c.right[0] === name).map(c => {
+      const other = c.left[0] === name ? c.right : c.left;
+      const entry = resolved().find(r => r.pair === c.pair);
+      const label = `${c.rule}: overlaps ${other[0]} ("${other[1]}")`;
+      return el("li", {}, [label, " ", el("button", { type: "button", class: "btn btn-ghost",
+        id: collisionControlId(c.pair),
+        "aria-label": `${entry ? "Withdraw acceptance" : "Accept overlap"} — ${c.pair}`,
+        onclick: () => entry
+          ? setResolved(resolved().filter(r => r !== entry))
+          : askReason(c.pair, reason => setResolved(
+              [...resolved(), { pair: c.pair, resolved_by: "accepted", reason }])),
+      }, [entry ? "Withdraw" : "Accept overlap"])]);
+    }));
+
   // ── Findings: server text, shown next to the field its path names ──────
   // Message format: "<code>: <source>: <path>: <text>".
   const AUTO_SYNC = "admin-ui.auto-sync-on-save";
@@ -10822,6 +10857,10 @@ async function viewProjectRouting() {
         } }, ["Reset to default"]),
       ]));
       tbody.appendChild(row);
+      const overlaps = collisionBox(name);
+      if (overlaps.children.length) {
+        tbody.appendChild(el("tr", {}, [el("td", { colspan: "9" }, [overlaps])]));
+      }
     }
   };
   renderTable();

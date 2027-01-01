@@ -829,6 +829,28 @@ def test_ui_priority_is_bounded_and_server_text_is_never_html():
 
 
 # --------------------------------------------------------------------------- #
+# Intent routing stage 4, Task 5 — UI: show and accept collisions             #
+# --------------------------------------------------------------------------- #
+
+def test_ui_collision_box_shows_both_owners_and_accepts_with_reason():
+    view = _routing_view()
+    assert "collisionBox(" in view
+    assert "Accept overlap" in view and "Withdraw" in view
+    assert 'overrides["resolved-collisions"]' in view
+    assert 'delete overrides["resolved-collisions"]' in view
+    # The reason dialog reuses promptDialog (the "Add pipeline" helper): its
+    # input is labelled via aria-label and validation keeps the dialog open.
+    assert "promptDialog(" in view and '"Reason"' in view
+    assert "A reason is required." in view
+    dialog = HTML[HTML.index("function promptDialog("):HTML.index("function hideModal(")]
+    assert '"aria-label": label' in dialog
+    assert "validate && validate(input.value)" in dialog
+    # Focus returns to the triggering button after the dialog closes.
+    assert "focusControl(collisionControlId(pair))" in view
+    assert "innerHTML" not in view
+
+
+# --------------------------------------------------------------------------- #
 # Task 15 — eval generator: routing.triggers, collisions, idempotence        #
 # --------------------------------------------------------------------------- #
 
