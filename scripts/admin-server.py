@@ -4507,8 +4507,9 @@ def _new_findings(old: list, new: list, changed: set[str]) -> list[str]:
     so one grace-period value does not lock every other pipeline.
     """
     def _touched(finding: str) -> bool:
-        path = finding.split(": ", 3)[2]
-        return any(path == entry or path.startswith(entry + ".") for entry in changed)
+        # "<path>: <text>"; no split of the path, a pipeline name may contain ": ".
+        rest = finding.split(": ", 2)[2]
+        return any(rest.startswith((entry + ":", entry + ".")) for entry in changed)
 
     return [finding for finding in new if finding not in old or _touched(finding)]
 
@@ -4531,7 +4532,8 @@ def _framework_save_errors(old: dict, new: dict, project: Any) -> list[str]:
                     for doc in (old, new))
     _assert_unused({
         **{f"pipeline '{name}'": pipeline_users(new, project, name)
-           for name in old_pipelines if name not in pipelines},
+           # A YAML key like ``null:`` would match every stage without the field.
+           for name in old_pipelines if isinstance(name, str) and name not in pipelines},
         **{f"reflection pair '{pair_id}'": pair_users(new, project, pair_id)
            for pair_id in old_ids - ids}})
     before, after = (
@@ -4570,7 +4572,8 @@ def _project_save_errors(framework: dict, old: dict, new: dict) -> list[str]:
     by_path = {_pipeline_location(name, section)[1]: pipeline
                for name, pipeline in effective.items()}
     _assert_unused({f"pipeline '{name}'": _stage_users(by_path, "run_pipeline", name)
-                    for name in apply_overrides(base, old_section) if name not in effective})
+                    for name in apply_overrides(base, old_section)
+                    if isinstance(name, str) and name not in effective})
 
     before, after = (
         check_pipeline_config(base, state, known_roles=known_roles, reflection_pairs=pairs)

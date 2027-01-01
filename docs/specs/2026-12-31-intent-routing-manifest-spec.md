@@ -3,7 +3,7 @@
 > Status: APPROVED (2026-12-31, Freigabe: User)
 > Offener Review-Punkt: Formales Review-APPROVED fehlt; K1–K5 wurden nach der letzten Review-Runde eingearbeitet und nicht erneut geprüft.
 > spec-id: SPEC-intent-routing-manifest
-> Datum: 2026-12-31 · Revision 12 (Rolle aus dem Plan hebt nur an, Gegenbeispiele gelten je Kriterium; K1–K5 nach letzter Review-Runde eingearbeitet, nicht erneut reviewt) · Basis: `main @ e37c8a12` · Klasse: **XL / Architectural** (Schema, öffentliche Config-Schnittstelle, mehrere Subsysteme)
+> Datum: 2026-12-31 · Revision 13 (Prüftabelle in IC-16 um Name, Signalwort und Stage-ID ergänzt, #1866, #1867, #1863, #1864; nach der Freigabe, nicht erneut reviewt. Revision 12: Rolle aus dem Plan hebt nur an, Gegenbeispiele gelten je Kriterium; K1–K5 nach letzter Review-Runde eingearbeitet, nicht erneut reviewt) · Basis: `main @ e37c8a12` · Klasse: **XL / Architectural** (Schema, öffentliche Config-Schnittstelle, mehrere Subsysteme)
 > Vorarbeit: `docs/analysis/2026-12-30-intent-routing-analysis.md` · Vorgänger: `docs/specs/2026-11-20-intent-routing-spec.md` (Abgrenzung in Abschnitt „Ablösung früherer Routing-Dokumente“)
 > Kein Plan und kein Code vor der Freigabe durch den Nutzer.
 
@@ -1483,6 +1483,10 @@ Sie bildet den wirksamen Stand, nutzt `validate_pipelines` mit allen bekannten R
 | Stage-ID im Override unbekannt und Eintrag ohne die Pflichtfelder seines Modus | HTTP 400 | wie oben. Ein vollständiger Eintrag ist eine gewollte neue Stage |
 | `enabled: false` für eine nicht vorhandene Pipeline | Hinweis | WARNING, bleibt erlaubt |
 | Eigene Pipeline mit dem Namen einer Framework-Pipeline | Bestätigung | WARNING, ersetzt sie wie heute |
+| Pipeline-Name passt nicht zu `^[a-z0-9][a-z0-9_-]*$` oder ist kein String (`pipeline.invalid-name`) | HTTP 400 | WARNING, nur diese Pipeline entfällt |
+| Verbotenes Signalwort in `signal_keywords`, Regel aus IC-7 (`pipeline.invalid-signal`) | HTTP 400 | Abbruch mit `routing.invalid-entry`, keine Übergangsfrist |
+| `id` im Stage-Override weicht vom Schlüssel ab (`pipeline.id-mismatch`); entfällt bei `enabled: false` und bei vollständig ersetzter Pipeline | HTTP 400 | WARNING |
+| Stage-ID in einer Pipeline doppelt (`pipeline.duplicate-id`) | HTTP 400 | WARNING |
 
 Pflichtfelder im wirksamen Stand, neben `id`. Fehlt `mode`, gilt wie heute `sequential`:
 

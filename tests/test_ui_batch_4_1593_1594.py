@@ -1097,6 +1097,7 @@ def _editor_js() -> str:
     return "\n".join([
         _JS_EL,
         _slice(html, "function clone(obj)", "/* ====="),
+        _slice(html, "function promptDialog(", "function hideModal("),
         _slice(html, "function a11yField(", "/** Shared JSON editor"),
         _slice(html, "function tagEditorField(", "/* ----------------------------------- General"),
         _slice(html, "const SYNC_STATE_REASONS", "/* --------------------------- Release Checklist"),
@@ -1142,6 +1143,11 @@ const showModal = (title, body, footer = []) => {
   const box = document.createElement("div");
   box.appendChild(body); footer.forEach(f => box.appendChild(f));
   modal = { title, box };
+  // A test that sets promptAnswer has the "Add pipeline" dialog answered for it.
+  if (title === "Add pipeline" && promptAnswer !== null) setImmediate(async () => {
+    await type(all(box, n => n.tag === "input")[0], promptAnswer);
+    await fire(button(box, "OK"), "click");
+  });
 };
 const hideModal = () => { modal = null; };
 const toast = (message) => { toasts.push(message); };
