@@ -64,9 +64,15 @@ def _keywords_by_role() -> dict[str, list]:
     }
 
 
+def _flat(examples) -> list:
+    if isinstance(examples, dict):
+        return [e for values in examples.values() for e in values]
+    return examples or []
+
+
 def _examples_by_role() -> dict[str, list]:
     return {
-        name: (info.get("routing_patterns") or {}).get("examples") or []
+        name: _flat((info.get("routing_patterns") or {}).get("examples"))
         for name, info in load_roles_config(REPO_ROOT)["roles"].items()
     }
 

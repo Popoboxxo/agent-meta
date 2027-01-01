@@ -815,7 +815,7 @@ tests:
 - description: rx-tester-01 [tester]
   vars:
     role: orchestrator
-    prompt: Deutsch
+    prompt: Schreibe Tests für das Modul (TDD).
   assert:
   - type: contains-json
     value:
@@ -828,7 +828,33 @@ tests:
 - description: rx-tester-02 [tester]
   vars:
     role: orchestrator
-    prompt: English
+    prompt: Sichere die Testabdeckung für dieses Modul.
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: tester
+- description: rx-tester-03 [tester]
+  vars:
+    role: orchestrator
+    prompt: Write tests for the module (TDD).
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: tester
+- description: rx-tester-04 [tester]
+  vars:
+    role: orchestrator
+    prompt: Ensure test coverage for this module.
   assert:
   - type: contains-json
     value:

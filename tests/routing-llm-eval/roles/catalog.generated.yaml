@@ -538,8 +538,8 @@ cases:
   role: tester
   category: example
   lang: de
-  task: Deutsch
-  source_example: Deutsch
+  task: Schreibe Tests für das Modul (TDD).
+  source_example: Schreibe Tests für das Modul (TDD).
   expected:
     target: tester
     tier_escalation: false
@@ -547,8 +547,26 @@ cases:
   role: tester
   category: example
   lang: de
-  task: English
-  source_example: English
+  task: Sichere die Testabdeckung für dieses Modul.
+  source_example: Sichere die Testabdeckung für dieses Modul.
+  expected:
+    target: tester
+    tier_escalation: false
+- id: rx-tester-03
+  role: tester
+  category: example
+  lang: en
+  task: Write tests for the module (TDD).
+  source_example: Write tests for the module (TDD).
+  expected:
+    target: tester
+    tier_escalation: false
+- id: rx-tester-04
+  role: tester
+  category: example
+  lang: en
+  task: Ensure test coverage for this module.
+  source_example: Ensure test coverage for this module.
   expected:
     target: tester
     tier_escalation: false

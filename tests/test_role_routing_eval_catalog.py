@@ -71,6 +71,12 @@ def test_ac03_case_schema_target_and_tier_escalation(all_cases):
         assert case["task"].strip(), case["id"]
 
 
+def _flat(examples):
+    if isinstance(examples, dict):
+        return [e for values in examples.values() for e in values]
+    return examples or []
+
+
 def test_ac62_every_keyword_and_example_is_covered(roles, all_cases):
     """[AC-62] each keyword/example in role-defaults is covered by >=1 case."""
     kw_cov = {(c["role"], c["source_keyword"]) for c in all_cases if "source_keyword" in c}
@@ -81,8 +87,14 @@ def test_ac62_every_keyword_and_example_is_covered(roles, all_cases):
             continue  # name_only roles are addressed by name only (Q9)
         patterns = info.get("routing_patterns") or {}
         missing += [(name, "kw", k) for k in patterns.get("keywords") or [] if (name, k) not in kw_cov]
-        missing += [(name, "ex", e) for e in patterns.get("examples") or [] if (name, e) not in ex_cov]
+        missing += [(name, "ex", e) for e in _flat(patterns.get("examples")) if (name, e) not in ex_cov]
     assert not missing, missing[:10]
+
+
+def test_mapping_examples_become_cases_not_language_keys(generated_cases):
+    tasks = {c["task"]: c["lang"] for c in generated_cases if c["role"] == "tester"}
+    assert "Deutsch" not in tasks and "English" not in tasks
+    assert tasks["Write tests for the module (TDD)."] == "en"
 
 
 def test_ac62_at_least_20_roles_have_de_and_en_paraphrases(all_cases):
