@@ -109,3 +109,19 @@ def test_get_active_agents_data_ignores_overrides():
         "tester": {"addressability": "name_only", "name_only_reason": "by name"}}}}
     assert (get_active_agents_data(_AGENT_META_ROOT, config, {}, include_name_only=False)
             == get_active_agents_data(_AGENT_META_ROOT, {}, {}, include_name_only=False))
+
+
+def test_get_active_agents_data_ignores_project_skill_and_extension_fragments():
+    """AC-9: project roles, skills and extensions never enter the entry table."""
+    config = {
+        "project-roles": {"auditor": {
+            "short_desc": "audits one contract",
+            "routing": {"schema": 1, "addressability": "keyword",
+                        "triggers": ["Vertragsprüfung"],
+                        "examples": ["Prüfe den Vertrag."]}}},
+        "routing-extensions": {"schema": 1, "roles": {
+            "tester": {"triggers": ["Regressionslauf"]}}},
+        "external-skills": {"home-organization": {"enabled": True}},
+    }
+    assert (get_active_agents_data(_AGENT_META_ROOT, config, {}, include_name_only=False)
+            == get_active_agents_data(_AGENT_META_ROOT, {}, {}, include_name_only=False))

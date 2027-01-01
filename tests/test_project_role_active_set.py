@@ -380,6 +380,42 @@ def test_merged_definition_keeps_input_contract_of_project_producer():
     assert rule["input_contracts"] == ["audit-report"]
 
 
+# ---------------------------------------------------------------------------
+# Size-class precedence (stage 3, IC-5, AC-15) — one test per stage
+# ---------------------------------------------------------------------------
+
+def _size_class(role: str, config: dict):
+    from lib.model_resolution import _role_size_class
+
+    return _role_size_class(role, config, _ROOT)
+
+
+def test_size_class_override_applies_to_a_project_role():
+    config = {
+        "routing-overrides": {"roles": {"auditor": {"size_class": "XL"}}},
+        "routing": {"roles": {"auditor": {"size_class": "M"}}},
+        "project-roles": {"auditor": {"routing": {"size_class": "L"}}},
+    }
+    assert _size_class("auditor", config) == "XL"
+
+
+def test_size_class_legacy_section_beats_a_project_role():
+    config = {
+        "routing": {"roles": {"auditor": {"size_class": "M"}}},
+        "project-roles": {"auditor": {"routing": {"size_class": "L"}}},
+    }
+    assert _size_class("auditor", config) == "M"
+
+
+def test_size_class_of_a_project_role_comes_from_project_roles():
+    config = {"project-roles": {"auditor": {"routing": {"size_class": "L"}}}}
+    assert _size_class("auditor", config) == "L"
+
+
+def test_size_class_falls_back_to_the_framework_role():
+    assert _size_class("git", {}) == "S"
+
+
 def test_roles_enum_is_not_mutated_by_project_roles(tmp_path: Path):
     import json
     import shutil

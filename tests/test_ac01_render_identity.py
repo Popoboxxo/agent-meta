@@ -2117,6 +2117,18 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
   renders per provider also moved. AC-T4 digest follows in
   `tests/test_opencode_v2_surface.py`; goldens and context budgets re-pinned.
 
+- Stage 3 Task 3 (SPEC-intent-routing-manifest IC-8, on
+  `feat/intent-routing-manifest`): ``routing-details.md`` now shows
+  ``not_for``, ``orchestrator_only`` and ``sources`` for every role (previously
+  only when they added information). Exactly **10 of 1415 hashes moved;
+  0 added/removed**: the ten per-provider ``routing-details.md`` files
+  (``2c07f4e4..`` -> ``689851b3..``; identical content across providers).
+  ``generated-file-hashes.json`` did not move (the managed path set is
+  unchanged), no agent/entry artifact changed, ``AC01_EXCEPTIONS`` is NOT
+  extended. The manifest was patched **per entry** (10 single-line
+  replacements, everything else untouched) after recomputing every digest with
+  the harness's own ``_hash_file`` through ``render_matrix_hashes``.
+
 Run: python -m pytest tests/test_ac01_render_identity.py -q
 """
 

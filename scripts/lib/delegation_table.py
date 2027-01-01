@@ -254,7 +254,12 @@ def _note_not_for_dropped(
     """Record one INFO line per rule whose inactive ``delegate_to`` was dropped."""
     if info_sink is None:
         return
-    path = f"roles.{role}.not_for" if source == "framework" else f"routing-overrides.roles.{role}.not_for"
+    path = (
+        f"project-roles.{role}.routing.not_for" if source == "project"
+        else f"skills.{source.split(':', 1)[1]}.routing.roles.{role}.not_for"
+        if source.startswith("skill:") else f"roles.{role}.not_for"
+        if source == "framework" or source.startswith("framework,")
+        else f"routing-overrides.roles.{role}.not_for")
     message = (
         f"routing.not-for-target-inactive: {source}: {path}: delegate_to "
         f"{', '.join(sorted(set(targets)))} is not an active keyword role or enabled "
@@ -389,7 +394,9 @@ def get_routing_rules(
         warn_sink=warn_sink,
         active_set=active_set,
     )
-    target_agents = [name for name in active_names if name != "orchestrator"]
+    target_agents = sorted(
+        {name for name in active_names if name != "orchestrator"}
+        | set(model.skill_targets if model is not None else ()))
     # IC-18 no. 4: an input contract stays only if an active role (the
     # orchestrator included) produces it as its output_contract.
     produced = (

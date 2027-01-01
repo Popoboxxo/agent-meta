@@ -32,8 +32,9 @@ from .role_config import _DEFAULT_SECURITY_CRITICAL_ROLES, load_roles_config
 from .routing_fragments import (  # noqa: F401 - entries and codes live in the fragment module
     SCHEMA_VERSION, _BOOLEAN_FIELDS, _DEPRECATED, _DISPATCH_FIELDS, _FIELDS,
     _INVALID, _NO_EFFECT, _NOT_ALLOWED, _OVERRIDE_FIELDS, _UNKNOWN_INTENT,
-    _entry_findings, _has_dispatch_texts, validate_routing_entry,
+    _entry_findings, _has_dispatch_texts, collect_sources, validate_routing_entry,
 )
+from .routing_fragments import RoutingSource as _RoutingSource
 from .routing_source import (
     load_routed_roles,
     load_routing_manifest,
@@ -65,11 +66,12 @@ class RoutingModel:
 
     roles: Mapping[str, Mapping[str, Any]]
     targets: tuple[str, ...]     # active roles without the orchestrator, sorted
-    sources: Mapping[str, str]   # "developer.triggers" -> "framework" | "override"
+    sources: Mapping[str, str]   # "e2e-tester.triggers" -> "framework, plugin:playwright"
     violations: tuple[str, ...]
     warnings: tuple[str, ...]
     notes: tuple[str, ...]
     detail_file: bool = True     # routing-overrides.detail-file, default when invalid
+    skill_targets: tuple[str, ...] = ()  # active approved skill roles, sorted
 
 
 # Entry validation lives in routing_fragments.py (re-exported above).
@@ -116,8 +118,10 @@ def _triggers(role_info: Mapping[str, Any]) -> list[str]:
 class _Resolver:
     """Collects findings while one model is built."""
 
-    def __init__(self, root: Path, config: Mapping[str, Any], active_set: ActiveSet) -> None:
+    def __init__(self, root: Path, project_root: Path, config: Mapping[str, Any],
+                 active_set: ActiveSet) -> None:
         self.root = root
+        self.project_root = Path(project_root)
         self.config = _mapping(config)
         self.active_set = active_set
         self.violations: set[str] = set()
@@ -130,6 +134,14 @@ class _Resolver:
         self.framework, self.protected = self._load_framework()
         self.intents = self._load_intents()
         self.roles: dict[str, Mapping[str, Any]] = dict(self.framework)
+        self.collected = collect_sources(
+            self.root, self.project_root, self.config,
+            framework_roles=tuple(self.framework))
+        self.skill_roles: set[str] = set()
+        self.known_skill_roles: frozenset[str] = self.collected.known_roles
+        self.owner_paths: dict[str, tuple[str, str]] = {}
+        self.declared_project_roles = frozenset(
+            role for role in _mapping(self.config.get("project-roles")) if isinstance(role, str))
 
     # -- framework data ----------------------------------------------------
 
@@ -187,7 +199,8 @@ class _Resolver:
                 self.sources[f"{role}.{field}"] = "framework"
 
     def _known_targets(self, role: str) -> frozenset[str]:
-        roles = set(self.framework) | set(self.active_set.known_roles)
+        roles = (set(self.framework) | set(self.active_set.known_roles)
+                 | set(self.known_skill_roles) | set(self.declared_project_roles))
         try:
             skills = load_external_skills_config(self.root)["skills"].values()
             roles |= {_mapping(skill).get("role") for skill in skills} - {None}
@@ -213,6 +226,80 @@ class _Resolver:
             prefix = f"quality-pipelines.{section}" if section else "quality_pipelines"
             self.violations.add(_message(
                 _INVALID, source, f"{prefix}.{name}.signal_keywords", problem))
+
+    # -- fragments: owners, plugins, extension -----------------------------
+
+    def apply_sources(self) -> None:
+        """Merge owners, then plugin and extension contributions (IC-5)."""
+        self.violations.update(self.collected.errors)
+        self.warnings.update(self.collected.warnings)
+        self._add_project_role_bases()
+        for source in self.collected.sources:
+            if source.kind == "skill":
+                self.skill_roles.add(source.role)
+            if source.kind in ("skill", "project-role"):
+                self._set_owner(source)
+        for source in self.collected.sources:
+            if source.kind in ("plugin", "extension"):
+                self._apply_contribution(source)
+
+    def _add_project_role_bases(self) -> None:
+        """Declared project roles without a routing block still take overrides."""
+        for role, raw in _mapping(self.config.get("project-roles")).items():
+            if (not isinstance(role, str) or role in self.roles
+                    or not isinstance(raw, Mapping)
+                    or any(str(key).startswith("routing") for key in raw)):
+                continue
+            info = {key: raw[key] for key in
+                    ("short_desc", "description", "workflow_tier", "handoff") if key in raw}
+            self.roles[role] = {**info, "routing": {}}
+
+    def _set_owner(self, source: _RoutingSource) -> None:
+        info = dict(source.info) if isinstance(source.info, Mapping) else {}
+        entry = copy.deepcopy(dict(source.entry))
+        self.roles[source.role] = {**info, "routing": entry}
+        for field in entry:
+            self.sources[f"{source.role}.{field}"] = source.name
+        self.owner_paths[source.role] = (source.name, source.path)
+
+    def _is_active_role(self, role: str) -> bool:
+        return role in self.active_set.roles or role in self.skill_roles
+
+    def _apply_contribution(self, source: _RoutingSource) -> None:
+        if source.role not in self.roles or not self._is_active_role(source.role):
+            message = _message(
+                "routing.inactive-role", source.name, source.path,
+                "role is not active in this project, the contribution has no effect")
+            if source.kind == "plugin":
+                self.notes.add(message)
+            else:
+                self.warnings.add(message)
+            return
+        self._append_triggers(source)
+
+    def _append_triggers(self, source: _RoutingSource) -> None:
+        routing = dict(self.roles[source.role].get("routing") or {})
+        present = list(routing.get("triggers") or [])
+        known = {trigger.casefold() for trigger in present}
+        added = [t for t in source.entry["triggers"]
+                 if not (t.casefold() in known or known.add(t.casefold()))]
+        if not added or _derive_addressability(self.roles[source.role])[0] != "keyword":
+            return
+        self.roles[source.role] = {
+            **self.roles[source.role], "routing": {**routing, "triggers": present + added}}
+        key = f"{source.role}.triggers"
+        self.sources[key] = (f"{self.sources[key]}, {source.name}"
+                             if key in self.sources else source.name)
+
+    def check_unreachable_keyword_roles(self) -> None:
+        """A keyword role needs a trigger or example on the merged result (IC-4)."""
+        for role, info in self.roles.items():
+            if role in self.framework or not _is_unreachable_keyword_role(dict(info)):
+                continue
+            source, path = self.owner_paths.get(
+                role, ("project", f"project-roles.{role}.routing"))
+            self.violations.add(_message(
+                _INVALID, source, path, "a keyword role needs at least one trigger or example"))
 
     # -- routing-overrides -------------------------------------------------
 
@@ -294,7 +381,7 @@ class _Resolver:
             return
         applied = False
         for role in sorted(entries, key=str):
-            if role in self.framework:
+            if role in self.roles:
                 applied |= self._apply_role_override(role, entries[role])
             else:
                 self._report_foreign_role(role)
@@ -304,15 +391,10 @@ class _Resolver:
 
     def _report_foreign_role(self, role: object) -> None:
         path = f"routing-overrides.roles.{role}"
-        try:
-            skills = load_external_skills_config(self.root)["skills"].values()
-            skill_roles = {_mapping(skill).get("role") for skill in skills}
-        except Exception:  # noqa: BLE001 - an unreadable registry only costs the better message
-            skill_roles = set()
-        known = self.active_set.known_roles | skill_roles
-        if role in known:
-            self._warning(_NO_EFFECT, path, "project and skill roles cannot be overridden "
-                          f"yet, remove the entry{_GRACE_HINT}")
+        if (role in self.known_skill_roles or role in self.declared_project_roles
+                or role in self.active_set.known_roles):
+            self._warning("routing.inactive-role", path,
+                          "role is not active in this project, the override has no effect")
             return
         nearest = difflib.get_close_matches(str(role), sorted(self.framework), n=1, cutoff=0.6)
         hint = f", did you mean '{nearest[0]}'?" if nearest else ""
@@ -321,7 +403,7 @@ class _Resolver:
     def _apply_role_override(self, role: str, entry: object) -> bool:
         """Merge one override; return whether any field became effective."""
         path = f"routing-overrides.roles.{role}"
-        base = self.framework[role]
+        base = self.roles[role]
         findings = _entry_findings(entry, "override", self.intents, self._known_targets(role))
         fields = _mapping(entry)
         if fields.get("direct_dispatch") is True and not _has_dispatch_texts(
@@ -340,7 +422,7 @@ class _Resolver:
             else:
                 self._warning(code, _join(path, field), text + _GRACE_HINT)
 
-        if fields and role not in self.active_set.roles:
+        if fields and not self._is_active_role(role):
             self._warning("routing.inactive-role", path, "role is not active in this project, "
                           "the override has no effect")
             return False
@@ -419,25 +501,27 @@ def resolve_routing_model(
     config: Mapping[str, Any],
     active_set: ActiveSet,
 ) -> RoutingModel:
-    """Build the effective routing model of a project.
-
-    ``project_root`` is unused until project roles become a source (stage 3).
-    """
-    resolver = _Resolver(Path(agent_meta_root), config, active_set)
+    """Build the effective routing model of a project (IC-5)."""
+    resolver = _Resolver(Path(agent_meta_root), Path(project_root), config, active_set)
     resolver.check_framework()
     resolver.check_pipeline_signals()
     resolver.check_deprecated_keys()
     resolver.check_provider_overrides()
+    resolver.apply_sources()
     resolver.apply_overrides()
     resolver.check_not_for_cycles()
+    resolver.check_unreachable_keyword_roles()
+    skill_targets = tuple(sorted(resolver.skill_roles))
     return RoutingModel(
         roles=resolver.roles,
-        targets=tuple(sorted(role for role in active_set.roles if role != "orchestrator")),
+        targets=tuple(sorted(
+            (set(active_set.roles) | set(skill_targets)) - {"orchestrator"})),
         sources=resolver.sources,
         violations=tuple(sorted(resolver.violations)),
         warnings=tuple(sorted(resolver.warnings)),
         notes=tuple(sorted(resolver.notes)),
         detail_file=resolver.detail_file,
+        skill_targets=skill_targets,
     )
 
 

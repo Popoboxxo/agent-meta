@@ -274,6 +274,64 @@ def test_changed_render_modules_do_not_branch_on_a_provider_name():
 
 
 # ---------------------------------------------------------------------------
+# AC-16 — routing line in every orchestrator, entry table unchanged (AC-9)
+# ---------------------------------------------------------------------------
+
+_AC16_PROJECT_ROLE = {
+    "short_desc": "checks contracts",
+    "model": "balanced",
+    "description": "checks contracts",
+    "routing": {
+        "schema": 1,
+        "addressability": "keyword",
+        "triggers": ["Vertragsprüfung", "Contract Review"],
+        "examples": ["Prüfe den Vertrag auf Lücken."],
+    },
+    "handoff": {"output_contract": "contract-report"},
+}
+
+
+def _agent_directory_table(text: str) -> list[str]:
+    """The Agent Directory markdown table of an entry file (all lines if absent)."""
+    lines = text.splitlines()
+    start = next((i for i, line in enumerate(lines) if line.strip() == "## Agent Directory"), None)
+    if start is None:
+        return lines
+    rows = []
+    for line in lines[start + 1:]:
+        if line.startswith("|"):
+            rows.append(line)
+        elif rows:
+            break
+    return rows
+
+
+def test_project_role_routing_line_appears_for_every_provider_and_entry_table_is_unchanged(
+        tmp_path: Path):
+    providers = ("Claude", "Opencode", "Gemini")
+    with_role = _project(
+        tmp_path / "with-role", providers=providers,
+        declared={"auditor": dict(_AC16_PROJECT_ROLE)})
+    without = _project(tmp_path / "without-role", providers=providers, declared={})
+    for project in (with_role, without):
+        result = _run_sync(project)
+        assert result.returncode == 0, result.stderr[-2000:]
+
+    for name in providers:
+        entry = _agent_providers()[name]
+        extension = entry.get("agent_ext", ".md")
+        orchestrator = (
+            with_role / entry["agents_dir"] / f"orchestrator{extension}"
+        ).read_text(encoding="utf-8")
+        assert any(line.startswith("auditor|") for line in orchestrator.splitlines()), name
+        context_file = entry["context_file"]
+        assert (
+            _agent_directory_table((with_role / context_file).read_text(encoding="utf-8"))
+            == _agent_directory_table((without / context_file).read_text(encoding="utf-8"))
+        ), name
+
+
+# ---------------------------------------------------------------------------
 # AC-16 -- idempotence, --check and restore, S3-T2
 # ---------------------------------------------------------------------------
 
@@ -348,7 +406,7 @@ def _colliding_project(tmp_path: Path, providers: tuple[str, ...]) -> Path:
     """Declare a role with a framework stem -- always a collision (D3/B2-a).
 
     ``developer`` is in the fixture whitelist, so the project stays otherwise
-    clean: the only error the sync records is the stem collision itself.
+    clean: the only error the sync records is the owner collision.
     """
     return _project(
         tmp_path, providers=providers, declared={"developer": dict(_PROJECT_ROLE)}
@@ -362,16 +420,11 @@ def test_collision_fails_the_normal_sync_without_validate(tmp_path: Path):
     result = _run_sync(project)
 
     assert result.returncode == 1, result.stdout[-2000:]
-    assert "stem collision" in result.stderr, result.stderr[-2000:]
-    assert "project role error(s) recorded" in result.stderr, result.stderr[-2000:]
-    # The colliding role is dropped, never rendered (D3) -- the rest still syncs.
+    assert "routing.owner-conflict" in result.stderr, result.stderr[-2000:]
+    assert "roles.developer" in result.stderr, result.stderr[-2000:]
+    # The sync aborts before the first write: nothing is rendered for the collision.
     entry = _agent_providers()[provider]
-    project_template = (project / ".meta-config" / "agents" / "developer.md").read_text(
-        encoding="utf-8"
-    )
-    rendered = (project / entry["agents_dir"] / "developer.md").read_text(encoding="utf-8")
-    assert "PROJECT-LOCAL-DEVELOPER" in project_template
-    assert "PROJECT-LOCAL-DEVELOPER" not in rendered
+    assert not (project / entry["agents_dir"] / "developer.md").exists()
 
 
 def test_without_project_roles_the_normal_sync_stays_rc_0(tmp_path: Path):
@@ -395,6 +448,5 @@ def test_check_counts_the_collision_as_open_action_and_writes_nothing(tmp_path: 
     check = _run_sync(project, "--check")
 
     assert check.returncode == 1
-    assert "stem collision" in check.stderr, check.stderr[-2000:]
-    assert "error(s) recorded" in check.stderr, check.stderr[-2000:]
+    assert "routing.owner-conflict" in check.stderr, check.stderr[-2000:]
     assert _snapshot(project) == before, "--check must not write"

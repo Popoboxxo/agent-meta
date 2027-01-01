@@ -18,6 +18,7 @@ _ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_ROOT / "scripts"))
 
 from lib import config as config_lib
+from lib import routing_fragments as rf
 from lib import routing_manifest as rm
 from lib.active_set import compute_active_set
 from lib.delegation_table import get_routing_rules
@@ -62,6 +63,17 @@ def _triggers(model: rm.RoutingModel, role: str) -> list:
 
 def _codes(messages) -> list:
     return [message.split(": ", 1)[0] for message in messages]
+
+
+def _patch_fragments(monkeypatch, *, skills=None, plugins=None) -> None:
+    """Fragment data until stage 3 task 5 ships the shipped registry entries."""
+    monkeypatch.setattr(rf, "load_external_skills_config",
+                        lambda _root: {"repos": {}, "skills": skills or {}})
+    monkeypatch.setattr(rf, "load_plugin_catalog", lambda *_a, **_k: plugins or {})
+
+
+def _plugin_fragment(role: str, triggers: list[str], kind: str = "mcp-server") -> dict:
+    return {"kind": kind, "routing": {"schema": 1, "roles": {role: {"triggers": triggers}}}}
 
 
 # --- grace period: rows of "Ungültige Override-Werte" ----------------------
@@ -371,11 +383,99 @@ def test_override_of_an_inactive_role_warns_and_has_no_effect():
     assert rm.routing_write_errors(model) == []
 
 
-def test_override_of_a_registered_skill_role_is_known_but_not_supported_yet():
+def test_override_of_an_inactive_skill_role_warns():
     model = resolve(roles={"quality-auditor": {"priority": 40}})
     assert not model.violations
-    assert _codes(model.warnings) == ["routing.no-effect"]
-    assert rm.routing_write_errors(model)
+    assert _codes(model.warnings) == ["routing.inactive-role"]
+    assert "quality-auditor" not in model.targets
+    assert rm.routing_write_errors(model) == []
+
+
+# --- stage 3: fragments in the resolver (IC-5, IC-6, AC-6, AC-16 to AC-21) ---
+
+def test_extension_appends_and_framework_growth_stays_visible(monkeypatch):
+    """AC-20: an extension adds, it does not freeze the framework list."""
+    config = {**_config(), "routing-extensions": {
+        "schema": 1, "roles": {"tester": {"triggers": ["Regressionslauf", "TDD"]}}}}
+    before = _triggers(resolve_config(config), "tester")
+    assert before[-1] == "Regressionslauf"
+    assert [t.casefold() for t in before].count("tdd") == 1        # no duplicate
+    grown = copy.deepcopy(_ROUTED)
+    grown["tester"]["routing"]["triggers"].append("Neuer Framework-Trigger")
+    monkeypatch.setattr(rm, "load_routed_roles", lambda _root: grown)
+    assert "Neuer Framework-Trigger" in _triggers(resolve_config(config), "tester")
+
+
+def test_override_replaces_the_contribution_too():
+    config = {**_config({"tester": {"triggers": ["Nur dieser"]}}), "routing-extensions": {
+        "schema": 1, "roles": {"tester": {"triggers": ["Regressionslauf"]}}}}
+    model = resolve_config(config)
+    assert _triggers(model, "tester") == ["Nur dieser"]
+    assert model.sources["tester.triggers"] == "override"
+
+
+def test_contribution_keeps_a_name_only_role_without_trigger():
+    config = {
+        **_config({"tester": {"addressability": "name_only", "name_only_reason": "by name"}}),
+        "routing-extensions": {"schema": 1, "roles": {
+            "tester": {"triggers": ["Regressionslauf"]}}},
+    }
+    model = resolve_config(config)
+    routing = (model.roles["tester"].get("routing") or {})
+    assert routing.get("addressability") == "name_only"
+    assert not routing.get("triggers")
+    assert "tester.triggers" not in model.sources
+
+
+def test_plugin_trigger_disappears_with_the_plugin(monkeypatch):
+    _patch_fragments(monkeypatch, plugins={
+        "playwright": _plugin_fragment("e2e-tester", ["Playwright"])})
+    config = {**_config(), "plugins": {"playwright": {"enabled": True}}}
+    on = resolve_config(config)
+    assert "Playwright" in _triggers(on, "e2e-tester")
+    assert on.sources["e2e-tester.triggers"] == "framework, plugin:playwright"
+    config["plugins"]["playwright"]["enabled"] = False
+    assert "Playwright" not in _triggers(resolve_config(config), "e2e-tester")
+
+
+def test_inactive_role_in_extension_warns_and_in_plugin_is_info(monkeypatch):
+    _patch_fragments(monkeypatch, plugins={
+        "playwright": _plugin_fragment("e2e-tester", ["Playwright"])})
+    config = {**_config(), "roles": ["developer"], "plugins": {"playwright": {"enabled": True}},
+              "routing-extensions": {"schema": 1, "roles": {"tester": {"triggers": ["X1"]}}}}
+    model = resolve_config(config)
+    assert _codes(model.warnings) == ["routing.inactive-role"]
+    assert _codes(model.notes) == ["routing.inactive-role"]
+
+
+def test_skill_role_can_be_overridden_and_is_a_target(monkeypatch):
+    _patch_fragments(monkeypatch, skills={"home-organization": {
+        "role": "home-organization-specialist", "approved": True, "enabled-by-default": True,
+        "description": "Home", "routing": {"schema": 1, "roles": {
+            "home-organization-specialist": {
+                "triggers": ["Gridfinity"], "examples": {"de": ["Plane ein Raster."]}}}}}})
+    config = {**_config({"home-organization-specialist": {"priority": 30}}),
+              "external-skills": {"home-organization": {"enabled": True}}}
+    model = resolve_config(config)
+    assert (model.violations, model.warnings) == ((), ())
+    assert model.skill_targets == ("home-organization-specialist",)
+    assert "home-organization-specialist" in model.targets
+    rules = get_routing_rules(_ROOT, config, {}, model=model)
+    assert "home-organization-specialist" in rules["target_agents"]
+    assert next(r for r in rules["rules"]
+                if r["agent"] == "home-organization-specialist")["priority"] == 30
+
+
+def test_reversed_plugin_order_gives_the_same_rules(monkeypatch):
+    _patch_fragments(monkeypatch, plugins={
+        "alpha": _plugin_fragment("tester", ["Alpha"]),
+        "zeta": _plugin_fragment("tester", ["Zeta"])})
+    first = {**_config(), "plugins": {"alpha": {"enabled": True}, "zeta": {"enabled": True}}}
+    second = {**_config(), "plugins": {"zeta": {"enabled": True}, "alpha": {"enabled": True}}}
+    model_a, model_b = resolve_config(first), resolve_config(second)
+    assert model_a.sources["tester.triggers"] == model_b.sources["tester.triggers"]
+    assert (get_routing_rules(_ROOT, first, {}, model=model_a)
+            == get_routing_rules(_ROOT, second, {}, model=model_b))
 
 
 @pytest.mark.parametrize("change", [
@@ -450,11 +550,29 @@ def test_legacy_top_level_keys_warn_with_the_replacement():
 
 # --- text rules (IC-7) -----------------------------------------------------
 
+_TEXT_FIELDS = {
+    "framework": ("triggers", "examples", "name_only_reason", "not_for",
+                  "direct_dispatch_operation", "direct_dispatch_condition"),
+    "override": ("triggers", "examples", "name_only_reason", "not_for"),
+    "project-role": ("triggers", "examples", "name_only_reason", "not_for",
+                     "direct_dispatch_operation", "direct_dispatch_condition"),
+    "skill": ("triggers", "examples", "not_for"),
+    "contribution": ("triggers",),
+}
+
+
+def _text_entry(kind: str, text: str) -> dict:
+    values = {"triggers": [text], "examples": {"de": [text]}, "name_only_reason": text,
+              "not_for": [{"when": text}], "direct_dispatch_operation": text,
+              "direct_dispatch_condition": text}
+    return {field: values[field] for field in _TEXT_FIELDS[kind]}
+
+
 @pytest.mark.parametrize("char", _FORBIDDEN.values(), ids=_FORBIDDEN)
 def test_every_forbidden_character_is_rejected_in_every_text_field(char):
     text = f"ab{char}cd"
-    entry = {"triggers": [text], "examples": {"de": [text]}, "name_only_reason": text}
-    for kind in ("framework", "override"):
+    for kind in _TEXT_FIELDS:
+        entry = _text_entry(kind, text)
         findings = rm.validate_routing_entry(
             entry, path="p", kind=kind, known_targets=(), intents=())
         for field in entry:
@@ -463,6 +581,25 @@ def test_every_forbidden_character_is_rejected_in_every_text_field(char):
     config = _config()
     config["quality-pipelines"] = {"custom-pipelines": {"x": {"signal_keywords": [text]}}}
     assert resolve_config(config).violations
+
+
+@pytest.mark.parametrize("char", _FORBIDDEN.values(), ids=_FORBIDDEN)
+def test_every_forbidden_character_is_rejected_in_skill_and_plugin_fragments(
+        monkeypatch, tmp_path, char):
+    text = f"ab{char}cd"
+    _patch_fragments(monkeypatch, skills={"s": {
+        "role": "grid", "approved": True, "enabled-by-default": True,
+        "routing": {"schema": 1, "roles": {"grid": {
+            "triggers": [text], "examples": {"de": ["ok"]}}}}}},
+        plugins={"p": _plugin_fragment("tester", [text], kind="cli-tool")})
+    found = rf.collect_sources(
+        _ROOT, tmp_path, {"plugins": {"p": {"enabled": True}}}, framework_roles=_FRAMEWORK)
+    assert _codes(found.errors) == ["routing.invalid-entry"] * 2
+    config = {"plugins": {"p": {"enabled": False}},
+              "external-skills": {"s": {"enabled": False}},
+              "routing-extensions": {"schema": 1, "roles": {"tester": {"triggers": [text]}}}}
+    assert _codes(rf.collect_sources(
+        _ROOT, tmp_path, config, framework_roles=_FRAMEWORK).errors) == ["routing.invalid-entry"]
 
 
 def test_semicolon_is_only_allowed_in_the_reason():

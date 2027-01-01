@@ -248,21 +248,20 @@ def render_routing_detail(
         }
         cases = rule.get("not_for")
         cases = cases if isinstance(cases, list) else []
-        extra_rows = []
-        # AC-13: these rows appear only when they add information.
-        if cases or any(value != "framework" for value in role_sources.values()):
-            case_text = "; ".join(
-                f"{case.get('when', '')} > {case['delegate_to']}" if case.get("delegate_to")
-                else str(case.get("when", ""))
-                for case in cases if isinstance(case, dict)
-            ) or "—"
-            extra_rows.append(f"| not_for | {case_text} |")
-            if rule.get("orchestrator_only") is True:
-                extra_rows.append("| orchestrator_only | true |")
-            source_text = ", ".join(
-                f"{field}: {value}" for field, value in sorted(role_sources.items())
-            ) or "—"
-            extra_rows.append(f"| sources | {source_text} |")
+        case_text = "; ".join(
+            f"{case.get('when', '')} > {case['delegate_to']}" if case.get("delegate_to")
+            else str(case.get("when", ""))
+            for case in cases if isinstance(case, dict)
+        ) or "—"
+        orchestrator_only = "true" if rule.get("orchestrator_only") is True else "false"
+        source_text = ", ".join(
+            f"{field}: {value}" for field, value in sorted(role_sources.items())
+        ) or "—"
+        extra_rows = [
+            f"| not_for | {case_text} |",
+            f"| orchestrator_only | {orchestrator_only} |",
+            f"| sources | {source_text} |",
+        ]
         lines.extend([
             f"## {agent}",
             "",
