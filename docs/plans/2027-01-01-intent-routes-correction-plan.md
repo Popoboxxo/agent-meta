@@ -1,15 +1,15 @@
 ---
 pipeline_stages:
   implement: 1
-status: DRAFT
+status: APPROVED
 date: 2027-01-01
 spec-id: SPEC-intent-routing-manifest
 klasse: L
 ---
 # Intent-Routen: Korrektur im heutigen Format — Implementation Plan
 
-> Status: DRAFT
-> Start erst nach Freigabe durch den User und Entscheidung von E-1 bis E-6.
+> Status: APPROVED
+> Freigabe: 2027-01-01 durch den User, übermittelt von der zuweisenden Session. Entschieden: E-1 B, E-2 A, E-3 A, E-4 A, E-5 A, E-6 A. Zusatz: `not_for` code-reviewer -> security-auditor freigegeben, nur für Stufe 2 vorgemerkt.
 
 **Goal:** Die zwölf freigegebenen Anfragen treffen im heutigen Format so weit wie möglich die richtige Rolle; tote und zu breite Trigger verschwinden.
 
@@ -184,7 +184,7 @@ Außerhalb der Tabelle, weil die Quelle für sie kein Routing hat: sieben Skill-
 
 ## Überschneidungen (IC-9: exact, token, substring)
 
-Per Skript mit `routing_text.match_triggers` über alle 88 Keyword-Rollen und alle Signale gemessen: exakt 15 -> 4 (neu 0), token 86 -> 66 (neu 10), substring 363 -> 426 (neu 89) (Vorher -> nachher, zwischen verschiedenen Besitzern; Rollen- und Pipeline-Signale; mit Triggerstand vor der Gegenprüfung gemessen). Die Änderungen entfernen die schädlichen exakten Paare; neue exakte Paare entstehen nicht. Neue substring-Paare entstehen (gemeinsame Wörter wie „Wiki“, „Review“); `substring` geht laut IC-9 nie über WARNING. Neue token-Paare entstehen ebenfalls (neue Signale ↔ documenter/ideation, „run tests“/„vorhandene Tests“ ↔ tester, „Wiki-Schema“ ↔ database-engineer:schema); Stufe 4 braucht dafür Baseline-Einträge. Nach Einarbeitung der Gegenprüfung nicht neu gezählt.
+Per Skript mit `routing_text.match_triggers` über alle 88 Keyword-Rollen und alle Signale gemessen: exakt 15 -> 4 (neu 0), token 86 -> 70 (neu 13), substring 363 -> 495 (neu 150) (Vorher -> nachher, zwischen verschiedenen Besitzern; Rollen- und Pipeline-Signale; gemessen gegen 2555cdd8 nach Task 4). Die frühere Fassung nannte token 66 und substring 426; diese Zahlen sind überholt. Die Änderungen entfernen die schädlichen exakten Paare; neue exakte Paare entstehen nicht. Neue substring-Paare entstehen (gemeinsame Wörter wie „Wiki“, „Review“); `substring` geht laut IC-9 nie über WARNING. Neue token-Paare entstehen ebenfalls (neue Signale ↔ documenter/ideation, „run tests“/„vorhandene Tests“ ↔ tester, „Wiki-Schema“ ↔ database-engineer:schema); Stufe 4 braucht dafür Baseline-Einträge. Nach Task 4 nicht mehr neu gezählt.
 
 | Paar | Art | Regel | Vorschlag |
 |---|---|---|---|
@@ -249,13 +249,15 @@ Format nach IC-4: `{when, delegate_to}`, `when` 2–60 Zeichen, höchstens drei 
 | accessibility-specialist | Barrierefreiheit im Browserlauf prüfen | e2e-tester |
 | knowledge-migrator | Wiki aufräumen | knowledge-gardener |
 | planner | Sprint planen | product-manager |
-| code-reviewer | Security-Audit | security-auditor (Zusatzvorschlag, nicht Teil von Nutzerentscheidung 10; eigene Freigabe nötig) |
+| code-reviewer | Security-Audit | security-auditor (Zusatzvorschlag, nicht Teil von Nutzerentscheidung 10; am 2027-01-01 freigegeben, nur für Stufe 2 vorgemerkt) |
 
 Ab Stufe 3: Routing der sieben Skill-Rollen. Ab Stufe 4: Baseline für die akzeptierten Paare oben. Ab Stufe 7: englische Beispiele für alle übrigen Keyword-Rollen (AC-27).
 
 ## Auswirkungen
 
 ### Byte-Budget (IC-10)
+
+**Messung nach Task 4 (gilt):** +460 Byte je Orchestrator nach Budget-Test-Messung, für alle Provider; +546 Byte im rohen deutschen Rendering (Claude); English nicht gemessen. Kein Budget-Pin überschritten oder angehoben; kleinster Restraum 797 Byte (Opencode compact). Die Tabelle unten zeigt den Stand vor der Gegenprüfung und ist überholt.
 
 Gemessen durch Rendern der Routing-Zeilen und der Signal-Tabelle im Speicher, mit der Aktivmenge dieses Repos (55 Rollenzeilen, 7 Pipelines). Kein Sync. Die absoluten Zeilenblock-Werte enthalten die hier nicht gerenderte se-cascade-Zeile und sind entsprechend zu hoch; die Zuwächse stimmen. Die Zahlen gelten für den Triggerstand vor der Gegenprüfung; Task 4 misst neu.
 
@@ -266,7 +268,7 @@ Gemessen durch Rendern der Routing-Zeilen und der Signal-Tabelle im Speicher, mi
 | Signal-Tabelle §2 (erste drei Signale) | 508 → 571 (+63) | 571 (sprachunabhängig) |
 | **Summe je Orchestrator** | **+316** | **+292** |
 
-Grenze: IC-10 erlaubt Stufe 7 „400 + E“; E aus Stufe 1b ist laut CHANGELOG mindestens 1146 Bytes. Der Zuwachs verbraucht damit einen Teil des Rahmens von Stufe 7. Der reale Freiraum unter den Budget-Pins ist nicht gemessen (Task 4). Der Mittelwert je Rollenzeile bleibt unter 140 Bytes. `routing-details.md` wächst zusätzlich, zählt nicht zum Orchestrator. Entry-Dateien wachsen nicht.
+Grenze: IC-10 erlaubt Stufe 7 „400 + E“; E aus Stufe 1b ist laut CHANGELOG mindestens 1146 Bytes. Der Zuwachs verbraucht damit einen Teil des Rahmens von Stufe 7. Der Freiraum unter den Budget-Pins ist nach Task 4 gemessen: kleinster Rest 797 Byte (Opencode compact). Der Mittelwert je Rollenzeile bleibt unter 140 Bytes. `routing-details.md` wächst zusätzlich, zählt nicht zum Orchestrator. Entry-Dateien wachsen nicht.
 
 ### Tests und Artefakte
 
@@ -335,10 +337,11 @@ flowchart TD
 **PR:** PR-1
 **Review-Findings:** —
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_role_routing_eval_catalog.py tests/test_routing_overlap.py` → grün; `grep -c "task: Deutsch" tests/routing-llm-eval/roles/catalog.generated.yaml` → 0
+**Nachweis:** Commit adf5e3e0 (Worker-Meldung). Ergebnis der Verification-Befehle nicht übermittelt; vor dem PR (Task 6) nachholen.
 
 **Akzeptanz:** Kein Eval-Fall hat als `task` einen Sprachschlüssel; englische Beispiele tragen `lang: en`.
 
-- [ ] **Step 1:** In `tests/test_role_routing_eval_catalog.py` ergänzen:
+- [x] **Step 1:** In `tests/test_role_routing_eval_catalog.py` ergänzen:
 
 ```python
 def test_mapping_examples_become_cases_not_language_keys(generated_cases):
@@ -347,8 +350,8 @@ def test_mapping_examples_become_cases_not_language_keys(generated_cases):
     assert tasks["Write tests for the module (TDD)."] == "en"
 ```
 
-- [ ] **Step 2:** `python3 -m pytest -p no:homeassistant tests/test_role_routing_eval_catalog.py` → der neue Test scheitert.
-- [ ] **Step 3:** Im Generator `_normalize_language` aus `scripts.lib.delegation_table` mitimportieren und ergänzen:
+- [x] **Step 2:** `python3 -m pytest -p no:homeassistant tests/test_role_routing_eval_catalog.py` → der neue Test scheitert.
+- [x] **Step 3:** Im Generator `_normalize_language` aus `scripts.lib.delegation_table` mitimportieren und ergänzen:
 
 ```python
 def _examples(raw: object) -> list:
@@ -360,7 +363,7 @@ def _examples(raw: object) -> list:
 ```
 
   `_patterns` gibt `list(triggers), _examples(examples)` zurück. Beispielschleife: `for n_ex, (lang, example) in enumerate(examples, start=1)` mit `lang` statt `"de"`. Kollisionsschleife: `base = examples[0][1] if examples else (...)`.
-- [ ] **Step 4:** In beiden Tests Mappings flach lesen:
+- [x] **Step 4:** In beiden Tests Mappings flach lesen:
 
 ```python
 def _flat(examples):
@@ -369,8 +372,8 @@ def _flat(examples):
     return examples or []
 ```
 
-- [ ] **Step 5:** `python3 scripts/gen_role_routing_eval_catalog.py`, dann Verification.
-- [ ] **Step 6:** Commit.
+- [x] **Step 5:** `python3 scripts/gen_role_routing_eval_catalog.py`, dann Verification.
+- [x] **Step 6:** Commit. (adf5e3e0)
 
 ### Task 2: Pipeline-Signale schärfen
 
@@ -380,6 +383,8 @@ def _flat(examples):
 - Create: `tests/test_intent_routes_requests.py` — wörtliche Treffer
 - Modify: `tests/routing-llm-eval/catalog.manual.yaml` — `dis-quick-fix-02` entfernen; `drift-docs-update-01` auf `task: "Please update docs, they are outdated."`, `source_keyword: "update docs"`; `drift-concept-development-01` auf `task: "Wir brauchen eine Architektur-Recherche zu beiden Ansätzen."`, `source_keyword: "Architektur-Recherche"`. Step 3 in Task 2 passend ergänzen.
 - Modify: `tests/routing-llm-eval/catalog.generated.yaml`, `tests/routing-llm-eval/promptfooconfig.generated.yaml` — neu erzeugt
+- Modify: `tests/routing-llm-eval/catalog.manual.yaml` (zusätzlich) — Fälle `mkw-docs-update-01` und `mkw-concept-development-01`, Wortlaut an die neuen Signale angepasst (nicht im Ursprungsplan gelistet)
+- Modify: `scripts/gen_routing_llm_eval_catalog.py` — nur Kommentare (nicht im Ursprungsplan gelistet)
 
 **Interfaces:** **Consumes:** `routing_text._words`, `routing_text._contains_run`, `pipelines.load_quality_pipelines`. **Produces:** `hits(request) -> set[str]` im Test.
 **Depends on:** 1
@@ -389,10 +394,11 @@ def _flat(examples):
 **PR:** PR-1
 **Review-Findings:** —
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_intent_routes_requests.py tests/test_agent_eval_framework.py tests/test_pipelines.py tests/test_routing_manifest.py tests/test_delegation_table.py tests/test_routing_tool_definitions.py` → grün, mit Ausnahme der in Step 2 genannten Rollenfälle, die erst Task 3 grün macht
+**Nachweis:** verified: literale Treffer der zwölf Anfragen → grün (Worker-Meldung, Stand nach Task 3). Den roten Zwischenstand vor Task 3 belegt die Zuweisung nicht; einzelne Verification-Befehle nicht einzeln übermittelt.
 
 **Akzeptanz:** Kein Signal einer Pipeline ist gleich einem Rollen-Trigger außer „Refactoring“ (E-5).
 
-- [ ] **Step 1:** Test anlegen:
+- [x] **Step 1:** Test anlegen:
 
 ```python
 """Literal trigger hits for the twelve approved requests (spec stage 7, decision 10)."""
@@ -438,10 +444,10 @@ def test_literal_hits(request_text, expected):
 ```
 
   Bei E-1 = A gilt für die erste Anfrage `{"senior-developer"}`; bei E-2 = B für „Bug beheben“ `{"pipeline:bugfix", "pipeline:quick-fix"}`.
-- [ ] **Step 2:** Test laufen lassen → scheitert. Rot bleiben bis Task 3 nur die Anfragen 1, 4, 6, 7, 8, 9, 11, 12.
-- [ ] **Step 3:** Signale in `config/role-defaults.yaml` ändern; `dis-quick-fix-02` entfernen; `drift-docs-update-01` und `drift-concept-development-01` wie in „Files“ umstellen.
-- [ ] **Step 4:** `python3 scripts/gen_routing_llm_eval_catalog.py`, danach `python3 scripts/gen_promptfoo_config.py`.
-- [ ] **Step 5:** Verification. Nicht committen; Tasks 2 bis 4 werden nach Task 4 gemeinsam committet, weil die Goldens erst dort passen.
+- [x] **Step 2:** Test laufen lassen → scheitert. Rot bleiben bis Task 3 nur die Anfragen 1, 4, 6, 7, 8, 9, 11, 12.
+- [x] **Step 3:** Signale in `config/role-defaults.yaml` ändern; `dis-quick-fix-02` entfernen; `drift-docs-update-01` und `drift-concept-development-01` wie in „Files“ umstellen.
+- [x] **Step 4:** `python3 scripts/gen_routing_llm_eval_catalog.py`, danach `python3 scripts/gen_promptfoo_config.py`.
+- [ ] **Step 5:** Verification (Ergebnis nicht übermittelt, offen). Nicht committen; Tasks 2 bis 4 werden nach Task 4 gemeinsam committet, weil die Goldens erst dort passen.
 
 ### Task 3: Rollen-Trigger und Beispiele korrigieren
 
@@ -452,6 +458,7 @@ def test_literal_hits(request_text, expected):
 - Modify: `tests/test_routing_keywords_language_neutral.py` — `PHASE0_ALLOW_MAX = 16`; bei E-1 = B `_APPROVED_OWNERS`
 - Modify: `tests/test_routing_overlap.py` — Ausnahme „schema“ entfernen
 - Modify: `tests/routing-llm-eval/roles/catalog.generated.yaml`, `tests/routing-llm-eval/roles/promptfooconfig.generated.yaml` — neu erzeugt
+- Modify: `docs/specs/2026-12-31-intent-routing-manifest-spec.md` — Revision 14 (nicht im Ursprungsplan gelistet; hier geführt, weil die Trigger-Änderungen dort nachgezogen werden)
 - Test: `tests/test_intent_routes_requests.py` — aus Task 2
 
 **Interfaces:** **Consumes:** `_examples` aus Task 1. **Produces:** neue Trigger für Task 4.
@@ -461,11 +468,12 @@ def test_literal_hits(request_text, expected):
 **Phase:** P1
 **PR:** PR-1
 **Review-Findings:** —
+**Nachweis:** verified: literale Treffer der zwölf Anfragen → grün (Worker-Meldung). Überschneidungen gegen 2555cdd8: exakt 15 -> 4 (neu 0), token 86 -> 70 (neu 13), substring 363 -> 495 (neu 150). Ergebnis der übrigen Verification-Befehle und `sync.py --validate` nicht übermittelt.
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_intent_routes_requests.py tests/test_routing_overlap.py tests/test_routing_keywords_language_neutral.py tests/test_routing_language_guard.py tests/test_routing_keyword_overlap_check.py tests/test_role_routing_eval_catalog.py tests/test_role_addressability_coverage.py tests/test_routing_priority.py tests/test_routing_examples_language.py tests/test_routing_manifest.py tests/test_admin_routing_api.py tests/test_hermes_export.py` → grün; `python3 scripts/sync.py --validate` → ohne neue Meldung
 
 **Akzeptanz:** `test_literal_hits` ist für alle zwölf Anfragen grün; jede Rolle hat höchstens 12 Trigger.
 
-- [ ] **Step 1:** Trigger und Beispiele wortgleich aus der Rollentabelle übernehmen. Beispiele in dieser Form:
+- [x] **Step 1:** Trigger und Beispiele wortgleich aus der Rollentabelle übernehmen. Beispiele in dieser Form:
 
 ```yaml
     routing_patterns:
@@ -476,15 +484,16 @@ def test_literal_hits(request_text, expected):
         - "Tidy up the wiki pages."
 ```
 
-- [ ] **Step 2:** Sprachliste und die zwei Tests anpassen.
-- [ ] **Step 3:** `python3 scripts/gen_role_routing_eval_catalog.py`.
-- [ ] **Step 4:** Verification. Nicht committen (siehe Task 2).
+- [x] **Step 2:** Sprachliste und die zwei Tests anpassen.
+- [x] **Step 3:** `python3 scripts/gen_role_routing_eval_catalog.py`.
+- [ ] **Step 4:** Verification. Nicht committen (siehe Task 2). Offen: Ergebnis der Befehle nicht übermittelt.
 
 ### Task 4: Goldens erneuern und Budget messen
 
 **Agent:** tester
 **Files:**
 - Modify: `tests/fixtures/{compact-golden,slimming-golden,topology-golden,developer-tiers}` nur Dateien mit Routing-Text; `tests/fixtures/ac01-baseline/hashes.json`
+- Modify: `tests/test_model_range_render.py` — Revert-Schritt für die AC-1-Prüfung (nicht im Ursprungsplan gelistet; in Arbeit, nicht final)
 
 **Interfaces:** **Consumes:** Trigger aus Task 3. **Produces:** Bytezuwachs je Orchestrator für Task 5.
 **Depends on:** 3
@@ -494,12 +503,13 @@ def test_literal_hits(request_text, expected):
 **PR:** PR-1
 **Review-Findings:** —
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_context_budgets.py tests/test_ac01_render_identity.py tests/test_compact_matrix.py tests/test_orchestrator_compact_sections.py tests/test_template_slimming_equivalence.py tests/test_model_range_render.py` → grün ohne neuen Pin
+**Nachweis:** verified: Budget-Messung je Orchestrator +460 Byte (Budget-Test-Maß, alle Provider), +546 Byte (Claude, rohes deutsches Rendering), English nicht gemessen. Keine Pins überschritten oder angehoben; kleinster Restraum 797 Byte (Opencode compact). Goldens: siehe Step 2. Zu `tests/test_model_range_render.py`: Revert-Schritt für die AC-1-Prüfung wird gerade geschrieben, nicht final. LLM-Verhalten nicht gemessen.
 
 **Akzeptanz:** Im Golden-Diff ändern sich nur Routing-Zeilen, Signal-Tabelle und Pipeline-Signale; Zuwachs je Provider in Bytes notiert.
 
-- [ ] **Step 1:** Verification laufen lassen, rote Goldens notieren.
-- [ ] **Step 2:** Wie in Task 13 des Plans `2026-12-31-intent-routing-stages-1a-1c-plan.md` neu erzeugen (AC-01: `python3 tests/test_ac01_render_identity.py --write`). `slimming-golden` ist laut seiner README eingefroren: nur `orchestrator.md` anfassen, und nur wenn der Test es verlangt.
-- [ ] **Step 3:** Reicht ein Pin nicht: anhalten und dem User melden, keinen Pin setzen.
+- [x] **Step 1:** Verification laufen lassen, rote Goldens notieren.
+- [ ] **Step 2:** Wie in Task 13 des Plans `2026-12-31-intent-routing-stages-1a-1c-plan.md` neu erzeugen (AC-01: `python3 tests/test_ac01_render_identity.py --write`). `slimming-golden` ist laut seiner README eingefroren: nur `orchestrator.md` anfassen, und nur wenn der Test es verlangt. Offen: 14 topology-golden-Dateien `orchestrator.*` tragen noch den alten Routing-Text; die Tests sind grün und bemerken ihn nicht. Entscheidung offen.
+- [x] **Step 3:** Reicht ein Pin nicht: anhalten und dem User melden, keinen Pin setzen. Kein Pin überschritten; kein Pin gesetzt.
 - [ ] **Step 4:** Verification erneut, dann ein Commit über die Änderungen der Tasks 2 bis 4.
 
 ### Task 5: Doku und CHANGELOG
@@ -519,10 +529,11 @@ def test_literal_hits(request_text, expected):
 **PR:** PR-1
 **Review-Findings:** —
 **Verification:** `python3 scripts/doc-index-check.py` → Exit 0
+**Nachweis:** nicht ausgeführt (dem Dokumentations-Lauf stand kein Shell zur Verfügung). Offen bis zum Lauf.
 
 **Akzeptanz:** CHANGELOG nennt die vier geänderten Pipelines, die geänderten Rollen und den Bytezuwachs.
 
-- [ ] **Step 1:** CHANGELOG, Guide und Index ändern.
+- [x] **Step 1:** CHANGELOG, Guide und Index ändern. (CHANGELOG, `framework-reference.md`, `docs/INDEX.md` und der Plan selbst geändert.)
 - [ ] **Step 2:** Verification, dann Commit.
 
 ### Task 6: Push und PR
@@ -558,6 +569,8 @@ def test_literal_hits(request_text, expected):
 | E-4 | Vor Stufe 2–7 umsetzen? Stufe 5 soll die Testfälle vor den Inhalten aufnehmen; einige neue Trigger übernehmen den Wortlaut der Anfragen. | A: jetzt; Vorher-Stand ist in diesem Plan festgehalten, Stufe 5 nimmt ihn als Baseline. B: warten bis Stufe 7. | **A**, wenn der Vorher-Stand als Commit 2555cdd8 gilt (Stufe 5 misst dagegen), die zurückgehaltenen Fälle die neuen Trigger nicht wörtlich nutzen und der Byte-Verbrauch vor den Stufen 6a/6b akzeptiert ist |
 | E-5 | `refactoring-specialist` wird bei „Refactoring“ immer von der Pipeline `refactor` überdeckt, deren Stages ihn nicht nutzen. | A: akzeptieren, Pipeline fragt vorher; ab Stufe 6b neu bewerten. B: Signal „Refactoring“ entfernen. | **A** |
 | E-6 | Alltagssignale („Dokumentation“, „README“, „Konzept“, „aufräumen“) aus docs-update, concept-development und refactor nehmen? Folge: Diese Anfragen gehen direkt an eine Rolle, ohne Pipeline-Bestätigung und Stages. | A: entfernen wie in „Pipelines“. B: behalten; Anfragen 6, 7 und 11 bleiben bis auf Weiteres überdeckt. | **A**, weil sonst drei freigegebene Anfragen die Rolle nicht erreichen |
+
+**Entschieden am 2027-01-01** (Freigabe durch den User, übermittelt von der zuweisenden Session): E-1 B, E-2 A, E-3 A, E-4 A, E-5 A, E-6 A. Offen aus E-2 A: die Spec-Aussage zur Doppelung bugfix/quick-fix ist nachzuziehen (Spec nicht Teil dieser Aufgabe; Stand nicht geprüft).
 
 ## Self-Review
 

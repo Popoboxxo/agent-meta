@@ -95,7 +95,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 
 | Datei | Titel | Status | Datum |
 |---|---|---|---|
-| [plans/2027-01-01-intent-routes-correction-plan.md](plans/2027-01-01-intent-routes-correction-plan.md) | Intent-Routen: Korrektur im heutigen Format — Implementation Plan | DRAFT | 2027-01-01 |
+| [plans/2027-01-01-intent-routes-correction-plan.md](plans/2027-01-01-intent-routes-correction-plan.md) | Intent-Routen: Korrektur im heutigen Format — Implementation Plan | APPROVED (2027-01-01) | 2027-01-01 |
 
 ### 2026-12
 
