@@ -1,7 +1,7 @@
 # Umsetzungs-Review: Intent-Routing Stufen 1a, 1b, 1c
 
 > Status: ABGESCHLOSSEN
-> Gilt für das Code-Review. Die Browser-Prüfung der Admin-UI ist offen: Playwright konnte keinen Browser starten.
+> Code-Review an `2555cdd8`, Browser-Prüfung der Admin-UI an `972ff247` (PR #1874).
 
 - Datum: 2027-01-01
 - Auftrag: unabhängiges Review der Umsetzung gegen Spec und Plan, ohne Korrekturen
@@ -20,11 +20,13 @@
 | Schwere | Anzahl | IDs |
 |---|---|---|
 | kritisch | 0 | – |
-| hoch | 2 | R-01, R-02 |
+| hoch | 3 | R-01, R-02, R-16 |
 | mittel | 3 | R-03, R-04, R-05 |
-| niedrig | 10 | R-06 bis R-15 (R-13 bis R-15 nur gelesen, siehe Browser-Prüfung) |
+| niedrig | 11 | R-06 bis R-15, R-17 |
 
-AC der drei Stufen: 25, davon 23 erfüllt, 2 teilweise (AC-3, AC-32), 0 nicht erfüllt. Die Browser-Prüfung für AC-32 war blockiert, weil der Browser nicht startete.
+R-16 und R-17 stammen aus der Browser-Prüfung. R-01, R-02, R-04, R-10 und R-15 sind in PR #1874 behandelt (offen, nicht gemergt).
+
+AC der drei Stufen: 25, davon 23 erfüllt, 2 teilweise (AC-3, AC-32), 0 nicht erfüllt. AC-3 bezieht sich auf `2555cdd8`; AC-32 ist im Browser an `972ff247` bewertet.
 
 ### Befunde
 
@@ -130,7 +132,7 @@ Der Name wird in `sync_pipeline_detail_files` (`scripts/lib/pipelines.py:1612`) 
 | 29 | 1a | erfüllt | `tests/test_admin_routing_api.py:286`, `:342` |
 | 30 | 1a | erfüllt | `tests/test_admin_routing_api.py:494`, `:524`, `:580`, `:660` |
 | 31 | 1a | erfüllt | `tests/test_admin_routing_api.py:373`, `:385` (Routing-Werte; Signale siehe R-01) |
-| 32 | 1a | teilweise | statisch ab `tests/test_admin_routing_api.py:709`; Bedienung im Browser nicht geprüft (Blocker, siehe Browser-Prüfung) |
+| 32 | 1a | teilweise | statisch ab `tests/test_admin_routing_api.py:709`; im Browser an `972ff247` geprüft, Mausbedienung bei 1280–1440 px gestört (R-16) |
 | 33 | alle | erfüllt | `tests/test_import_acyclicity.py` und `tests/test_routing_manifest.py:804` grün; Python 3.9 nur über die grünen CI-Jobs von PR #1850 belegt |
 | 53 | 1c | erfüllt | `tests/test_pipelines.py:1690`, `:1718` (nur `loop`, `loop_ref`, `null`) |
 | 57 | 1c | erfüllt | `tests/test_pipeline_editing.py:1433`, `tests/test_ui_batch_4_1593_1594.py` |
@@ -187,66 +189,88 @@ Echte Duplikate gibt es nicht. #1856 und #1860 betreffen denselben Schreibweg un
 
 ### Empfohlene Reihenfolge
 
-1. R-01 und R-02, dazu #1863 und #1864.
-2. #1860 mit #1856 und R-09.
-3. #1851, #1857, #1862, danach R-06 bis R-08 sowie R-13 und R-14. R-15 passt zu R-02 in Schritt 1.
-4. Browser installieren und die Browser-Prüfung nachholen; erst danach ist AC-32 abschließend bewertbar.
+1. PR #1874 mergen (R-01, R-02, R-04, R-10, R-15, #1864).
+2. R-16 (#1878); erst danach ist AC-32 erfüllbar.
+3. #1860 mit #1856 und R-09.
+4. #1851, #1857, #1862, danach R-06 bis R-08 sowie R-13, R-14 und R-17.
 
 ## Browser-Prüfung der Admin-UI
 
-**Ergebnis: nicht durchgeführt, blockiert.** Der Browser startete nicht. Keine Seite wurde geöffnet, kein Schreibtest lief. Die Befunde R-13 bis R-15 stammen aus dem Lesen des Codes, nicht aus dem Browser.
+**Ergebnis: durchgeführt.** Speichern, Neuladen, Zurücksetzen und die neuen Schreibprüfungen funktionieren. In der Routing-Ansicht verdeckt die Vorschau-Spalte bei 1280 und 1440 px einen Teil der Bedienelemente (R-16).
 
-### Blocker
+**Verlauf:** Der erste Versuch war blockiert (`Browser "chrome-for-testing" is not installed`). Nach Freigabe wurde Chromium-Revision 1259 mit `npx @playwright/mcp install-browser chrome-for-testing` installiert. `config/plugin-catalog.yaml:282` startet weiterhin `@playwright/mcp@latest` ohne feste Version; das Problem kann wiederkehren.
 
-- Der Playwright-MCP-Server erwartet Chromium in Revision 1259. Vorhanden sind 1228 und 1234; für 1255 gibt es einen Symlink auf 1234.
-- Jeder Aufruf (`browser_tabs`, `browser_navigate`) endete mit `Browser "chrome-for-testing" is not installed`.
-- Vermutliche Ursache: `config/plugin-catalog.yaml:282` startet `@playwright/mcp@latest` ohne feste Version. Eine neue Version verlangt dann eine Revision, die noch nicht installiert ist.
-- Nicht umgangen: Die Installation schreibt außerhalb des Repos in den Nutzer-Cache und war nicht beauftragt. Ein Symlink oder ein anderes Browser-Skript wurde ebenfalls nicht verwendet.
-- **Lösung:** `npx @playwright/mcp install-browser chrome-for-testing` nach Freigabe ausführen, dann die Prüfung wiederholen. Dauerhaft die MCP-Version festlegen.
+### Geprüfter Stand und Umgebung
 
-### Umgebung
+- **Getestet wurde `972ff247`** (PR #1874, offen, nicht gemergt: `2555cdd8` plus Korrekturen zu #1866, #1867, #1863, #1864), nicht der oben reviewte Stand `2555cdd8`.
+- PR #1874 behandelt R-01, R-02, R-04, R-10 und R-15. Diese Befunde gelten für `main` bis zum Merge weiter.
+- Wegwerf-Klon, Server nur an `127.0.0.1:7562`, ohne Viz und MCP, ohne Token, Modus `super_admin`; `GET /api/mode` nannte vor dem ersten Schreiben den Klon als `root`.
+- Der Server ist beendet. Im Klon bleiben nur Test-Reste in `.meta-config/project.yaml`.
 
-- Wegwerf-Klon von `2555cdd8`, Server nur an `127.0.0.1:7561`, ohne Viz und MCP, Modus `super_admin`, ohne Token.
-- `GET /api/mode` nannte den Klon als `root`; die Prozess-Argumente ebenso.
-- Der Server ist beendet, der Klon hat keine geänderten Dateien.
-
-### Prüfschritte
+### Im Browser beobachtet
 
 | Schritt | Ergebnis |
 |---|---|
-| Endpunkte beider Ansichten per HTTP (`/`, Routing-Modell, Pipelines, Reflexionspaare, Hierarchie, Provider) | alle HTTP 200 |
-| `GET /api/sync/state` im frischen Klon | `null` mit `not_generated`, wie in IC-11 verlangt; die Anzeige ist nicht geprüft |
-| Konsole, CSP-Verstöße, Darstellung, Quellen je Feld, Vorschau, Sync-Hinweis | nicht geprüft (Blocker) |
-| Filter | am Code gelesen: Die Routing-Ansicht enthält keinen Filter, IC-11 verlangt keinen |
-| Schreibtests Routing und Pipelines, Projekt- und Framework-Ebene | nicht geprüft (Blocker) |
-| Ungültige Eingaben, Anzeige von R-01 und R-02 | nicht geprüft (Blocker) |
-| #1862 und #1864 in der UI | nicht geprüft; die Reproduktionen oben liefen ohne Browser |
-| Tastatur, Fokus, Accessibility-Snapshot, schmale Breite | nicht geprüft (Blocker) |
-| Verlust ungespeicherter Eingaben | nicht geprüft; laut Code schützt ein nativer `confirm`-Dialog (`docs/ui/admin-ui.html:1418`), der mit den erlaubten Werkzeugen nicht bedienbar ist |
+| Laden, Konsole, CSP | beide Ansichten rendern; keine Fehler, Warnungen oder CSP-Meldungen in der Konsole |
+| Routing: Quellen, Vorschau, Sync | Badge „Default“ wechselt nach dem Speichern auf „Override“; Vorschau folgt dem Entwurf; im frischen Klon „State unknown: no sync has run yet“ mit „Go to sync“ |
+| Routing: Projekt-Override | Trigger und Priorität gespeichert, nach Neuladen vorhanden, per „Reset to default“ entfernt; Rest `routing-overrides: {}` |
+| Pipelines: Projekt-Ebene | eigene Pipeline angelegt, Stage ergänzt, gespeichert, neu geladen, gelöscht; Override gespeichert und per „Reset“ entfernt; dabei verschwindet das leere `custom-pipelines: {}` |
+| Pipelines: Framework-Ebene | Beschreibung geändert und zurückgesetzt; Diff je eine Zeile, Kommentare bleiben, danach kein Diff |
+| Vergleich vor dem Speichern | zeigt den Diff in einem eigenen Dialog |
+| Routing: ungültige Trigger | `a\|b`, `{{FOO}}` werden am Feld abgewiesen, Leereingabe ignoriert; Priorität `-5` wird abgewiesen, der alte Wert bleibt |
+| Pipelines: ungültige Signale | `a\|b`, `{{FOO}}` abgewiesen (R-01 behoben); Meldung im Dialog „Save rejected“ und in der Statuszeile, nicht am Feld |
+| „Add pipeline“ | eigener Dialog (R-15 behoben); `a/b`, `it's`, leer: Fehler am Feld mit `invalid`, Dialog bleibt offen (R-02, R-10 behoben); `aria-describedby` am Code bestätigt |
+| Enter und Escape | Enter bei gültigem Namen schließt ohne erneutes Öffnen; Escape schließt; Fokus kehrt zum auslösenden Knopf zurück |
+| Doppelte Stage-ID | abgewiesen mit Pfad (R-04 behoben) |
+| Warnung mit Pfad (#1864) | `pipeline.disabled-unknown: override: quality-pipelines.overrides.<name>` im Vergleichs-Dialog |
+| Fokus-Sichtbarkeit | Fokusrahmen sichtbar |
+| 375 px | Tabelle und Stage-Reihen scrollen in ihrem Bereich; die fixierte Navigation belegt etwa 40 % der Höhe |
 
-### Befunde aus dem Lesen
+### Nur am Code gelesen
 
-#### R-13 (niedrig, nicht blockierend, Einschätzung): Fokus geht beim Verschieben und Löschen von Stages verloren
+- Die Routing-Ansicht enthält keinen Filter; IC-11 verlangt keinen.
+- Die Fehlermeldung eines Triggers hängt per `aria-describedby` an der Tag-Gruppe, nicht am Eingabefeld.
+- `max_iterations` `0` und leer werden wie negative Werte zu 1.
 
-- **Beleg, gelesen:** `renderForm` ersetzt das Formular und stellt den Fokus nur über eine Element-ID wieder her (`docs/ui/admin-ui.html:6024`). Die Knöpfe zum Verschieben und Löschen (`docs/ui/admin-ui.html:6149`) und „+ Add stage“ haben keine ID.
-- **Auswirkung:** Wer per Tastatur eine Stage um mehrere Plätze verschiebt, muss nach jedem Schritt neu dorthin navigieren.
-- **Lösung:** IDs für die Knöpfe; nach dem Verschieben den Fokus auf die neue Position setzen, nach dem Löschen auf die Nachbar-Stage.
+### Befunde zur Bedienung
 
-#### R-14 (niedrig, nicht blockierend, Einschätzung): Ungültige Rundenzahl wird still zu 1
+#### R-16 (hoch, blockierend, verifizierbar): Vorschau-Spalte verdeckt Bedienelemente der Rollentabelle (#1878)
 
-- **Beleg, gelesen:** Ein leeres Feld, `0` oder ein negativer Wert in „Max iterations“ setzt `max_iterations` auf 1 (`docs/ui/admin-ui.html:6225`). Das Feld zeigt weiter die Eingabe, eine Meldung fehlt.
-- **Auswirkung:** Gespeichert wird ein anderer Wert als angezeigt. Nur der Vergleich vor dem Speichern und der JSON-Teil zeigen ihn.
-- **Lösung:** Wert nicht ersetzen, sondern am Feld melden, wie es die Priorität in der Routing-Ansicht macht.
+- **Beleg, im Browser beobachtet:** Bei 1280×900 und 1440×900 scheitert der Mausklick auf „Reset Priority“ und „Reset to default“, weil ein anderes Element den Zeiger abfängt. Bei 1280 px beginnt die Vorschau-Spalte bei x=860, die Tabelle reicht bis x=1037. Bei 1920 und 375 px waren die Knöpfe klickbar.
+- **Ursache (aus CSS und Maßen gefolgert):** `.grid-routing` in `docs/ui/admin-ui.html` gibt der Tabelle `minmax(0, 3fr)`; sie ist breiter und läuft unter die zweite Spalte.
+- **Auswirkung:** Auf üblichen Laptop-Breiten lassen sich Priorität (teilweise), Direkt-Dispatch und beide Zurücksetzen-Knöpfe nicht mit der Maus bedienen. Betrifft alle Rollen.
+- **Lösung:** Linke Spalte mit `min-width: 0; overflow-x: auto`, oder die Vorschau früher unter die Tabelle setzen.
 
-#### R-15 (niedrig, nicht blockierend, Einschätzung): „Add pipeline“ nutzt den nativen Dialog
+#### R-13 (niedrig, nicht blockierend, verifizierbar): Fokus geht nach Stage- und Pipeline-Aktionen verloren (#1879)
 
-- **Beleg, gelesen:** `prompt()` in `docs/ui/admin-ui.html:5799`, obwohl `promptDialog` vorhanden ist (`docs/ui/admin-ui.html:951`). #1687 (U12) hat denselben Punkt für Backups behoben.
-- **Auswirkung:** Der Ablauf ist mit den erlaubten Browser-Werkzeugen nicht prüfbar, und eine Namensregel (R-02) lässt sich nicht am Feld melden.
-- **Lösung:** `promptDialog` verwenden, zusammen mit der Namensregel aus R-02.
+- **Beleg, im Browser beobachtet:** Nach Verschieben (per Enter), „+ Add stage“, Löschen einer Stage, „Delete pipeline“ und „Reset“ einer Pipeline liegt der Fokus auf dem Dokument.
+- **Ursache, gelesen:** `renderForm` stellt den Fokus nur über eine Element-ID wieder her; die Knöpfe haben keine.
+- **Auswirkung:** Per Tastatur muss nach jedem Schritt neu navigiert werden.
+- **Lösung:** IDs für die Knöpfe und ein festes Fokusziel nach jeder Aktion.
+
+#### R-14 (niedrig, nicht blockierend, verifizierbar): Ungültige Rundenzahl wird still zu 1 (#1880)
+
+- **Beleg, im Browser beobachtet:** Eingabe `-3` in „Max iterations“; das Feld zeigt `-3`, Vergleich und Datei enthalten `max_iterations: 1`, ohne Meldung.
+- **Auswirkung:** Gespeichert wird ein anderer Wert als angezeigt.
+- **Lösung:** Am Feld melden statt ersetzen, wie bei der Priorität.
+
+#### R-15 (niedrig, behoben in PR #1874): „Add pipeline“ nutzt den nativen Dialog
+
+- **Beleg, gelesen an `2555cdd8`:** `prompt()` statt `promptDialog`. An `972ff247` im Browser als eigener Dialog beobachtet.
+
+#### R-17 (niedrig, nicht blockierend, verifizierbar): Stage-Felder ohne Stage-Bezug im zugänglichen Namen (#1881)
+
+- **Beleg, Accessibility-Snapshot:** „Stage ID“, „Mode“, „Agent“, „Task“, „Max iterations“ heißen in jeder Stage gleich; „Move stage 1 left“ und „Description“ wiederholen sich je Pipeline, ohne beschriftete Gruppe.
+- **Auswirkung:** Mit Screenreader ist nicht erkennbar, zu welcher Stage ein Feld gehört.
+- **Lösung:** Pipeline und Stage als beschriftete Gruppen auszeichnen.
 
 ### AC-32
 
-**Teilweise erfüllt, nicht abschließend bewertet.** Die statischen Tests bestehen; Nutzbarkeit, Zurücksetzen und Tastaturbedienung sind im Browser weiterhin unbelegt. R-13 betrifft die Bedienung per Tastatur, widerlegt sie aber nicht.
+**Teilweise erfüllt (bewertet an `972ff247`).**
+
+- Erfüllt: Die IC-11-Funktionen sind nutzbar und zurücksetzbar, soweit geprüft; Beschriftungen sind verknüpft; die geprüften Abläufe gehen per Tastatur.
+- Nicht erfüllt: Bei 1280 und 1440 px sind Bedienelemente der Routing-Ansicht mit der Maus nicht erreichbar (R-16). R-13 und R-17 erschweren die Bedienung mit Tastatur und Screenreader.
+- Nicht belegt: die unter „Nicht geprüft“ genannten Felder.
 
 ## Evidenz
 
@@ -258,10 +282,16 @@ Echte Duplikate gibt es nicht. #1856 und #1860 betreffen denselben Schreibweg un
 
 Summe: 1118 bestanden, 0 fehlgeschlagen (Python 3.13). Beim ersten und dritten Lauf lief die Ausgabe durch eine Pipe; belegt ist dort die Ergebniszeile, nicht der Exit-Code.
 
+Browser-Belege (lokal, nicht versioniert): Screenshots `.tmp/shot-*.png` im Arbeitsverzeichnis des Reviews, unter anderem `shot-routing-overlap.png` (R-16), `shot-add-dialog.png`, `shot-warning.png`, `shot-pipe-375.png`. In der Browser-Prüfung liefen keine pytest-Läufe.
+
 ## Nicht geprüft
 
-- Die gesamte Admin-UI im echten Browser: Laden, Konsole, CSP, Schreibtests, Fehlermeldungen, Tastatur, Fokus, Screenreader, Kontrast, schmale Breite. Grund: Der Browser startete nicht.
-- R-13 bis R-15 sind nur am Code gelesen.
+- Admin-UI im Modus `project_admin`: Es gibt keine Start-Option für den Modus, er folgt aus dem Aufbau des Wurzelverzeichnisses; ein Zielprojekt mit Submodul wurde nicht aufgebaut.
+- Im Browser nicht ausgeführt: Speichern von Format, Detaildatei, Adressierbarkeit, Größenklasse und Direkt-Dispatch; eine vom Server abgewiesene Routing-Eingabe (der Client fängt Trigger und Priorität vorher ab); `max_iterations` `0` und leer; Löschen ganzer Framework-Pipelines; Aktivieren der Zurücksetzen-Knöpfe der Routing-Ansicht per Enter.
+- Im Browser nicht ausgeführt: Sync-Stand nach einem echten Sync (`true`/`false`), Wechsel des Vorschau-Providers.
+- #1862 (Reset während des Speicherns): Das Zeitfenster ist mit den erlaubten Werkzeugen nicht gezielt treffbar.
+- Warnung vor dem Verlust ungespeicherter Eingaben: nativer `confirm`-Dialog, erschien, aber nicht bedienbar.
+- Kontrast nicht gemessen, kein echter Screenreader; CSP nur über die Konsole geprüft.
 - Inhalt von K1–K5 der Spec, weil kein Dokument die Kürzel auflöst.
 - Voller Testlauf und Python 3.9 lokal (CI war grün); Goldens, Szenarien und `tests/test_compact_matrix.py` liefen hier nicht.
 - Parallelfälle der übrigen Schreibwege ohne Sperre und des Fleet-Wegs: nur gelesen.
