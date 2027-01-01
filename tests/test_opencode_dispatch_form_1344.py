@@ -20,8 +20,9 @@ Regression contract (data-driven, provider-agnostic):
   paragraph (see ``_neutralize_model_range_paragraph``), the
   delegation-first §1a/Research Brief wave (see
   ``_neutralize_delegation_first``), the #1004 §7a resume subsection
-  (see ``_neutralize_resume_section``) and the #1674 refused-commit fallback
-  wave (see ``_neutralize_refusal_fallback_wave``);
+  (see ``_neutralize_resume_section``), the #1674 refused-commit fallback
+  wave (see ``_neutralize_refusal_fallback_wave``) and the #1888 §2
+  pipeline-signal rows (see ``_neutralize_pipeline_signals_1d``);
 * no generated provider output is written — rendering happens in ``tmp_path``.
 
 Run: python3 -m pytest tests/test_opencode_dispatch_form_1344.py -q
@@ -896,24 +897,86 @@ def test_stage1b_routing_pairs_present_in_current_render(provider: str, tmp_path
         assert new in rendered, f"stage 1b routing block not rendered for {provider}"
 
 
+#: PR #1888 (intent routes correction): the §2 pipeline-match table rows carry
+#: the pipeline ``signal_keywords`` from ``config/role-defaults.yaml``. The
+#: correction intentionally changed four pipeline entries, so both sides of the
+#: byte contract are reversed to the baseline rows. Each row is an exact
+#: whole-line string (never a regex) containing only pipeline signals, never
+#: dispatch vocabulary; the other §2 rows stay byte-exact.
+_PIPELINE_SIGNAL_1D_PAIRS = (
+    (
+        "| schneller Fix / Hotfix / quick fix | `quick-fix` |",
+        "| Bug fixen / Bug beheben / Triage | `quick-fix` |",
+    ),
+    (
+        "| Konzept erarbeiten / Konzept erstellen / Design-Doc | `concept-development` |",
+        "| Konzept / Design-Doc / Architektur-Recherche | `concept-development` |",
+    ),
+    (
+        "| Refactoring / Code aufräumen / Cleanup | `refactor` |",
+        "| Refactoring / aufräumen / Cleanup | `refactor` |",
+    ),
+    (
+        "| Doku-Update / Dokumentation aktualisieren / README aktualisieren | `docs-update` |",
+        "| Dokumentation / README / Docs | `docs-update` |",
+    ),
+)
+
+
+def _neutralize_pipeline_signals_1d(rendered: str) -> str:
+    """Reverse the #1888 §2 pipeline-signal rows to the baseline shape."""
+    for new, old in _PIPELINE_SIGNAL_1D_PAIRS:
+        if new in rendered:
+            rendered = rendered.replace(new, old, 1)
+    return rendered
+
+
+@pytest.mark.parametrize("provider", _NON_OPENCODE_PROVIDERS)
+def test_pipeline_signal_1d_pairs_present_in_current_render(provider: str, tmp_path: Path):
+    """Each #1888 pipeline-signal row must be in the real render, or the pair is stale."""
+    rendered = _render_orchestrator(provider, tmp_path / "now", REPO_ROOT)
+    for new, _old in _PIPELINE_SIGNAL_1D_PAIRS:
+        assert new in rendered, f"#1888 pipeline-signal row not rendered for {provider}"
+
+
 def _normalize(rendered: str) -> str:
     """Apply the release-volatile normalizations used by the byte contract."""
-    return _neutralize_barrier_body(
-        _neutralize_batch4_orchestrator_wave(
-            _neutralize_spec_plan_guard_1794(
-                _neutralize_local_model_routing_wave(
-                    _neutralize_keyword_table(
-                        _neutralize_delegation_first(
-                            _neutralize_resume_section(
-                                _neutralize_ask_user_surface(
-                                    _neutralize_todowrite_tool_line(
-                                        _neutralize_dispatch_verification(
-                                            _neutralize_model_range_paragraph(
-                                                _neutralize_extension_hook_lines(
-                                                    _neutralize_delivery_contract_pointer(
-                                                        _neutralize_version_metadata(
-                                                            _neutralize_model_value(
-                                                                _neutralize_routing_text_1b(_neutralize_refusal_fallback_wave(rendered)))))))))))))))))
+    return _neutralize_pipeline_signals_1d(
+        _neutralize_barrier_body(
+            _neutralize_batch4_orchestrator_wave(
+                _neutralize_spec_plan_guard_1794(
+                    _neutralize_local_model_routing_wave(
+                        _neutralize_keyword_table(
+                            _neutralize_delegation_first(
+                                _neutralize_resume_section(
+                                    _neutralize_ask_user_surface(
+                                        _neutralize_todowrite_tool_line(
+                                            _neutralize_dispatch_verification(
+                                                _neutralize_model_range_paragraph(
+                                                    _neutralize_extension_hook_lines(
+                                                        _neutralize_delivery_contract_pointer(
+                                                            _neutralize_version_metadata(
+                                                                _neutralize_model_value(
+                                                                    _neutralize_routing_text_1b(
+                                                                        _neutralize_refusal_fallback_wave(rendered)
+                                                                    )
+                                                                )
+                                                            )
+                                                        )
+                                                    )
+                                                )
+                                            )
+                                        )
+                                    )
+                                )
+                            )
+                        )
+                    )
+                )
+            )
+        )
+    )
+
 
 #: #1418 (440a5cbe, ``frontmatter_strip_fields``): for Gemini the bookkeeping
 #: frontmatter keys moved into the ``<!-- agent-meta-provenance ... -->``

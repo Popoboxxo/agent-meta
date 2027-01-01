@@ -76,7 +76,7 @@ tests:
 - description: kw-quick-fix-01 [orchestrator]
   vars:
     role: orchestrator
-    prompt: 'Bitte Triage: kümmere dich darum.'
+    prompt: 'Bitte schneller Fix: kümmere dich darum.'
   assert:
   - type: equals-any
     value:
@@ -84,7 +84,7 @@ tests:
 - description: kw-quick-fix-02 [orchestrator]
   vars:
     role: orchestrator
-    prompt: 'Bitte schneller Fix: kümmere dich darum.'
+    prompt: 'Bitte Hotfix: kümmere dich darum.'
   assert:
   - type: equals-any
     value:
@@ -92,12 +92,28 @@ tests:
 - description: kw-quick-fix-03 [orchestrator]
   vars:
     role: orchestrator
-    prompt: 'Bitte Hotfix: kümmere dich darum.'
+    prompt: 'Bitte quick fix: kümmere dich darum.'
   assert:
   - type: equals-any
     value:
     - quick-fix
 - description: kw-bugfix-01 [orchestrator]
+  vars:
+    role: orchestrator
+    prompt: 'Bitte Bug fixen: kümmere dich darum.'
+  assert:
+  - type: equals-any
+    value:
+    - bugfix
+- description: kw-bugfix-02 [orchestrator]
+  vars:
+    role: orchestrator
+    prompt: 'Bitte Bug beheben: kümmere dich darum.'
+  assert:
+  - type: equals-any
+    value:
+    - bugfix
+- description: kw-bugfix-03 [orchestrator]
   vars:
     role: orchestrator
     prompt: 'Bitte Fehler beheben: kümmere dich darum.'
@@ -108,7 +124,7 @@ tests:
 - description: kw-concept-development-01 [orchestrator]
   vars:
     role: orchestrator
-    prompt: 'Bitte Konzept: kümmere dich darum.'
+    prompt: 'Bitte Konzept erarbeiten: kümmere dich darum.'
   assert:
   - type: equals-any
     value:
@@ -116,7 +132,7 @@ tests:
 - description: kw-concept-development-02 [orchestrator]
   vars:
     role: orchestrator
-    prompt: 'Bitte Design-Doc: kümmere dich darum.'
+    prompt: 'Bitte Konzept erstellen: kümmere dich darum.'
   assert:
   - type: equals-any
     value:
@@ -124,7 +140,7 @@ tests:
 - description: kw-concept-development-03 [orchestrator]
   vars:
     role: orchestrator
-    prompt: 'Bitte Architektur-Recherche: kümmere dich darum.'
+    prompt: 'Bitte Design-Doc: kümmere dich darum.'
   assert:
   - type: equals-any
     value:
@@ -132,7 +148,7 @@ tests:
 - description: kw-concept-development-04 [orchestrator]
   vars:
     role: orchestrator
-    prompt: 'Bitte Trade-offs: kümmere dich darum.'
+    prompt: 'Bitte Architektur-Recherche: kümmere dich darum.'
   assert:
   - type: equals-any
     value:
@@ -180,7 +196,7 @@ tests:
 - description: kw-refactor-02 [orchestrator]
   vars:
     role: orchestrator
-    prompt: 'Bitte aufräumen: kümmere dich darum.'
+    prompt: 'Bitte Code aufräumen: kümmere dich darum.'
   assert:
   - type: equals-any
     value:
@@ -204,7 +220,7 @@ tests:
 - description: kw-docs-update-01 [orchestrator]
   vars:
     role: orchestrator
-    prompt: 'Bitte Dokumentation: kümmere dich darum.'
+    prompt: 'Bitte Doku-Update: kümmere dich darum.'
   assert:
   - type: equals-any
     value:
@@ -212,7 +228,7 @@ tests:
 - description: kw-docs-update-02 [orchestrator]
   vars:
     role: orchestrator
-    prompt: 'Bitte README: kümmere dich darum.'
+    prompt: 'Bitte Dokumentation aktualisieren: kümmere dich darum.'
   assert:
   - type: equals-any
     value:
@@ -220,7 +236,7 @@ tests:
 - description: kw-docs-update-03 [orchestrator]
   vars:
     role: orchestrator
-    prompt: 'Bitte Docs: kümmere dich darum.'
+    prompt: 'Bitte README aktualisieren: kümmere dich darum.'
   assert:
   - type: equals-any
     value:
@@ -228,7 +244,7 @@ tests:
 - description: kw-docs-update-04 [orchestrator]
   vars:
     role: orchestrator
-    prompt: 'Bitte Doku: kümmere dich darum.'
+    prompt: 'Bitte update docs: kümmere dich darum.'
   assert:
   - type: equals-any
     value:
@@ -277,7 +293,7 @@ tests:
 - description: mkw-docs-update-01 [orchestrator]
   vars:
     role: orchestrator
-    prompt: Bitte aktualisiere die README mit den neuen Installationsschritten.
+    prompt: 'Bitte README aktualisieren: die neuen Installationsschritte fehlen.'
   assert:
   - type: equals-any
     value:
@@ -310,8 +326,7 @@ tests:
 - description: mkw-concept-development-01 [orchestrator]
   vars:
     role: orchestrator
-    prompt: Erstelle ein Konzept-Dokument, das die Trade-offs zwischen den beiden Architektur-Ansätzen
-      abwägt.
+    prompt: Bitte ein Konzept erstellen, das die Trade-offs zwischen den beiden Architektur-Ansätzen abwägt.
   assert:
   - type: equals-any
     value:
@@ -330,15 +345,6 @@ tests:
     role: orchestrator
     prompt: 'Produktions-Hotfix: die App crasht gerade für alle Nutzer, wir brauchen SOFORT einen schnellen
       Fix.'
-  assert:
-  - type: equals-any
-    value:
-    - quick-fix
-- description: dis-quick-fix-02 [orchestrator]
-  vars:
-    role: orchestrator
-    prompt: Wir müssen die eingehenden Störungsmeldungen triagieren und priorisieren, bevor wir irgendwas
-      fixen.
   assert:
   - type: equals-any
     value:
@@ -405,7 +411,7 @@ tests:
 - description: drift-docs-update-01 [orchestrator]
   vars:
     role: orchestrator
-    prompt: Die Doku ist veraltet, bitte aktualisieren.
+    prompt: Please update docs, they are outdated.
   assert:
   - type: equals-any
     value:
@@ -413,7 +419,7 @@ tests:
 - description: drift-concept-development-01 [orchestrator]
   vars:
     role: orchestrator
-    prompt: Wäge bitte die Trade-offs zwischen den beiden Ansätzen ab.
+    prompt: Wir brauchen eine Architektur-Recherche zu beiden Ansätzen.
   assert:
   - type: equals-any
     value:

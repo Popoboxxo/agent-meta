@@ -8,11 +8,10 @@ generated intent-routing table, e.g. `.claude/rules/use-orchestrator.md`),
 and emits one literal keyword->pipeline test case per non-colliding
 `signal_keyword`.
 
-Collision rule: a `signal_keyword` shared by more than one pipeline (currently
-"Bug fixen" / "Bug beheben" between `bugfix` and `quick-fix`) is EXCLUDED from
-auto-generation -- a single literal test case can't encode "either pipeline is
-correct" without diluting the disambiguation signal. Those keywords are
-instead covered by hand-written disambiguation cases in
+Collision rule: a `signal_keyword` shared by more than one pipeline is EXCLUDED
+from auto-generation -- a single literal test case can't encode "either pipeline
+is correct" without diluting the disambiguation signal. Such keywords belong in
+hand-written disambiguation cases in
 `tests/routing-llm-eval/catalog.manual.yaml`.
 
 The script is idempotent: running it twice against an unchanged
@@ -68,9 +67,8 @@ HEADER = """\
 # (siehe docs/concepts/planned/orchestrator-routing-test-suite.md, Abschnitt 4.1).
 #
 # Ein Testfall pro nicht-kollidierendem signal_keyword ueber alle gefilterten
-# Pipelines. Kollidierende Keywords (aktuell "Bug fixen", "Bug beheben" --
-# geteilt zwischen bugfix/quick-fix) werden NICHT auto-generiert, siehe
-# catalog.manual.yaml fuer ihre disambiguierenden Testfaelle.
+# Pipelines. Keywords, die sich mehrere Pipelines teilen, werden NICHT
+# auto-generiert; disambiguierende Testfaelle gehoeren in catalog.manual.yaml.
 #
 # Regenerieren: python scripts/gen_routing_llm_eval_catalog.py
 """

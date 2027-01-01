@@ -910,3 +910,15 @@ references any of them. Seven goldens moved — the frontmatter `version:`
 inactive here and have no golden. The frozen meta tokens, the `model:` pins,
 the other 51 goldens, `_GOLDEN_ROLE_COUNT` (58) and the normalization table
 are unchanged. `_GOLDEN_CORPUS_SHA256` and the AC-T4 digest follow.
+
+## Diff manifest — Intent-Routes-Korrektur PR #1888 (2027-01-01)
+
+**Grund:** PR #1888 korrigiert Routing-Daten in `config/role-defaults.yaml`
+(Keywords/Beispiele der Rollen-Routing-Zeilen und `signal_keywords` von vier
+Pipelines) und zieht die Eval-/Doku-Kataloge nach. Betroffen ist nur
+`orchestrator.md`: die §2-Pipeline-Tabelle (quick-fix, concept-development,
+refactor, docs-update) und die §3-Routing-Zeilen — kein Template, keine
+Version-Pins, keine Meta-Tokens, keine anderen Goldens,
+`_GOLDEN_ROLE_COUNT` (58) oder Normalisierungstabelle geändert.
+`compact-golden/orchestrator.md` trägt dieselbe Änderung;
+`_GOLDEN_CORPUS_SHA256` und der AC-T4-Digest folgen.

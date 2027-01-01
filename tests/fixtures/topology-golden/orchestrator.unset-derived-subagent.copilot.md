@@ -99,12 +99,12 @@ Delegation-first is a soft prompt heuristic — there is no runtime enforcement.
 | Signal | Pipeline |
 |--------|----------|
 | Feature implementieren / Feature bauen / neues Feature | `feature-lifecycle` |
-| Bug fixen / Bug beheben / Triage | `quick-fix` |
+| schneller Fix / Hotfix / quick fix | `quick-fix` |
 | Bug fixen / Bug beheben / Fehler beheben | `bugfix` |
-| Konzept / Design-Doc / Architektur-Recherche | `concept-development` |
+| Konzept erarbeiten / Konzept erstellen / Design-Doc | `concept-development` |
 | concept-driven-dev / Konzept-Pipeline / gegen Spezifikation implementieren | `concept-driven-dev` |
-| Refactoring / aufräumen / Cleanup | `refactor` |
-| Dokumentation / README / Docs | `docs-update` |
+| Refactoring / Code aufräumen / Cleanup | `refactor` |
+| Doku-Update / Dokumentation aktualisieren / README aktualisieren | `docs-update` |
 
 Signal → confirmation (NO auto-run) → pipeline or ad-hoc. Do not suggest disabled pipelines.
 

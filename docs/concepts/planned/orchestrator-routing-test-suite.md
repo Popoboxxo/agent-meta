@@ -69,6 +69,8 @@ Jede Pipeline, deren Name mit `se-` beginnt, wird aus `effective` entfernt, auß
 
 `Bug fixen` und `Bug beheben` sind `signal_keywords` sowohl bei `bugfix` (`config/role-defaults.yaml:1491-1494`) als auch bei `quick-fix` (`config/role-defaults.yaml:1472-1477`) — sichtbar an den zwei fast identischen Tabellenzeilen in `.claude/rules/use-orchestrator.md:11` und `:15`. Ein Generator, der "1 Fall pro `signal_keyword`" ableitet, würde für diese zwei Keywords widersprüchliche Einzel-Wahrheiten erzeugen (`Bug fixen → bugfix` UND `Bug fixen → quick-fix`, wobei mindestens eine der beiden Erwartungen beim realen LLM-Aufruf zwangsläufig als "falsch" gewertet würde).
 
+> Stand 2027-01-01: Die Doppelung besteht nicht mehr. `quick-fix` führt weder `Bug fixen`/`Bug beheben` noch `Triage` als Signal (`docs/plans/2027-01-01-intent-routes-correction-plan.md`, E-2 A). Der folgende Text beschreibt den Stand beim Entwurf.
+
 **Entscheidung: Kollidierende Keywords werden von der Auto-Generierung ausgeschlossen** (statt sie als Mehrfach-Akzeptanzliste zu generieren) — der PoC-Autor hat genau das bereits bewusst so gehandhabt: Statt eines literalen `Bug fixen`/`Bug beheben`-Falls testet der bestehende Katalog `quick-fix` ausschließlich über disambiguierende Kontext-Keywords (`Hotfix`, `Triage`, jeweils mit Dringlichkeits-Framing) und `bugfix` über einen expliziten "kein Dringlichkeits-Signal"-Fall (`Fehler beheben`-Framing ohne Eile). Eine Mehrfach-Akzeptanzliste (`expected: [bugfix, quick-fix]`) würde genau dieses Test-Signal verwässern, da sie keine echte Unterscheidung mehr prüft. Der Generator MUSS daher:
 
 1. Eine Keyword→Pipelines-Map über alle gefilterten Pipelines bilden.
@@ -180,7 +182,7 @@ Die Promotion aus `.experiments/promptfoo-routing-eval/` in diesen permanenten O
 
 *Design-Vorbedingungen (vor Implementierung von Schritt 1 zu klären, siehe Abschnitt 4.1):*
 - Pipeline-Filter festlegen/bestätigen: Generator repliziert den `se-focus`/`se-`-Präfix-Filter aus `scripts/lib/config.py:783-787` exakt, statt naiv alle `quality_pipelines`-Einträge zu lesen.
-- Kollisionsregel festlegen/bestätigen: geteilte `signal_keywords` (aktuell `Bug fixen`, `Bug beheben` zwischen `bugfix`/`quick-fix`) werden von der Auto-Generierung ausgeschlossen, nicht als Mehrfach-Akzeptanzliste generiert.
+- Kollisionsregel festlegen/bestätigen: geteilte `signal_keywords` werden von der Auto-Generierung ausgeschlossen, nicht als Mehrfach-Akzeptanzliste generiert (seit 2027-01-01 teilen `bugfix` und `quick-fix` keine mehr; `Triage` ist kein `quick-fix`-Signal).
 
 1. `scripts/gen_routing_llm_eval_catalog.py` bauen: liest `quality_pipelines[*].signal_keywords`, wendet Pipeline-Filter und Kollisionsregel an, generiert `catalog.generated.yaml` (1 Fall pro nicht-kollidierendem `signal_keyword`).
 2. `.experiments/promptfoo-routing-eval/` nach `tests/routing-llm-eval/` promoten, bestehende 17 Fälle in `catalog.manual.yaml` überführen (Kategorien beibehalten: 6× keyword, 5× generalization, 2× disambiguation, 3× negative, 1× ambiguous).

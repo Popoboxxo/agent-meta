@@ -43,8 +43,10 @@ roles:
       - Code schreiben
       - small refactor
       examples:
-      - "Implementiere das Feature X."
-      - "Fixe den Bug in cache.py."
+        Deutsch:
+        - "Implementiere das Feature X."
+        English:
+        - "Implement feature X."
     handoff:
       input_contracts:
       - task-spec-v1
@@ -83,6 +85,7 @@ roles:
       - Trivialer Fix
       - kleiner Fix
       - ≤2 Dateien
+      - trivial fix
       examples:
       - "Kleiner Fix in maximal zwei Dateien."
       - "Korrigiere den Tippfehler im README."
@@ -129,7 +132,8 @@ roles:
     routing_patterns:
       keywords:
       - Komplex
-      - Architektur
+      - Architekturentscheidung
+      - Architektur-Entscheidung
       - schwieriger Bug
       - Cross-Cutting
       examples:
@@ -405,8 +409,12 @@ roles:
       - visuelle Regression
       - browser accessibility
       - browser a11y check
+      - Browser-Barrierefreiheit
       examples:
-      - "Führe einen E2E-Browser-Test für den Login-Flow aus."
+        Deutsch:
+        - "Prüfe die Barrierefreiheit der Login-Seite im Browser."
+        English:
+        - "Check the accessibility of the login page in a real browser."
     handoff:
       input_contracts:
       - task-spec-v1
@@ -432,8 +440,13 @@ roles:
       - Re-Run
       - Fix-Verify
       - CI-Verify
+      - run tests
+      - vorhandene Tests
       examples:
-      - "Führe die bestehende Test-Suite aus und melde die Counts."
+        Deutsch:
+        - "Führe nur die vorhandenen Tests aus."
+        English:
+        - "Just run the existing tests."
     handoff:
       input_contracts:
       - task-spec-v1
@@ -496,7 +509,10 @@ roles:
       - Docs
       - Doku
       examples:
-      - "Aktualisiere README und CODEBASE_OVERVIEW."
+        Deutsch:
+        - "Aktualisiere CODEBASE_OVERVIEW und ARCHITECTURE."
+        English:
+        - "Update CODEBASE_OVERVIEW and ARCHITECTURE."
     handoff:
       input_contracts:
       - slo-report-v1
@@ -691,10 +707,15 @@ roles:
     routing_patterns:
       keywords:
       - Release
-      - Version
+      - version bump
+      - neue Version
       - Changelog
+      - release notes
       examples:
-      - "Erstelle den Release mit Changelog."
+        Deutsch:
+        - "Schreibe die Release Notes und erstelle den Release."
+        English:
+        - "Write the release notes and cut the release."
     short_desc: Versioning, Changelog, Build-Artifact, GitHub Release erstellen
   git:
     model: nano
@@ -717,7 +738,10 @@ roles:
       - Commit
       - Branch
       - Push
-      - Pull
+      - git pull
+      - open PR
+      - create PR
+      - PR erstellen
       examples:
       - "Committe die Änderungen auf einem Feature-Branch."
       - "Push den Branch und erstelle den PR."
@@ -734,7 +758,8 @@ roles:
     routing_patterns:
       keywords:
       - Meta-Feedback
-      - Verbesserung
+      - Framework-Verbesserung
+      - Framework-Feedback
       examples:
       - "Reiche den Verbesserungsvorschlag als Issue ein."
     short_desc: Verbesserungsvorschläge für agent-meta als GitHub Issues einreichen
@@ -798,7 +823,6 @@ roles:
       - RCA
       - root cause
       - post-mortem
-      - hotfix
       - P0
       - P1
       examples:
@@ -830,10 +854,18 @@ roles:
     routing_patterns:
       keywords:
       - Feedback
-      - Issue
       - Bug melden
+      - report a bug
+      - create issue
+      - Issue anlegen
+      - Issue erstellen
+      - GitHub-Issue
+      - Feature-Request
       examples:
-      - "Melde diesen Bug als GitHub-Issue."
+        Deutsch:
+        - "Melde diesen Bug als GitHub-Issue."
+        English:
+        - "Report this bug as a GitHub issue."
     handoff:
       input_contracts:
       - dependency-audit-v1
@@ -859,8 +891,12 @@ roles:
       - Triage
       - Bug/Feature
       - klassifizieren
+      - Issue triagieren
       examples:
-      - "Triagiere die neue Issue-Meldung."
+        Deutsch:
+        - "Triagiere das Issue: Bug oder Feature?"
+        English:
+        - "Triage this issue: bug or feature request?"
     short_desc: 'Issue-Triage: Eingehende Bug-Meldungen und Feature-Requests analysieren
       und k...'
   openscad-developer:
@@ -948,7 +984,6 @@ roles:
     routing_patterns:
       keywords:
       - SE Critic
-      - Architektur Review
       examples:
       - "Reviewe die Architektur-Entscheidung auf Konsistenz."
     handoff:
@@ -977,7 +1012,7 @@ roles:
     routing_patterns:
       keywords:
       - SE Interface
-      - Schnittstellen
+      - SE Schnittstellen
       examples:
       - "Validiere die Schnittstellenverträge."
     handoff:
@@ -1279,8 +1314,13 @@ roles:
       keywords:
       - Konzept Review
       - Design Review
+      - concept review
+      - Design-Dokument
       examples:
-      - "Reviewe das Konzept auf Vollständigkeit und Risiken."
+        Deutsch:
+        - "Prüfe das Design-Dokument auf Lücken und Risiken."
+        English:
+        - "Review the design document for gaps and risks."
     handoff:
       input_contracts:
       - ideation-output-v1
@@ -1357,9 +1397,12 @@ roles:
       - Systemarchitektur
       - Komponenten-Design
       - Trade-off
+      - Trade-offs
       examples:
-      - "Entwirf das Systemdesign für die komplexe Änderung."
-      - "Analysiere die Trade-offs für die Komponenten-Grenzen."
+        Deutsch:
+        - "Entwirf die Systemarchitektur für das Event-System."
+        English:
+        - "Design the system architecture for the event system."
     handoff:
       input_contracts:
       - ideation-output-v1
@@ -1463,7 +1506,9 @@ roles:
       orchestrator_only: false
     routing_patterns:
       keywords:
-      - API
+      - REST endpoint
+      - API design
+      - API contract
       - OpenAPI
       - Contract-First
       examples:
@@ -1598,12 +1643,16 @@ roles:
       - getting started
       - tutorial
       - SDK docs
-      - release notes
       - quickstart
       - user guide
       - microcopy
+      - externe Leser
+      - external documentation
       examples:
-      - "Schreibe die Getting-Started-Doku."
+        Deutsch:
+        - "Schreibe die Anleitung für externe Nutzer."
+        English:
+        - "Write the getting-started guide for external users."
     handoff:
       output_contract: external-doc-v1
     short_desc: 'Externe entwickler- und nutzergerichtete Doku: API-Referenzen, Getting-Starte...'
@@ -1759,8 +1808,12 @@ roles:
       - MoSCoW
       - roadmap
       - KPI
+      - sprint planen
       examples:
-      - "Priorisiere das Backlog für den Sprint."
+        Deutsch:
+        - "Plane den Sprint und priorisiere das Backlog."
+        English:
+        - "Plan the sprint and prioritise the backlog."
     handoff:
       output_contract: backlog-v1
       target_roles:
@@ -1797,8 +1850,8 @@ roles:
     routing_patterns:
       keywords:
       - Export
-      - Routing
-      - Target
+      - Confluence
+      - Jira XRay
       examples:
       - "Exportiere den Bericht nach Confluence."
     short_desc: 'Target-agnostischer Output-Router: Markdown, Confluence, Jira-Xray,
@@ -1865,7 +1918,6 @@ roles:
       orchestrator_only: false
     routing_patterns:
       keywords:
-      - Claude
       - Claude Code
       examples:
       - "Wie konfiguriere ich Hooks in Claude Code?"
@@ -1921,7 +1973,8 @@ roles:
       orchestrator_only: false
     routing_patterns:
       keywords:
-      - Continue
+      - Continue.dev
+      - Continue-Agents
       examples:
       - "Wie konfiguriere ich Continue-Agents?"
     short_desc: 'Absoluter Analyse-Experte für die Plattform Continue: Funktionsweise,
@@ -1990,11 +2043,12 @@ roles:
       orchestrator_only: false
     routing_patterns:
       keywords:
-      - Knowledge
-      - Wiki
-      - Wissen
-      - Schema
+      - Wiki-Schema
+      - Knowledge-Schema
+      - Wiki-Strategie
+      - Wiki-Struktur
       - Knowledge-Engine
+      - OKF
       examples:
       - "Evolviere das Wiki-Schema."
     handoff:
@@ -2131,7 +2185,10 @@ roles:
       - Tags aufräumen
       - Wiki aufräumen
       examples:
-      - "Repariere die kaputten Wiki-Links."
+        Deutsch:
+        - "Räum die Wiki-Seiten auf."
+        English:
+        - "Tidy up the wiki pages."
     handoff:
       input_contracts:
       - knowledge-lint-v1
@@ -2154,7 +2211,6 @@ roles:
     routing_patterns:
       keywords:
       - Migrieren
-      - Aufräumen
       - Wiki-Migration
       - Docs migrieren
       - Vorhandene Docs ins Wiki
@@ -2851,11 +2907,9 @@ quality_pipelines:
   quick-fix:
     description: Schneller Bugfix ohne Overhead
     signal_keywords:
-    - Bug fixen
-    - Bug beheben
-    - Triage
     - schneller Fix
     - Hotfix
+    - quick fix
     stages:
     - id: root-cause
       agent: bug-feature-analyzer
@@ -2912,10 +2966,10 @@ quality_pipelines:
     description: Recherche → Konzept → Review-Loop für Vorfeld-/Designarbeit ohne
       Code
     signal_keywords:
-    - Konzept
+    - Konzept erarbeiten
+    - Konzept erstellen
     - Design-Doc
     - Architektur-Recherche
-    - Trade-offs
     stages:
     - id: research
       agent: ideation
@@ -3012,7 +3066,7 @@ quality_pipelines:
       → commit. Use for cross-cutting refactorings, not trivial renames.'
     signal_keywords:
     - Refactoring
-    - aufräumen
+    - Code aufräumen
     - Cleanup
     - Code verbessern
     stages:
@@ -3042,10 +3096,10 @@ quality_pipelines:
     description: 'Documentation update: write/update docs → commit. For README, CODEBASE_OVERVIEW,
       ARCHITECTURE, and similar doc-only changes.'
     signal_keywords:
-    - Dokumentation
-    - README
-    - Docs
-    - Doku
+    - Doku-Update
+    - Dokumentation aktualisieren
+    - README aktualisieren
+    - update docs
     stages:
     - id: update
       agent: documenter
