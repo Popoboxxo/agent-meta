@@ -57,8 +57,9 @@ cases:
   - id: mkw-docs-update-01
     pipeline: docs-update
     category: keyword
-    task: "Bitte aktualisiere die README mit den neuen Installationsschritten."
+    task: "Bitte README aktualisieren: die neuen Installationsschritte fehlen."
     expected: [docs-update]
+    source_keyword: "README aktualisieren"
 
   - id: gen-docs-update-01
     pipeline: docs-update
@@ -83,8 +84,9 @@ cases:
   - id: mkw-concept-development-01
     pipeline: concept-development
     category: keyword
-    task: "Erstelle ein Konzept-Dokument, das die Trade-offs zwischen den beiden Architektur-Ansätzen abwägt."
+    task: "Bitte ein Konzept erstellen, das die Trade-offs zwischen den beiden Architektur-Ansätzen abwägt."
     expected: [concept-development]
+    source_keyword: "Konzept erstellen"
 
   - id: gen-concept-development-01
     pipeline: concept-development
@@ -92,20 +94,13 @@ cases:
     task: "Bevor wir loslegen, sollten wir aufschreiben, welche Architekturoptionen es gibt und was für und gegen jede spricht."
     expected: [concept-development]
 
-  # --- quick-fix: bugfix/quick-fix keyword overlap, disambiguated via urgency framing ---
+  # --- quick-fix: told apart from bugfix via urgency framing ---
   - id: dis-quick-fix-01
     pipeline: quick-fix
     category: disambiguation
     task: "Produktions-Hotfix: die App crasht gerade für alle Nutzer, wir brauchen SOFORT einen schnellen Fix."
     expected: [quick-fix]
     source_keyword: "Hotfix"
-
-  - id: dis-quick-fix-02
-    pipeline: quick-fix
-    category: disambiguation
-    task: "Wir müssen die eingehenden Störungsmeldungen triagieren und priorisieren, bevor wir irgendwas fixen."
-    expected: [quick-fix]
-    source_keyword: "Triage"
 
   # --- negative: no pipeline should fire ---
   - id: neg-01
@@ -162,13 +157,13 @@ cases:
   - id: drift-docs-update-01
     pipeline: docs-update
     category: drift
-    task: "Die Doku ist veraltet, bitte aktualisieren."
+    task: "Please update docs, they are outdated."
     expected: [docs-update]
-    source_keyword: "Doku"
+    source_keyword: "update docs"
 
   - id: drift-concept-development-01
     pipeline: concept-development
     category: drift
-    task: "Wäge bitte die Trade-offs zwischen den beiden Ansätzen ab."
+    task: "Wir brauchen eine Architektur-Recherche zu beiden Ansätzen."
     expected: [concept-development]
-    source_keyword: "Trade-offs"
+    source_keyword: "Architektur-Recherche"

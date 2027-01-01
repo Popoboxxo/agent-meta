@@ -20,7 +20,7 @@ sys.path.insert(0, str(_ROOT))
 
 from scripts.lib.roles import load_roles_config  # noqa: E402
 
-PHASE0_ALLOW_MAX = 17  # exact current count; may only decrease (AC-68)
+PHASE0_ALLOW_MAX = 16 # exact current count; may only decrease (AC-68)
 _UMLAUT_RE = re.compile("[äöüßÄÖÜ]")
 _STOPLIST = frozenset({
     "und", "oder", "der", "die", "das", "mit", "für", "fuer", "nicht", "bitte",
@@ -83,7 +83,7 @@ def test_allowlist_only_shrinks():
 _APPROVED_OWNERS = {
     "a11y": "accessibility-specialist",
     "accessibility": "accessibility-specialist",
-    "architektur": "senior-developer",
+    "architekturentscheidung": "senior-developer",
     "design": "ui-ux-designer",
     "refactoring": "refactoring-specialist",
 }

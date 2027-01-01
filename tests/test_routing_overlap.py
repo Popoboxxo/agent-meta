@@ -30,8 +30,6 @@ KNOWN_KEYWORD_OVERLAPS: dict[str, frozenset[str]] = {
     "audit": frozenset({"code-reviewer", "security-auditor"}),
     # incident-responder and sre-engineer (inactive) share the post-incident ritual.
     "post-mortem": frozenset({"incident-responder", "sre-engineer"}),
-    # database-engineer (inactive) and knowledge-curator use "schema" in different domains.
-    "schema": frozenset({"database-engineer", "knowledge-curator"}),
     # se-developer and se-junior-developer (both inactive) split SE work by difficulty.
     "se leaf": frozenset({"se-developer", "se-junior-developer"}),
 }

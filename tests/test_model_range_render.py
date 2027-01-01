@@ -463,6 +463,142 @@ _ROUTING_1B_PAIRS = (
 )
 
 
+#: Intent route correction (plan 2027-01-01): the role triggers, examples and
+#: pipeline signals in config/role-defaults.yaml were renewed, so the rendered
+#: routing lines changed. Whole-line pairs, new -> old (HEAD golden), reversed
+#: before the stage 1b pairs so those find their text again.
+_INTENT_ROUTES_PAIRS = (
+    (
+        "| schneller Fix / Hotfix / quick fix | `quick-fix` |\n",
+        "| Bug fixen / Bug beheben / Triage | `quick-fix` |\n",
+    ),
+    (
+        "| Konzept erarbeiten / Konzept erstellen / Design-Doc | `concept-development` |\n",
+        "| Konzept / Design-Doc / Architektur-Recherche | `concept-development` |\n",
+    ),
+    (
+        "| Refactoring / Code aufräumen / Cleanup | `refactor` |\n",
+        "| Refactoring / aufräumen / Cleanup | `refactor` |\n",
+    ),
+    (
+        "| Doku-Update / Dokumentation aktualisieren / README aktualisieren | `docs-update` |\n",
+        "| Dokumentation / README / Docs | `docs-update` |\n",
+    ),
+    (
+        "api-specialist||REST endpoint;API design;API contract;OpenAPI;Contract-First|Entwirf die OpenAPI-Spec für den Endpoint.\n",
+        "api-specialist||API;OpenAPI;Contract-First|Entwirf die OpenAPI-Spec für den Endpoint.\n",
+    ),
+    (
+        "bug-feature-analyzer|rec,orch-only|Triage;Bug/Feature;klassifizieren;Issue triagieren|Triagiere das Issue: Bug oder Feature?\n",
+        "bug-feature-analyzer|rec,orch-only|Triage;Bug/Feature;klassifizieren|Triagiere die neue Issue-Meldung.\n",
+    ),
+    (
+        "claude-expert||Claude Code|Wie konfiguriere ich Hooks in Claude Code?\n",
+        "claude-expert||Claude;Claude Code|Wie konfiguriere ich Hooks in Claude Code?\n",
+    ),
+    (
+        "concept-architect||Systemdesign;Systemarchitektur;Komponenten-Design;Trade-off;Trade-offs|Entwirf die Systemarchitektur für das Event-System.\n",
+        "concept-architect||Systemdesign;Systemarchitektur;Komponenten-Design;Trade-off|Entwirf das Systemdesign für die komplexe Änderung.\n",
+    ),
+    (
+        "concept-reviewer||Konzept Review;Design Review;concept review;Design-Dokument|Prüfe das Design-Dokument auf Lücken und Risiken.\n",
+        "concept-reviewer||Konzept Review;Design Review|Reviewe das Konzept auf Vollständigkeit und Risiken.\n",
+    ),
+    (
+        "continue-expert||Continue.dev;Continue-Agents|Wie konfiguriere ich Continue-Agents?\n",
+        "continue-expert||Continue|Wie konfiguriere ich Continue-Agents?\n",
+    ),
+    (
+        "documenter|rec|Dokumentation;README;Docs;Doku|Aktualisiere CODEBASE_OVERVIEW und ARCHITECTURE.\n",
+        "documenter|rec|Dokumentation;README;Docs;Doku|Aktualisiere README und CODEBASE_OVERVIEW.\n",
+    ),
+    (
+        "e2e-tester||E2E;End-to-End;Browser-Test;visuelle Regression;browser accessibility;browser a11y check;Browser-Barrierefreiheit|Prüfe die Barrierefreiheit der Login-Seite im Browser.\n",
+        "e2e-tester||E2E;End-to-End;Browser-Test;visuelle Regression;browser accessibility;browser a11y check|Führe einen E2E-Browser-Test für den Login-Flow aus.\n",
+    ),
+    (
+        "export-manager||Export;Confluence;Jira XRay|Exportiere den Bericht nach Confluence.\n",
+        "export-manager||Export;Routing;Target|Exportiere den Bericht nach Confluence.\n",
+    ),
+    (
+        "feedback|req|Feedback;Bug melden;report a bug;create issue;Issue anlegen;Issue erstellen;GitHub-Issue;Feature-Request|Melde diesen Bug als GitHub-Issue.\n",
+        "feedback|req|Feedback;Issue;Bug melden|Melde diesen Bug als GitHub-Issue.\n",
+    ),
+    (
+        "git|req|Git;Commit;Branch;Push;git pull;open PR;create PR;PR erstellen|Committe die Änderungen auf einem Feature-Branch.\n",
+        "git|req|Git;Commit;Branch;Push;Pull|Committe die Änderungen auf einem Feature-Branch.\n",
+    ),
+    (
+        "incident-responder||incident;outage;RCA;root cause;post-mortem;P0;P1|P0-Incident: Produktion down — koordiniere das RCA.\n",
+        "incident-responder||incident;outage;RCA;root cause;post-mortem;hotfix;P0;P1|P0-Incident: Produktion down — koordiniere das RCA.\n",
+    ),
+    (
+        "junior-developer||Trivialer Fix;kleiner Fix;≤2 Dateien;trivial fix|Kleiner Fix in maximal zwei Dateien.\n",
+        "junior-developer||Trivialer Fix;kleiner Fix;≤2 Dateien|Kleiner Fix in maximal zwei Dateien.\n",
+    ),
+    (
+        "knowledge-curator||Wiki-Schema;Knowledge-Schema;Wiki-Strategie;Wiki-Struktur;Knowledge-Engine;OKF|Evolviere das Wiki-Schema.\n",
+        "knowledge-curator||Knowledge;Wiki;Wissen;Schema;Knowledge-Engine|Evolviere das Wiki-Schema.\n",
+    ),
+    (
+        "knowledge-gardener||Wiki-Pflege;Links reparieren;Tags aufräumen;Wiki aufräumen|Räum die Wiki-Seiten auf.\n",
+        "knowledge-gardener||Wiki-Pflege;Links reparieren;Tags aufräumen;Wiki aufräumen|Repariere die kaputten Wiki-Links.\n",
+    ),
+    (
+        "knowledge-migrator||Migrieren;Wiki-Migration;Docs migrieren;Vorhandene Docs ins Wiki|Migriere die vorhandenen Docs ins Knowledge-Wiki.\n",
+        "knowledge-migrator||Migrieren;Aufräumen;Wiki-Migration;Docs migrieren;Vorhandene Docs ins Wiki|Migriere die vorhandenen Docs ins Knowledge-Wiki.\n",
+    ),
+    (
+        "meta-feedback||Meta-Feedback;Framework-Verbesserung;Framework-Feedback|Reiche den Verbesserungsvorschlag als Issue ein.\n",
+        "meta-feedback||Meta-Feedback;Verbesserung|Reiche den Verbesserungsvorschlag als Issue ein.\n",
+    ),
+    (
+        "product-manager||backlog;user story;sprint planning;prioritization;RICE;MoSCoW;roadmap;KPI;sprint planen|Plane den Sprint und priorisiere das Backlog.\n",
+        "product-manager||backlog;user story;sprint planning;prioritization;RICE;MoSCoW;roadmap;KPI|Priorisiere das Backlog für den Sprint.\n",
+    ),
+    (
+        "release||Release;version bump;neue Version;Changelog;release notes|Schreibe die Release Notes und erstelle den Release.\n",
+        "release||Release;Version;Changelog|Erstelle den Release mit Changelog.\n",
+    ),
+    (
+        "senior-developer||Komplex;Architekturentscheidung;Architektur-Entscheidung;schwieriger Bug;Cross-Cutting|Triff die Architektur-Entscheidung für das Auth-Modul.\n",
+        "senior-developer||Komplex;Architektur;schwieriger Bug;Cross-Cutting|Triff die Architektur-Entscheidung für das Auth-Modul.\n",
+    ),
+    (
+        "technical-writer||API reference;getting started;tutorial;SDK docs;quickstart;user guide;microcopy;externe Leser;external documentation|Schreibe die Anleitung für externe Nutzer.\n",
+        "technical-writer||API reference;getting started;tutorial;SDK docs;release notes;quickstart;user guide;microcopy|Schreibe die Getting-Started-Doku.\n",
+    ),
+    (
+        "test-executor||Tests ausführen;Test-Suite;Re-Run;Fix-Verify;CI-Verify;run tests;vorhandene Tests|Führe nur die vorhandenen Tests aus.\n",
+        "test-executor||Tests ausführen;Test-Suite;Re-Run;Fix-Verify;CI-Verify|Führe die bestehende Test-Suite aus und melde die Counts.\n",
+    ),
+    (
+        "pipeline:concept-development|Konzept erarbeiten;Konzept erstellen;Design-Doc;Architektur-Recherche\n",
+        "pipeline:concept-development|Konzept;Design-Doc;Architektur-Recherche;Trade-offs\n",
+    ),
+    (
+        "pipeline:docs-update|Doku-Update;Dokumentation aktualisieren;README aktualisieren;update docs\n",
+        "pipeline:docs-update|Dokumentation;README;Docs;Doku\n",
+    ),
+    (
+        "pipeline:quick-fix|schneller Fix;Hotfix;quick fix\n",
+        "pipeline:quick-fix|Bug fixen;Bug beheben;Triage;schneller Fix;Hotfix\n",
+    ),
+    (
+        "pipeline:refactor|Refactoring;Code aufräumen;Cleanup;Code verbessern\n",
+        "pipeline:refactor|Refactoring;aufräumen;Cleanup;Code verbessern\n",
+    ),
+)
+
+
+def _revert_intent_route_correction(text: str) -> str:
+    """Reverse the intent route correction (2027-01-01) for the AC-1 pin."""
+    for new, old in _INTENT_ROUTES_PAIRS:
+        assert new in text, f"intent route correction missing: {new[:60]!r}"
+        text = text.replace(new, old, 1)
+    return text
+
+
 def _revert_routing_text_1b(text: str) -> str:
     """Reverse the stage 1b routing text for the AC-1 pin (each pair must be present)."""
     for new, old in _ROUTING_1B_PAIRS:
@@ -646,6 +782,7 @@ def test_without_model_range_only_the_two_named_ac1_deltas(tmp_path):
     # delegation-first §1a/Research Brief reverted, §7a resume subsection
     # reverted, pins ported back to 8.18.0).
     without_deltas = _with_version_pin(_without_paragraph(golden), "8.18.0")
+    without_deltas = _revert_intent_route_correction(without_deltas)
     without_deltas = _revert_routing_text_1b(without_deltas)
     without_deltas = _revert_local_routing_wave(without_deltas)
     without_deltas = _revert_delegation_first_wave(without_deltas)

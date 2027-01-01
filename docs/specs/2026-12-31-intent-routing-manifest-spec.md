@@ -3,7 +3,7 @@
 > Status: APPROVED (2026-12-31, Freigabe: User)
 > Offener Review-Punkt: Formales Review-APPROVED fehlt; K1–K5 wurden nach der letzten Review-Runde eingearbeitet und nicht erneut geprüft.
 > spec-id: SPEC-intent-routing-manifest
-> Datum: 2026-12-31 · Revision 13 (Prüftabelle in IC-16 um Name, Signalwort und Stage-ID ergänzt, #1866, #1867, #1863, #1864; nach der Freigabe, nicht erneut reviewt. Revision 12: Rolle aus dem Plan hebt nur an, Gegenbeispiele gelten je Kriterium; K1–K5 nach letzter Review-Runde eingearbeitet, nicht erneut reviewt) · Basis: `main @ e37c8a12` · Klasse: **XL / Architectural** (Schema, öffentliche Config-Schnittstelle, mehrere Subsysteme)
+> Datum: 2026-12-31 · Revision 14 (Teil von Stufe 7 im heutigen Format vorgezogen: Trigger, Beispiele und Pipeline-Signale; die akzeptierte Doppelung bugfix/quick-fix entfällt; nach der Freigabe, nicht erneut reviewt. Revision 13: Prüftabelle in IC-16 um Name, Signalwort und Stage-ID ergänzt, #1866, #1867, #1863, #1864; nach der Freigabe, nicht erneut reviewt. Revision 12: Rolle aus dem Plan hebt nur an, Gegenbeispiele gelten je Kriterium; K1–K5 nach letzter Review-Runde eingearbeitet, nicht erneut reviewt) · Basis: `main @ e37c8a12` · Klasse: **XL / Architectural** (Schema, öffentliche Config-Schnittstelle, mehrere Subsysteme)
 > Vorarbeit: `docs/analysis/2026-12-30-intent-routing-analysis.md` · Vorgänger: `docs/specs/2026-11-20-intent-routing-spec.md` (Abgrenzung in Abschnitt „Ablösung früherer Routing-Dokumente“)
 > Kein Plan und kein Code vor der Freigabe durch den Nutzer.
 
@@ -650,9 +650,9 @@ Ein Paar zählt nur in der stärksten zutreffenden Regel.
 ```yaml
 - pair: "<besitzer>:<trigger> ~ <besitzer>:<trigger>"   # sortiert
   resolved_by: not_for        # not_for | priority | accepted
-- pair: "pipeline:bugfix:Bug fixen ~ pipeline:quick-fix:Bug fixen"
+- pair: "code-reviewer:Audit ~ security-auditor:Audit"
   resolved_by: accepted
-  reason: "Der Orchestrator holt vor jeder Pipeline eine Bestätigung ein."
+  reason: "code-reviewer prüft Code, security-auditor die Sicherheitslage."
 ```
 
 - `not_for` und `priority` werden nachgeprüft: Es muss ein `not_for` zwischen den beiden Besitzern geben beziehungsweise verschiedene Prioritäten. Sonst ERROR. `accepted` verlangt `reason`.
@@ -2120,7 +2120,7 @@ Abhängigkeit: Stufe 2. Unabhängig von Stufe 3, weil der Schutz der Prüf- und 
 
 - Katalogformat erweitern, Pipeline-Fälle überführen, zwei Dateien und ein Skript löschen.
 - `--check` mit Trigger-Lage und Baseline; Projekt-Szenarien.
-- 24 Kernfälle für die zwölf Anfragen aus Stufe 7 aufnehmen, jeweils deutsch und englisch, dazu zwölf zurückgehaltene Umschreibungen (`heldout: true`). Sie entstehen **vor** den Einträgen der Stufe 7 und werden dort nicht mehr geändert. Die zurückgehaltenen Fälle zählen nicht in die Baseline und werden von Anfang an getrennt ausgewiesen; Trigger und Beispiele dürfen ihren Wortlaut nicht übernehmen. Das ist eine Vereinbarung, kein technischer Schutz.
+- 24 Kernfälle für die zwölf Anfragen aus Stufe 7 aufnehmen, jeweils deutsch und englisch, dazu zwölf zurückgehaltene Umschreibungen (`heldout: true`). Sie entstehen **vor** den Einträgen der Stufe 7 und werden dort nicht mehr geändert. Die zurückgehaltenen Fälle zählen nicht in die Baseline und werden von Anfang an getrennt ausgewiesen; Trigger und Beispiele dürfen ihren Wortlaut nicht übernehmen. Das ist eine Vereinbarung, kein technischer Schutz. Weil ein Teil der Stufe 7 vorgezogen ist (siehe dort), ist der Vorher-Stand der Commit `2555cdd8`: Stufe 5 misst dagegen. Die zurückgehaltenen Fälle nutzen die dabei eingeführten Trigger nicht wörtlich.
 
 Dateien: `scripts/run_role_routing_eval.py`, `scripts/gen_role_routing_eval_catalog.py`, `scripts/gen_promptfoo_config.py`, `scripts/gen_routing_llm_eval_catalog.py` (gelöscht), Kataloge, `run_eval.sh`, `list_cases.py`, README, Tests (`test_role_routing_eval_catalog.py` begrenzt gepflegte Fälle auf 120 und wird angepasst, `test_agent_eval_framework.py`).
 Abhängigkeit: Stufe 2. Die Ziele der Kernfälle stehen durch Nutzerentscheidung 10 fest. Die Zählung aufgelöster Mehrdeutigkeiten braucht Stufe 4; ohne sie zählen alle als offen.
@@ -2177,7 +2177,11 @@ Die wichtigsten Fälle, vom Nutzer bestätigt (Entscheidung 10). Die Trigger sta
 | Wiki aufräumen | `knowledge-gardener` | `not_for` an `knowledge-migrator` |
 | Sprint planen | `product-manager` | `not_for` an `planner` |
 
-Die Pipelines `quick-fix` und `bugfix` teilen sich „Bug fixen“ und „Bug beheben“. Pipelines haben weder Priorität noch `not_for`; diese Paare kommen mit `resolved_by: accepted` in die Baseline.
+**Vorgezogen (Revision 14):** Trigger und Beispiele von 25 Rollen und die Signale von 4 Pipelines werden schon jetzt im heutigen Format korrigiert, ohne `not_for` und `priority` (`docs/plans/2027-01-01-intent-routes-correction-plan.md`). Vorher-Stand ist der Commit `2555cdd8`. Der Bytezuwachs zählt gegen den Rahmen der Stufe 7 (IC-10). Für Stufe 7 bleiben die `not_for`-Einträge, die Baseline-Einträge und die Beispiele der übrigen Keyword-Rollen (AC-27).
+
+`quick-fix` verliert dabei „Bug fixen“, „Bug beheben“ und „Triage“; „Bug fixen“ und „Bug beheben“ gehören damit nur noch `bugfix`. Für diese Pipelines braucht die Baseline keinen Eintrag mit `resolved_by: accepted`.
+
+Zusätzlich zur Tabelle hat der Nutzer ein `not_for` an `code-reviewer` mit Ziel `security-auditor` („Security-Audit“) freigegeben. Es ist für Stufe 2 vorgemerkt und wird jetzt nicht eingetragen.
 
 Dazu kommen Beispiele in beiden Sprachen, die Auflösung der zugehörigen Baseline-Einträge und der neu erzeugte Eval-Katalog. Der PR zeigt die Trigger-Lage aus IC-15 vorher und nachher.
 

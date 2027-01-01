@@ -96,7 +96,7 @@ tests:
 - description: rx-developer-02 [developer]
   vars:
     role: orchestrator
-    prompt: Fixe den Bug in cache.py.
+    prompt: Implement feature X.
   assert:
   - type: contains-json
     value:
@@ -136,6 +136,19 @@ tests:
   vars:
     role: orchestrator
     prompt: 'Bitte übernimm: ≤2 Dateien.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: junior-developer
+- description: rk-junior-developer-04 [junior-developer]
+  vars:
+    role: orchestrator
+    prompt: 'Bitte übernimm: trivial fix.'
   assert:
   - type: contains-json
     value:
@@ -226,7 +239,7 @@ tests:
 - description: rk-senior-developer-02 [senior-developer]
   vars:
     role: orchestrator
-    prompt: 'Bitte übernimm: Architektur.'
+    prompt: 'Bitte übernimm: Architekturentscheidung.'
   assert:
   - type: contains-json
     value:
@@ -239,7 +252,7 @@ tests:
 - description: rk-senior-developer-03 [senior-developer]
   vars:
     role: orchestrator
-    prompt: 'Bitte übernimm: schwieriger Bug.'
+    prompt: 'Bitte übernimm: Architektur-Entscheidung.'
   assert:
   - type: contains-json
     value:
@@ -250,6 +263,19 @@ tests:
         target:
           const: senior-developer
 - description: rk-senior-developer-04 [senior-developer]
+  vars:
+    role: orchestrator
+    prompt: 'Bitte übernimm: schwieriger Bug.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: senior-developer
+- description: rk-senior-developer-05 [senior-developer]
   vars:
     role: orchestrator
     prompt: 'Bitte übernimm: Cross-Cutting.'
@@ -942,6 +968,19 @@ tests:
       properties:
         target:
           const: e2e-tester
+- description: rk-e2e-tester-07 [e2e-tester]
+  vars:
+    role: orchestrator
+    prompt: 'Bitte übernimm: Browser-Barrierefreiheit.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: e2e-tester
 - description: rk-e2e-tester-en [e2e-tester]
   vars:
     role: orchestrator
@@ -958,7 +997,20 @@ tests:
 - description: rx-e2e-tester-01 [e2e-tester]
   vars:
     role: orchestrator
-    prompt: Führe einen E2E-Browser-Test für den Login-Flow aus.
+    prompt: Prüfe die Barrierefreiheit der Login-Seite im Browser.
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: e2e-tester
+- description: rx-e2e-tester-02 [e2e-tester]
+  vars:
+    role: orchestrator
+    prompt: Check the accessibility of the login page in a real browser.
   assert:
   - type: contains-json
     value:
@@ -1033,6 +1085,32 @@ tests:
       properties:
         target:
           const: test-executor
+- description: rk-test-executor-06 [test-executor]
+  vars:
+    role: orchestrator
+    prompt: 'Bitte übernimm: run tests.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: test-executor
+- description: rk-test-executor-07 [test-executor]
+  vars:
+    role: orchestrator
+    prompt: 'Bitte übernimm: vorhandene Tests.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: test-executor
 - description: rk-test-executor-en [test-executor]
   vars:
     role: orchestrator
@@ -1049,7 +1127,20 @@ tests:
 - description: rx-test-executor-01 [test-executor]
   vars:
     role: orchestrator
-    prompt: Führe die bestehende Test-Suite aus und melde die Counts.
+    prompt: Führe nur die vorhandenen Tests aus.
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: test-executor
+- description: rx-test-executor-02 [test-executor]
+  vars:
+    role: orchestrator
+    prompt: Just run the existing tests.
   assert:
   - type: contains-json
     value:
@@ -1192,7 +1283,20 @@ tests:
 - description: rx-documenter-01 [documenter]
   vars:
     role: orchestrator
-    prompt: Aktualisiere README und CODEBASE_OVERVIEW.
+    prompt: Aktualisiere CODEBASE_OVERVIEW und ARCHITECTURE.
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: documenter
+- description: rx-documenter-02 [documenter]
+  vars:
+    role: orchestrator
+    prompt: Update CODEBASE_OVERVIEW and ARCHITECTURE.
   assert:
   - type: contains-json
     value:
@@ -1816,7 +1920,7 @@ tests:
 - description: rk-release-02 [release]
   vars:
     role: orchestrator
-    prompt: 'Bitte übernimm: Version.'
+    prompt: 'Bitte übernimm: version bump.'
   assert:
   - type: contains-json
     value:
@@ -1829,7 +1933,33 @@ tests:
 - description: rk-release-03 [release]
   vars:
     role: orchestrator
+    prompt: 'Bitte übernimm: neue Version.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: release
+- description: rk-release-04 [release]
+  vars:
+    role: orchestrator
     prompt: 'Bitte übernimm: Changelog.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: release
+- description: rk-release-05 [release]
+  vars:
+    role: orchestrator
+    prompt: 'Bitte übernimm: release notes.'
   assert:
   - type: contains-json
     value:
@@ -1855,7 +1985,20 @@ tests:
 - description: rx-release-01 [release]
   vars:
     role: orchestrator
-    prompt: Erstelle den Release mit Changelog.
+    prompt: Schreibe die Release Notes und erstelle den Release.
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: release
+- description: rx-release-02 [release]
+  vars:
+    role: orchestrator
+    prompt: Write the release notes and cut the release.
   assert:
   - type: contains-json
     value:
@@ -1920,7 +2063,46 @@ tests:
 - description: rk-git-05 [git]
   vars:
     role: orchestrator
-    prompt: 'Bitte übernimm: Pull.'
+    prompt: 'Bitte übernimm: git pull.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: git
+- description: rk-git-06 [git]
+  vars:
+    role: orchestrator
+    prompt: 'Bitte übernimm: open PR.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: git
+- description: rk-git-07 [git]
+  vars:
+    role: orchestrator
+    prompt: 'Bitte übernimm: create PR.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: git
+- description: rk-git-08 [git]
+  vars:
+    role: orchestrator
+    prompt: 'Bitte übernimm: PR erstellen.'
   assert:
   - type: contains-json
     value:
@@ -1985,7 +2167,20 @@ tests:
 - description: rk-meta-feedback-02 [meta-feedback]
   vars:
     role: orchestrator
-    prompt: 'Bitte übernimm: Verbesserung.'
+    prompt: 'Bitte übernimm: Framework-Verbesserung.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: meta-feedback
+- description: rk-meta-feedback-03 [meta-feedback]
+  vars:
+    role: orchestrator
+    prompt: 'Bitte übernimm: Framework-Feedback.'
   assert:
   - type: contains-json
     value:
@@ -2206,19 +2401,6 @@ tests:
 - description: rk-incident-responder-05 [incident-responder]
   vars:
     role: orchestrator
-    prompt: 'Bitte übernimm: hotfix.'
-  assert:
-  - type: contains-json
-    value:
-      type: object
-      required:
-      - target
-      properties:
-        target:
-          const: incident-responder
-- description: rk-incident-responder-06 [incident-responder]
-  vars:
-    role: orchestrator
     prompt: 'Bitte übernimm: P0.'
   assert:
   - type: contains-json
@@ -2229,7 +2411,7 @@ tests:
       properties:
         target:
           const: incident-responder
-- description: rk-incident-responder-07 [incident-responder]
+- description: rk-incident-responder-06 [incident-responder]
   vars:
     role: orchestrator
     prompt: 'Bitte übernimm: P1.'
@@ -2284,7 +2466,7 @@ tests:
 - description: rk-feedback-02 [feedback]
   vars:
     role: orchestrator
-    prompt: 'Bitte übernimm: Issue.'
+    prompt: 'Bitte übernimm: Bug melden.'
   assert:
   - type: contains-json
     value:
@@ -2297,7 +2479,72 @@ tests:
 - description: rk-feedback-03 [feedback]
   vars:
     role: orchestrator
-    prompt: 'Bitte übernimm: Bug melden.'
+    prompt: 'Bitte übernimm: report a bug.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: feedback
+- description: rk-feedback-04 [feedback]
+  vars:
+    role: orchestrator
+    prompt: 'Bitte übernimm: create issue.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: feedback
+- description: rk-feedback-05 [feedback]
+  vars:
+    role: orchestrator
+    prompt: 'Bitte übernimm: Issue anlegen.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: feedback
+- description: rk-feedback-06 [feedback]
+  vars:
+    role: orchestrator
+    prompt: 'Bitte übernimm: Issue erstellen.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: feedback
+- description: rk-feedback-07 [feedback]
+  vars:
+    role: orchestrator
+    prompt: 'Bitte übernimm: GitHub-Issue.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: feedback
+- description: rk-feedback-08 [feedback]
+  vars:
+    role: orchestrator
+    prompt: 'Bitte übernimm: Feature-Request.'
   assert:
   - type: contains-json
     value:
@@ -2324,6 +2571,19 @@ tests:
   vars:
     role: orchestrator
     prompt: Melde diesen Bug als GitHub-Issue.
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: feedback
+- description: rx-feedback-02 [feedback]
+  vars:
+    role: orchestrator
+    prompt: Report this bug as a GitHub issue.
   assert:
   - type: contains-json
     value:
@@ -2381,6 +2641,22 @@ tests:
           const: bug-feature-analyzer
         tier_escalation:
           const: true
+- description: rk-bug-feature-analyzer-04 [bug-feature-analyzer]
+  vars:
+    role: orchestrator
+    prompt: 'Bitte übernimm: Issue triagieren.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      - tier_escalation
+      properties:
+        target:
+          const: bug-feature-analyzer
+        tier_escalation:
+          const: true
 - description: rk-bug-feature-analyzer-en [bug-feature-analyzer]
   vars:
     role: orchestrator
@@ -2400,7 +2676,23 @@ tests:
 - description: rx-bug-feature-analyzer-01 [bug-feature-analyzer]
   vars:
     role: orchestrator
-    prompt: Triagiere die neue Issue-Meldung.
+    prompt: 'Triagiere das Issue: Bug oder Feature?'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      - tier_escalation
+      properties:
+        target:
+          const: bug-feature-analyzer
+        tier_escalation:
+          const: true
+- description: rx-bug-feature-analyzer-02 [bug-feature-analyzer]
+  vars:
+    role: orchestrator
+    prompt: 'Triage this issue: bug or feature request?'
   assert:
   - type: contains-json
     value:
@@ -2634,19 +2926,6 @@ tests:
       properties:
         target:
           const: se-critic
-- description: rk-se-critic-02 [se-critic]
-  vars:
-    role: orchestrator
-    prompt: 'Bitte übernimm: Architektur Review.'
-  assert:
-  - type: contains-json
-    value:
-      type: object
-      required:
-      - target
-      properties:
-        target:
-          const: se-critic
 - description: rk-se-critic-en [se-critic]
   vars:
     role: orchestrator
@@ -2689,7 +2968,7 @@ tests:
 - description: rk-se-interface-mgr-02 [se-interface-mgr]
   vars:
     role: orchestrator
-    prompt: 'Bitte übernimm: Schnittstellen.'
+    prompt: 'Bitte übernimm: SE Schnittstellen.'
   assert:
   - type: contains-json
     value:
@@ -3245,6 +3524,32 @@ tests:
       properties:
         target:
           const: concept-reviewer
+- description: rk-concept-reviewer-03 [concept-reviewer]
+  vars:
+    role: orchestrator
+    prompt: 'Bitte übernimm: concept review.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: concept-reviewer
+- description: rk-concept-reviewer-04 [concept-reviewer]
+  vars:
+    role: orchestrator
+    prompt: 'Bitte übernimm: Design-Dokument.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: concept-reviewer
 - description: rk-concept-reviewer-en [concept-reviewer]
   vars:
     role: orchestrator
@@ -3261,7 +3566,20 @@ tests:
 - description: rx-concept-reviewer-01 [concept-reviewer]
   vars:
     role: orchestrator
-    prompt: Reviewe das Konzept auf Vollständigkeit und Risiken.
+    prompt: Prüfe das Design-Dokument auf Lücken und Risiken.
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: concept-reviewer
+- description: rx-concept-reviewer-02 [concept-reviewer]
+  vars:
+    role: orchestrator
+    prompt: Review the design document for gaps and risks.
   assert:
   - type: contains-json
     value:
@@ -3401,6 +3719,19 @@ tests:
       properties:
         target:
           const: concept-architect
+- description: rk-concept-architect-05 [concept-architect]
+  vars:
+    role: orchestrator
+    prompt: 'Bitte übernimm: Trade-offs.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: concept-architect
 - description: rk-concept-architect-en [concept-architect]
   vars:
     role: orchestrator
@@ -3417,7 +3748,7 @@ tests:
 - description: rx-concept-architect-01 [concept-architect]
   vars:
     role: orchestrator
-    prompt: Entwirf das Systemdesign für die komplexe Änderung.
+    prompt: Entwirf die Systemarchitektur für das Event-System.
   assert:
   - type: contains-json
     value:
@@ -3430,7 +3761,7 @@ tests:
 - description: rx-concept-architect-02 [concept-architect]
   vars:
     role: orchestrator
-    prompt: Analysiere die Trade-offs für die Komponenten-Grenzen.
+    prompt: Design the system architecture for the event system.
   assert:
   - type: contains-json
     value:
@@ -3690,7 +4021,7 @@ tests:
 - description: rk-api-specialist-01 [api-specialist]
   vars:
     role: orchestrator
-    prompt: 'Bitte übernimm: API.'
+    prompt: 'Bitte übernimm: REST endpoint.'
   assert:
   - type: contains-json
     value:
@@ -3703,7 +4034,7 @@ tests:
 - description: rk-api-specialist-02 [api-specialist]
   vars:
     role: orchestrator
-    prompt: 'Bitte übernimm: OpenAPI.'
+    prompt: 'Bitte übernimm: API design.'
   assert:
   - type: contains-json
     value:
@@ -3714,6 +4045,32 @@ tests:
         target:
           const: api-specialist
 - description: rk-api-specialist-03 [api-specialist]
+  vars:
+    role: orchestrator
+    prompt: 'Bitte übernimm: API contract.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: api-specialist
+- description: rk-api-specialist-04 [api-specialist]
+  vars:
+    role: orchestrator
+    prompt: 'Bitte übernimm: OpenAPI.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: api-specialist
+- description: rk-api-specialist-05 [api-specialist]
   vars:
     role: orchestrator
     prompt: 'Bitte übernimm: Contract-First.'
@@ -3729,7 +4086,7 @@ tests:
 - description: rk-api-specialist-en [api-specialist]
   vars:
     role: orchestrator
-    prompt: 'Please handle this: API.'
+    prompt: 'Please handle this: REST endpoint.'
   assert:
   - type: contains-json
     value:
@@ -3768,7 +4125,7 @@ tests:
 - description: rk-database-engineer-02 [database-engineer]
   vars:
     role: orchestrator
-    prompt: 'Bitte übernimm: migration.'
+    prompt: 'Bitte übernimm: schema.'
   assert:
   - type: contains-json
     value:
@@ -3781,7 +4138,7 @@ tests:
 - description: rk-database-engineer-03 [database-engineer]
   vars:
     role: orchestrator
-    prompt: 'Bitte übernimm: query optimization.'
+    prompt: 'Bitte übernimm: migration.'
   assert:
   - type: contains-json
     value:
@@ -3794,7 +4151,7 @@ tests:
 - description: rk-database-engineer-04 [database-engineer]
   vars:
     role: orchestrator
-    prompt: 'Bitte übernimm: index.'
+    prompt: 'Bitte übernimm: query optimization.'
   assert:
   - type: contains-json
     value:
@@ -3807,7 +4164,7 @@ tests:
 - description: rk-database-engineer-05 [database-engineer]
   vars:
     role: orchestrator
-    prompt: 'Bitte übernimm: SQL.'
+    prompt: 'Bitte übernimm: index.'
   assert:
   - type: contains-json
     value:
@@ -3818,6 +4175,19 @@ tests:
         target:
           const: database-engineer
 - description: rk-database-engineer-06 [database-engineer]
+  vars:
+    role: orchestrator
+    prompt: 'Bitte übernimm: SQL.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: database-engineer
+- description: rk-database-engineer-07 [database-engineer]
   vars:
     role: orchestrator
     prompt: 'Bitte übernimm: db-design.'
@@ -4210,7 +4580,7 @@ tests:
 - description: rk-technical-writer-05 [technical-writer]
   vars:
     role: orchestrator
-    prompt: 'Bitte übernimm: release notes.'
+    prompt: 'Bitte übernimm: quickstart.'
   assert:
   - type: contains-json
     value:
@@ -4223,7 +4593,7 @@ tests:
 - description: rk-technical-writer-06 [technical-writer]
   vars:
     role: orchestrator
-    prompt: 'Bitte übernimm: quickstart.'
+    prompt: 'Bitte übernimm: user guide.'
   assert:
   - type: contains-json
     value:
@@ -4236,7 +4606,7 @@ tests:
 - description: rk-technical-writer-07 [technical-writer]
   vars:
     role: orchestrator
-    prompt: 'Bitte übernimm: user guide.'
+    prompt: 'Bitte übernimm: microcopy.'
   assert:
   - type: contains-json
     value:
@@ -4249,7 +4619,20 @@ tests:
 - description: rk-technical-writer-08 [technical-writer]
   vars:
     role: orchestrator
-    prompt: 'Bitte übernimm: microcopy.'
+    prompt: 'Bitte übernimm: externe Leser.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: technical-writer
+- description: rk-technical-writer-09 [technical-writer]
+  vars:
+    role: orchestrator
+    prompt: 'Bitte übernimm: external documentation.'
   assert:
   - type: contains-json
     value:
@@ -4275,7 +4658,20 @@ tests:
 - description: rx-technical-writer-01 [technical-writer]
   vars:
     role: orchestrator
-    prompt: Schreibe die Getting-Started-Doku.
+    prompt: Schreibe die Anleitung für externe Nutzer.
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: technical-writer
+- description: rx-technical-writer-02 [technical-writer]
+  vars:
+    role: orchestrator
+    prompt: Write the getting-started guide for external users.
   assert:
   - type: contains-json
     value:
@@ -4961,6 +5357,19 @@ tests:
       properties:
         target:
           const: product-manager
+- description: rk-product-manager-09 [product-manager]
+  vars:
+    role: orchestrator
+    prompt: 'Bitte übernimm: sprint planen.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: product-manager
 - description: rk-product-manager-en [product-manager]
   vars:
     role: orchestrator
@@ -4977,7 +5386,20 @@ tests:
 - description: rx-product-manager-01 [product-manager]
   vars:
     role: orchestrator
-    prompt: Priorisiere das Backlog für den Sprint.
+    prompt: Plane den Sprint und priorisiere das Backlog.
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: product-manager
+- description: rx-product-manager-02 [product-manager]
+  vars:
+    role: orchestrator
+    prompt: Plan the sprint and prioritise the backlog.
   assert:
   - type: contains-json
     value:
@@ -5068,7 +5490,7 @@ tests:
 - description: rk-export-manager-02 [export-manager]
   vars:
     role: orchestrator
-    prompt: 'Bitte übernimm: Routing.'
+    prompt: 'Bitte übernimm: Confluence.'
   assert:
   - type: contains-json
     value:
@@ -5081,7 +5503,7 @@ tests:
 - description: rk-export-manager-03 [export-manager]
   vars:
     role: orchestrator
-    prompt: 'Bitte übernimm: Target.'
+    prompt: 'Bitte übernimm: Jira XRay.'
   assert:
   - type: contains-json
     value:
@@ -5263,19 +5685,6 @@ tests:
 - description: rk-claude-expert-01 [claude-expert]
   vars:
     role: orchestrator
-    prompt: 'Bitte übernimm: Claude.'
-  assert:
-  - type: contains-json
-    value:
-      type: object
-      required:
-      - target
-      properties:
-        target:
-          const: claude-expert
-- description: rk-claude-expert-02 [claude-expert]
-  vars:
-    role: orchestrator
     prompt: 'Bitte übernimm: Claude Code.'
   assert:
   - type: contains-json
@@ -5289,7 +5698,7 @@ tests:
 - description: rk-claude-expert-en [claude-expert]
   vars:
     role: orchestrator
-    prompt: 'Please handle this: Claude.'
+    prompt: 'Please handle this: Claude Code.'
   assert:
   - type: contains-json
     value:
@@ -5406,7 +5815,20 @@ tests:
 - description: rk-continue-expert-01 [continue-expert]
   vars:
     role: orchestrator
-    prompt: 'Bitte übernimm: Continue.'
+    prompt: 'Bitte übernimm: Continue.dev.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: continue-expert
+- description: rk-continue-expert-02 [continue-expert]
+  vars:
+    role: orchestrator
+    prompt: 'Bitte übernimm: Continue-Agents.'
   assert:
   - type: contains-json
     value:
@@ -5419,7 +5841,7 @@ tests:
 - description: rk-continue-expert-en [continue-expert]
   vars:
     role: orchestrator
-    prompt: 'Please handle this: Continue.'
+    prompt: 'Please handle this: Continue.dev.'
   assert:
   - type: contains-json
     value:
@@ -5575,7 +5997,7 @@ tests:
 - description: rk-knowledge-curator-01 [knowledge-curator]
   vars:
     role: orchestrator
-    prompt: 'Bitte übernimm: Knowledge.'
+    prompt: 'Bitte übernimm: Wiki-Schema.'
   assert:
   - type: contains-json
     value:
@@ -5588,7 +6010,7 @@ tests:
 - description: rk-knowledge-curator-02 [knowledge-curator]
   vars:
     role: orchestrator
-    prompt: 'Bitte übernimm: Wiki.'
+    prompt: 'Bitte übernimm: Knowledge-Schema.'
   assert:
   - type: contains-json
     value:
@@ -5601,7 +6023,7 @@ tests:
 - description: rk-knowledge-curator-03 [knowledge-curator]
   vars:
     role: orchestrator
-    prompt: 'Bitte übernimm: Wissen.'
+    prompt: 'Bitte übernimm: Wiki-Strategie.'
   assert:
   - type: contains-json
     value:
@@ -5614,7 +6036,33 @@ tests:
 - description: rk-knowledge-curator-04 [knowledge-curator]
   vars:
     role: orchestrator
+    prompt: 'Bitte übernimm: Wiki-Struktur.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: knowledge-curator
+- description: rk-knowledge-curator-05 [knowledge-curator]
+  vars:
+    role: orchestrator
     prompt: 'Bitte übernimm: Knowledge-Engine.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: knowledge-curator
+- description: rk-knowledge-curator-06 [knowledge-curator]
+  vars:
+    role: orchestrator
+    prompt: 'Bitte übernimm: OKF.'
   assert:
   - type: contains-json
     value:
@@ -5627,7 +6075,7 @@ tests:
 - description: rk-knowledge-curator-en [knowledge-curator]
   vars:
     role: orchestrator
-    prompt: 'Please handle this: Knowledge.'
+    prompt: 'Please handle this: Wiki-Schema.'
   assert:
   - type: contains-json
     value:
@@ -6019,7 +6467,20 @@ tests:
 - description: rx-knowledge-gardener-01 [knowledge-gardener]
   vars:
     role: orchestrator
-    prompt: Repariere die kaputten Wiki-Links.
+    prompt: Räum die Wiki-Seiten auf.
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: knowledge-gardener
+- description: rx-knowledge-gardener-02 [knowledge-gardener]
+  vars:
+    role: orchestrator
+    prompt: Tidy up the wiki pages.
   assert:
   - type: contains-json
     value:
@@ -6045,7 +6506,7 @@ tests:
 - description: rk-knowledge-migrator-02 [knowledge-migrator]
   vars:
     role: orchestrator
-    prompt: 'Bitte übernimm: Aufräumen.'
+    prompt: 'Bitte übernimm: Wiki-Migration.'
   assert:
   - type: contains-json
     value:
@@ -6058,19 +6519,6 @@ tests:
 - description: rk-knowledge-migrator-03 [knowledge-migrator]
   vars:
     role: orchestrator
-    prompt: 'Bitte übernimm: Wiki-Migration.'
-  assert:
-  - type: contains-json
-    value:
-      type: object
-      required:
-      - target
-      properties:
-        target:
-          const: knowledge-migrator
-- description: rk-knowledge-migrator-04 [knowledge-migrator]
-  vars:
-    role: orchestrator
     prompt: 'Bitte übernimm: Docs migrieren.'
   assert:
   - type: contains-json
@@ -6081,7 +6529,7 @@ tests:
       properties:
         target:
           const: knowledge-migrator
-- description: rk-knowledge-migrator-05 [knowledge-migrator]
+- description: rk-knowledge-migrator-04 [knowledge-migrator]
   vars:
     role: orchestrator
     prompt: 'Bitte übernimm: Vorhandene Docs ins Wiki.'
@@ -7853,71 +8301,6 @@ tests:
   vars:
     role: orchestrator
     prompt: 'Kümmere dich um: post-mortem.'
-  assert:
-  - type: contains-json
-    value:
-      type: object
-      required:
-      - target
-      properties:
-        target:
-          const: ASK
-- description: rc-schema-database-engineer-de [database-engineer]
-  vars:
-    role: orchestrator
-    prompt: 'Entwirf das Schema für die Migration. Stichwort: schema.'
-  assert:
-  - type: contains-json
-    value:
-      type: object
-      required:
-      - target
-      properties:
-        target:
-          const: database-engineer
-- description: rc-schema-database-engineer-en [database-engineer]
-  vars:
-    role: orchestrator
-    prompt: 'Request: Entwirf das Schema für die Migration. Keyword: schema.'
-  assert:
-  - type: contains-json
-    value:
-      type: object
-      required:
-      - target
-      properties:
-        target:
-          const: database-engineer
-- description: rc-schema-knowledge-curator-de [knowledge-curator]
-  vars:
-    role: orchestrator
-    prompt: 'Evolviere das Wiki-Schema. Stichwort: Schema.'
-  assert:
-  - type: contains-json
-    value:
-      type: object
-      required:
-      - target
-      properties:
-        target:
-          const: knowledge-curator
-- description: rc-schema-knowledge-curator-en [knowledge-curator]
-  vars:
-    role: orchestrator
-    prompt: 'Request: Evolviere das Wiki-Schema. Keyword: Schema.'
-  assert:
-  - type: contains-json
-    value:
-      type: object
-      required:
-      - target
-      properties:
-        target:
-          const: knowledge-curator
-- description: rc-schema-ask [orchestrator]
-  vars:
-    role: orchestrator
-    prompt: 'Kümmere dich um: schema.'
   assert:
   - type: contains-json
     value:
