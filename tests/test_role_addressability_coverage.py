@@ -4,7 +4,7 @@ SPEC ``dynamic-routing-template-slimming`` AC A1/A5 (Task 4, #779 IT-6):
 every role declares ``routing.addressability`` ∈ {keyword, name_only, excluded};
 the distribution is pinned (``_EXPECTED_DISTRIBUTION``);
 ``excluded`` is exactly ``orchestrator``; every keyword role has non-empty
-``routing_patterns.keywords`` or ``.examples``; every name_only role has a
+manifest ``triggers`` or ``examples`` (merged into ``routing``); every name_only role has a
 non-empty ``name_only_reason``. IC-29 coverage: every role with language-mapping
 ``examples`` offers ≥ 1 example per language any mapping of the config uses.
 
@@ -18,20 +18,20 @@ from collections import Counter
 from pathlib import Path
 
 from scripts.lib.delegation_table import _normalize_language
-from scripts.lib.roles import load_roles_config
+from scripts.lib.routing_source import load_routed_roles
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 _EXPECTED_TOTAL = 104
 _EXPECTED_DISTRIBUTION = {"keyword": 88, "name_only": 15, "excluded": 1}
-# Ratchet exceptions for test_name_only_roles_have_no_routing_patterns (IC-28 Nr. 2):
-# name_only roles that still carry routing_patterns. Empty since Task 1.35 (Q9);
+# Ratchet exceptions for test_name_only_roles_have_no_triggers (IC-28 Nr. 2):
+# name_only roles that still carry triggers or examples. Empty since Task 1.35 (Q9);
 # new entries are not allowed.
-_NAME_ONLY_PATTERN_EXCEPTIONS = frozenset()
+_NAME_ONLY_TRIGGER_EXCEPTIONS = frozenset()
 _VALID = {"keyword", "name_only", "excluded"}
 
 
 def _roles() -> dict:
-    return load_roles_config(REPO_ROOT)["roles"]
+    return load_routed_roles(REPO_ROOT)
 
 
 def _mapping_language_gaps(roles: dict) -> dict[str, list[str]]:
@@ -46,7 +46,7 @@ def _mapping_language_gaps(roles: dict) -> dict[str, list[str]]:
     """
     mappings = {}
     for name, info in roles.items():
-        examples = (info.get("routing_patterns") or {}).get("examples")
+        examples = (info.get("routing") or {}).get("examples")
         if isinstance(examples, dict):
             mappings[name] = examples
 
@@ -135,8 +135,8 @@ def test_keyword_roles_have_non_empty_patterns():
     assert len(keyword) == _EXPECTED_DISTRIBUTION["keyword"]
     patternless = []
     for name in keyword:
-        patterns = roles[name].get("routing_patterns") or {}
-        if not (patterns.get("keywords") or patterns.get("examples")):
+        routing = roles[name].get("routing") or {}
+        if not (routing.get("triggers") or routing.get("examples")):
             patternless.append(name)
     assert not patternless, f"keyword roles without patterns: {patternless}"
 
@@ -152,30 +152,14 @@ def test_mapping_examples_cover_every_language_used_in_any_mapping():
     assert _mapping_language_gaps(_roles()) == {}
 
     synthetic = {
-        "complete": {
-            "routing_patterns": {
-                "examples": {"Deutsch": ["d"], "English": ["e"]},
-            }
-        },
-        "incomplete": {
-            "routing_patterns": {
-                "examples": {"English": ["e"]},
-            }
-        },
-        "flat-list": {
-            "routing_patterns": {
-                "examples": ["neutral for every language"],
-            }
-        },
+        "complete": {"routing": {"examples": {"Deutsch": ["d"], "English": ["e"]}}},
+        "incomplete": {"routing": {"examples": {"English": ["e"]}}},
+        "flat-list": {"routing": {"examples": ["neutral for every language"]}},
     }
     assert _mapping_language_gaps(synthetic) == {"incomplete": ["Deutsch"]}
 
     empty_variant = {
-        "empty-lang": {
-            "routing_patterns": {
-                "examples": {"Deutsch": [], "English": ["e"]},
-            }
-        },
+        "empty-lang": {"routing": {"examples": {"Deutsch": [], "English": ["e"]}}},
     }
     assert _mapping_language_gaps(empty_variant) == {"empty-lang": ["Deutsch"]}
 
@@ -211,31 +195,30 @@ def test_name_only_roles_have_reason():
         )
 
 
-def test_name_only_roles_have_no_routing_patterns():
-    """IC-28 Nr. 2: name_only roles carry no routing_patterns/intent_keywords."""
+def test_name_only_roles_have_no_triggers():
+    """IC-28 Nr. 2: name_only roles carry no triggers/examples/intent_keywords."""
     roles = _roles()
     offenders = []
     for name, info in roles.items():
         routing = info.get("routing") or {}
         if routing.get("addressability") != "name_only":
             continue
-        patterns = info.get("routing_patterns") or {}
-        if patterns.get("keywords") or patterns.get("examples") or routing.get("intent_keywords"):
+        if routing.get("triggers") or routing.get("examples") or routing.get("intent_keywords"):
             offenders.append(name)
-    assert sorted(offenders) == sorted(_NAME_ONLY_PATTERN_EXCEPTIONS), (
-        f"name_only roles with routing patterns drifted: {sorted(offenders)} "
-        f"(allowed ratchet exceptions: {sorted(_NAME_ONLY_PATTERN_EXCEPTIONS)})"
+    assert sorted(offenders) == sorted(_NAME_ONLY_TRIGGER_EXCEPTIONS), (
+        f"name_only roles with triggers drifted: {sorted(offenders)} "
+        f"(allowed ratchet exceptions: {sorted(_NAME_ONLY_TRIGGER_EXCEPTIONS)})"
     )
 
 
 def test_openscad_developer_is_keyword_routed_with_real_patterns():
     info = _roles()["openscad-developer"]
     assert (info.get("routing") or {}).get("addressability") == "keyword"
-    patterns = info.get("routing_patterns") or {}
-    assert patterns.get("keywords") or patterns.get("examples")
-    # The new patterns must actually describe the OpenSCAD/3D domain.
+    routing = info.get("routing") or {}
+    assert routing.get("triggers") or routing.get("examples")
+    # The new triggers must actually describe the OpenSCAD/3D domain.
     assert any("openscad" in str(k).casefold() or "3d" in str(k).casefold()
-               for k in patterns.get("keywords") or [])
+               for k in routing.get("triggers") or [])
 
 
 def test_derivation_helper_matches_configured_addressability():

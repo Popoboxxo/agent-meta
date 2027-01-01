@@ -56,9 +56,12 @@ _BASE_VARIABLES: dict = {
 }
 
 
-def _write_roles(root: Path, body: str) -> None:
-    (root / "config").mkdir(parents=True, exist_ok=True)
+def _write_roles(root: Path, body: str, manifest: str | None = None) -> None:
+    (root / "config" / "routing").mkdir(parents=True, exist_ok=True)
     (root / "config" / "role-defaults.yaml").write_text(body, encoding="utf-8")
+    if manifest is None:
+        manifest = "schema: 1\nintents: {}\nroles: {}\n"
+    (root / "config" / "routing" / "manifest.yaml").write_text(manifest, encoding="utf-8")
 
 
 def _name_only_entries(name_index: list[dict]) -> list[dict]:
@@ -209,19 +212,27 @@ _DE_EN_ROLES = (
     "  dev-role:\n"
     "    model: fast\n"
     "    workflow_tier: required\n"
-    "    routing_patterns:\n"
-    "      keywords:\n"
-    "      - Canonical-Keyword\n"
-    "      examples:\n"
-    "        Deutsch:\n"
-    "        - Deutsches Beispiel\n"
-    "        English:\n"
-    "        - English example\n"
+    "    routing:\n"
+    "      addressability: keyword\n"
+)
+
+_DE_EN_MANIFEST = (
+    "schema: 1\n"
+    "intents: {}\n"
+    "roles:\n"
+    "  dev-role:\n"
+    "    triggers:\n"
+    "    - Canonical-Keyword\n"
+    "    examples:\n"
+    "      de:\n"
+    "      - Deutsches Beispiel\n"
+    "      en:\n"
+    "      - English example\n"
 )
 
 
 def test_compact_lines_select_language_but_keep_keywords(tmp_path):
-    _write_roles(tmp_path, _DE_EN_ROLES)
+    _write_roles(tmp_path, _DE_EN_ROLES, _DE_EN_MANIFEST)
     variables = {k: "false" for k in _BASE_VARIABLES}
     template_roles = {"dev-role"}
 
@@ -292,7 +303,7 @@ def test_compact_not_active_when_route_intent_is_callable(monkeypatch):
 
 
 def test_compact_format_is_scoped_per_provider_override(tmp_path):
-    _write_roles(tmp_path, _DE_EN_ROLES)
+    _write_roles(tmp_path, _DE_EN_ROLES, _DE_EN_MANIFEST)
     config = {
         "routing-overrides": {"format": "json"},
         "provider-overrides": {
@@ -319,17 +330,20 @@ def test_compact_lines_include_name_only_summary(tmp_path):
         "    workflow_tier: required\n"
         "    routing:\n"
         "      addressability: keyword\n"
-        "    routing_patterns:\n"
-        "      keywords:\n"
-        "      - Keyword-A\n"
-        "      examples:\n"
-        "      - Beispiel A\n"
         "  named-role:\n"
         "    model: fast\n"
         "    workflow_tier: optional\n"
         "    routing:\n"
         "      addressability: name_only\n"
         "      name_only_reason: Nur per Name erreichbar.\n",
+        "schema: 1\n"
+        "intents: {}\n"
+        "roles:\n"
+        "  kw-role:\n"
+        "    triggers:\n"
+        "    - Keyword-A\n"
+        "    examples:\n"
+        "    - Beispiel A\n",
     )
     body = build_routing_tool_definitions_for_providers(
         tmp_path, {}, dict(_BASE_VARIABLES), providers=["Gemini"],

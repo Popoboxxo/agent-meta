@@ -10,6 +10,7 @@ sys.path.insert(0, str(_ROOT / "scripts"))
 
 from lib import routing_source as rs  # noqa: E402
 from lib.io import SyncError  # noqa: E402
+from lib.role_config import load_roles_config  # noqa: E402
 
 
 def _root(tmp_path, manifest, roles=None):
@@ -54,3 +55,35 @@ def test_no_reader_of_the_old_form():
     hits = {path.name for path in (_ROOT / "scripts").rglob("*.py")
             if "routing_patterns" in path.read_text(encoding="utf-8")}
     assert hits <= allowed
+
+
+def test_framework_manifest_is_complete_and_in_the_right_place():
+    roles = load_roles_config(_ROOT)["roles"]
+    assert rs.manifest_location_findings(roles, rs.load_routing_manifest(_ROOT)) == []
+
+
+@pytest.mark.parametrize("info,entry,path,code", [
+    ({"routing": {"addressability": "keyword", "triggers": ["X1"]}}, {"triggers": ["X1"]},
+     "roles.a.routing.triggers", "routing.field-not-allowed"),
+    ({"routing": {"addressability": "keyword"}, "routing_patterns": {}}, {"triggers": ["X1"]},
+     "roles.a.routing_patterns", "routing.field-not-allowed"),
+    ({"routing": {"addressability": "keyword"}}, {"triggers": ["X1"], "size_class": "L"},
+     "roles.a.size_class", "routing.field-not-allowed"),
+    ({"routing": {"addressability": "keyword"}}, None, "roles.a", "routing.missing-entry"),
+    ({"routing": {}}, {"triggers": ["X1"]}, "roles.a", "routing.missing-entry"),
+])
+def test_field_in_the_wrong_file_is_an_error(info, entry, path, code):
+    found = rs.manifest_location_findings({"a": info}, {"roles": {"a": entry} if entry else {}})
+    assert [(p, c) for p, c, _text in found] == [(path, code)]
+
+
+def test_manifest_entry_without_a_role_is_unknown():
+    found = rs.manifest_location_findings({}, {"roles": {"ghost": {"triggers": ["X1"]}}})
+    assert [c for _p, c, _t in found] == ["routing.unknown-role"]
+
+
+def test_intents_moved_completely():
+    assert not (_ROOT / "config" / "routing" / "intents.yaml").exists()
+    assert sorted(rs.load_routing_manifest(_ROOT)["intents"]) == [
+        "data", "design", "docs", "estimate", "fix", "git", "implement", "knowledge",
+        "meta", "ops", "plan", "review", "security", "spec", "test", "triage"]

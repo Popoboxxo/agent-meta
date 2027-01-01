@@ -27,45 +27,53 @@ roles:
     workflow_tier: optional
     routing:
       addressability: keyword
-    routing_patterns:
-      keywords:
-      - Canonical-Kw
-      examples:
-        Deutsch:
-        - "Deutsches Beispiel."
-        English:
-        - "English example."
   fallback-role:
     model: fast
     short_desc: Fallback
     workflow_tier: optional
     routing:
       addressability: keyword
-    routing_patterns:
-      keywords:
-      - Second-Kw
-      examples:
-        English:
-        - "Only English."
   flat-role:
     model: fast
     short_desc: Flat
     workflow_tier: optional
     routing:
       addressability: keyword
-    routing_patterns:
-      keywords:
-      - Third-Kw
-      examples:
-      - "Flat example."
+"""
+
+_MANIFEST = """\
+schema: 1
+intents: {}
+roles:
+  mapped-role:
+    triggers:
+    - Canonical-Kw
+    examples:
+      de:
+      - "Deutsches Beispiel."
+      en:
+      - "English example."
+  fallback-role:
+    triggers:
+    - Second-Kw
+    examples:
+      en:
+      - "Only English."
+  flat-role:
+    triggers:
+    - Third-Kw
+    examples:
+    - "Flat example."
 """
 
 _TEMPLATE_ROLES = {"mapped-role", "fallback-role", "flat-role"}
 
 
 def _fixture_root(tmp_path: Path) -> Path:
-    (tmp_path / "config").mkdir()
+    (tmp_path / "config" / "routing").mkdir(parents=True)
     (tmp_path / "config" / "role-defaults.yaml").write_text(_FIXTURE, encoding="utf-8")
+    (tmp_path / "config" / "routing" / "manifest.yaml").write_text(
+        _MANIFEST, encoding="utf-8")
     return tmp_path
 
 

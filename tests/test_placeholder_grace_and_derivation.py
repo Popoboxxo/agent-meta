@@ -347,7 +347,7 @@ def test_parse_repo_slug(url, expected):
 
 def _add_routing_config(agent_meta_root: Path) -> Path:
     """Copy the framework files every build needs for its routing model."""
-    for name in ("role-defaults.yaml", "routing/intents.yaml"):
+    for name in ("role-defaults.yaml", "routing/manifest.yaml"):
         target = agent_meta_root / "config" / name
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(ROOT / "config" / name, target)

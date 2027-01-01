@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from pathlib import Path
+from typing import Any
 
 from .io import SyncError, load_yaml_file
 from .role_config import load_roles_config
@@ -41,16 +42,6 @@ def load_routing_manifest(agent_meta_root: Path) -> dict:
 
 def load_routed_roles(agent_meta_root: Path) -> dict[str, dict]:
     """Framework roles with their manifest fields merged into ``routing``."""
-    if not (Path(agent_meta_root) / MANIFEST_FILE).exists():
-        # removed with the data move
-        roles = load_roles_config(agent_meta_root).get("roles") or {}
-        for info in roles.values():
-            patterns = info.get("routing_patterns") or {}
-            info.setdefault("routing", {}).update({
-                field: patterns[key]
-                for field, key in (("triggers", "keywords"), ("examples", "examples"))
-                if key in patterns})
-        return roles
     entries = load_routing_manifest(agent_meta_root)["roles"]
     roles = load_roles_config(agent_meta_root).get("roles") or {}
     for role, info in roles.items():
@@ -58,3 +49,33 @@ def load_routed_roles(agent_meta_root: Path) -> dict[str, dict]:
         if isinstance(info, dict) and isinstance(entry, Mapping):
             info["routing"] = {**(info.get("routing") or {}), **entry}
     return roles
+
+
+def manifest_location_findings(
+    roles: Mapping[str, Any], manifest: Mapping[str, Any]
+) -> list[tuple[str, str, str]]:
+    """``(path, code, text)`` for every field or entry in the wrong file."""
+    entries, findings = manifest["roles"], []
+    for role in entries:
+        if role not in roles:
+            findings.append((f"roles.{role}", "routing.unknown-role",
+                             "has no entry in config/role-defaults.yaml"))
+    for role, info in roles.items():
+        routing, entry = info.get("routing") or {}, entries.get(role)
+        if "routing_patterns" in info:
+            findings.append((f"roles.{role}.routing_patterns", "routing.field-not-allowed",
+                             f"moved to {MANIFEST_FILE}"))
+        findings += [(f"roles.{role}.routing.{field}", "routing.field-not-allowed",
+                      f"belongs to {MANIFEST_FILE}")
+                     for field in MANIFEST_FIELDS if field in routing]
+        findings += [(f"roles.{role}.{field}", "routing.field-not-allowed",
+                      "belongs to config/role-defaults.yaml")
+                     for field in (entry if isinstance(entry, Mapping) else ())
+                     if field not in MANIFEST_FIELDS]
+        if "addressability" not in routing:
+            findings.append((f"roles.{role}", "routing.missing-entry",
+                             "addressability must be set in config/role-defaults.yaml"))
+        elif routing["addressability"] == "keyword" and not isinstance(entry, Mapping):
+            findings.append((f"roles.{role}", "routing.missing-entry",
+                             f"a keyword role needs an entry in {MANIFEST_FILE}"))
+    return findings

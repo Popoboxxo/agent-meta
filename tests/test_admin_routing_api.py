@@ -790,15 +790,14 @@ def _generator():
 
 
 def test_generator_prefers_routing_triggers(monkeypatch):
-    """Decision 2: `routing.triggers` is the primary source; legacy is fallback."""
+    """The generator reads ``routing.triggers``/``routing.examples`` (manifest form)."""
     gen = _generator()
     roles = {
         "developer": {
             "routing": {"triggers": ["Feature bauen"], "examples": ["Baue Feature X."]},
-            "routing_patterns": {"keywords": ["LEGACY"], "examples": ["legacy ex"]},
         },
         "tester": {
-            "routing_patterns": {"keywords": ["Tests schreiben"], "examples": []},
+            "routing": {"triggers": ["Tests schreiben"], "examples": []},
         },
     }
     monkeypatch.setattr(gen, "load_roles_config", lambda _root: {"roles": roles})
@@ -806,7 +805,6 @@ def test_generator_prefers_routing_triggers(monkeypatch):
     tasks = [c["task"] for c in cases]
     assert any("Feature bauen" in t for t in tasks)
     assert any("Baue Feature X." in t for t in tasks)
-    assert not any("LEGACY" in t for t in tasks)
     assert any("Tests schreiben" in t for t in tasks)
 
 

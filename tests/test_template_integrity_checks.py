@@ -80,7 +80,7 @@ def test_based_on_stale_compares_versions_as_exact_strings(tmp_path):
 
 def _with_routing_config(root: Path) -> Path:
     """Copy the framework files build_variables needs for its routing model."""
-    for name in ("role-defaults.yaml", "routing/intents.yaml"):
+    for name in ("role-defaults.yaml", "routing/manifest.yaml"):
         target = root / "config" / name
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes((ROOT / "config" / name).read_bytes())

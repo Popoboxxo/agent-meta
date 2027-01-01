@@ -293,9 +293,10 @@ def test_role_defaults_has_seven_knowledge_roles():
 
 
 def test_knowledge_indexer_has_routing_keywords():
-    roles_cfg = load_roles_config(_AGENT_META_ROOT)
-    indexer = roles_cfg["roles"]["knowledge-indexer"]
-    keywords = indexer["routing_patterns"]["keywords"]
+    from scripts.lib.routing_source import load_routed_roles
+
+    indexer = load_routed_roles(_AGENT_META_ROOT)["knowledge-indexer"]
+    keywords = indexer["routing"]["triggers"]
     assert "Index aktualisieren" in keywords
     assert indexer["routing"]["orchestrator_only"] is True
 

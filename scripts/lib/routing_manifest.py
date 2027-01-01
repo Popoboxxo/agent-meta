@@ -18,18 +18,22 @@ from __future__ import annotations
 import copy
 import difflib
 from collections.abc import Collection, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
 from .active_set import ActiveSet, role_emitted_for_provider
 from .delegation_table import _derive_addressability, _normalize_language
 from .intent_routing import _VALID_FORMATS, resolve_routing_format
-from .io import load_yaml_file
+from .io import SyncError
 from .pipelines import load_quality_pipelines, signal_problems
 from .providers import load_providers_config, resolve_providers
 from .role_config import _DEFAULT_SECURITY_CRITICAL_ROLES, load_roles_config
-from .routing_source import load_routed_roles
+from .routing_source import (
+    load_routed_roles,
+    load_routing_manifest,
+    manifest_location_findings,
+)
 from .routing_text import (
     _bounded_text_problem,
     _shown,
@@ -38,7 +42,6 @@ from .routing_text import (
 )
 from .skills import load_external_skills_config
 
-INTENTS_FILE = "config/routing/intents.yaml"
 SCHEMA_VERSION = 1
 # Hidden build variable that carries the per-sync model to the render stages.
 ROUTING_MODEL_KEY = "_ROUTING_MODEL"
@@ -271,34 +274,49 @@ class _Resolver:
 
     def _load_framework(self) -> tuple[dict, dict[str, list[str]]]:
         """Return the framework roles and the triggers of the protected roles."""
+        self.location_findings: list[tuple[str, str, str]] = []
+        try:
+            raw = load_roles_config(self.root)
+        except Exception as error:  # noqa: BLE001 - reported, the resolver never raises
+            self.violations.add(_message(
+                "routing.missing-entry", "framework", "config/role-defaults.yaml",
+                str(error)))
+            return {}, {}
+        try:
+            manifest = load_routing_manifest(self.root)
+        except SyncError as error:
+            # load_routing_manifest messages already carry code, source and path.
+            self.violations.add(str(error))
+            return {}, {}
         try:
             roles = load_routed_roles(self.root)
-            policy = load_roles_config(self.root).get("tier-override-policy") or {}
-            problem = "" if roles else "no roles found"
-        except Exception as error:  # noqa: BLE001 - reported, the resolver never raises
-            roles, policy, problem = {}, {}, str(error)
-        if problem:
+        except SyncError as error:
+            self.violations.add(str(error))
+            return {}, {}
+        if not roles:
             self.violations.add(_message(
-                "routing.missing-entry", "framework", "config/role-defaults.yaml", problem))
+                "routing.missing-entry", "framework", "config/role-defaults.yaml",
+                "no roles found"))
+        self.location_findings = manifest_location_findings(
+            raw.get("roles") or {}, manifest)
         roles = {role: info for role, info in roles.items() if isinstance(info, Mapping)}
-        critical = _mapping(policy).get("security-critical-roles")
+        critical = _mapping(raw.get("tier-override-policy")).get("security-critical-roles")
         if not isinstance(critical, list):
             critical = _DEFAULT_SECURITY_CRITICAL_ROLES
         return roles, {r: _triggers(roles[r]) for r in critical if isinstance(r, str) and r in roles}
 
     def _load_intents(self) -> Mapping:
         try:
-            data = load_yaml_file(self.root / INTENTS_FILE, default=None)
-            intents = (data or {}).get("intents")
-            problem = "" if isinstance(intents, Mapping) else "missing or without 'intents' mapping"
-        except Exception as error:  # noqa: BLE001 - reported, the resolver never raises
-            intents, problem = {}, str(error)
-        if problem:
-            self.violations.add(_message(
-                "routing.missing-entry", "framework", INTENTS_FILE, problem))
+            intents = load_routing_manifest(self.root)["intents"]
+        except SyncError as error:
+            # The manifest error already carries code, source and path.
+            self.violations.add(str(error))
+            return {}
         return _mapping(intents)
 
     def check_framework(self) -> None:
+        for path, code, text in self.location_findings:
+            self.violations.add(_message(code, "framework", path, text))
         for role, info in self.framework.items():
             entry = _flat_entry(info)
             self.violations.update(validate_routing_entry(
@@ -535,6 +553,17 @@ def resolve_routing_model(
         notes=tuple(sorted(resolver.notes)),
         detail_file=resolver.detail_file,
     )
+
+
+def framework_routing_model(agent_meta_root: Path) -> RoutingModel:
+    """Model of the framework itself: every role counts as active, no project input."""
+    from .active_set import compute_active_set  # noqa: PLC0415 - avoids an import cycle
+
+    root = Path(agent_meta_root)
+    nowhere = root / ".tmp" / "no-project"
+    active = compute_active_set({}, root, nowhere, warn_sink=[])
+    everyone = replace(active, roles=frozenset(load_roles_config(root)["roles"]))
+    return resolve_routing_model(root, nowhere, {}, everyone)
 
 
 def routing_write_errors(model: RoutingModel) -> list[str]:

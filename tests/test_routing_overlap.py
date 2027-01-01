@@ -17,7 +17,7 @@ import json
 from collections import defaultdict
 from pathlib import Path
 
-from scripts.lib.roles import load_roles_config
+from scripts.lib.routing_source import load_routed_roles
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -57,8 +57,8 @@ def _collect_overlaps(tokens_by_role: dict[str, list]) -> dict[str, set[str]]:
 
 def _keywords_by_role() -> dict[str, list]:
     return {
-        name: (info.get("routing_patterns") or {}).get("keywords") or []
-        for name, info in load_roles_config(REPO_ROOT)["roles"].items()
+        name: (info.get("routing") or {}).get("triggers") or []
+        for name, info in load_routed_roles(REPO_ROOT).items()
     }
 
 
@@ -70,8 +70,8 @@ def _flat(examples) -> list:
 
 def _examples_by_role() -> dict[str, list]:
     return {
-        name: _flat((info.get("routing_patterns") or {}).get("examples"))
-        for name, info in load_roles_config(REPO_ROOT)["roles"].items()
+        name: _flat((info.get("routing") or {}).get("examples"))
+        for name, info in load_routed_roles(REPO_ROOT).items()
     }
 
 
@@ -128,10 +128,10 @@ def test_openscad_developer_patterns_deliberately_introduce_no_overlap():
     so no openscad-developer entry is needed in the exception maps above; this
     test pins that deliberate non-collision (an accidental collision would fail
     ``test_keyword_overlaps_are_controlled_and_documented`` first)."""
-    roles = load_roles_config(REPO_ROOT)["roles"]
+    roles = load_routed_roles(REPO_ROOT)
     openscad_tokens = {
         _normalize(t)
-        for t in (roles["openscad-developer"].get("routing_patterns") or {}).get("keywords") or []
+        for t in (roles["openscad-developer"].get("routing") or {}).get("triggers") or []
     }
     assert openscad_tokens, "openscad-developer must keep keyword patterns"
 
@@ -139,7 +139,7 @@ def test_openscad_developer_patterns_deliberately_introduce_no_overlap():
     for name, info in roles.items():
         if name == "openscad-developer":
             continue
-        for token in (info.get("routing_patterns") or {}).get("keywords") or []:
+        for token in (info.get("routing") or {}).get("triggers") or []:
             other_tokens[_normalize(token)].add(name)
 
     collisions = {t: sorted(other_tokens[t]) for t in openscad_tokens if t in other_tokens}

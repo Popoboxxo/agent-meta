@@ -16,7 +16,7 @@ import pytest
 import yaml
 
 from scripts import gen_role_routing_eval_catalog as gen
-from scripts.lib.roles import load_roles_config
+from scripts.lib.routing_source import load_routed_roles
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 ROLES_DIR = REPO_ROOT / "tests" / "routing-llm-eval" / "roles"
@@ -40,7 +40,7 @@ def _norm(token: object) -> str:
 
 @pytest.fixture(scope="module")
 def roles() -> dict:
-    return load_roles_config(REPO_ROOT)["roles"]
+    return load_routed_roles(REPO_ROOT)
 
 
 @pytest.fixture(scope="module")
@@ -85,9 +85,9 @@ def test_ac62_every_keyword_and_example_is_covered(roles, all_cases):
     for name, info in roles.items():
         if (info.get("routing") or {}).get("addressability") in ("name_only", "excluded"):
             continue  # name_only roles are addressed by name only (Q9)
-        patterns = info.get("routing_patterns") or {}
-        missing += [(name, "kw", k) for k in patterns.get("keywords") or [] if (name, k) not in kw_cov]
-        missing += [(name, "ex", e) for e in _flat(patterns.get("examples")) if (name, e) not in ex_cov]
+        routing = info.get("routing") or {}
+        missing += [(name, "kw", k) for k in routing.get("triggers") or [] if (name, k) not in kw_cov]
+        missing += [(name, "ex", e) for e in _flat(routing.get("examples")) if (name, e) not in ex_cov]
     assert not missing, missing[:10]
 
 
@@ -136,7 +136,7 @@ def test_ac62_all_pattern_roles_have_de_and_en_cases(roles, all_cases):
         langs[case["role"]].add(case["lang"])
     gaps = [
         n for n, i in roles.items()
-        if (i.get("routing_patterns") or {}).get("keywords")
+        if (i.get("routing") or {}).get("triggers")
         and (i.get("routing") or {}).get("addressability") == "keyword"
         and not ("de" in langs[n] and langs[n] & {"en", "mixed"})
     ]

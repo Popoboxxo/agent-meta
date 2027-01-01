@@ -162,18 +162,18 @@ def test_stage_drains_info_messages():
 def test_fallback_line_reaches_real_sync_log(tmp_path, monkeypatch):
     import lib.routing_manifest as rm
 
-    real = rm.load_roles_config
+    real = rm.load_routed_roles
 
     def fake(root):
-        cfg = dict(real(root))
-        roles = dict(cfg["roles"])
+        roles = real(root)
         dev = dict(roles["developer"])
-        dev["routing_patterns"] = {"keywords": ["kw"], "examples": {"English": ["a"]}}
+        routing = dict(dev["routing"])
+        routing["examples"] = {"en": ["a"]}
+        dev["routing"] = routing
         roles["developer"] = dev
-        cfg["roles"] = roles
-        return cfg
+        return roles
 
-    monkeypatch.setattr(rm, "load_roles_config", fake)
+    monkeypatch.setattr(rm, "load_routed_roles", fake)
     project = _project(tmp_path)
     code = _sync_in_process(project, monkeypatch)
     assert code == 0

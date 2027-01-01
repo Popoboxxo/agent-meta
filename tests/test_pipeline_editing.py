@@ -69,7 +69,7 @@ class Api:
     def snapshot(self) -> dict:
         """Name and bytes of every file next to both configs (also backups)."""
         return {str(p): p.read_bytes() for parent in (self.framework.parent, self.project.parent)
-                for p in parent.iterdir()}
+                for p in parent.rglob("*") if p.is_file()}
 
     def write_project(self, text: str) -> None:
         self.project.write_text(text, encoding="utf-8")
@@ -94,6 +94,9 @@ def api(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Api:
     (tmp_path / ".meta-config").mkdir()
     for name in ("role-defaults.yaml", "project-config.schema.json"):
         shutil.copyfile(REPO_ROOT / "config" / name, tmp_path / "config" / name)
+    (tmp_path / "config" / "routing").mkdir()
+    shutil.copyfile(REPO_ROOT / "config" / "routing" / "manifest.yaml",
+                    tmp_path / "config" / "routing" / "manifest.yaml")
     _set_mode(monkeypatch, tmp_path, "super_admin")
     client = Api(tmp_path)
     client.write_project("project:\n  name: demo\n")

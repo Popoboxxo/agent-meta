@@ -98,10 +98,8 @@ def _make_mini_meta(tmp_path: Path, *, alpha_model: str = "fast") -> Path:
         f"  alpha:\n"
         f"    model: {alpha_model}\n"
         "    description: Alpha role description.\n"
-        "    routing_patterns:\n"
-        "      keywords:\n"
-        "      - Alpha\n"
-        "      - Test\n"
+        "    routing:\n"
+        "      addressability: keyword\n"
         "    handoff:\n"
         "      input_contracts:\n"
         "      - task-spec-v1\n"
@@ -113,6 +111,17 @@ def _make_mini_meta(tmp_path: Path, *, alpha_model: str = "fast") -> Path:
         "  ghost:\n"
         "    model: nano\n"
         "    description: Role without a template.\n",
+        encoding="utf-8",
+    )
+    (root / "config" / "routing").mkdir()
+    (root / "config" / "routing" / "manifest.yaml").write_text(
+        "schema: 1\n"
+        "intents: {}\n"
+        "roles:\n"
+        "  alpha:\n"
+        "    triggers:\n"
+        "    - Alpha\n"
+        "    - Test\n",
         encoding="utf-8",
     )
     return root

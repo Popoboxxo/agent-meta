@@ -18,7 +18,7 @@ import yaml
 _ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_ROOT))
 
-from scripts.lib.roles import load_roles_config  # noqa: E402
+from scripts.lib.routing_source import load_routed_roles  # noqa: E402
 
 PHASE0_ALLOW_MAX = 16 # exact current count; may only decrease (AC-68)
 _UMLAUT_RE = re.compile("[äöüßÄÖÜ]")
@@ -46,8 +46,8 @@ def find_german_keywords(keywords_by_role: dict, allow: set) -> list:
 
 
 def _real_keywords() -> dict:
-    roles = load_roles_config(_ROOT)["roles"]
-    return {n: (i.get("routing_patterns") or {}).get("keywords") or [] for n, i in roles.items()}
+    roles = load_routed_roles(_ROOT)
+    return {n: (i.get("routing") or {}).get("triggers") or [] for n, i in roles.items()}
 
 
 def test_umlaut_keyword_without_allowlist_is_red():

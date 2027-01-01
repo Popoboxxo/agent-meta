@@ -386,10 +386,15 @@ def get_routing_rules(
         role_info = roles.get(role_name) or {}
         routing = role_info.get("routing")
         routing = routing if isinstance(routing, dict) else {}
+        legacy = role_info.get("routing_patterns")  # old form of project roles
+        legacy = legacy if isinstance(legacy, dict) else {}
         keywords = routing.get("triggers")
+        if keywords is None:
+            keywords = legacy.get("keywords")
         keywords = [str(k) for k in keywords] if isinstance(keywords, list) else []
+        raw_examples = routing.get("examples") if "examples" in routing else legacy.get("examples")
         examples = _select_examples(
-            routing.get("examples"), language, role=role_name, info_sink=info_sink
+            raw_examples, language, role=role_name, info_sink=info_sink
         )
         if not keywords and not examples:
             continue

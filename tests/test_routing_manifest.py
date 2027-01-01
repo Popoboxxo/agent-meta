@@ -8,7 +8,6 @@ from __future__ import annotations
 import ast
 import copy
 import json
-import shutil
 import sys
 from pathlib import Path
 
@@ -25,7 +24,7 @@ from lib.delegation_table import get_routing_rules
 from lib.intent_routing import _VALID_FORMATS
 from lib.model_resolution import _model_range_bracket
 from lib.role_config import load_roles_config
-from lib.routing_source import load_routed_roles
+from lib.routing_source import MANIFEST_FILE, load_routed_roles
 from lib.tier_mapping import MODEL_RANGE_DEFAULT
 
 _FRAMEWORK = load_roles_config(_ROOT)["roles"]
@@ -343,7 +342,7 @@ def test_forbidden_pipeline_signal_is_an_error(section, signal):
 def test_missing_framework_files_are_reported_not_raised(tmp_path):
     active = compute_active_set({}, _ROOT, tmp_path, warn_sink=[])
     model = rm.resolve_routing_model(tmp_path, tmp_path, _config({"tester": {}}), active)
-    assert _codes(model.violations) == ["routing.missing-entry"] * 2
+    assert _codes(model.violations) == ["routing.missing-entry"]
 
 
 # --- warnings --------------------------------------------------------------
@@ -416,12 +415,12 @@ def test_taking_triggers_from_a_protected_role_warns(override):
 
 @pytest.mark.parametrize("role", _PROTECTED)
 def test_repeating_own_framework_trigger_of_protected_role_is_silent(role):
-    own = [t.upper() for t in _FRAMEWORK[role]["routing_patterns"]["keywords"]]
+    own = [t.upper() for t in _ROUTED[role]["routing"]["triggers"]]
     assert resolve(roles={role: {"triggers": own}}).warnings == ()
 
 
 def test_repeating_a_framework_trigger_that_overlaps_a_protected_role_is_silent():
-    own = _FRAMEWORK["dependency-auditor"]["routing_patterns"]["keywords"]
+    own = _ROUTED["dependency-auditor"]["routing"]["triggers"]
     assert "package audit" in own
     assert resolve(roles={"dependency-auditor": {"triggers": own}}).warnings == ()
 
@@ -555,10 +554,12 @@ def _resolve_against(root: Path, config) -> rm.RoutingModel:
     return rm.resolve_routing_model(root, root, config, active)
 
 
-def _framework_root(tmp_path: Path, role_defaults) -> Path:
-    """A minimal framework root with the shipped intents and the given role-defaults."""
+def _framework_root(tmp_path: Path, role_defaults, manifest=None) -> Path:
+    """A minimal framework root with a manifest and the given role-defaults."""
     (tmp_path / "config" / "routing").mkdir(parents=True)
-    shutil.copy(_ROOT / rm.INTENTS_FILE, tmp_path / rm.INTENTS_FILE)
+    if manifest is None:
+        manifest = {"schema": 1, "intents": {"fix": "Bugfix"}, "roles": {}}
+    (tmp_path / MANIFEST_FILE).write_text(yaml.safe_dump(manifest), encoding="utf-8")
     (tmp_path / "config" / "role-defaults.yaml").write_text(
         yaml.safe_dump(role_defaults), encoding="utf-8")
     return tmp_path
@@ -580,10 +581,11 @@ def test_unusable_role_defaults_is_reported_not_raised(tmp_path, content):
 
 
 def test_non_text_entry_in_security_critical_roles_is_skipped(tmp_path):
-    root = _framework_root(tmp_path, {
-        "roles": {"tester": {"routing_patterns": {"keywords": ["Test"]}}},
-        "tier-override-policy": {"security-critical-roles": [{"a": 1}, "tester"]},
-    })
+    root = _framework_root(
+        tmp_path,
+        {"roles": {"tester": {"routing": {"addressability": "keyword"}}},
+         "tier-override-policy": {"security-critical-roles": [{"a": 1}, "tester"]}},
+        manifest={"schema": 1, "intents": {}, "roles": {"tester": {"triggers": ["Test"]}}})
     model = _resolve_against(root, {})
     assert model.violations == ()
 
@@ -606,7 +608,11 @@ def test_role_key_with_a_newline_stays_on_one_line():
 # --- rules that must not silently disappear --------------------------------
 
 def test_invalid_framework_entry_is_a_violation(tmp_path):
-    root = _framework_root(tmp_path, {"roles": {"tester": {"routing": {"priority": 0}}}})
+    root = _framework_root(
+        tmp_path,
+        {"roles": {"tester": {"routing": {"addressability": "keyword"}}}},
+        manifest={"schema": 1, "intents": {},
+                  "roles": {"tester": {"triggers": ["Test"], "priority": 0}}})
     violations = _resolve_against(root, {}).violations
     assert _codes(violations) == ["routing.invalid-entry"]
     assert ": framework: roles.tester.priority: " in violations[0]
@@ -614,7 +620,8 @@ def test_invalid_framework_entry_is_a_violation(tmp_path):
 
 def test_forbidden_framework_pipeline_signal_is_a_violation(tmp_path):
     root = _framework_root(tmp_path, {
-        "roles": {"tester": {}},
+        "roles": {"tester": {"routing": {"addressability": "name_only",
+                                        "name_only_reason": "probe"}}},
         "quality_pipelines": {"quick-fix": {"signal_keywords": ["a|b"]}},
     })
     violations = _resolve_against(root, {}).violations
@@ -628,7 +635,7 @@ def test_substring_only_match_on_a_protected_trigger_is_silent():
 
 
 def test_protected_role_is_not_compared_with_its_own_triggers():
-    own = _FRAMEWORK["security-auditor"]["routing_patterns"]["keywords"]
+    own = _ROUTED["security-auditor"]["routing"]["triggers"]
     assert any(rm.match_triggers("Security Check", t) == "token" for t in own)
     triggers = [*own, "Security Check"]
     assert resolve(roles={"security-auditor": {"triggers": triggers}}).warnings == ()
