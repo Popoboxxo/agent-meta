@@ -8934,6 +8934,19 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             result = manager.write("project", existing, allow_lossy=allow_lossy)
         return self._send_json(result)
 
+    def _framework_plugin_ids(self) -> frozenset:
+        """Plugin ids of the framework catalog, before any project overlay.
+
+        SPEC-intent-routing-manifest IC-3: an overlay may give ``routing`` to its
+        own plugins, never to a framework plugin. The id set must therefore come
+        from the framework catalogue alone — never from a merged view.
+        """
+        root = self.__class__.root
+        _ensure_scripts_on_path(root)
+        from lib.plugins import load_plugin_catalog  # type: ignore[import]
+
+        return frozenset(load_plugin_catalog(self._agent_meta_root()))
+
     def _guard_plugin_overlay_write(self, section: str, data: Any) -> None:
         """Reject an invalid ``plugins``/``plugins-profile`` section (HTTP 400)."""
         if section not in ("plugins", "plugins-profile", "plugin-catalog"):
@@ -8954,7 +8967,8 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
                 validate_plugins_profile({section: data})
             elif isinstance(data, dict):
                 validate_catalog_overrides(
-                    data.get("plugins", data), source="project.yaml: plugin-catalog")
+                    data.get("plugins", data), source="project.yaml: plugin-catalog",
+                    framework_ids=self._framework_plugin_ids())
         except SyncError as exc:
             raise ValueError(str(exc)) from exc
 
@@ -9551,7 +9565,9 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         from lib.plugin_lifecycle import validate_catalog_overrides  # type: ignore[import]
 
         try:
-            validate_catalog_overrides(overrides, source="project-plugin-catalog")
+            validate_catalog_overrides(
+                overrides, source="project-plugin-catalog",
+                framework_ids=self._framework_plugin_ids())
         except SyncError as exc:
             raise ValueError(str(exc)) from exc
 
@@ -9578,6 +9594,7 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
                 validate_catalog_overrides(
                     inline.get("plugins", inline),
                     source="project.yaml: plugin-catalog",
+                    framework_ids=self._framework_plugin_ids(),
                 )
         except SyncError as exc:
             raise ValueError(str(exc)) from exc

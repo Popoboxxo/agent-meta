@@ -33,6 +33,8 @@ existed before and therefore has no compatibility burden.
 """
 from __future__ import annotations
 
+from typing import Collection
+
 from .io import SyncConfigError
 
 #: Project-config key that picks a curated plugin profile (P0b materialises the
@@ -241,12 +243,19 @@ def validate_activation_overlay(config: dict | None) -> None:
 # Project catalog overlay (``.meta-config/plugin-catalog.yaml`` + inline)
 # ---------------------------------------------------------------------------
 
-def validate_catalog_overrides(overrides: object, *, source: str) -> None:
+def validate_catalog_overrides(
+    overrides: object, *, source: str, framework_ids: Collection[str]
+) -> None:
     """Reject installer fields in a project catalog overlay.
 
     ``overrides`` is the ``{plugin_id: partial-definition}`` map of one project
     layer (file or inline). Non-mapping values are ignored: they are not an
     override and other validators own their shape.
+
+    ``framework_ids`` are the plugin ids of the framework catalog, taken before
+    any overlay is merged. A project may give its own plugins a ``routing``
+    fragment, but never one of a framework plugin (IC-3): a framework plugin's
+    routing is changed through ``routing-overrides``.
     """
     if not isinstance(overrides, dict):
         return
@@ -259,6 +268,10 @@ def validate_catalog_overrides(overrides: object, *, source: str) -> None:
                   f"{source}: plugin '{plugin_id}' sets framework-only key(s) "
                   f"{forbidden}; a project overlay may only activate plugins "
                   f"(allowed: enabled, params, version, secrets-ref, description)")
+        if "routing" in override and plugin_id in framework_ids:
+            _fail("PLUGIN_OVERRIDE_FORBIDDEN",
+                  f"{source}: plugin '{plugin_id}' sets 'routing'; use routing-overrides to "
+                  "change the routing of a framework plugin")
         if "enabled-by-default" in override:
             _require_bool(override["enabled-by-default"], "PLUGIN_OVERRIDE_FORBIDDEN",
                           f"{source}: plugins.{plugin_id}.enabled-by-default")

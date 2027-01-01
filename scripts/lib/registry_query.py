@@ -90,6 +90,9 @@ def load_plugin_catalog(
         if not isinstance(catalog, dict):
             catalog = {}
 
+    # Taken before any overlay merge: a project plugin stays a project plugin.
+    framework_ids = frozenset(catalog)
+
     validate_catalog_lifecycle(catalog)
 
     if project_root:
@@ -98,7 +101,8 @@ def load_plugin_catalog(
         if proj_data and isinstance(proj_data, dict):
             proj_plugins = proj_data.get("plugins", proj_data)
             if isinstance(proj_plugins, dict):
-                validate_catalog_overrides(proj_plugins, source=str(proj_path))
+                validate_catalog_overrides(
+                    proj_plugins, source=str(proj_path), framework_ids=framework_ids)
                 _deep_merge(catalog, proj_plugins)
 
     if config:
@@ -107,8 +111,10 @@ def load_plugin_catalog(
         inline = config.get("plugin-catalog", {})
         if isinstance(inline, dict):
             inline_plugins = inline["plugins"] if isinstance(inline.get("plugins"), dict) else inline
-            validate_catalog_overrides(inline_plugins, source="project.yaml: plugin-catalog")
-            _deep_merge(catalog, inline)
+            validate_catalog_overrides(
+                inline_plugins, source="project.yaml: plugin-catalog",
+                framework_ids=framework_ids)
+            _deep_merge(catalog, inline_plugins)
 
     return catalog
 
