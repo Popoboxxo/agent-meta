@@ -59,6 +59,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [analysis/2026-12-31-fleet-host-connector-audit.md](analysis/2026-12-31-fleet-host-connector-audit.md) | Audit: Fleet Host-Connector (Spec, ADR, Plan, Entscheidungsstand) gegen Code und v15-Entwurf | ABGESCHLOSSEN | 2026-12-31 |
 | [analysis/analysis-2026-12-13-review-provenance-778.md](analysis/analysis-2026-12-13-review-provenance-778.md) | Analyse: Review-Provenienz — Quellklassen und Prüfstatus der Review-Rollen (F-5) | FINAL | 2026-12-13 |
 | [analysis/analysis-2026-12-13-mcp-tool-needs-778.md](analysis/analysis-2026-12-13-mcp-tool-needs-778.md) | Analyse: MCP-/Tool-Bedarf — Bedarfsentscheidung je Item (F-4) | FINAL | 2026-12-13 |
+| [analysis/2027-01-01-intent-routing-implementation-review.md](analysis/2027-01-01-intent-routing-implementation-review.md) | Umsetzungs-Review: Intent-Routing Stufen 1a, 1b, 1c | ABGESCHLOSSEN | 2027-01-01 |
 
 ### analysis/evidence
 
@@ -88,7 +89,13 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [analysis/runbooks/antigravity-runtime-probe.md](analysis/runbooks/antigravity-runtime-probe.md) | Antigravity-Runtime-Runbook — Restgates für einen Hermes-Host (#1432, #860) | WIP — Runbook vollständig; Gates R-1…R-7 auf keinem Host ausgeführt | 2026-12-21 |
 | [analysis/runbooks/hermes-o19-runtime-probe.md](analysis/runbooks/hermes-o19-runtime-probe.md) | Hermes-O19-Runtime-Probe — Runbook (P1–P8, Evidenzpfad, Gate-2-Abnahme) | AUSGEFÜHRT (2026-12-21) — Lauf Hermes 1.0.6, Evidenz `TEILWEISE`/W0b-Freigabe ja | 2026-12-21 |
 
-## plans (156)
+## plans (157)
+
+### 2027-01
+
+| Datei | Titel | Status | Datum |
+|---|---|---|---|
+| [plans/2027-01-01-intent-routes-correction-plan.md](plans/2027-01-01-intent-routes-correction-plan.md) | Intent-Routen: Korrektur im heutigen Format — Implementation Plan | DRAFT | 2027-01-01 |
 
 ### 2026-12
 
