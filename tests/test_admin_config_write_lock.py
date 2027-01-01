@@ -258,6 +258,23 @@ def test_restore_waits_for_a_running_writer(root: Path, monkeypatch, route: str)
     assert project_path(root).read_text(encoding="utf-8") == PROJECT_TEXT
 
 
+def test_restore_reads_project_config_under_the_lock(root: Path, monkeypatch):
+    """The archive lookup must use the config read under the lock (no read before it)."""
+    archive = _backup(root)
+    locked_at_read: list = []
+    original_read = admin_server.ConfigManager.read
+
+    def _recording_read(self, key):
+        if key == "project":
+            locked_at_read.append(admin_server._PROJECT_CONFIG_WRITE_LOCK.locked())
+        return original_read(self, key)
+
+    monkeypatch.setattr(admin_server.ConfigManager, "read", _recording_read)
+    status, _body = call("POST", "/api/backups/restore", {"archive_name": archive})
+    assert status == 200
+    assert locked_at_read and all(locked_at_read), locked_at_read
+
+
 def test_setup_config_does_not_get_overwritten(root: Path, monkeypatch):
     """A writer that saw no project.yaml must not replace the one setup creates."""
     project_path(root).unlink()

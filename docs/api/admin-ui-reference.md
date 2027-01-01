@@ -773,6 +773,7 @@ Notes:
 
 - `PUT /api/pipelines` replaces the whole block. An entry that is missing from the body counts as a deletion and goes through the same `in_use` check.
 - Reset of a project override: remove the entry from `quality-pipelines.overrides` and save the section. The Admin UI's "Reset" does the same.
+- Findings that already exist in the stored file block a save only when their pipeline is changed. Sync reports findings as WARNING during the transition period; `pipeline.invalid` findings use a different message format there.
 
 Concurrent saves and `base_hash` on all write routes (`scripts/admin-server.py`, `_BASE_HASH_PATHS`):
 
@@ -782,7 +783,6 @@ Concurrent saves and `base_hash` on all write routes (`scripts/admin-server.py`,
 - Checked against `role-defaults.yaml`: `PUT /api/config/role-defaults`, the pipeline and reflection-pair write routes.
 - Every other write route answers HTTP 400 `base_hash is not supported on this route; nothing was written`.
 - `PUT /api/config/role-defaults` still rewrites the whole document and drops YAML comments without asking.
-- Findings that already exist in the stored file block a save only when their pipeline is changed. Sync reports findings as WARNING during the transition period; `pipeline.invalid` findings use a different message format there.
 
 Pipeline definitions, required fields per mode and the list form are described in `docs/guides/quality-pipelines.md`.
 

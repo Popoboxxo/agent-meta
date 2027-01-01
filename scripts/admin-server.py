@@ -9833,12 +9833,12 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             from lib.log import SyncLog  # type: ignore[import]
             from lib.providers import load_providers_config  # type: ignore[import]
 
-            project_config = self.__class__.config_manager.read("project")
             provider_config = load_providers_config(root)
 
             log = SyncLog()
-            # Restore replaces project.yaml: not between another writer's read and write.
+            # Restore replaces project.yaml: read and write under one lock, so a parallel save cannot change backup.dir in between.
             with _PROJECT_CONFIG_WRITE_LOCK:
+                project_config = self.__class__.config_manager.read("project")
                 result = restore_backup(
                     root, archive_name, provider_config, project_config, log,
                     providers=providers, force=force
