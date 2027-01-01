@@ -2,7 +2,7 @@
 
 Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-plan-workflow` (`.meta-config/project.yaml`, Schlüssel `fallback-index`).
 
-- Stand: 2026-12-31 — 732 Dateien unter `docs/`, davon 635 Markdown-Dateien.
+- Stand: 2027-01-01 — 734 Dateien unter `docs/`, davon 637 Markdown-Dateien.
 - Pflege: neue Datei unter `docs/` -> hier eintragen. Titel, Status und Datum nur aus dem Dateikopf übernehmen; fehlender Status = „—“.
 - Weitere Übersichten: [plans/README.md](plans/README.md), [concepts/archive/README.md](concepts/archive/README.md).
 - `knowledge/wiki/index.md` ist ein separater (Wiki-)Index und hier nicht enthalten.
@@ -24,7 +24,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [spec-plan-workflow-coverage.md](spec-plan-workflow-coverage.md) | Spec/Plan-Workflow — Coverage-Matrix | — | — |
 | [test-validation-checklist.md](test-validation-checklist.md) | Test Validation Checklist — SE Framework Extensions | — | — |
 
-## analysis (48)
+## analysis (49)
 
 | Datei | Titel | Status | Datum |
 |---|---|---|---|
@@ -58,6 +58,7 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [analysis/2026-12-30-intent-routing-analysis.md](analysis/2026-12-30-intent-routing-analysis.md) | Intent-Routing des Orchestrators: Analyse (2026-12-30) | — | 2026-12-30 |
 | [analysis/analysis-2026-12-13-review-provenance-778.md](analysis/analysis-2026-12-13-review-provenance-778.md) | Analyse: Review-Provenienz — Quellklassen und Prüfstatus der Review-Rollen (F-5) | FINAL | 2026-12-13 |
 | [analysis/analysis-2026-12-13-mcp-tool-needs-778.md](analysis/analysis-2026-12-13-mcp-tool-needs-778.md) | Analyse: MCP-/Tool-Bedarf — Bedarfsentscheidung je Item (F-4) | FINAL | 2026-12-13 |
+| [analysis/2027-01-01-intent-routing-implementation-review.md](analysis/2027-01-01-intent-routing-implementation-review.md) | Umsetzungs-Review: Intent-Routing Stufen 1a, 1b, 1c | ABGESCHLOSSEN | 2027-01-01 |
 
 ### analysis/evidence
 
@@ -87,7 +88,13 @@ Hauptindex der Dokumentation unter `docs/`; zugleich Fallback-Index für `spec-p
 | [analysis/runbooks/antigravity-runtime-probe.md](analysis/runbooks/antigravity-runtime-probe.md) | Antigravity-Runtime-Runbook — Restgates für einen Hermes-Host (#1432, #860) | WIP — Runbook vollständig; Gates R-1…R-7 auf keinem Host ausgeführt | 2026-12-21 |
 | [analysis/runbooks/hermes-o19-runtime-probe.md](analysis/runbooks/hermes-o19-runtime-probe.md) | Hermes-O19-Runtime-Probe — Runbook (P1–P8, Evidenzpfad, Gate-2-Abnahme) | AUSGEFÜHRT (2026-12-21) — Lauf Hermes 1.0.6, Evidenz `TEILWEISE`/W0b-Freigabe ja | 2026-12-21 |
 
-## plans (156)
+## plans (157)
+
+### 2027-01
+
+| Datei | Titel | Status | Datum |
+|---|---|---|---|
+| [plans/2027-01-01-intent-routes-correction-plan.md](plans/2027-01-01-intent-routes-correction-plan.md) | Intent-Routen: Korrektur im heutigen Format — Implementation Plan | DRAFT | 2027-01-01 |
 
 ### 2026-12
 
