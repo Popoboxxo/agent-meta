@@ -63,7 +63,7 @@ quality-pipelines:
           loop: null          # entfernt ein geerbtes Feld
 ```
 
-- Das Mapping `stages` wird nach Stage-ID gelesen. Die ID kommt aus dem Schlüssel; nennt der Eintrag selbst eine `id`, gewinnt sie.
+- Das Mapping `stages` wird nach Stage-ID gelesen. Die ID kommt aus dem Schlüssel; nennt der Eintrag selbst eine `id`, gewinnt sie. Eine vom Schlüssel abweichende `id` wird gemeldet (`pipeline.id-mismatch`), außer der Override steht auf `enabled: false` oder eine eigene Pipeline ersetzt die Pipeline.
 - Ein Eintrag mit einer unbekannten Stage-ID und vollständigen Pflichtfeldern legt eine neue Stage an. Ein unvollständiger Eintrag wird abgewiesen (`pipeline.incomplete-stage`).
 - `null` an einer Stage entfernt das geerbte Feld.
 - Auf Pipeline-Ebene ist `null` bei bekannten Schlüsseln (z. B. `description`, `on_error`, `max_depth`) ein ungültiger Typ. Pipeline-Felder entfernt man nicht per `null`.
@@ -82,6 +82,8 @@ Eine Liste ersetzt alle Stages. Sie braucht man für Umsortieren und Entfernen.
 
 Eine Pipeline, die es im Framework nicht gibt, gehört nach `quality-pipelines.custom-pipelines.<name>`. Sie wird vollständig geschrieben.
 
+- Der Name folgt `^[a-z0-9][a-z0-9_-]*$`, weil er zum Dateinamen wird. Sonst: HTTP 400 beim Speichern; der Sync warnt (`pipeline.invalid-name`) und lässt nur diese Pipeline weg.
+- `signal_keywords` dürfen nicht leer sein, keine Leerzeichen am Rand und keines der Zeichen `| ; < > { }`, Backtick oder Steuerzeichen enthalten. Sonst: HTTP 400 beim Speichern, Sync-Abbruch (`routing.invalid-entry`).
 - Ein Override für eine nicht vorhandene Pipeline wird abgewiesen (`pipeline.stale-override`), außer `enabled: false` (dann nur ein Hinweis).
 - Trägt eine eigene Pipeline den Namen einer Framework-Pipeline, ersetzt sie diese vollständig (Hinweis `pipeline.replaces-framework`).
 
@@ -117,6 +119,10 @@ Wichtige Befund-Codes:
 | `pipeline.stale-override` | Override für eine Pipeline, die es im Framework nicht gibt |
 | `pipeline.invalid` | Prüfung von `validate_pipelines()` (z. B. beide Schleifenquellen, unbekannte Rolle) |
 | `pipeline.out-of-range` | Zahl unter 1 bei `max-rounds` oder `max_iterations` |
+| `pipeline.invalid-name` | Pipeline-Name passt nicht zur Namensregel; der Sync lässt die Pipeline weg |
+| `pipeline.invalid-signal` | Verbotenes Signalwort (nur Speichern; der Sync bricht mit `routing.invalid-entry` ab) |
+| `pipeline.id-mismatch` | `id` im Stage-Override weicht vom Schlüssel ab |
+| `pipeline.duplicate-id` | Stage-ID kommt in einer Pipeline mehrfach vor |
 
 Hinweise ohne Blockade: `pipeline.disabled-unknown`, `pipeline.replaces-framework`.
 

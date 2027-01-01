@@ -762,7 +762,7 @@ Errors (nothing is written in any of them):
 
 | Status | Body | Cause |
 |--------|------|-------|
-| 400 | `error: bad_request`, `errors: [...]` | Validation findings, each `<code>: <framework\|override\|custom>: <path>: <text>`. Codes such as `pipeline.invalid-type`, `pipeline.unknown-mode`, `pipeline.missing-field`, `pipeline.incomplete-stage`, `pipeline.stale-override`, `pipeline.invalid`. |
+| 400 | `error: bad_request`, `errors: [...]` | Validation findings, each `<code>: <framework\|override\|custom>: <path>: <text>`. Codes such as `pipeline.invalid-type`, `pipeline.unknown-mode`, `pipeline.missing-field`, `pipeline.incomplete-stage`, `pipeline.stale-override`, `pipeline.invalid`, `pipeline.invalid-name`, `pipeline.invalid-signal`, `pipeline.id-mismatch`, `pipeline.duplicate-id`. |
 | 400 | `error: bad_request` | `dry_run=1` on a route that does not support it (#1853): every write route except the pipeline, reflection-pair and `quality-pipelines` section routes. The message is `dry_run is not supported on this route; nothing was written`. Exception: `/api/config/role-defaults` in `project_admin` returns 403 instead. |
 | 403 | `error: forbidden` | `project_admin` writes framework pipelines or reflection pairs. |
 | 409 | `error: stale` | `base_hash` differs from the file on disk. Reload and retry. |

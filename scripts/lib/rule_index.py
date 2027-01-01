@@ -155,7 +155,8 @@ def cleanup_stale_managed_files(
         if not stale_path.exists():
             continue
         rel = _relative_posix(stale_path, project_root)
-        backup_path = stale_path.with_name(f"{stale_name}.sync-backup-{ts}")
+        # Basename: with_name() rejects an entry like ``a/b.md``.
+        backup_path = stale_path.with_name(f"{Path(stale_name).name}.sync-backup-{ts}")
         if dry_run:
             # #1475: a dry run must model the removal, not only the writes --
             # otherwise the would-be state still contains a file the run would

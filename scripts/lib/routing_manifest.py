@@ -30,7 +30,7 @@ from .delegation_table import (
 )
 from .intent_routing import _VALID_FORMATS, resolve_routing_format
 from .io import load_yaml_file
-from .pipelines import load_quality_pipelines
+from .pipelines import load_quality_pipelines, signal_problems
 from .providers import load_providers_config, resolve_providers
 from .role_config import _DEFAULT_SECURITY_CRITICAL_ROLES, load_roles_config
 from .routing_text import (
@@ -38,7 +38,6 @@ from .routing_text import (
     _shown,
     _yaml_list,
     match_triggers,
-    text_problem,
 )
 from .skills import load_external_skills_config
 
@@ -330,17 +329,11 @@ class _Resolver:
             framework = {}
             self.violations.add(_message(
                 "routing.missing-entry", "framework", "config/role-defaults.yaml", str(error)))
-        blocks: list[tuple[str, str, Any]] = [("framework", "quality_pipelines", framework)]
-        blocks += [("project", f"quality-pipelines.{key}", project.get(key))
-                   for key in ("overrides", "custom-pipelines")]
-        for source, prefix, pipelines in blocks:
-            for name, pipeline in _mapping(pipelines).items():
-                signals = _mapping(pipeline).get("signal_keywords")
-                for signal in signals if isinstance(signals, list) else []:
-                    problem = text_problem(str(signal))  # the renderer stringifies too
-                    if problem:
-                        self.violations.add(_message(
-                            _INVALID, source, f"{prefix}.{name}.signal_keywords", problem))
+        for section, name, problem in signal_problems(framework, project):
+            source = "project" if section else "framework"
+            prefix = f"quality-pipelines.{section}" if section else "quality_pipelines"
+            self.violations.add(_message(
+                _INVALID, source, f"{prefix}.{name}.signal_keywords", problem))
 
     # -- routing-overrides -------------------------------------------------
 
