@@ -1561,3 +1561,30 @@ def test_ac07_near_hard_cap_new_rule_is_caught(measured):
         target.write_bytes(original)
     assert any(v.startswith("Codex:") for v in violations), violations
     assert near_cap_violations(_measure(projects, mappings)) == []
+
+
+# ---------------------------------------------------------------------------
+# Routing line budget (IC-10 / AC-28)
+# ---------------------------------------------------------------------------
+
+def test_routing_budget_names_the_five_longest_lines():
+    from lib.intent_routing import routing_budget_warning
+
+    lines = [f"role-{n}|req|{'x' * (130 + n)}|" for n in range(8)]
+    block = "\n".join(lines + ["pipeline:p|" + "y" * 900]) + "\n"
+    warning = routing_budget_warning(block)
+    assert warning.startswith("routing.budget: ")
+    assert [f"role-{n}" in warning for n in range(8)] == [False] * 3 + [True] * 5
+    assert routing_budget_warning("role-a|req|" + "x" * 128 + "|\n") is None   # exactly 140 bytes
+    assert routing_budget_warning("") is None
+
+
+def test_routing_budget_framework_lines_stay_within_the_mean():
+    """AC-28: in this repo an exceeded mean is a test failure."""
+    from lib.agents import render_routing_lines
+    from lib.delegation_table import get_routing_rules
+    from lib.intent_routing import routing_budget_warning
+    from lib.routing_manifest import framework_routing_model
+
+    rules = get_routing_rules(REPO_ROOT, {}, {}, model=framework_routing_model(REPO_ROOT))["rules"]
+    assert routing_budget_warning(render_routing_lines(rules, [], [])) is None

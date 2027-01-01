@@ -6609,17 +6609,36 @@ def build_variables(
     # ai-providers list and deactivation filter, matching the per-provider
     # sync loop's provider set.
     routing_info: list[str] = []
+    routing_providers = resolve_providers(config, load_providers_config(agent_meta_root))
     variables["_INTENT_ROUTING_TOOL_DEFS"] = build_routing_tool_definitions_for_providers(
         agent_meta_root,
         config,
         variables,
-        providers=resolve_providers(config, load_providers_config(agent_meta_root)),
+        providers=routing_providers,
         pipelines=effective,
         warn_sink=unmapped,
         info_sink=routing_info,
         active_set=active_set,
         model=routing_model,
     )
+    # IC-10/AC-28: report an exceeded routing line budget per provider that
+    # renders the compact line block. JSON has no lines to measure; nothing is
+    # truncated. Duplicate messages collapse into one warning.
+    from .delegation_syntax import DelegationSyntaxEngine
+    from .intent_routing import resolve_routing_format, routing_budget_warning
+    _routing_engine = DelegationSyntaxEngine()
+    budget_warnings: set[str] = set()
+    for _provider in routing_providers:
+        if resolve_routing_format(
+            config, _provider,
+            route_intent_tool=_routing_engine.has_route_intent_tool(_provider),
+        ) != "compact":
+            continue
+        _warning = routing_budget_warning(
+            variables["_INTENT_ROUTING_TOOL_DEFS"].get(_provider, ""))
+        if _warning:
+            budget_warnings.add(_warning)
+    unmapped.extend(sorted(budget_warnings))
     # PR 4.1: the routing model rules are the single source for the lazy detail
     # file (rendered per provider in sync_pipeline). Same resolver call, same
     # activation/language filtering as the inline block — no second source.

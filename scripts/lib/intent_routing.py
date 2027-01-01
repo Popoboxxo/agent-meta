@@ -81,6 +81,26 @@ def resolve_routing_format(
 
 
 # ---------------------------------------------------------------------------
+# Routing line budget (IC-10 / AC-28)
+# ---------------------------------------------------------------------------
+
+ROUTING_LINE_MEAN_BYTES = 140
+
+
+def routing_budget_warning(block: str) -> str | None:
+    """``routing.budget`` when the mean role line exceeds the limit (IC-10)."""
+    sizes = {line.split("|", 1)[0]: len(line.encode("utf-8"))
+             for line in block.splitlines()
+             if "|" in line and not line.startswith("pipeline:")}
+    if not sizes or sum(sizes.values()) <= ROUTING_LINE_MEAN_BYTES * len(sizes):
+        return None
+    longest = sorted(sizes, key=lambda role: (-sizes[role], role))[:5]
+    return (f"routing.budget: mean routing line is {sum(sizes.values()) // len(sizes)} bytes "
+            f"(limit {ROUTING_LINE_MEAN_BYTES}); longest: "
+            + ", ".join(f"{role} ({sizes[role]})" for role in longest))
+
+
+# ---------------------------------------------------------------------------
 # Reduced name_index (E2 / AC-R3)
 # ---------------------------------------------------------------------------
 
