@@ -4339,7 +4339,8 @@ class RoleDefaultsEditor:
             old = self.load()
             new = {**old, key: change(copy.deepcopy(old.get(key)))}
             errors = _framework_save_errors(
-                old, new, self._ctx.config_manager.read("project"))
+                old, new, self._ctx.config_manager.read("project"),
+                self._ctx.agent_meta_root())
             before, after = self.render_section(key, new[key])
             return _finish_checked_save(
                 path, before, after, errors, [],
@@ -4476,9 +4477,45 @@ def _entry_users(framework: dict, project: Any, field: str, value: str, section:
     return users
 
 
-def pipeline_users(framework: dict, project: Any, name: str) -> list[str]:
+def delegate_users(roles: Any, prefix: str, pipeline: str) -> list[str]:
+    """Routing entries whose ``not_for`` hands over to ``pipeline``."""
+    target = f"pipeline:{pipeline}"
+    users = []
+    for role, entry in _as_dict(roles).items():
+        cases = _as_dict(entry).get("not_for")
+        if isinstance(cases, list) and any(
+                isinstance(case, dict) and case.get("delegate_to") == target for case in cases):
+            users.append(f"{prefix}.{role}.not_for")
+    return users
+
+
+def _delegation_sources(project: Any, root: Path) -> list[tuple[Any, str]]:
+    """Role mappings that may delegate to a pipeline (IC-16).
+
+    The project's ``routing-overrides.roles`` and the framework manifest's
+    ``roles``. An unreadable manifest rejects the save with HTTP 400 carrying
+    the loader's message.
+    """
+    from lib.io import SyncError
+    from lib.routing_source import load_routing_manifest
+
+    try:
+        manifest = load_routing_manifest(Path(root))
+    except SyncError as error:
+        raise SaveRejectedError(400, "bad_request", str(error)) from error
+    overrides = _as_dict(_as_dict(project).get("routing-overrides")).get("roles")
+    return [(overrides, "routing-overrides.roles"), (manifest.get("roles"), "roles")]
+
+
+def _delegated_users(sources: list[tuple[Any, str]], name: str) -> list[str]:
+    """Delegation users of pipeline ``name`` over all ``sources``."""
+    return [user for roles, prefix in sources for user in delegate_users(roles, prefix, name)]
+
+
+def pipeline_users(framework: dict, project: Any, name: str, root: Path) -> list[str]:
     """Everything that refers to framework pipeline ``name``."""
-    return _entry_users(framework, project, "run_pipeline", name, "quality-pipelines")
+    return (_entry_users(framework, project, "run_pipeline", name, "quality-pipelines")
+            + _delegated_users(_delegation_sources(project, root), name))
 
 
 def pair_users(framework: dict, project: Any, pair_id: str) -> list[str]:
@@ -4524,7 +4561,7 @@ def _pair_list(framework: dict) -> list[dict]:
     return [p for p in pairs if isinstance(p, dict)] if isinstance(pairs, list) else []
 
 
-def _framework_save_errors(old: dict, new: dict, project: Any) -> list[str]:
+def _framework_save_errors(old: dict, new: dict, project: Any, root: Path) -> list[str]:
     """Check pipelines and pairs of a new ``role-defaults.yaml`` document.
 
     Returns the findings that block the save; raises ``SaveRejectedError`` when
@@ -4536,7 +4573,7 @@ def _framework_save_errors(old: dict, new: dict, project: Any) -> list[str]:
     old_ids, ids = ({pair["id"] for pair in _pair_list(doc) if isinstance(pair.get("id"), str)}
                     for doc in (old, new))
     _assert_unused({
-        **{f"pipeline '{name}'": pipeline_users(new, project, name)
+        **{f"pipeline '{name}'": pipeline_users(new, project, name, root)
            # A YAML key like ``null:`` would match every stage without the field.
            for name in old_pipelines if isinstance(name, str) and name not in pipelines},
         **{f"reflection pair '{pair_id}'": pair_users(new, project, pair_id)
@@ -4561,7 +4598,7 @@ def _effective_pairs(framework: dict, project_doc: dict) -> list[dict]:
         {pair_id: entry for pair_id, entry in pair_overrides.items() if isinstance(entry, dict)})
 
 
-def _project_save_errors(framework: dict, old: dict, new: dict) -> list[str]:
+def _project_save_errors(framework: dict, old: dict, new: dict, root: Path) -> list[str]:
     """Same check for ``quality-pipelines`` of a new ``project.yaml`` document."""
     from lib.pipelines import _pipeline_location, apply_overrides, check_pipeline_config
     from lib.project_roles import PROJECT_ROLES_KEY
@@ -4576,9 +4613,13 @@ def _project_save_errors(framework: dict, old: dict, new: dict) -> list[str]:
     effective = apply_overrides(base, section)
     by_path = {_pipeline_location(name, section)[1]: pipeline
                for name, pipeline in effective.items()}
+    removed = [name for name in apply_overrides(base, old_section)
+               if isinstance(name, str) and name not in effective]
+    # Only a real removal reads the manifest; other saves stay independent of it.
+    sources = _delegation_sources(new, root) if removed else []
     _assert_unused({f"pipeline '{name}'": _stage_users(by_path, "run_pipeline", name)
-                    for name in apply_overrides(base, old_section)
-                    if isinstance(name, str) and name not in effective})
+                                  + _delegated_users(sources, name)
+                    for name in removed})
 
     before, after = (
         check_pipeline_config(base, state, known_roles=known_roles, reflection_pairs=pairs)
@@ -4637,7 +4678,8 @@ class PipelineService:
 
     def project_save_errors(self, existing: dict, candidate: dict) -> list[str]:
         """Blocking findings for ``quality-pipelines`` in ``candidate`` (IC-16)."""
-        return _project_save_errors(self._editor.load(), existing, candidate)
+        return _project_save_errors(self._editor.load(), existing, candidate,
+                                    self._ctx.agent_meta_root())
 
     def write_project_pipelines(self, section: Any, *, base_hash: str | None = None,
                                 dry_run: bool = False, allow_lossy: bool = False) -> dict:
@@ -6844,7 +6886,8 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
                     _assert_fresh(manager.resolve_path(key), base_hash)
                 if manager.mode == "super_admin" and isinstance(body, dict):
                     _assert_no_findings(_framework_save_errors(
-                        _as_dict(manager.read(key)), body, manager.read("project")))
+                        _as_dict(manager.read(key)), body, manager.read("project"),
+                        self._agent_meta_root()))
                 result = manager.write(key, body, allow_lossy=allow_lossy)
         else:
             result = self.__class__.config_manager.write(

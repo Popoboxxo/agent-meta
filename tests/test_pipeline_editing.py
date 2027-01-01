@@ -216,6 +216,28 @@ def test_removing_used_custom_pipeline_from_project_is_409(api: Api):        # A
     assert api.save_section({"custom-pipelines": {}})[0] == 200  # both at once is fine
 
 
+def test_delegate_users_names_every_entry():
+    roles = {"planner": {"not_for": [{"when": "Bug beheben", "delegate_to": "pipeline:bugfix"}]},
+             "broken": {"not_for": "x"}, "other": None}
+    assert admin_server.delegate_users(roles, "routing-overrides.roles", "bugfix") == [
+        "routing-overrides.roles.planner.not_for"]
+    assert admin_server.delegate_users(None, "x", "bugfix") == []
+
+
+def test_delegated_custom_pipeline_cannot_be_removed(api: Api):
+    """Project: removing a custom pipeline that not_for points at answers 409."""
+    api.write_project(yaml.safe_dump({
+        "project": {"name": "demo"},
+        "quality-pipelines": {"custom-pipelines": {"mine": {"stages": [STAGE]}}},
+        "routing-overrides": {"roles": {"planner": {"not_for": [
+            {"when": "Eigener Ablauf", "delegate_to": "pipeline:mine"}]}}}}, sort_keys=False))
+    before = api.snapshot()
+    status, reply = api.save_section({})
+    assert status == 409
+    assert reply["used_by"] == ["routing-overrides.roles.planner.not_for"]
+    assert api.snapshot() == before
+
+
 # --------------------------------------------------------------------------- #
 # base_hash                                                                   #
 # --------------------------------------------------------------------------- #
