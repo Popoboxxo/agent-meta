@@ -644,6 +644,8 @@ _AC30_CASES = [
     ("triggers", {}, {"roles": {"developer": {"triggers": ["Feature zusammenschrauben"]}}}, False),
     ("examples", {}, {"roles": {"developer": {"examples": ["Teste das Feature."]}}}, False),
     ("direct_dispatch", {}, {"roles": {"git": {"direct_dispatch": False}}}, False),
+    ("not_for", {}, {"roles": {"developer": {
+        "not_for": [{"when": "Bug nur melden", "delegate_to": "feedback"}]}}}, False),
     ("format-json", {}, {"format": "json"}, False),
     ("detail-file", {}, {"detail-file": False}, False),
     ("name_only_reason-roster-provider",

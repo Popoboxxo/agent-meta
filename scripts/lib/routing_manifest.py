@@ -490,6 +490,13 @@ class _Resolver:
                           "the override has no effect")
             return False
         accepted = {field: value for field, value in fields.items() if str(field) not in rejected}
+        if ("direct_dispatch" in accepted
+                and not _mapping(self.config.get("orchestrator")).get(
+                    "direct-dispatch-enabled", True)):
+            accepted.pop("direct_dispatch")
+            self.notes.add(_message(
+                _NO_EFFECT, "override", f"{path}.direct_dispatch",
+                "has no effect while direct dispatch is disabled"))
         merged = _merge_entry(base, accepted)
         if accepted and _is_unreachable_keyword_role(merged):
             text = "a keyword role needs at least one trigger or example"
