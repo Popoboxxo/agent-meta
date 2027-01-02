@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-c78z/RIwBr/1a4G1L31oEPWzWI7WD+IlW68Rplu7RKg=' 'sha256-AVnipv0f3JUCzK5KKh8jjKCPpcV5oVxl7r85YMRupt4='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'self' http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-KfY8GCti/Z0lRAg+BPTK7l573WnNuAl54eMl96j1Ijk=' 'sha256-AVnipv0f3JUCzK5KKh8jjKCPpcV5oVxl7r85YMRupt4='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'self' http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>agent-meta Admin UI</title>
 <link rel="icon" type="image/png" href="/favicon.png">
 <style>
@@ -6258,13 +6258,15 @@ async function viewPipelines() {
       if (!onInput) return;
       const error = note("max-error", "");
       error.setAttribute("class", "field-error");
+      // note() renders a muted helper line; the error state uses its own class.
+      error.removeAttribute("style");
       error.setAttribute("role", "alert");
       inp.setAttribute("aria-describedby", `${uid}-max-error`);
       let kept = value;
       inp.addEventListener("change", () => {
         const next = Number(inp.value);
         const ok = Number.isInteger(next) && next >= 1;
-        if (ok) onInput(kept = next);
+        if (ok) { kept = next; onInput(next); }
         else inp.value = kept;
         inp.setAttribute("aria-invalid", String(!ok));
         error.textContent = ok ? "" : "Not applied: max iterations is a whole number from 1.";

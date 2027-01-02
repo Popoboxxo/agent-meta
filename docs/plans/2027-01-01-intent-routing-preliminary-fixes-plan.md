@@ -928,8 +928,8 @@ def test_reset_made_while_saving_stays_dirty():                                #
 
 ```python
 # tests/test_ui_batch_4_1593_1594.py
-_TWO = {"p": {"description": "d", "stages": [
-    _ONE["p"]["stages"][0], {**_ONE["p"]["stages"][0], "id": "u"}]}}
+_TWO = copy.deepcopy(_ONE)
+_TWO["p"]["stages"].append({**_TWO["p"]["stages"][0], "id": "u"})
 
 _FOCUS = """
 const focused = () => (document.activeElement ? document.activeElement.id : "");
@@ -1014,7 +1014,7 @@ Vor `resetPipeline` der Helfer, dann am Ende beider Callbacks aufrufen
 - Toolbar: `el("button", { class: "btn", id: "pipeline-add", onclick: addPipelinePrompt }, ["Add pipeline"])`
 
 - [x] Step 4: `python3 tests/test_ui_security_csp_1593_1594.py --fix`, Grün beobachten.
-- [ ] Step 5: Browser 1280x900 und 375x800, nur `Tab`/`Enter`: Verschieben, Add, Löschen, „Delete pipeline“, „Reset“; Fokus wie in den Tests.
+- [x] Step 5: Browser 1280x900 und 375x800, nur `Tab`/`Enter`: Verschieben, Add, Löschen, „Delete pipeline“, „Reset“; Fokus wie in den Tests. Belegt am Wegwerf-Clone `/var/tmp/opencode/am-v3-browser` (HEAD 642bbf8b, `super_admin`): „Move stage 1 right“ → `pl-0-1-right`, „Move stage 2 left“ → `pl-0-0-left`, „Add stage to p“ → neues Stage-ID-Feld `pl-0-8-id`, „Delete stage“ → `pl-0-7-delete`, letzte Stage gelöscht → `pl-8-add`, „Delete pipeline“ → `pipeline-add`, „Reset pipeline p“ → `pl-0-desc`.
 - [x] Step 6: CHANGELOG `- Admin UI: stage and pipeline actions keep the keyboard focus (#1879).` und Commit `fix(admin-ui): keep focus in the pipeline editor`
 
 ### Task 14: #1881 (R-17), Pipeline und Stage im zugänglichen Namen
@@ -1066,7 +1066,7 @@ def test_pipeline_and_stage_are_labelled_groups():              # #1881
 ```
 
 - [x] Step 4: `python3 tests/test_ui_security_csp_1593_1594.py --fix`, Grün beobachten.
-- [ ] Step 5: Browser 1280x900: `browser_snapshot` zeigt beide Gruppenarten; `Tab`-Reihenfolge unverändert.
+- [x] Step 5: Browser 1280x900: `browser_snapshot` zeigt beide Gruppenarten; `Tab`-Reihenfolge unverändert. Belegt am Wegwerf-Clone `/var/tmp/opencode/am-v3-browser` (HEAD 642bbf8b, `super_admin`): 9 Gruppen `Pipeline <name>` und 48 Gruppen `<name>, stage <n>`; die ersten 85 Tab-Stops sind identisch zur Baseline vor Task 14 (`cce88795`) — keine neuen Tab-Stops.
 - [x] Step 6: CHANGELOG `- Admin UI: pipeline and stage fields are grouped and named for screen readers (#1881).` und Commit `fix(admin-ui): label pipeline and stage groups`
 
 ### Task 13: #1880 (R-14), ungültige Rundenzahl ablehnen (VE-4, entschieden: A)
@@ -1120,13 +1120,15 @@ def test_invalid_max_iterations_is_rejected_at_the_field(entry):               #
       if (!onInput) return;
       const error = note("max-error", "");
       error.setAttribute("class", "field-error");
+      // note() renders a muted helper line; the error state uses its own class.
+      error.removeAttribute("style");
       error.setAttribute("role", "alert");
       inp.setAttribute("aria-describedby", `${uid}-max-error`);
       let kept = value;
       inp.addEventListener("change", () => {
         const next = Number(inp.value);
         const ok = Number.isInteger(next) && next >= 1;
-        if (ok) onInput(kept = next);
+        if (ok) { kept = next; onInput(next); }
         else inp.value = kept;
         inp.setAttribute("aria-invalid", String(!ok));
         error.textContent = ok ? "" : "Not applied: max iterations is a whole number from 1.";
@@ -1139,7 +1141,7 @@ def test_invalid_max_iterations_is_rejected_at_the_field(entry):               #
 ```
 
 - [x] Step 4: `python3 tests/test_ui_security_csp_1593_1594.py --fix`, Grün beobachten.
-- [ ] Step 5: Browser 1280x900: `-3`, `0`, leer, je `Tab` → alter Wert und Meldung; `5` → Meldung weg, Diff zeigt 5.
+- [x] Step 5: Browser 1280x900: `-3`, `0`, leer, je `Tab` → alter Wert und Meldung; `5` → Meldung weg, Diff zeigt 5. Belegt am Wegwerf-Clone `/var/tmp/opencode/am-v3-browser` (HEAD 642bbf8b, `super_admin`), Pipeline `bugfix`, Stage 4 (Loop): `-3`, `0`, leer und `1.5` stellen je nach `Tab` den alten Wert `2` wieder her, zeigen die `role="alert"`-Meldung „Not applied: max iterations is a whole number from 1.“ und `aria-invalid="true"`; `5` leert die Meldung, und das JSON zeigt `"max_iterations": 5`.
 - [x] Step 6: CHANGELOG `- Admin UI: an invalid round count is rejected at the field instead of becoming 1 (#1880).` und Commit `fix(admin-ui): reject invalid max iterations at the field`
 
 ## Live-Verifikation
@@ -1147,6 +1149,8 @@ def test_invalid_max_iterations_is_rejected_at_the_field(entry):               #
 - Je Task `verified: <befehl> → <ergebnis>` notieren. V2: Probe-Sync `python3 scripts/sync.py --dry-run` ohne geänderte erzeugte Dateien. UI: Browserbeleg im PR-Text.
 - V2 Review-Fix (Commit 300abfde): `python3 -m pytest -p no:homeassistant tests/test_pipeline_editing.py tests/test_admin_routing_api.py` → 328 passed.
 - V2 Probe-Sync: `python3 scripts/sync.py --dry-run` → 0 actions, 506 unchanged, 67 skipped, tracked files unchanged; `--validate` exit 0, `--check` exit 0. Baseline `tests/fixtures/ac01-baseline` was not changed by V2 (diff aacd54b3..HEAD empty); the pre-existing diff vs origin/main comes from earlier branch commit a1eeb1f1.
+- V3 Browserbeleg (Wegwerf-Clone `/var/tmp/opencode/am-v3-browser`, HEAD 642bbf8b, `super_admin`): Task 12 Fokus nach `Tab`/`Enter` bei 1280x900 und 375x800 wie in den Tests (`pl-0-1-right`, `pl-0-0-left`, `pl-0-8-id`, `pl-0-7-delete`, `pl-8-add`, `pipeline-add`, `pl-0-desc`); Task 14 `browser_snapshot` mit 9 Gruppen `Pipeline <name>` und 48 `<name>, stage <n>`, erste 85 Tab-Stops identisch zu `cce88795` (keine neuen Tab-Stops); Task 13 `-3`, `0`, leer, `1.5` je `Tab` → alter Wert `2`, Meldung „Not applied: max iterations is a whole number from 1.“, `aria-invalid="true"`, `5` → Meldung leer und JSON `"max_iterations": 5`.
+- V3 Review/Validator: code-reviewer `APPROVED_WITH_RECOMMENDATIONS` (3 kleinere Befunde, umgesetzt: `_TWO` per `copy.deepcopy`, `kept = next; onInput(next)`, Inline-Style am Fehlerfeld entfernt); validator `PASS` (`sync.py --validate`/`--check`/`--dry-run` je Exit 0); `python3 -m pytest -p no:homeassistant --basetemp=/var/tmp/opencode/pytest-v3-polish tests/test_ui_batch_4_1593_1594.py tests/test_pipeline_editing.py tests/test_ui_security_csp_1593_1594.py` → 359 passed, 0 skipped.
 
 ## Nicht geprüft
 

@@ -1489,8 +1489,8 @@ def test_admin_ui_inline_scripts_parse():
         assert proc.returncode == 0, f"script block {index}: {proc.stderr}"
 
 
-_TWO = {"p": {"description": "d", "stages": [
-    _ONE["p"]["stages"][0], {**_ONE["p"]["stages"][0], "id": "u"}]}}
+_TWO = copy.deepcopy(_ONE)
+_TWO["p"]["stages"].append({**_TWO["p"]["stages"][0], "id": "u"})
 
 _FOCUS = """
 const focused = () => (document.activeElement ? document.activeElement.id : "");
