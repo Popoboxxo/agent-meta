@@ -2149,6 +2149,20 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
   ``f50ff6e6..`` -> ``2993ebbb..``, ``compact-golden`` ``b80389aa..`` ->
   ``a2516b3f..``.
 
+- Stage 6a review fixes (RVW-01/RVW-02, on `feat/intent-routing-manifest`): the
+  ``code-reviewer`` template 1.9.9 prefixes the selection check with
+  ``{{AGENT_META_REL_PATH}}`` and ``pipeline-details/_selections.md`` now
+  renders the resolved ``ARTIFACT_REVIEWS_DIR`` (``docs/reviews/``) instead of
+  the literal placeholder. Exactly **20 of 1425 hashes moved; 0 added; 0
+  removed** (1425 -> 1425): per provider (x 10) the ``code-reviewer`` agent
+  artifact and ``pipeline-details/_selections.md``. No other artifact changed.
+  Manifest patched **per entry** (20 single-line replacements, rest untouched)
+  from the harness's own ``render_matrix_hashes`` -- not via ``--write``.
+  ``AC01_EXCEPTIONS`` is NOT extended. AC-T4 digests in
+  ``tests/test_opencode_v2_surface.py``: ``ac01-baseline`` ``1fe7041e..`` ->
+  ``53ea11e0..``, ``slimming-golden`` ``2993ebbb..`` -> ``8418c89c..``,
+  ``compact-golden`` unchanged ``a2516b3f..``.
+
 Run: python -m pytest tests/test_ac01_render_identity.py -q
 """
 
