@@ -2045,3 +2045,14 @@ def test_audit_collects_fallback_and_allowed_agents():
     refs = _collect_pipeline_role_refs({"quality-pipelines": {"overrides": {"p": {"stages": {
         "s": {"plan-driven": plan}}}}}})
     assert refs == {"fallback-role", "allowed-role"}
+
+
+@pytest.mark.parametrize("condition", [None, "dod_flag"])
+@pytest.mark.parametrize("section,name", [("custom-pipelines", "c"), ("overrides", "quick-fix")])
+def test_condition_that_is_no_mapping_keeps_the_pipelines(condition, section, name):  # #1851
+    # List form on purpose: an id-keyed override would drop a null field.
+    stage = {**_SEQ, "mode": "conditional", "condition": condition}
+    variables, warnings = _sync({section: {name: {"stages": [stage]}}})
+    assert variables["QUALITY_PIPELINES_ENABLED"] == "true", warnings
+    assert "`quick-fix`" in variables["PIPELINE_MATCH_TABLE"]
+    assert f"`{name}`" in variables["PIPELINE_MATCH_TABLE"]

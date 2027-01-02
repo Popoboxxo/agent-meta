@@ -469,7 +469,7 @@ def _stage_dod_flag_inactive(stage: dict, active_dod: dict) -> bool:
     """
     if stage.get("mode") != "conditional":
         return False
-    cond = stage.get("condition", {})
+    cond = _mapping(stage.get("condition"))
     return "dod_flag" in cond and not active_dod.get(cond["dod_flag"], True)
 
 
@@ -1163,7 +1163,7 @@ def _dod_flag_off(stage: dict, active_dod: Mapping | None, variables: Mapping) -
         return _stage_dod_flag_inactive(stage, active_dod)  # one rule set
     if stage.get("mode") != "conditional":
         return False
-    flag = (stage.get("condition") or {}).get("dod_flag")
+    flag = _mapping(stage.get("condition")).get("dod_flag")
     if not flag:
         return False
     return variables.get("DOD_" + flag.upper().replace("-", "_")) == "false"
@@ -1550,7 +1550,7 @@ def _generate_pipeline_block(
     for stage in stages:
         mode = stage.get("mode", "sequential")
         if mode == "conditional":
-            cond = stage.get("condition", {})
+            cond = _mapping(stage.get("condition"))
             if _stage_dod_flag_inactive(stage, active_dod):
                 continue
         agent = stage.get("agent", "")
@@ -1633,7 +1633,7 @@ def _generate_pipeline_block(
             lines.append("")
 
         elif mode == "conditional":
-            cond = stage.get("condition", {})
+            cond = _mapping(stage.get("condition"))
             if "dod_flag" in cond:
                 # Already resolved at sync time (inactive stages were skipped
                 # via `continue` above) — render as a plain instruction, not

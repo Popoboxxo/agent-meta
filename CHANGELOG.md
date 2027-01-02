@@ -57,6 +57,7 @@
 
 ### Fixed
 
+- A stage with `condition: null` no longer disables every quality pipeline (#1851).
 - **Routing table no longer slides under the preview (#1878, stage 3 on this branch):** `.grid-routing` in `docs/ui/admin-ui.html` keeps its two columns (`minmax(0, 3fr) minmax(280px, 2fr)`) and gives each child `min-width: 0; overflow-x: auto`, so the role table scrolls inside its own column instead of running under the preview panel; the layout collapses to one column at 900 px and below. Verified in the browser at 375, 1280, 1440 and 1920 px with zero overlapping interactive pairs.
 - **Parallel admin saves no longer lose changes (#1860):** every server write of `project.yaml` holds one lock from read to write (model source(s), model inherit, submodule protection, environment delete, config-audit apply, fleet `put-config`, backup restore, provider reactivation, setup). A `sync.py` run started by the server is not covered.
 - **`base_hash` is no longer ignored (#1856):** the `project.yaml` write routes that compare the hash and `PUT /api/config/role-defaults` answer HTTP 409 `stale` for an outdated hash; restore, provider reactivation and setup also write `project.yaml` but answer HTTP 400 to `base_hash`. Requests without `base_hash` behave as before. See `docs/api/admin-ui-reference.md` (Pipelines).
