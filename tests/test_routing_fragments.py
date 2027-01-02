@@ -1,4 +1,5 @@
 # tests/test_routing_fragments.py
+import copy
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -499,3 +500,52 @@ def test_clamped_matrix_role_warns_only_when_configured():
     assert len(clamped(config)) == 1
     assert all(word in clamped(config)[0] for word in ("senior-developer", "powerful", "balanced"))
     assert clamped({**config, "tier-overrides": {"senior-developer": "powerful"}}) == []
+
+
+_SCALE = {"routing-extensions": {"schema": 1, "complexity": {"levels": {"x-C2b": {
+    "after": "C2", "base": "C3", "short": "fremder Dienst", "takes": ["new-dependency"]}}}},
+    "routing-overrides": {"complexity": {"default": "C2"}, "selections": {"implement": {"cells": [
+        {"size": "S", "level": "x-C2b", "role": "developer", "replaces": "senior-developer"}]}}}}
+
+
+def test_project_scale_reaches_the_model_and_the_overview():
+    model = _resolve(_SCALE)
+    assert (model.violations, model.warnings) == ((), _resolve({}).warnings)
+    assert rs.select_specialists(model, "implement", files=["src/a.py"], size="S",
+                                 complexity="x-C2b").roles == ("developer",)
+    overridden = {key for key, source in model.sources.items() if source == "override"}
+    assert {"complexity.x-C2b", "complexity.default", "implement.S/x-C2b"} <= overridden
+
+
+def test_project_rule_may_name_a_project_class():
+    rule = {"id": "x-pay", "paths": ["src/pay/**"], "complexity": ["x-C2b"], "roles": ["tester"]}
+    config = copy.deepcopy(_SCALE)
+    config["routing-extensions"]["selections"] = {"implement": {"rules": [rule]}}
+
+    def role(level):
+        return rs.select_specialists(_resolve(config), "implement", files=["src/pay/a.py"], size="M",
+                                     complexity=level).roles
+    assert role("x-C2b") == ("tester",) and role("C3") == ("senior-developer",)
+    rule["complexity"] = ["x-Gone"]
+    assert any("x-Gone" in violation for violation in _resolve(config).violations)
+    rule["complexity"] = ["Gone"]
+    model = _resolve(config)
+    assert model.violations == () and any(w.startswith("routing.scale-drift:") for w in model.warnings)
+
+
+@pytest.mark.parametrize("config", [
+    {"routing-overrides": {"complexity": {"default": "C2", "levels": {}}}},
+    {"routing-overrides": {"selections": {"review": {"cells": []}}}},
+])
+def test_scale_keys_are_only_allowed_in_their_place(config):
+    assert any(v.startswith("routing.field-not-allowed:") for v in _resolve(config).violations)
+
+
+def test_skill_and_plugin_cannot_change_the_scale(collect):
+    scale = _SCALE["routing-extensions"]["complexity"]
+    skill = _skill()
+    skill["routing"]["complexity"] = scale
+    assert _codes(collect(skills={"s": skill}).errors) == ["routing.field-not-allowed"]
+    plugin = {"kind": "cli-tool", "routing": {"schema": 1, "complexity": scale}}
+    found = collect({"plugins": {"p": {"enabled": True}}}, plugins={"p": plugin})
+    assert _codes(found.errors) == ["routing.field-not-allowed"]

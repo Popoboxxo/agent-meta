@@ -1196,7 +1196,7 @@ def test_routing_extensions_schema_and_validator_agree():
     assert set(extension["properties"]) == set(rf._ENVELOPE)
     assert set(extension.get("required", [])) == {"schema"}
     assert {item["required"][0] for item in extension.get("anyOf", [])} == {
-        "roles", "selections", "path-groups"}
+        "roles", "selections", "path-groups", "complexity"}
     assert extension["properties"]["schema"]["enum"] == [rm.SCHEMA_VERSION]
     contribution = extension["properties"]["roles"]["additionalProperties"]
     assert contribution["additionalProperties"] is False
@@ -1364,3 +1364,18 @@ def test_preview_accepts_a_stored_value_that_saving_tolerates(tmp_path: Path):  
     handler.config_manager.write("project", {"quality-pipelines": section})
     result = _post_preview(handler, captured, {"quality-pipelines": section})
     assert result["provider"] == "Claude"
+
+
+@pytest.mark.parametrize("overrides", [
+    {"complexity": {"default": "Gone"}},
+    {"selections": {"implement": {"cells": [
+        {"size": "S", "level": "Gone", "role": "developer", "replaces": "developer"}]}}},
+])
+def test_saving_a_drifted_scale_is_rejected(tmp_path: Path, overrides):
+    """A sync tolerates a lost class with a warning, a new save does not (IC-17)."""
+    handler, _captured = _make_handler(tmp_path)
+    handler.config_manager.write("project", {"version": "1.2.3"})
+    before = _project_file(tmp_path).read_bytes()
+    with pytest.raises(ValueError, match="routing.scale-drift"):
+        _put_routing(handler, overrides)
+    assert _project_file(tmp_path).read_bytes() == before

@@ -1195,3 +1195,17 @@ def test_inactive_delegate_drops_only_the_target():
     rule = next(r for r in rules["rules"] if r["agent"] == "developer")
     assert rule["not_for"] == [{"when": "Bug nur melden"}]
     assert len(infos) == 1 and "feedback" in infos[0]
+
+
+def test_unquoted_yes_survives_the_config_load(tmp_path):
+    """PyYAML turns the key into True; the schema check must not see that."""
+    from lib.config import load_config
+    path = tmp_path / ".meta-config" / "project.yaml"
+    path.parent.mkdir()
+    path.write_text(
+        "ai-providers: [Claude]\nrouting-extensions:\n  schema: 1\n  complexity:\n    levels:\n"
+        "      C3:\n        criteria:\n          - id: x-run\n            ask: 'Ist das so?'\n"
+        "            yes: 'Ein Beispiel.'\n", encoding="utf-8")
+    config = load_config(path)
+    criterion = config["routing-extensions"]["complexity"]["levels"]["C3"]["criteria"][0]
+    assert sorted(criterion) == ["ask", "id", "yes"]

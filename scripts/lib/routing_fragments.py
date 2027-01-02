@@ -25,6 +25,7 @@ from .registry_query import (
     resolve_active_mcp_servers,
 )
 from .role_config import _DEFAULT_SECURITY_CRITICAL_ROLES, load_roles_config
+from .routing_scale import known_rule_levels
 from .routing_selection import selection_findings
 from .routing_source import load_routed_roles, load_routing_manifest
 from .routing_text import (
@@ -63,8 +64,8 @@ _FIELDS = {
 _BOOLEAN_FIELDS = ("orchestrator_only", "direct_dispatch", "parallel")
 # Routing fields that only a keyword-addressable role may carry.
 _DISPATCH_FIELDS = ("triggers", "examples", "not_for")
-# complexity comes in stage 6c.
-_ENVELOPE = frozenset({"schema", "roles", "selections", "path-groups"})
+# complexity is allowed in the routing-extensions envelope only.
+_ENVELOPE = frozenset({"schema", "roles", "selections", "path-groups", "complexity"})
 _SKILL_MAX_PRIORITY = 50
 _PLUGIN_MAX_TRIGGERS = 4
 _MAX_FRAGMENT_PATTERNS = 10
@@ -204,22 +205,25 @@ def validate_routing_entry(
             for field, code, text in _entry_findings(entry, kind, intents, known_targets)]
 
 
-def _envelope_problem(fragment: object) -> tuple[str, str, str] | None:
+def _envelope_problem(fragment: object, *, allow_complexity: bool = False) -> tuple[str, str, str] | None:
     """``(field, code, text)`` of the first problem of a fragment, else ``None``."""
     if not isinstance(fragment, Mapping):
         return "", _INVALID, f"expected a mapping, got {_shown(fragment)}"
-    extra = sorted(str(key) for key in fragment if key not in _ENVELOPE)
+    extra = sorted(str(key) for key in fragment
+                   if key not in _ENVELOPE or (key == "complexity" and not allow_complexity))
     if extra:
         return extra[0], _NOT_ALLOWED, "key is unknown or not allowed here"
     if type(fragment.get("schema")) is not int or fragment["schema"] != SCHEMA_VERSION:
         return ("schema", "routing.unsupported-schema",
                 f"unsupported version {_shown(fragment.get('schema'))}, supported: {SCHEMA_VERSION}")
-    for key in ("roles", "selections", "path-groups"):
+    keys = ("roles", "selections", "path-groups") + (("complexity",) if allow_complexity else ())
+    for key in keys:
         if key in fragment and not isinstance(fragment[key], Mapping):
             return key, _INVALID, f"expected a mapping, got {_shown(fragment[key])}"
-    parts = [fragment.get(key) for key in ("roles", "selections", "path-groups")]
+    parts = [fragment.get(key) for key in keys]
     if not any(isinstance(part, Mapping) and part for part in parts):
-        return "", _INVALID, "expected at least one of roles, selections or path-groups"
+        names = ", ".join(keys[:-1]) + f" or {keys[-1]}"
+        return "", _INVALID, f"expected at least one of {names}"
     return None
 
 
@@ -314,7 +318,8 @@ class _Collector:
         self.path_group_contributions: list[PathGroupContribution] = []
         self.protected, self.framework_triggers = self._load_framework()
         (self.intents, self.framework_selections,
-         self.framework_path_groups, self.complexity_levels) = self._load_manifest_parts()
+         self.framework_path_groups, framework_levels) = self._load_manifest_parts()
+        self.complexity_levels = framework_levels + self._declared_levels(framework_levels)
         self.skills = self._load_skills()
         self.known_roles = frozenset(
             cfg["role"] for cfg in self.skills.values()
@@ -355,6 +360,16 @@ class _Collector:
         return (_mapping(manifest.get("intents")), _mapping(manifest.get("selections")),
                 _mapping(manifest.get("path-groups")), levels)
 
+    def _declared_levels(self, framework_levels: tuple[str, ...]) -> tuple[str, ...]:
+        """Valid project classes declared under routing-extensions.complexity."""
+        section = _mapping(_mapping(self.config.get("routing-extensions")).get("complexity"))
+        declared = []
+        for name, entry in _mapping(section.get("levels")).items():
+            if (isinstance(name, str) and name not in framework_levels
+                    and isinstance(entry, Mapping) and "after" in entry and "base" in entry):
+                declared.append(name)
+        return tuple(declared)
+
     def _load_skills(self) -> Mapping[str, Any]:
         try:
             return _mapping(load_external_skills_config(self.root).get("skills"))
@@ -387,7 +402,7 @@ class _Collector:
             self._warning("routing.protected-trigger", source, path, self._protected_text(hits))
 
     def _reject_envelope(self, fragment: object, source: str, base: str) -> bool:
-        problem = _envelope_problem(fragment)
+        problem = _envelope_problem(fragment, allow_complexity=source == "extension")
         if problem is None:
             return False
         field, code, text = problem
@@ -533,6 +548,32 @@ class _Collector:
                     break
         return findings
 
+    def _known_rule_levels(self, name: str, entry: object, source: str,
+                           base_path: str) -> object:
+        """Drop lost classes from a project rule; a rule without classes rests (OE-25)."""
+        if not isinstance(entry, Mapping) or not isinstance(entry.get("rules"), list):
+            return entry
+        rules, changed = [], False
+        for index, rule in enumerate(entry["rules"]):
+            if not isinstance(rule, Mapping) or "complexity" not in rule:
+                rules.append(rule)
+                continue
+            kept, lost = known_rule_levels(rule, self.complexity_levels)
+            if lost:
+                changed = True
+                path = f"{_join(base_path, name)}.rules[{index}].complexity"
+                self._warning(
+                    "routing.scale-drift", source, path,
+                    f"class(es) {', '.join(str(item) for item in lost)} are not in the scale "
+                    "(any more), the rule skips them")
+            if kept is None:
+                changed = True
+                continue
+            if kept != dict(rule):
+                changed = True
+            rules.append(kept)
+        return {**entry, "rules": rules} if changed else entry
+
     def _collect_selections(self, fragment: Mapping[str, Any], source: str, kind: str,
                             base: str, own_role: str = "") -> None:
         if "selections" not in fragment:
@@ -542,6 +583,8 @@ class _Collector:
         for name in sorted(selections, key=str):
             sel_path = _join(base_path, str(name))
             entry = selections[name]
+            if kind == "extension":
+                entry = self._known_rule_levels(str(name), entry, source, base_path)
             target = self.framework_selections.get(name) if isinstance(name, str) else None
             existing = isinstance(target, Mapping)
             if existing:

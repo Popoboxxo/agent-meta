@@ -36,6 +36,7 @@ from .routing_fragments import (  # noqa: F401 - entries and codes live in the f
 )
 from .routing_complexity import build_scale, complexity_findings
 from .routing_fragments import RoutingSource as _RoutingSource
+from .routing_scale import known_rule_levels, merge_scale
 from .routing_selection import (
     IMPLEMENT, matrix_clamp_warnings, model_path_groups, model_selections, selection_findings,
 )
@@ -56,7 +57,7 @@ from .tier_mapping import task_size_limits
 ROUTING_MODEL_KEY = "_ROUTING_MODEL"
 
 # Warnings a sync tolerates for now but a new save must not introduce.
-_GRACE_CODES = frozenset({_INVALID, _UNKNOWN_INTENT, _DEPRECATED, _NO_EFFECT})
+_GRACE_CODES = frozenset({_INVALID, _UNKNOWN_INTENT, _DEPRECATED, _NO_EFFECT, "routing.scale-drift"})
 _GRACE_HINT = " (ignored for now, will become an error)"
 
 # Project entries of the collision lint (IC-9): reason is required for accepted.
@@ -207,14 +208,40 @@ class _Resolver:
         raw_groups = manifest.get("path-groups")
         selections = raw_selections if isinstance(raw_selections, Mapping) else {}
         groups = raw_groups if isinstance(raw_groups, Mapping) else {}
+        levels = tuple(self.complexity.get("order", ()))
+        selections = self._known_rule_levels(selections, "framework", levels)
         self.selections = model_selections(selections)
         self.path_groups = model_path_groups(groups)
-        levels = tuple(self.complexity.get("order", ()))
         for finding in selection_findings(
                 selections, groups, known_roles=frozenset(roles),
                 source="framework", path="selections", levels=levels):
             self.violations.add(finding)
         return roles, {r: _triggers(roles[r]) for r in critical if isinstance(r, str) and r in roles}
+
+    def _known_rule_levels(self, selections: Mapping, source: str,
+                           levels: tuple[str, ...]) -> dict:
+        """Drop lost classes from selection rules; a rule without classes rests (OE-25)."""
+        result = {}
+        for name, entry in selections.items():
+            if isinstance(entry, Mapping) and isinstance(entry.get("rules"), list):
+                rules = []
+                for index, rule in enumerate(entry["rules"]):
+                    if not isinstance(rule, Mapping):
+                        rules.append(rule)
+                        continue
+                    kept, lost = known_rule_levels(rule, levels)
+                    if lost:
+                        path = f"selections.{name}.rules[{index}].complexity"
+                        self.warnings.add(_message(
+                            "routing.scale-drift", source, path,
+                            f"class(es) {', '.join(str(item) for item in lost)} are not in "
+                            "the scale (any more), the rule skips them"))
+                    if kept is None:
+                        continue
+                    rules.append(kept)
+                entry = {**entry, "rules": rules}
+            result[name] = entry
+        return result
 
     def _load_intents(self) -> Mapping:
         try:
@@ -428,10 +455,22 @@ class _Resolver:
                 self._check_resolved_collisions(value)
             elif key == "selections":
                 self._apply_selection_overrides(value)
+            elif key == "complexity":
+                self._apply_complexity_override(value)
             elif key != "roles":
                 self._violation(_NOT_ALLOWED, path, "key is unknown or not allowed here")
         if overrides.get("roles") is not None:
             self._apply_role_overrides(overrides["roles"])
+
+    def _apply_complexity_override(self, value: object) -> None:
+        base = "routing-overrides.complexity"
+        if not isinstance(value, Mapping):
+            self._violation(_INVALID, base, f"expected a mapping, got {_shown(value)}")
+            return
+        for field in sorted(value, key=str):
+            if field != "default":
+                self._violation(_NOT_ALLOWED, _join(base, str(field)),
+                                "only 'default' is allowed here")
 
     def _apply_selection_overrides(self, entries: object) -> None:
         base = "routing-overrides.selections"
@@ -447,13 +486,17 @@ class _Resolver:
             if not isinstance(entry, Mapping):
                 self._violation(_INVALID, path, f"expected a mapping, got {_shown(entry)}")
                 continue
+            current = self.selections.get(name)
+            has_matrix = isinstance(current, Mapping) and "matrix" in current
+            allowed = {"disable-rules"} | ({"cells"} if has_matrix else set())
             for field in sorted(entry, key=str):
-                if field != "disable-rules":
+                if field not in allowed:
                     self._violation(_NOT_ALLOWED, _join(path, str(field)),
-                                    "only 'disable-rules' is allowed here")
+                                    "only 'disable-rules' is allowed here" if field != "cells"
+                                    else "only allowed for a selection with a matrix")
             if "disable-rules" not in entry:
                 if not entry:
-                    self._violation(_INVALID, path, "expected disable-rules")
+                    self._violation(_INVALID, path, "expected disable-rules or cells")
                 continue
             disabled = entry.get("disable-rules")
             if not isinstance(disabled, list) or not all(isinstance(x, str) for x in disabled):
@@ -487,6 +530,24 @@ class _Resolver:
         if removed:
             self.selections[name] = {
                 **current, "rules": [r for r in rules if r.get("id") not in removed]}
+
+    def merge_scale(self) -> None:
+        """Project classes, default and cells (IC-17); the floor stays with the framework."""
+        entry = self.selections.get(IMPLEMENT)
+        if not self.complexity or not entry or "matrix" not in entry:
+            return                                      # a broken framework scale is reported already
+        overrides = _mapping(self.config.get("routing-overrides"))
+        result = merge_scale(
+            self.complexity, entry["matrix"],
+            extension=_mapping(self.config.get("routing-extensions")).get("complexity"),
+            default=_mapping(overrides.get("complexity")).get("default"),
+            cells=_mapping(_mapping(overrides.get("selections")).get(IMPLEMENT)).get("cells"),
+            known_roles=self.active_set.known_roles)
+        self.violations.update(result.errors)
+        self.warnings.update(result.warnings)
+        self.complexity = result.scale
+        self.selections[IMPLEMENT] = {**entry, "matrix": result.matrix}
+        self.sources.update(dict.fromkeys(result.effective, "override"))
 
     def check_selections(self) -> None:
         active = (set(self.active_set.roles) | self.skill_roles) - {"orchestrator"}
@@ -696,6 +757,7 @@ def resolve_routing_model(
     resolver.check_provider_overrides()
     resolver.apply_sources()
     resolver.apply_overrides()
+    resolver.merge_scale()
     resolver.check_selections()
     resolver.check_not_for_cycles()
     resolver.check_unreachable_keyword_roles()

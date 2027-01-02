@@ -1128,14 +1128,15 @@ def _finalize_config(config: dict, config_path: Path) -> dict:
 
     Order is part of the contract: ``_normalize_null_blocks``,
     ``_normalize_auto_commit_mode``, ``_normalize_subagent_permissions_mode``,
-    ``_normalize_routing_format``, ``normalize_release_checklist_mode``,
-    ``_validate_config`` and finally ``_normalize_non_mapping_blocks``. Mutates
-    and returns *config*.
+    ``_normalize_routing_format``, ``_normalize_routing_complexity``,
+    ``normalize_release_checklist_mode``, ``_validate_config`` and finally
+    ``_normalize_non_mapping_blocks``. Mutates and returns *config*.
     """
     _normalize_null_blocks(config)
     _normalize_auto_commit_mode(config)
     _normalize_subagent_permissions_mode(config)
     _normalize_routing_format(config)
+    _normalize_routing_complexity(config)
     from .release_checklist import normalize_release_checklist_mode
     normalize_release_checklist_mode(config)
     _validate_config(config, config_path)
@@ -1548,6 +1549,19 @@ def _normalize_routing_format(config: dict) -> None:
             block["format"] = "off"
 
 
+def _normalize_routing_complexity(config: dict) -> None:
+    """Restore literal ``yes``/``no`` keys in the project complexity scale.
+
+    PyYAML 1.1 reads an unquoted ``yes:``/``no:`` key as a boolean, so the
+    criterion block would lose its field names before the resolver sees it.
+    Only the project block is touched, and only when it is present.
+    """
+    extensions = config.get("routing-extensions")
+    if isinstance(extensions, dict) and "complexity" in extensions:
+        from .routing_complexity import plain_keys
+        extensions["complexity"] = plain_keys(extensions["complexity"])
+
+
 def _normalize_subagent_permissions_mode(config: dict) -> None:
     """Canonicalize YAML-1.1 booleans in ``subagent_permissions`` to ``"off"``.
 
@@ -1861,11 +1875,12 @@ def _emit_provider_option_warnings(config: dict, config_path: Path) -> None:
 def _is_judged_elsewhere(path) -> bool:
     """Whether a schema error path lies in a section with its own check.
 
-    (Provider-scoped) routing-overrides belong to the routing resolver,
-    quality-pipelines to check_pipeline_config().
+    (Provider-scoped) routing-overrides and routing-extensions belong to the
+    routing resolver, quality-pipelines to check_pipeline_config().
     """
     parts = list(path)
-    return parts[:1] in (["routing-overrides"], ["quality-pipelines"]) or (
+    return parts[:1] in (["routing-overrides"], ["routing-extensions"],
+                         ["quality-pipelines"]) or (
         parts[:1] == ["provider-overrides"] and parts[2:3] == ["routing-overrides"])
 
 
