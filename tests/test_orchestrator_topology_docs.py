@@ -1301,6 +1301,11 @@ _AC26_ALLOWED_NEW_PROPERTY_PREFIXES = (
     "routing-extensions.selections",
     "routing-extensions.path-groups",
     "routing-overrides.selections",
+    # Intent-routing stage 6c (IC-17): the `complexity` scale adds project
+    # classes and cells under routing-extensions/routing-overrides; standalone
+    # config schema wave, not the topology gate.
+    "routing-extensions.complexity",
+    "routing-overrides.complexity",
 )
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
