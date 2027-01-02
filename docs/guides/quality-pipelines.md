@@ -124,7 +124,7 @@ Wichtige Befund-Codes:
 | `pipeline.id-mismatch` | `id` im Stage-Override weicht vom Schlüssel ab |
 | `pipeline.duplicate-id` | Stage-ID kommt in einer Pipeline mehrfach vor |
 
-Hinweise ohne Blockade: `pipeline.disabled-unknown`, `pipeline.replaces-framework`.
+Hinweise ohne Blockade: `pipeline.disabled-unknown`, `pipeline.replaces-framework`, `pipeline.unknown-key`. Ein unbekannter Schlüssel, der einem bekannten ähnelt, ergibt den Hinweis `pipeline.unknown-key` mit dem vermuteten Namen. Er blockiert nicht. Andere eigene Schlüssel bleiben ohne Meldung erhalten.
 
 **Löschen benutzter Einträge** ist HTTP 409 (`in_use`) und nennt die Nutzer: `run_pipeline`-Verweise, `loop_ref`-Stages und Overrides. Das gilt mit und ohne Hash.
 

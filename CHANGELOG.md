@@ -57,6 +57,7 @@
 
 ### Fixed
 
+- Misspelled pipeline keys produce a `pipeline.unknown-key` notice.
 - Multi-line pipeline stage texts are rendered on one line.
 - Pipeline warnings escape control characters from the config (#1877).
 - A stage with `condition: null` no longer disables every quality pipeline (#1851).

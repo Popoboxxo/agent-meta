@@ -2083,3 +2083,28 @@ def test_multiline_stage_texts_render_on_one_line():            # R-12
     ]}, "Claude")
     assert not [line for line in block.splitlines() if line.lstrip().startswith("## ")], block
     assert block.count("t ## 99. Injected") == 2, block
+
+
+def test_misspelled_pipeline_keys_are_reported_with_the_likely_name():     # R-07
+    from scripts.lib.pipelines import load_quality_pipelines
+
+    stage = {**_SEQ, "agnt": "developer"}
+    notices = pipeline_config_notices(load_quality_pipelines(str(REPO_ROOT)), {
+        "overides": {},
+        "custom-pipelines": {"c": {"descripton": "d", "x-own": 1, "stages": [stage]}}})
+    assert [n.split(": ")[:3] for n in notices] == [
+        ["pipeline.unknown-key", "custom", "quality-pipelines.custom-pipelines.c.descripton"],
+        ["pipeline.unknown-key", "custom", "quality-pipelines.custom-pipelines.c.stages.s.agnt"],
+        ["pipeline.unknown-key", "override", "quality-pipelines.overides"],
+    ]
+    for notice, name in zip(notices, ("description", "agent", "overrides")):
+        assert f"did you mean '{name}'?" in notice
+
+
+def test_shipped_keys_are_never_reported_as_unknown():                      # R-07, AC-57
+    from scripts.lib.pipelines import load_quality_pipelines
+
+    shipped = load_quality_pipelines(str(REPO_ROOT))
+    copies = {f"{name}-copy": pipeline for name, pipeline in shipped.items()}
+    notices = pipeline_config_notices(shipped, {"custom-pipelines": copies})
+    assert not [n for n in notices if n.startswith("pipeline.unknown-key: ")], notices

@@ -1,6 +1,7 @@
 """Quality pipeline configuration management and provider-specific injection."""
 from __future__ import annotations
 
+import difflib
 import json
 import logging
 import os
@@ -904,6 +905,43 @@ def check_pipeline_config(
     return sorted(set(findings))
 
 
+def _stage_items(pipeline: object) -> list[tuple[object, Mapping]]:
+    """``(id or index, stage)`` for the list form and the id-keyed form."""
+    stages = _mapping(pipeline).get("stages")
+    items = stages.items() if isinstance(stages, Mapping) else \
+        enumerate(stages if isinstance(stages, list) else [])
+    return [(_mapping(stage).get("id") or key, _mapping(stage)) for key, stage in items]
+
+
+def _unknown_key_notices(base: dict, overrides: object) -> list[str]:
+    """Keys that no reader knows but that look like a typo of a known one."""
+    shipped = [_mapping(pipeline) for pipeline in base.values()]
+    pipeline_keys = {*_PIPELINE_SHAPE, "stages", "approval_default", "accepts_plan_ref",
+                     *(str(key) for pipeline in shipped for key in pipeline)}
+    stage_keys = {*_STAGE_SHAPE, "mode", "requires_approval",
+                  *(str(key) for pipeline in shipped
+                    for _, stage in _stage_items(pipeline) for key in stage)}
+    notices: list[str] = []
+
+    def _check(source: str, path: str, mapping: object, known: set) -> None:
+        for key in _mapping(mapping):
+            if key in known:
+                continue
+            close = difflib.get_close_matches(str(key), sorted(known), n=1, cutoff=0.8)
+            if close:
+                notices.append(f"pipeline.unknown-key: {source}: {path}.{key}: unknown key "
+                               f"without effect, did you mean '{close[0]}'?")
+
+    _check("override", "quality-pipelines", overrides, {"overrides", "custom-pipelines"})
+    for source, section in (("override", "overrides"), ("custom", "custom-pipelines")):
+        for name, pipeline in _mapping(_mapping(overrides).get(section)).items():
+            path = f"quality-pipelines.{section}.{name}"
+            _check(source, path, pipeline, pipeline_keys)
+            for stage_id, stage in _stage_items(pipeline):
+                _check(source, f"{path}.stages.{stage_id}", stage, stage_keys)
+    return notices
+
+
 def pipeline_config_notices(base: dict, overrides: dict) -> list[str]:
     """Return allowed but noteworthy overrides: worth a warning, never blocking (IC-16)."""
     notices = [
@@ -918,6 +956,7 @@ def pipeline_config_notices(base: dict, overrides: dict) -> list[str]:
         for name, custom in _mapping(_mapping(overrides).get("custom-pipelines")).items()
         if name in base and isinstance(custom, Mapping)
     ]
+    notices += _unknown_key_notices(base, overrides)
     return sorted(notices)
 
 
