@@ -399,11 +399,13 @@ schreibt die Trigger in `routing-extensions`. Externe Skill-Repos werden nie gel
 Beschreibung im Register sind die einzige Skill-Quelle. Gesammelt und geprüft wird in `scripts/lib/routing_fragments.py`
 (`collect_sources`), gemischt in `scripts/lib/routing_manifest.py`.
 
-**Hülle (Skill, Plugin, Projekt-Erweiterung).** Pflicht ist `schema: 1`; mindestens einer der drei Schlüssel `roles`,
-`selections` oder `path-groups` muss vorhanden sein, jeder weitere Schlüssel ist `routing.field-not-allowed`.
-`complexity` ist in Fragmenten (`routing-extensions`, Skills, Plugins) bis Etappe 6c nicht erlaubt und meldet
-`routing.field-not-allowed`; im Framework-Manifest steht die Skala seit Etappe 6b (Abschnitt „Skala, Matrix und
-Bewertungszeile“). Eine fehlende, höhere oder ungültige Version meldet `routing.unsupported-schema`.
+**Hülle (Skill, Plugin, Projekt-Erweiterung).** Pflicht ist `schema: 1`; mindestens einer der Schlüssel `roles`,
+`selections`, `path-groups` oder – nur in `routing-extensions` – `complexity` muss vorhanden sein, jeder weitere Schlüssel
+ist `routing.field-not-allowed`. `complexity` erlaubt nur der Umschlag von `routing-extensions`; in Skill- und
+Plugin-Fragmenten meldet es `routing.field-not-allowed`. Ein Umschlag, der nur `complexity` trägt, ist gültig. Im
+Framework-Manifest steht die Skala seit Etappe 6b (Abschnitt „Skala, Matrix und Bewertungszeile“), Anpassungen durch ein
+Projekt beschreibt „Projektangaben zur Skala (Etappe 6c)“. Eine fehlende, höhere oder ungültige Version meldet
+`routing.unsupported-schema`.
 
 #### Skill-Fragment (`config/skills-registry.yaml`)
 
@@ -518,6 +520,8 @@ routing-extensions:
 
 - Beitrag (Art `contribution`): nur `triggers`, 1–12 je Rolle. Als Rolle sind Framework-, Projekt- und Skill-Rollen des
   Registers erlaubt; ein unbekannter Name ist `routing.unknown-role`.
+- Außerdem trägt nur `routing-extensions` den Schlüssel `complexity` für die Skala (Abschnitt „Projektangaben zur Skala
+  (Etappe 6c)“); ein Skill- oder Plugin-Fragment meldet ihn als `routing.field-not-allowed`.
 - Die Quelle wird immer gelesen, hängt nach Eigentümern und Plugins an und nimmt vorhandene Trigger (Groß-/Kleinschreibung
   egal) nicht doppelt auf; `name_only`-Rollen ignorieren Beiträge. Ist die genannte Rolle im Projekt nicht aktiv, meldet
   der Sync WARNING `routing.inactive-role`.
@@ -540,9 +544,10 @@ routing-extensions:
 - Textregeln (IC-7) für alle Textfelder: kein führender oder folgender Leerraum, kein leerer Text, keine Überlänge; verboten
   sind `|`, `` ` ``, `<`, `>`, `{`, `}` und `;` (ausgenommen `name_only_reason`) sowie Steuer- und Formatzeichen (Unicode
   `Cc`, `Cf`, `Zl`, `Zp`). Verstoß: `routing.invalid-entry`.
-- `complexity` ist in Fragmenten bis Etappe 6c nicht erlaubt (`routing.field-not-allowed`); `selections` und `path-groups`
-  folgen den Regeln im Abschnitt „Auswahlen, Pfadgruppen und Abschalten“ (Skill/Plugin ohne `path-groups`, Plugin nur
-  `pick: all`, neue Pfadgruppen nur im Framework).
+- `complexity` ist nur in `routing-extensions` erlaubt (`routing.field-not-allowed` in Skill- und Plugin-Fragmenten;
+  Abschnitt „Projektangaben zur Skala (Etappe 6c)“); `selections` und `path-groups` folgen den Regeln im Abschnitt
+  „Auswahlen, Pfadgruppen und Abschalten“ (Skill/Plugin ohne `path-groups`, Plugin nur `pick: all`, neue Pfadgruppen nur
+  im Framework).
 - `selections`: höchstens 20 Regeln je Auswahl und Quelle; je Regel `id`, `paths` 1–10 Muster, `path-groups` (nur vorhandene
   Gruppen), `sizes` aus `S`/`M`/`L`/`XL`, `complexity` (Klassen der wirksamen Skala, nur `pick: one`), `when` 2–60 Zeichen,
   `roles` 1–5 bekannte Rollen ohne `orchestrator`; mindestens eine Bedingung. Regeln aus Fragmenten tragen nach dem Mischen
@@ -574,7 +579,7 @@ Nutzungsregeln, die Pfadgruppen und je Auswahl eine Tabelle (`SELECTIONS_PATH`) 
 | `path-groups` | Namen aus `path-groups`; zählt wie `paths`, beide zusammen als „oder“. |
 | `sizes` | `S`, `M`, `L`, `XL`; Grenzen aus `orchestrator.delegation.task-sizes`. |
 | `complexity` | Klassen der wirksamen Skala, nur bei `pick: one`; eine Klasse mit `base` passt auch, wenn die Regel ihre Basisklasse nennt. |
-| `matrix`, `fallback` | nur im Framework und nur bei `pick: one`; jede Zelle aus Größe und Klasse genau einmal mit bekannter Rolle; `fallback` bildet Rollen auf Rollen ab (Kette endet vor der ersten Wiederholung; Kreise sind erlaubt). Projekte ändern einzelne Zellen erst ab Etappe 6c über `cells`. |
+| `matrix`, `fallback` | nur im Framework und nur bei `pick: one`; jede Zelle aus Größe und Klasse genau einmal mit bekannter Rolle; `fallback` bildet Rollen auf Rollen ab (Kette endet vor der ersten Wiederholung; Kreise sind erlaubt). Projekte ändern einzelne Zellen über `routing-overrides.selections.implement.cells` (Abschnitt „Projektangaben zur Skala (Etappe 6c)“). |
 | `when` | Fachgebiet als kurzer Text (2–60 Zeichen, Textregeln aus IC-7); darüber entscheidet das LLM. |
 | `roles` | 1–5 bekannte Rollen, nicht `orchestrator`. |
 
@@ -595,7 +600,7 @@ Framework-Standards (im Framework C3 und C4; der Skill trägt dann nicht zur Aus
 |---|---|
 | Skill-Fragment | Regeln an eine bestehende Auswahl anhängen, nur mit der eigenen Rolle; kein `path-groups` im Fragment (`routing.field-not-allowed`). In `pick: one` nur mit `paths` und je Muster mindestens einem Buchstaben oder einer Ziffer außerhalb der Platzhalter (`**`, `**/*`, `**/*.*` sind verboten). Neue Auswahl: Fehler (`routing.invalid-entry`). |
 | Plugin-Fragment | Regeln an eine bestehende Auswahl mit `pick: all` anhängen, nur mit Framework-Rollen; kein `path-groups`. In `pick: one` verboten. Neue Auswahl: Fehler. |
-| `routing-extensions` | Regeln an bestehende Auswahlen anhängen, neue Auswahlen anlegen (mit `pick`, auch mit Projektrollen; kein `matrix`/`fallback`), Muster an bestehende Pfadgruppen anhängen. Keine neuen Pfadgruppen (`routing.invalid-entry`). |
+| `routing-extensions` | Regeln an bestehende Auswahlen anhängen, neue Auswahlen anlegen (mit `pick`, auch mit Projektrollen; kein `matrix`/`fallback`), Muster an bestehende Pfadgruppen anhängen, eigene Komplexitätsklassen anlegen und Framework-Klassen um Kriterien verfeinern (`complexity`). Keine neuen Pfadgruppen (`routing.invalid-entry`). |
 | `routing-overrides.selections.<name>.disable-rules` | Regeln abschalten: Framework-ID oder `<quelle>:<id>` für Fragmentregeln. Nur `disable-rules` ist erlaubt; unbekannte ID ist `routing.invalid-entry`. Regeln ändern oder ersetzen kann niemand. |
 
 ```yaml
@@ -779,6 +784,103 @@ Auslieferungsstand fehlt sie; Rollen mit `tier-overrides` und Rollen ohne Rang w
 `developer` 4.12.0, `bug-feature-analyzer` 1.8.0; `rules/1-generic/spec-plan-workflow.md` verweist für die Rolle auf
 Orchestrator §4.
 
+#### Projektangaben zur Skala (Etappe 6c)
+
+Quelle: `scripts/lib/routing_scale.py` (`merge_scale`, `known_rule_levels`, `ScaleResult`),
+`scripts/lib/routing_manifest.py` (`_Resolver.merge_scale`), `scripts/lib/routing_fragments.py` (`_envelope_problem`),
+`scripts/lib/config.py` (`plain_keys`), `config/project-config.schema.json`. Spec: `SPEC-intent-routing-manifest` IC-17,
+OE-22 bis OE-25 (`docs/plans/2027-01-01-intent-routing-stages-2-9-overview-plan.md`).
+
+Ein Projekt legt eigene Komplexitätsklassen an, verfeinert Framework-Klassen um Kriterien, ändert den Standard und
+einzelne Zellen der Matrix. Ohne Projekteintrag bleibt jede Ausgabe byteidentisch. Ein Fehler in den Projektangaben lässt
+die ganze Skala und Matrix des Frameworks gelten; bei Drift (siehe unten) gilt der feste Rückfall.
+
+```yaml
+# .meta-config/project.yaml
+routing-extensions:
+  schema: 1
+  complexity:
+    levels:
+      x-C2b:                           # eigene Namen beginnen mit x-
+        after: C2                      # Platz: direkt über C2
+        base: C3                       # zählt für Zellen, Regeln und Modell wie C3
+        short: "fremder Dienst über fertige Bibliothek"
+        takes: [new-dependency]        # Kriterium wandert samt Beispielen von C3 hierher
+        criteria:
+          - id: x-external-service
+            ask: "Ruft der geänderte Code einen fremden Dienst auf?"
+            yes: "Zahlungsanbieter über dessen Bibliothek anbinden."
+      C3:                              # vorhandene Klasse verfeinern: nur ergänzen
+        criteria:
+          - id: x-billing-run
+            ask: "Ändert sich die Reihenfolge im Rechnungslauf?"
+            yes: "Gutschriften vor den Rechnungen buchen."
+routing-overrides:
+  complexity: {default: C2}
+  selections:
+    implement:
+      cells:
+        - {size: S, level: x-C2b, role: developer, replaces: senior-developer}
+```
+
+- **Eigene Klasse** (`routing-extensions.complexity.levels.<name>`): Name `x-` + Großbuchstabe + bis zu sieben
+  Buchstaben oder Ziffern; Pflichtfelder `after` und `base` (Framework-Klassen), `short` (2–80 Zeichen) und mindestens
+  `takes` oder `criteria`; höchstens vier eigene Klassen. Jeder Eintrag mit `after` oder `base` zählt als eigene
+  Klasse, jeder andere verfeinert eine Framework-Klasse. `x-`-Namen sind für Projekte reserviert; das Framework vergibt
+  sie nie.
+- **Verfeinerte Framework-Klasse:** trägt nur `criteria` (1–8 je Klasse und Quelle); jeder andere Schlüssel ist ein
+  Fehler. Framework-Klassen lassen sich nicht löschen oder umbenennen, Projekte legen keine Größenklasse an.
+- **Kriterien:** eigene IDs beginnen mit `x-`; Form und Textregeln entsprechen IC-17 (`ask` bis 160 Zeichen mit `?`,
+  Beispiele bis 100 Zeichen). `takes` verschiebt ein Framework-Kriterium samt Beispielen in die Projektklasse; nötig,
+  weil die Skala von hoch nach niedrig ausgewertet wird. Ein Kriterium lässt sich nur einmal über `takes` verteilen. Aus
+  der Klasse mit `floor-for` gibt `takes` nichts ab: der Eintrag wirkt nie (Sync `routing.scale-drift`, Speichern
+  HTTP 400); Projekte setzen `floor-for` nicht.
+- **Zelle** (`routing-overrides.selections.implement.cells`): Liste aus Objekten mit genau `size`, `level`, `role`,
+  `replaces`; `size` ist `S`, `M`, `L` oder `XL`, `role` eine bekannte Rolle außer `orchestrator`, `replaces` der
+  Framework-Wert, der ohne den Eintrag gälte. Doppelte Zellen oder ein fehlendes `replaces` sind ein Fehler. Eine eigene
+  Klasse erbt die ganze Spalte ihrer `base`; geerbt wird der Framework-Wert der Spalte, auch wenn das Projekt eine Zelle
+  der `base` ändert (OE-24). Geerbte Zellen folgen dem Framework ohne Zutun.
+- **Standard** (`routing-overrides.complexity.default`): eine wirksame Klasse; ohne Eintrag gilt der Framework-Standard
+  (`C2`). Der Standard verschiebt die Untergrenze nicht.
+- **`yes`/`no` in `project.yaml`:** PyYAML liest unquotierte Schlüssel `yes:`/`no:` als Wahrheitswerte; der Lader gibt
+  sie über `plain_keys` als Namen zurück. Anführungszeichen sind nicht nötig (OE-22).
+- **Konsumenten:** `_rating.md`, `_selections.md` und die Matrix (`DEVELOPER_MATRIX`) zeigen Projektklassen ohne
+  Sonderfall: in der Reihenfolge der wirksamen Skala und mit den Zellen der Spalte ihrer `base`.
+- **Grenze der Genauigkeit:** Eine höhere Zahl eigener Klassen belegt keine genauere Einstufung. Jede Klasse ist eine
+  weitere Stufe, die das LLM weiterhin über ihre Kriterien beantworten muss.
+
+**Fehler und Drift.** Ein Verstoß gegen die Grenzen (unbekannter `x-`-Name als Tippfehler, falscher Name, fehlendes
+`after`/`base`, zwei Klassen am selben Platz, `base` unterhalb von `after`, ungültiges Kriterium oder `floor-for`, falsche
+Zelle) ist `routing.invalid-scale`: der Sync bricht ab, `--validate` meldet ERROR, Speichern antwortet HTTP 400. Bei
+einem Fehler gelten die Skala und Matrix des Frameworks.
+
+Verweist ein Projekteintrag auf etwas, das ein Framework-Update entfernt oder umbenannt hat, gilt `routing.scale-drift`
+(WARNING mit Fundort und Korrektur) und ein fester Rückfall; der Sync läuft weiter, das Speichern weist neu eingeführte
+Drift ab (HTTP 400, `ValueError`), bestehende Drift an anderer Stelle bleibt speicherbar. `base` muss `after` sein oder
+die Framework-Klasse direkt darüber: liegt eine Framework-Klasse dazwischen, ist es Drift (OE-23); unterhalb von `after`
+ist es ein Fehler. Eine Projektregel, die eine weggefallene Framework-Klasse nennt, verliert diesen Namen auf
+dieselbe Weise; bleibt keine Klasse übrig, ruht die Regel. Ein unbekannter `x-`-Name bleibt auch in einer Regel ein
+Fehler (OE-25). Die Rückfall-Tabelle aus IC-17:
+
+| Änderung im Framework | Rückfall |
+|---|---|
+| Kriterium aus `takes` entfernt, umbenannt oder in die Klasse mit der Untergrenze verschoben | dieser Eintrag in `takes` zählt nicht; die Klasse behält ihre übrigen Kriterien |
+| Klasse des Projekts hat danach kein Kriterium mehr | sie ruht samt ihren Zellen; ihre Aufgaben stuft das Raster des Frameworks ein |
+| `complexity.default` nennt eine ruhende Projektklasse | es gilt der Standard des Frameworks |
+| Neue Framework-Klasse zwischen Projektklasse und ihrer `base` | die Projektklasse bleibt direkt über `after`, `base` und Zellen bleiben |
+| Framework-Klasse aus `after` oder `base` gibt es nicht mehr | die Projektklasse ruht, ihre `takes` gehen zurück |
+| Framework-Klasse aus `cells`, `complexity.default`, einem Gegenbeispiel (`level`) oder einer verfeinerten Klasse gibt es nicht mehr | der Eintrag zählt nicht; es gilt der Wert des Frameworks |
+
+**Weitere Meldungen.** `routing.cell-outdated` (WARNING) meldet jeden Sync, wenn `replaces` einer Zelle nicht mehr dem
+aktuellen Framework-Wert der Spalte entspricht; die Projektrolle bleibt bis dahin wirksam. Die Zelle bestätigen heißt:
+`replaces` auf den neuen Framework-Wert setzen. `routing.floor-role-changed` (WARNING) erscheint bei jeder Zelle der
+Klasse mit `floor-for` oder einer höheren Klasse, die eine andere Rolle nennt als das Framework. Beide Warnungen
+blockieren kein Speichern. Die wirksamen Einträge listet der Sync in der Zeile `routing-overrides: in effect: …`
+(`complexity.<Klasse>`, `complexity.default`, `implement.<Größe>/<Klasse>`).
+
+Für das Framework selbst gilt: Wer ein Kriterium oder eine Klasse entfernt, umbenennt oder verschiebt, nennt im
+CHANGELOG den alten und den neuen Namen.
+
 #### Geschützte Trigger
 
 Schutzliste sind die Framework-Trigger der Rollen in `tier-override-policy.security-critical-roles`
@@ -799,12 +901,14 @@ die geschützte Rolle im Projekt inaktiv ist.
 #### Meldungen und Prüfungen
 
 - **Fehler (Sync-Abbruch vor dem ersten Schreiben, ERROR in `--validate`, HTTP 400 beim Speichern):**
-  `routing.invalid-entry`, `routing.invalid-scale` (Skala oder Matrix im Manifest), `routing.field-not-allowed`,
-  `routing.unsupported-schema`, `routing.unknown-role`, `routing.protected-trigger` (Skill/Plugin),
-  `routing.owner-conflict`.
-- **Warnungen:** `routing.skill-not-approved`, `routing.protected-trigger` (Projektquellen), `config.deprecated-key`,
-  `routing.inactive-role`, `routing.selection-size`, `routing.security-rule-disabled`, `routing.security-role-inactive`,
-  `routing.budget` (für `_selections.md` über 6.000 Bytes oder `_rating.md` über 8.500 Bytes), `routing.matrix-clamped`.
+  `routing.invalid-entry`, `routing.invalid-scale` (Skala oder Matrix im Manifest oder in Projektangaben),
+  `routing.field-not-allowed`, `routing.unsupported-schema`, `routing.unknown-role`, `routing.protected-trigger`
+  (Skill/Plugin), `routing.owner-conflict`.
+- **Warnungen:** `routing.skill-not-approved`, `routing.protected-trigger` (Projektquellen), `routing.scale-drift`
+  (Grace-Code: Speichern weist neu eingeführte Drift ab), `routing.cell-outdated`, `routing.floor-role-changed`,
+  `config.deprecated-key`, `routing.inactive-role`, `routing.selection-size`, `routing.security-rule-disabled`,
+  `routing.security-role-inactive`, `routing.budget` (für `_selections.md` über 6.000 Bytes oder `_rating.md` über
+  8.500 Bytes), `routing.matrix-clamped`.
 - Format jeder Meldung: `<code>: <quelle>: <pfad>: <text>`.
 - `check_routing_fragments` (`scripts/lib/consistency/routing_fragments_check.py`, eingehängt in
   `scripts/consistency-check.py`) prüft im Framework-Repo **alle** ausgelieferten Fragmente, auch die inaktiver Skills und
