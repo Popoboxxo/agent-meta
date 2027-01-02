@@ -6167,7 +6167,7 @@ def _build_pipeline_variables(
             and not any(finding.endswith(f": {err}") for finding in findings)
         ]
         for err in pipeline_errors:
-            unmapped.append(f"quality-pipelines: {err}")
+            unmapped.append(_one_log_line(f"quality-pipelines: {err}"))
         # Drop structurally malformed pipelines (e.g. 'stages' left as a dict
         # by a stale per-stage override, see audit #402/#403) before they
         # reach rendering — validate_pipelines() already reported them above,
@@ -6185,7 +6185,7 @@ def _build_pipeline_variables(
             reflection_pairs=_effective_pairs,
         )
         for _drop in _drops:
-            unmapped.append(format_pipeline_drop(_drop, _active, agent_meta_root))
+            unmapped.append(_one_log_line(format_pipeline_drop(_drop, _active, agent_meta_root)))
         if effective:
             variables["QUALITY_PIPELINES_ENABLED"] = "true"
         # Build variables for active pipelines; also set BLOCK="" for disabled

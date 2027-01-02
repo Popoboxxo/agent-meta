@@ -2056,3 +2056,17 @@ def test_condition_that_is_no_mapping_keeps_the_pipelines(condition, section, na
     assert variables["QUALITY_PIPELINES_ENABLED"] == "true", warnings
     assert "`quick-fix`" in variables["PIPELINE_MATCH_TABLE"]
     assert f"`{name}`" in variables["PIPELINE_MATCH_TABLE"]
+
+
+def test_pipeline_warnings_escape_control_characters():         # #1877
+    # The unknown role drops the pipeline; else the unknown loop_ref aborts the render.
+    stages = [
+        {"id": "s\nx", "agent": "developer", "task": "t", "mode": "loop", "loop_ref": "no\npair"},
+        {"id": "g\ny", "agent": "ghost\nrole", "task": "t"},
+    ]
+    _, warnings = _sync({"custom-pipelines": {"c": {"stages": stages}}})
+    own = [w for w in warnings
+           if "active-set.pipeline-dropped:" in w or "not found in reflection_pairs" in w]
+    assert len(own) >= 2, warnings
+    assert not [w for w in own if "\n" in w], own
+    assert any("no\\npair" in w for w in own), own
