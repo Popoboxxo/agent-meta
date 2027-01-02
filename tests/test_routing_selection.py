@@ -179,3 +179,68 @@ def test_every_shipped_pattern_has_a_hit_and_a_miss():
 
 def test_old_reviewer_matrix_is_gone():
     assert not (ROOT / "config" / "routing" / "reviewers.yaml").exists()
+
+
+def _model(*inactive):
+    model = framework_routing_model(ROOT)
+    return replace(model, targets=tuple(t for t in model.targets if t not in inactive))
+
+
+@pytest.mark.parametrize("files,roles", [
+    (["src/ui/Form.tsx"], ("frontend-reviewer", "ui-reviewer")),                       # row 1
+    (["db/migrations/0042_add.sql"], ("security-auditor", "database-reviewer")),      # row 2
+    (["app/services/billing.py"], ("backend-reviewer",)),                             # row 3
+    (["docs/guide.md"], ()),                                                          # rows 4, 18
+    (["src/auth/login.ts"], ("security-auditor",)),                                   # row 17
+    (["package-lock.json", ".github/workflows/ci.yml"], ("security-auditor",)),       # row 21
+    (["db/migrate/001_add.rb"], ("security-auditor", "database-reviewer")),           # migration
+    (["alembic/versions/ab12_add.py"], ("security-auditor", "database-reviewer")),
+    ([], ()),
+])
+def test_review_rows(files, roles):
+    result = rs.select_specialists(_model(), "review", files=files)
+    assert (result.roles, result.inactive, result.complexity) == (roles, (), None)
+    assert set(result.reasons) == set(roles)
+
+
+def test_inactive_specialists_are_reported_not_selected():                            # row 5
+    result = rs.select_specialists(
+        _model("frontend-reviewer", "ui-reviewer"), "review", files=["src/ui/Form.tsx"])
+    assert (result.roles, result.inactive) == ((), ("frontend-reviewer", "ui-reviewer"))
+
+
+def test_when_rules_stay_undecided_and_the_result_is_stable():
+    model = _model()
+    rules = [*model.selections["review"]["rules"],
+             {"id": "money", "source": "framework", "when": "Zahlungsverkehr", "roles": ["ui-reviewer"]}]
+    model = replace(model, selections={"review": {"pick": "all", "rules": rules}})
+    files = ["src/auth/login.ts", "app/api/x.py"]
+    first = rs.select_specialists(model, "review", files=files)
+    assert first.undecided == ("money",) and first.roles == ("security-auditor", "backend-reviewer")
+    assert first == rs.select_specialists(model, "review", files=list(files))
+    assert "task" not in inspect.signature(rs.select_specialists).parameters
+
+
+def test_unknown_selection_is_a_value_error():
+    with pytest.raises(ValueError, match="nope"):
+        rs.select_specialists(_model(), "nope", files=[])
+
+
+def test_rendered_file_matches_the_rules():
+    model = _model("database-reviewer")
+    text = rs.render_selections(model, {})
+    for rule in model.selections["review"]["rules"]:
+        assert text.count(f"`{rule['id']}`") == 1
+    assert "Hier nicht aktiv: database-reviewer" in text
+    for phrase in ("MISSING_SPECIALISTS", "BLOCKED", "höchstens einmal", "vorläufig", "rework_from"):
+        assert phrase in text
+    assert len(rs.render_selections(_model(), {}).encode("utf-8")) < 6000
+
+
+def test_review_request_without_paths():                                              # row 13
+    # Without paths nothing is selected; the follow-up run is rule text for the orchestrator.
+    assert rs.select_specialists(_model(), "review", files=[]).roles == ()
+    assert "ohne Pfade" in rs.render_selections(_model(), {})
+    # With named paths row 13 equals row 1.
+    assert rs.select_specialists(_model(), "review", files=["src/ui/Form.tsx"]).roles == (
+        "frontend-reviewer", "ui-reviewer")

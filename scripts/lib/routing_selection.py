@@ -1,17 +1,18 @@
-"""Specialist selections and path groups: validation (IC-12).
+"""Specialist selections and path groups: validation, evaluation, rendering (IC-12).
 
-Pure module: it never reads files and never raises on malformed input. Stage 6a
-only validates and exposes the data through the routing model; selection
-evaluation and rendering follow in the next task.
+Pure module: it never reads files and never raises on malformed input. It
+validates selections, evaluates them by changed file paths and renders the
+``_selections.md`` usage file for the orchestrator.
 """
 from __future__ import annotations
 
 import difflib
 import re
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Mapping, Sequence
+from dataclasses import dataclass
 from typing import Any
 
-from .path_glob import glob_error
+from .path_glob import glob_error, matches_glob
 from .routing_text import _bounded_text_problem, _join, _message, _shown
 
 _INVALID = "routing.invalid-entry"
@@ -269,3 +270,160 @@ def model_path_groups(raw: Mapping[str, Any]) -> dict[str, tuple[str, ...]]:
         if isinstance(name, str) and isinstance(patterns, list):
             groups[name] = tuple(pattern for pattern in patterns if isinstance(pattern, str))
     return groups
+
+
+# ---------------------------------------------------------------------------
+# Evaluation (IC-12)
+# ---------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class SelectionResult:
+    """Roles chosen for one selection evaluation (IC-12)."""
+
+    roles: tuple[str, ...]            # active roles, security roles first, no duplicates
+    inactive: tuple[str, ...]         # matched but inactive roles
+    undecided: tuple[str, ...]        # rule IDs with "when"; the LLM decides
+    reasons: Mapping[str, str]        # role -> rule ID
+    complexity: str | None            # effective class, only for pick: one
+
+
+def _matches(model: Any, rule: Mapping[str, Any], files: Sequence[str], *,
+             every: bool) -> bool:
+    patterns = [*rule.get("paths", ()), *(p for group in rule.get("path-groups", ())
+                                          for p in model.path_groups.get(group, ()))]
+    if not patterns:
+        return True
+    hits = [any(matches_glob(p, path, groups=True) for p in patterns) for path in files]
+    return bool(hits) and (all(hits) if every else any(hits))
+
+
+def select_specialists(model: Any, selection: str, *, files: Sequence[str],
+                       size: str | None = None,
+                       complexity: str | None = None) -> SelectionResult:
+    """Specialists for *files* (IC-12); never looks at a request text."""
+    entry = model.selections.get(selection)
+    if entry is None:
+        raise ValueError(f"unknown selection '{selection}'")
+    if entry.get("pick") != "all":
+        raise ValueError(f"unsupported pick '{entry.get('pick')}' in selection '{selection}'")
+    active, size = set(model.targets), size or "M"
+    found: dict[str, str] = {}
+    undecided: list[str] = []
+    for rule in entry["rules"]:
+        if size not in rule.get("sizes", (size,)):
+            continue
+        if not _matches(model, rule, files, every=False):
+            continue
+        if rule.get("when"):
+            undecided.append(rule["id"])
+            continue
+        for role in rule.get("roles", ()):
+            found.setdefault(role, rule["id"])
+    ordered = sorted(found, key=lambda role: role not in model.security_roles)   # stable
+    roles = tuple(role for role in ordered if role in active)
+    return SelectionResult(
+        roles=roles,
+        inactive=tuple(role for role in ordered if role not in active),
+        undecided=tuple(undecided),
+        reasons={role: found[role] for role in roles},
+        complexity=None,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Rendering (_selections.md, IC-12 and IC-13)
+# ---------------------------------------------------------------------------
+
+_USAGE_LINES = (
+    "Spezialisten zuerst, danach die Stage-Rolle (bei `loop` der Critic) "
+    "mit Gesamturteil.",
+    "Wellen: höchstens `max-parallel-agents` gleichzeitig, Sicherheitsrollen "
+    "zuerst, dann Regelreihenfolge.",
+    "Ab Runde 2: offene Befunde, neu getroffene Regeln, betroffene "
+    "Sicherheitsrollen und Stage-Rolle.",
+    "Dateien kommen aus `ARTIFACTS`; die Pfade gehen an die Spezialisten.",
+    "`MISSING_SPECIALISTS`: Urteil vorläufig, fehlende Rollen laufen höchstens "
+    "einmal nach, danach abschließend `code-reviewer`.",
+    "Fehlt danach noch eine aktive Sicherheitsrolle: `BLOCKED`.",
+    "`rework_from`: Nachbesserung an die Rolle, die die Datei geändert hat, "
+    "sonst an den Generator.",
+    "Review-Auftrag ohne Pfade: zuerst `code-reviewer`, dann fehlende "
+    "Spezialisten, dann abschließend `code-reviewer`.",
+    "Inaktive Rollen und ungeprüfte Gebiete im Bericht nennen.",
+    "Lange Reports nach `{{ARTIFACT_REVIEWS_DIR}}/`, kurze Antwort zurück.",
+)
+_PICK_TEXT = {"all": "alle passenden, dann Stage-Rolle", "one": "erste passende Rolle"}
+
+
+def _rule_condition(rule: Mapping[str, Any]) -> str:
+    parts = []
+    paths = rule.get("paths")
+    if isinstance(paths, list) and paths:
+        parts.append(", ".join(str(path) for path in paths))
+    groups = rule.get("path-groups")
+    if isinstance(groups, list) and groups:
+        parts.append("Gruppen: " + ", ".join(str(group) for group in groups))
+    sizes = rule.get("sizes")
+    if isinstance(sizes, list) and sizes:
+        parts.append("Größen: " + ", ".join(str(item) for item in sizes))
+    if rule.get("when"):
+        parts.append(f'wenn: "{rule["when"]}"')
+    return "; ".join(parts) or "immer"
+
+
+def _stage_users(name: str, pipelines: Mapping[str, Mapping]) -> list[str]:
+    users: set[str] = set()
+    if not isinstance(pipelines, Mapping):
+        return []
+    for pipeline_name in sorted(pipelines, key=str):
+        pipeline = pipelines[pipeline_name]
+        stages = pipeline.get("stages") if isinstance(pipeline, Mapping) else None
+        if not isinstance(stages, list):
+            continue
+        for stage in stages:
+            if isinstance(stage, Mapping) and stage.get("select") == name:
+                users.add(f"{pipeline_name}.{stage.get('id', '?')}")
+    return sorted(users)
+
+
+def _inactive_in(rules: Sequence[Any], active: Collection[str]) -> list[str]:
+    seen: list[str] = []
+    for rule in rules:
+        if not isinstance(rule, Mapping):
+            continue
+        for role in rule.get("roles") or ():
+            if isinstance(role, str) and role not in active and role not in seen:
+                seen.append(role)
+    return seen
+
+
+def render_selections(model: Any, pipelines: Mapping[str, Mapping]) -> str:
+    """Render the usage rules, path groups and one table per selection."""
+    lines = ["# Spezialisten-Auswahlen", "", "## Nutzung", ""]
+    lines.extend(f"- {line}" for line in _USAGE_LINES)
+    active = set(model.targets)
+    for name, entry in model.selections.items():
+        if not isinstance(entry, Mapping):
+            continue
+        pick = _PICK_TEXT.get(entry.get("pick"), str(entry.get("pick")))
+        rules = [rule for rule in entry.get("rules") or () if isinstance(rule, Mapping)]
+        lines += ["", f"## {name}: {pick}", ""]
+        users = _stage_users(name, pipelines)
+        lines.append("Genutzt von: " + (", ".join(users) if users else "—"))
+        lines += ["", "| Regel | Quelle | Dateien / Größe / Fall | Rollen |",
+                  "|---|---|---|---|"]
+        for rule in rules:
+            roles = ", ".join(str(role) for role in rule.get("roles") or ())
+            lines.append(f"| `{rule.get('id', '')}` | {rule.get('source', 'framework')} "
+                         f"| {_rule_condition(rule)} | {roles} |")
+        inactive = _inactive_in(rules, active)
+        if inactive:
+            lines.append("")
+            lines.append("Hier nicht aktiv: " + ", ".join(inactive)
+                         + " (Stage-Rolle übernimmt)")
+    if model.path_groups:
+        lines += ["", "## Pfadgruppen"]
+        for group in sorted(model.path_groups, key=str):
+            lines += ["", f"### {group}"]
+            lines.extend(f"- `{pattern}`" for pattern in model.path_groups[group])
+    return "\n".join(lines) + "\n"
