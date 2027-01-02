@@ -154,6 +154,15 @@ def load_catalog(out_dir: Path = ROLES_DIR) -> Tuple[list, str]:
     return cases, gen.corpus_hash(out_dir)
 
 
+def model_run_cases(cases: Sequence[dict]) -> List[dict]:
+    """Cases sent to a model or counted in a cost estimate (IC-15).
+
+    Selection cases stay on the rule level; ``--check`` evaluates them
+    without a model call.
+    """
+    return [case for case in cases if not routing_scenarios.is_selection_case(case)]
+
+
 def normalize_target(value: Any) -> Optional[str]:
     """Normalize a role/pipeline target; ``ASK`` is case-insensitive."""
     if not isinstance(value, str):
@@ -746,6 +755,7 @@ def estimate_for(
     price_source: Optional[str],
     today: str,
 ) -> dict:
+    cases = model_run_cases(cases)
     models = [str(item["model_id"]) for item in model_classes]
     pricing = pricing_for(price_file, models, price_date, price_source)
     priced_report = dict(report)
@@ -941,6 +951,7 @@ def run_class(
     active_targets: Optional[Collection[str]] = None,
 ) -> dict:
     runs: List[dict] = []
+    cases = model_run_cases(cases)
     # Resolve the pin once, before any paid call (#1189): a broken pin aborts.
     pinned_env = _tmp_sink_env(os.environ.copy(), root=root)
     if active_targets is None:
@@ -1239,6 +1250,7 @@ def main(
         print("error: {}".format(exc), file=sys.stderr)
         return 2
 
+    model_cases = model_run_cases(cases)
     price_file = Path(args.price_file)
     config_path = Path(root) / ".meta-config" / "project.yaml"
     try:
@@ -1247,7 +1259,7 @@ def main(
         print("error: context measurement failed: {}".format(exc), file=sys.stderr)
         return 1
     estimate = estimate_for(
-        cases=cases,
+        cases=model_cases,
         model_classes=model_classes,
         repeat=args.repeat,
         report=report,
@@ -1290,7 +1302,7 @@ def main(
         def _runner() -> dict:
             return run_class(
                 model_class=model_class,
-                cases=cases,
+                cases=model_cases,
                 repeat=args.repeat,
                 contract=contract,
                 timeout=args.timeout,
@@ -1357,13 +1369,13 @@ def main(
         "price_date": args.price_date,
         "estimate_hash": eval_gate.estimate_hash(estimate),
         "estimate_unverified": estimate.get("unverified"),
-        "case_count": len(cases),
+        "case_count": len(model_cases),
         "calls": estimate["calls"],
         "contract": str(contract),
         "models": estimate["models"],
     }
     baseline = build_baseline(
-        cases=cases,
+        cases=model_cases,
         class_runs=class_runs,
         model_ids={item["name"]: item["model_id"] for item in model_classes},
         providers={item["name"]: item["provider"] for item in model_classes},

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -20,10 +20,12 @@ if __package__ in (None, ""):  # pragma: no cover - direct script invocation
         sys.path.insert(0, str(_SCRIPTS_DIR))
     from lib.consistency.routing_collisions import Collision, _owned_triggers, is_resolved
     from lib.io import yaml_safe_load
+    from lib.routing_selection import select_specialists
     from lib.routing_text import match_triggers, text_problem, trigger_hits
 else:
     from .consistency.routing_collisions import Collision, _owned_triggers, is_resolved
     from .io import yaml_safe_load
+    from .routing_selection import select_specialists
     from .routing_text import match_triggers, text_problem, trigger_hits
 
 SCENARIO_SCHEMA = 1
@@ -31,6 +33,8 @@ PROJECT_FILE = ".meta-config/routing-scenarios.yaml"
 SITUATIONS = ("eindeutig", "mehrdeutig", "irreführend", "kein Treffer")
 
 _ASK = "ASK"
+_SELECTION_CATEGORY = "selection"
+_SELECTION_SIZES = ("S", "M", "L", "XL")
 
 
 @dataclass(frozen=True)
@@ -73,6 +77,35 @@ def _expected_problems(cid: str, expected: object) -> list[str]:
     return problems
 
 
+def is_selection_case(case: object) -> bool:
+    """Whether *case* stays on the rule level (IC-15, category selection)."""
+    return isinstance(case, Mapping) and case.get("category") == _SELECTION_CATEGORY
+
+
+def _selection_problems(cid: str, case: Mapping) -> list[str]:
+    """Validation of one rule-level selection case (IC-15)."""
+    problems: list[str] = []
+    if not isinstance(case.get("selection"), str) or not case.get("selection"):
+        problems.append(f"{cid}: selection: expected a non-empty selection name")
+    if not _target_list(case.get("files")):
+        problems.append(f"{cid}: files: expected a non-empty list of paths")
+    expected = case.get("expected")
+    specialists = (expected.get("specialists")
+                   if isinstance(expected, Mapping) else None)
+    if _target_list(specialists) is None:
+        problems.append(f"{cid}: expected.specialists: expected a list of roles")
+    if "active_roles" in case and _target_list(case["active_roles"]) is None:
+        problems.append(f"{cid}: active_roles: expected a list of roles")
+    if "size" in case and case["size"] not in _SELECTION_SIZES:
+        problems.append(
+            f"{cid}: size: expected one of {', '.join(_SELECTION_SIZES)},"
+            f" got {case['size']!r}")
+    if "complexity" in case and (
+            not isinstance(case["complexity"], str) or not case["complexity"]):
+        problems.append(f"{cid}: complexity: expected a class name")
+    return problems
+
+
 def _case_problems(case: object, project: bool) -> list[str]:
     if not isinstance(case, Mapping):
         return ["expected a mapping with id, task and expected"]
@@ -82,6 +115,9 @@ def _case_problems(case: object, project: bool) -> list[str]:
         return ["id: case needs a non-empty id"]
     if project and not cid.startswith("x-"):
         problems.append(f"{cid}: id: project case ids must start with 'x-'")
+    if is_selection_case(case):
+        problems.extend(_selection_problems(cid, case))
+        return problems
     task = case.get("task")
     if not isinstance(task, str):
         problems.append(f"{cid}: task: expected text")
@@ -198,6 +234,32 @@ def _all_resolved(task: str, allowed: Collection[str], others: tuple[str, ...],
     return True
 
 
+def _check_selection_case(cid: str, case: Mapping, model,
+                          known_targets: Collection[str]) -> list[str]:
+    """Compare one selection case exactly against ``select_specialists`` (IC-15)."""
+    if _selection_problems(cid, case):
+        return []                                    # already reported by scenario_problems
+    expected = case["expected"]
+    specialists = list(expected["specialists"])
+    active_roles = case.get("active_roles")
+    candidates = [*specialists, *(active_roles or ())]
+    for role in candidates:
+        if role not in known_targets:
+            return [f"{cid}: unknown target {role!r}"]
+    active_model = (replace(model, targets=tuple(active_roles))
+                    if active_roles is not None else model)
+    try:
+        result = select_specialists(
+            active_model, case["selection"], files=list(case["files"]),
+            size=case.get("size"), complexity=case.get("complexity"))
+    except ValueError as exc:
+        return [f"{cid}: selection: {exc}"]
+    if tuple(specialists) != result.roles:
+        return [
+            f"{cid}: expected specialists {specialists}, got {list(result.roles)}"]
+    return []
+
+
 def _is_active_target(target: str, model, pipelines: Mapping[str, Mapping]) -> bool:
     if target == _ASK:
         return True
@@ -227,10 +289,14 @@ def check_scenarios(cases, model, pipelines, *, known: Collection[str],
         if not isinstance(case, Mapping):
             continue
         cid = case.get("id")
+        if not isinstance(cid, str) or not cid:
+            continue
+        if is_selection_case(case):
+            errors.extend(_check_selection_case(cid, case, model, known_targets))
+            continue
         task = case.get("task")
         expected = case.get("expected")
-        if not isinstance(cid, str) or not cid or not isinstance(task, str) \
-                or not isinstance(expected, Mapping):
+        if not isinstance(task, str) or not isinstance(expected, Mapping):
             continue
         target = expected.get("target")
         if not isinstance(target, str) or not target:

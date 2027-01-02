@@ -15,6 +15,8 @@ import pytest
 import yaml
 
 from scripts import gen_role_routing_eval_catalog as gen
+from scripts.lib import routing_scenarios as rs
+from scripts.lib.routing_manifest import framework_routing_model
 from scripts.lib.routing_source import load_routed_roles
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -100,11 +102,24 @@ def all_cases(generated_cases, manual_cases) -> list:
 
 
 def test_ac03_case_schema_target_and_tier_escalation(all_cases):
-    """[AC-03] every case carries expected {target, tier_escalation}."""
+    """[AC-03] every model case carries expected {target, tier_escalation};
+
+    selection cases (IC-15) stay on the rule level and carry files plus
+    ``expected.specialists`` instead of a task and a target.
+    """
     ids = [c["id"] for c in all_cases]
     assert len(ids) == len(set(ids)), "duplicate case ids"
     for case in all_cases:
         exp = case["expected"]
+        if case.get("category") == "selection":
+            assert set(exp) == {"specialists"}, case["id"]
+            assert isinstance(exp["specialists"], list), case["id"]
+            assert all(isinstance(t, str) and t.strip() for t in exp["specialists"]), case["id"]
+            assert isinstance(case["selection"], str) and case["selection"], case["id"]
+            assert isinstance(case["files"], list) and case["files"], case["id"]
+            assert all(isinstance(p, str) and p.strip() for p in case["files"]), case["id"]
+            assert "task" not in case, case["id"]
+            continue
         assert {"target", "tier_escalation"} <= set(exp) <= {
             "target", "tier_escalation", "accept", "not"}, case["id"]
         assert isinstance(exp["target"], str) and exp["target"], case["id"]
@@ -170,7 +185,7 @@ def test_ac62_language_pairs_share_target_and_are_balanced(all_cases):
 
 def test_ac62_mixed_cases_have_no_pair_id(all_cases):
     """[AC-62] English-framed DE-keyword cases are 'mixed' and never paired."""
-    mixed = [c for c in all_cases if c["lang"] == "mixed"]
+    mixed = [c for c in all_cases if c.get("lang") == "mixed"]
     assert mixed
     assert not [c["id"] for c in mixed if "pair_id" in c]
 
@@ -179,6 +194,8 @@ def test_ac62_all_pattern_roles_have_de_and_en_cases(roles, all_cases):
     """[AC-62] every keyword-routable pattern role has DE and EN-framed (en/mixed) cases."""
     langs = defaultdict(set)
     for case in all_cases:
+        if case.get("category") == "selection":
+            continue
         langs[case["role"]].add(case["lang"])
     gaps = [
         n for n, i in roles.items()
@@ -217,7 +234,7 @@ def test_ac62_name_only_roles_have_direct_addressing_cases(roles, all_cases):
         assert {c["lang"] for c in mine} == {"de", "en"}, name
         assert all(name in c["task"] for c in mine), name
         positives = [c["id"] for c in all_cases
-                     if c["role"] == name and ("source_keyword" in c or "source_example" in c)]
+                     if c.get("role") == name and ("source_keyword" in c or "source_example" in c)]
         assert not positives, positives  # direct addressing only (Q9)
 
 
@@ -225,7 +242,8 @@ def test_ac62_excluded_roles_are_never_targets(roles, all_cases):
     """[AC-62] orchestrator (excluded) is never an expected target."""
     excluded = {n for n, i in roles.items() if (i.get("routing") or {}).get("addressability") == "excluded"}
     assert excluded
-    assert not [c["id"] for c in all_cases if c["expected"]["target"] in excluded]
+    assert not [c["id"] for c in all_cases
+                if c.get("category") != "selection" and c["expected"]["target"] in excluded]
 
 
 def test_ac62_tier_escalation_matches_orchestrator_only(roles, generated_cases):
@@ -244,6 +262,10 @@ def test_ac62_targets_are_known_roles_pipelines_or_ask(roles, all_cases):
 
     for case in all_cases:
         exp = case["expected"]
+        if case.get("category") == "selection":
+            for specialist in exp["specialists"]:
+                assert specialist in roles, (case["id"], specialist)
+            continue
         assert known(exp["target"]), case["id"]
         for key in ("accept", "not"):
             for other in exp.get(key, []):
@@ -252,11 +274,30 @@ def test_ac62_targets_are_known_roles_pipelines_or_ask(roles, all_cases):
 
 def test_ac62_manual_catalog_is_short_and_justified(manual_cases):
     """[AC-62] manual cases are hand-written extras, each with a reason."""
-    assert 0 < len(manual_cases) <= 160
+    assert 0 < len(manual_cases) <= 170
     for case in manual_cases:
         assert case.get("reason", "").strip(), case["id"]
-        assert case["id"].startswith(("m-", "mp-")), case["id"]
+        if case.get("category") == "selection":
+            assert case["id"].startswith("s-"), case["id"]
+        else:
+            assert case["id"].startswith(("m-", "mp-")), case["id"]
         assert "source_keyword" not in case and "source_example" not in case, case["id"]
+
+
+SELECTION_IDS = {
+    "s-review-tsx", "s-review-migration", "s-review-backend", "s-review-docs",
+    "s-review-inactive", "s-review-auth", "s-review-supply-chain", "s-review-rails",
+    "s-review-alembic", "s-review-mixed",
+}
+
+
+def test_manual_catalog_has_the_ten_selection_cases(manual_cases):
+    """[IC-15] ten rule-level selection cases; they compare specialists exactly."""
+    selected = [c for c in manual_cases if c.get("category") == "selection"]
+    assert {c["id"] for c in selected} == SELECTION_IDS
+    model = framework_routing_model(REPO_ROOT)
+    report = rs.check_scenarios(selected, model, {}, known=set(model.roles))
+    assert report.errors == ()
 
 
 def test_core_cases_cover_twelve_requests_in_two_languages():
@@ -301,15 +342,20 @@ def test_ac62_generate_catalog_is_pure_and_matches_file(generated_cases):
 
 
 def test_ac62_manual_catalog_is_merged_unchanged_into_promptfoo():
-    """[AC-62] promptfoo config references every manual case verbatim."""
+    """[AC-62] promptfoo config references every model-bound manual case verbatim.
+
+    Selection cases (IC-15) are rule-level only: they never enter promptfoo.
+    """
     manual = yaml.safe_load(MANUAL.read_text(encoding="utf-8"))["cases"]
+    model_manual = [c for c in manual if c.get("category") != "selection"]
     config = yaml.safe_load(PROMPTFOO.read_text(encoding="utf-8"))
     by_desc = {t["description"]: t for t in config["tests"]}
-    for case in manual:
+    for case in model_manual:
         test = by_desc[f"{case['id']} [{case['role']}]"]
         assert test["vars"]["prompt"] == case["task"]
+    assert not [desc for desc in by_desc if desc.startswith("s-")]
     generated = yaml.safe_load(GENERATED.read_text(encoding="utf-8"))["cases"]
-    assert len(config["tests"]) == len(generated) + len(manual)
+    assert len(config["tests"]) == len(generated) + len(model_manual)
 
 
 def test_ac62_corpus_hash_covers_generated_and_manual(capsys, tmp_path):

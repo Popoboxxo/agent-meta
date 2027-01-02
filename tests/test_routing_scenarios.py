@@ -9,6 +9,7 @@ _ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_ROOT / "scripts"))
 
 from lib import routing_scenarios as rs  # noqa: E402
+from lib.routing_manifest import framework_routing_model  # noqa: E402
 from lib.routing_text import trigger_hits  # noqa: E402
 
 _TRIGGERS = {"feedback": ["Bug melden"], "developer": ["Bug", "Bugfix"],
@@ -58,6 +59,102 @@ def test_invalid_cases_are_named(cases, text):
 def test_project_ids_need_their_prefix():
     assert "x-" in rs.scenario_problems([_case()], project=True)[0]
     assert rs.scenario_problems([_case(id="x-1")], project=True) == []
+
+
+def _selection(**changes):
+    return {"id": "s-x", "category": "selection", "selection": "review",
+            "files": ["src/ui/Form.tsx"],
+            "expected": {"specialists": ["frontend-reviewer", "ui-reviewer"]}, **changes}
+
+
+def test_selection_case_compares_exactly():
+    model = framework_routing_model(_ROOT)
+    known = set(model.roles)
+    assert rs.check_scenarios([_selection()], model, {}, known=known).errors == ()
+    wrong = _selection(expected={"specialists": ["ui-reviewer"]})
+    assert "s-x" in rs.check_scenarios([wrong], model, {}, known=known).errors[0]
+
+
+@pytest.mark.parametrize("change,text", [
+    ({"files": []}, "files"), ({"selection": None}, "selection"),
+    ({"expected": {"target": "ui-reviewer"}}, "specialists"), ({"size": "XS"}, "size"),
+])
+def test_invalid_selection_cases(change, text):
+    assert text in rs.scenario_problems([_selection(**change)])[0]
+
+
+def test_selection_specialist_order_matters():
+    model = framework_routing_model(_ROOT)
+    known = set(model.roles)
+    reversed_case = _selection(expected={"specialists": ["ui-reviewer", "frontend-reviewer"]})
+    errors = rs.check_scenarios([reversed_case], model, {}, known=known).errors
+    assert len(errors) == 1 and "s-x" in errors[0]
+
+
+def test_selection_cases_stay_out_of_the_trigger_situation():
+    model = framework_routing_model(_ROOT)
+    report = rs.check_scenarios([_selection()], model, {}, known=set(model.roles))
+    assert report.errors == ()
+    assert sum(report.counts.values()) == 0
+    assert sum(report.heldout.values()) == 0
+    assert sum(report.clarify.values()) == 0
+    assert report.skipped == ()
+    assert "s-x" not in report.cases
+
+
+def test_selection_active_roles_replace_the_active_targets():
+    model = framework_routing_model(_ROOT)
+    known = set(model.roles)
+    inactive = _selection(active_roles=["code-reviewer"], expected={"specialists": []})
+    assert rs.check_scenarios([inactive], model, {}, known=known).errors == ()
+    active = _selection(active_roles=["code-reviewer"])
+    errors = rs.check_scenarios([active], model, {}, known=known).errors
+    assert len(errors) == 1 and "s-x" in errors[0]
+
+
+def test_unknown_selection_is_reported_with_the_case_id():
+    model = framework_routing_model(_ROOT)
+    errors = rs.check_scenarios(
+        [_selection(selection="nope")], model, {}, known=set(model.roles)).errors
+    assert len(errors) == 1 and "s-x" in errors[0] and "nope" in errors[0]
+
+
+def test_selection_cases_never_reach_the_model_run(monkeypatch):
+    import run_role_routing_eval as runner
+
+    normal = {"id": "m-y", "role": "developer", "category": "paraphrase",
+              "lang": "de", "task": "Baue die Exportfunktion ein.",
+              "expected": {"target": "developer", "tier_escalation": False}}
+    seen = []
+
+    def fake_provider(provider, model_id, prompt, contract, timeout, eval_dir=None,
+                      env=None, root=None):
+        seen.append(prompt)
+        return '{"target": "developer"}'
+
+    monkeypatch.setattr(runner, "call_provider", fake_provider)
+    monkeypatch.setattr(runner, "_tmp_sink_env", lambda base=None, *, root=None: {})
+    result = runner.run_class(
+        model_class={"name": "selftest", "provider": "p", "model_id": "m"},
+        cases=[_selection(), normal], repeat=1,
+        contract=_ROOT / "contract.md", timeout=1, active_targets={"developer"})
+    assert seen == ["Baue die Exportfunktion ein."]
+    assert list(result["runs"][0]["case_outcomes"]) == ["m-y"]
+
+
+def test_selection_cases_never_enter_the_cost_estimate():
+    import run_role_routing_eval as runner
+
+    normal = {"id": "m-y", "role": "developer", "category": "paraphrase",
+              "lang": "de", "task": "Baue die Exportfunktion ein.",
+              "expected": {"target": "developer", "tier_escalation": False}}
+    options = dict(model_classes=[{"model_id": "synthetic-model"}], repeat=2,
+                   report={"tokens_est": 1000}, price_file=_ROOT / "missing-price.yaml",
+                   price_date=None, price_source=None, today="2027-01-01")
+    mixed = runner.estimate_for(cases=[_selection(), normal], **options)
+    plain = runner.estimate_for(cases=[normal], **options)
+    assert mixed == plain
+    assert mixed["cases"] == 1 and mixed["calls"] == 2
 
 
 @pytest.mark.parametrize("text", ["schema: 2\ncases: []\n", "cases: {}\n", "- 1\n", "a: ["])

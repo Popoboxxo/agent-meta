@@ -345,7 +345,10 @@ def render_outputs(agent_meta_root: Path, out_dir: Path) -> dict:
     manual = []
     if manual_path.exists():
         manual = (yaml_safe_load(manual_path.read_text(encoding="utf-8")) or {}).get("cases", [])
-    config = build_promptfoo_config(catalog["cases"], manual)
+    # Selection cases (IC-15) stay on the rule level and never enter a model run.
+    model_manual = [case for case in manual
+                    if not (isinstance(case, dict) and case.get("category") == "selection")]
+    config = build_promptfoo_config(catalog["cases"], model_manual)
     return {
         GENERATED_NAME: render_catalog(catalog),
         PROMPTFOO_NAME: PROMPTFOO_HEADER + yaml.safe_dump(

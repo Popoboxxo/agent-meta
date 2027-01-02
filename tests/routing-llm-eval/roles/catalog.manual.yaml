@@ -147,3 +147,15 @@ cases:
   - {id: mp-drift-refactor-01, role: orchestrator, category: drift, lang: de, task: "Bitte den Code in diesem Modul verbessern.", expected: {target: "pipeline:refactor", tier_escalation: false}, reason: "double-table drift: 'Code verbessern'"}
   - {id: mp-drift-docs-update-01, role: orchestrator, category: drift, lang: en, task: "Please update docs, they are outdated.", expected: {target: "pipeline:docs-update", tier_escalation: false}, reason: "double-table drift: 'update docs'"}
   - {id: mp-drift-concept-development-01, role: orchestrator, category: drift, lang: de, task: "Wir brauchen eine Architektur-Recherche zu beiden Ansätzen.", expected: {target: "pipeline:concept-development", tier_escalation: false}, reason: "double-table drift: 'Architektur-Recherche'"}
+
+  # --- review specialist selections (stage 6a, IC-15; rule level only) ---
+  - {id: s-review-tsx, category: selection, selection: review, files: ["src/ui/Form.tsx"], expected: {specialists: [frontend-reviewer, ui-reviewer]}, reason: "TSX UI change selects frontend and ui reviewer"}
+  - {id: s-review-migration, category: selection, selection: review, files: ["db/migrations/0042_add.sql"], expected: {specialists: [security-auditor, database-reviewer]}, reason: "SQL migration selects security first, then database reviewer"}
+  - {id: s-review-backend, category: selection, selection: review, files: ["app/services/billing.py"], expected: {specialists: [backend-reviewer]}, reason: "service module selects backend reviewer only"}
+  - {id: s-review-docs, category: selection, selection: review, files: ["docs/guide.md"], expected: {specialists: []}, reason: "documentation path selects no specialist"}
+  - {id: s-review-inactive, category: selection, selection: review, files: ["src/ui/Form.tsx"], active_roles: [code-reviewer], expected: {specialists: []}, reason: "UI reviewers inactive in the project: empty selection"}
+  - {id: s-review-auth, category: selection, selection: review, files: ["src/auth/login.ts"], expected: {specialists: [security-auditor]}, reason: "auth path selects security auditor"}
+  - {id: s-review-supply-chain, category: selection, selection: review, files: ["package-lock.json", ".github/workflows/ci.yml"], expected: {specialists: [security-auditor]}, reason: "delivery files are sensitive, not database"}
+  - {id: s-review-rails, category: selection, selection: review, files: ["db/migrate/001_add.rb"], expected: {specialists: [security-auditor, database-reviewer]}, reason: "Rails migration selects security and database reviewer"}
+  - {id: s-review-alembic, category: selection, selection: review, files: ["alembic/versions/ab12_add.py"], expected: {specialists: [security-auditor, database-reviewer]}, reason: "Alembic migration selects security and database reviewer"}
+  - {id: s-review-mixed, category: selection, selection: review, files: ["src/ui/Form.tsx", "app/api/x.py"], expected: {specialists: [frontend-reviewer, ui-reviewer, backend-reviewer]}, reason: "UI and backend files keep rule order"}
