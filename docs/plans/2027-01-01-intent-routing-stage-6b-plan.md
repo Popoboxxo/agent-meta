@@ -1804,6 +1804,14 @@ Review-Findings (code-reviewer, Stand `11eede54`) eingearbeitet:
 - F8: `levels.get`-Guard in `routing_complexity.py`, `matrix`/`fallback`-Guard in `_plan_problem`.
 - F4 bewusst nicht umgesetzt: Die 600-Zeilen-Regel gilt laut `.meta-config/project.yaml` nur für neue Module; `routing_selection.py` ist ein bestehendes Modul.
 
+Re-Review (APPROVED, Stand `ca501d45`) — MINOR-Befunde nachgezogen:
+- S7-1: `g-calendar-token-de`/`-en` thematisch vom Raster gelöst (`secrets`-Beispiel): Schlüsselvergleich und -ablage geändert, Datei unverändert.
+- S7-2: `g-leave-comment-de`/`-en` vom Raster-No (`data-model`-Beispiel) gelöst: Bestätigungsmail beim Genehmigen.
+- S7-3: `g-logger-everywhere-de`/`-en` vom Raster-No (`restructure`-Beispiel) gelöst: Konfigurationsdatei umbenennen, `action: look` bleibt.
+- S7-4: `g-tidy-split-de`/`-en` vom Raster-Yes (`restructure`-Beispiel) gelöst: drei Funktionen zusammenführen, vier Dateien (M).
+- S7-5: `g-notify-protocol-de`/`-en` vom Raster-Yes (`coupled-behaviour`-Beispiel) gelöst: Nachrichtenformat JSON statt CSV, beide Seiten.
+- F5-Lesbarkeit: Standalone-Fallbacks als deutsche Nominalphrasen/Sätze ohne Klassennamen; `standalone/agents/*.md` neu gerendert.
+
 ## Live-Verifikation
 
 - Task notiert nach dem Lauf `verified: <befehl> → <ergebnis>`; „grün angenommen" ist kein Beleg.

@@ -81,8 +81,8 @@ An optimizer proposal (`config-patch-proposal-v1` from `meta-optimizer`) is a pr
 **No Bash:** the orchestrator and `meta-optimizer` do not get Bash; every command runs inside `agent-meta-manager`. This preview gate grants no shell access to either role.
 
 ## 4. Developer tier selection
-Rolle nach Größe und Klasse: no developer tier manifest is available in standalone mode; keep changes small and clearly bounded and escalate anything beyond that.
-Höchste zutreffende Klasse gilt. In standalone mode there is no project manifest or complexity scale; keep changes small and clearly bounded and escalate anything beyond that. Ohne Treffer stay with the current role, Größe unbekannt: M. Heikle Pfade (Rechte, Geheimnisse, Migrationen, Schnittstellen): mindestens escalate to the strongest role available.
+Rolle nach Größe und Klasse: keine feste Rollenzuordnung im Standalone-Modus; klein und klar begrenzt bleiben, sonst eskalieren.
+Höchste zutreffende Klasse gilt. Im Standalone-Modus gibt es keine Komplexitätsskala; Änderungen klein und klar begrenzt halten und alles darüber eskalieren. Ohne Treffer bei der aktuellen Rolle bleiben, Größe unbekannt: M. Heikle Pfade (Rechte, Geheimnisse, Migrationen, Schnittstellen): mindestens die stärkste verfügbare Rolle.
 `principal-developer` only with an approved concept or after `senior-developer` failed 2+ times (ESCALATE-Card with reason + metric: `repeated_failure`, `attempts: 2`, task summary + failure log); otherwise `senior-developer`.
 
 **Routing policy (Issue #346):** match order in §3.

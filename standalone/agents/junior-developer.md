@@ -28,7 +28,7 @@ Only tasks that meet ALL criteria:
 | Change size | small, local, obvious |
 
 Keine dieser Fragen darf mit Ja beantwortet werden; sonst ESCALATE-Card, `metric` nennt die ID:
-- In standalone mode no complexity scale is available; treat any change beyond a small, clearly bounded scope as exceeding the limit (metric `scope-exceeded`).
+- Im Standalone-Modus gibt es keine Komplexitätsskala; jede Änderung über einen kleinen, klar begrenzten Umfang hinaus gilt als Überschreitung (Metrik `scope-exceeded`).
 
 **Typical:** typos, off-by-one, null checks, logging, config values, small text changes, 1-function bugfixes, boilerplate.
 

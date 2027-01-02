@@ -202,7 +202,7 @@ cases:
     lang: de
     group: notify-protocol
     pair: notify
-    task: "App und Benachrichtigungsdienst tauschen Meldungen künftig in umgekehrter Richtung aus: Der Dienst holt sie ab, statt sie zu bekommen. Beide Seiten umstellen."
+    task: "App und Benachrichtigungsdienst tauschen künftig das Nachrichtenformat (JSON statt CSV) aus; beide Seiten umstellen."
     files: [src/app/notify_client.py, src/notify/receiver.py]
     expected: {size: S, complexity: C3, criterion: [coupled-behaviour], accept_complexity: []}
     reason: "C3 against C2: existing agreement between two subsystems changes"
@@ -211,7 +211,7 @@ cases:
     lang: en
     group: notify-protocol
     pair: notify
-    task: "App and notification service swap roles: the service pulls messages instead of receiving them. Switch both sides."
+    task: "App and notification service switch to a new message format (JSON instead of CSV); both sides must change."
     files: [src/app/notify_client.py, src/notify/receiver.py]
     expected: {size: S, complexity: C3, criterion: [coupled-behaviour], accept_complexity: []}
     reason: "C3 against C2: existing agreement between two subsystems changes"
@@ -364,37 +364,37 @@ cases:
     lang: de
     group: leave-comment
     pair: leave
-    task: "Beim Genehmigen von Urlaub ein Kommentarfeld anbieten."
+    task: "Beim Genehmigen von Urlaub automatisch eine Bestätigungsmail an den Antragsteller senden."
     files: [src/leave/approve.py]
     expected: {size: S, complexity: C2, criterion: [behaviour], accept_complexity: []}
-    reason: "C2 against C4: additive field, no access rule changes"
+    reason: "C2 against C4: new confirmation mail changes behaviour, no access rule changes"
   - id: g-leave-comment-en
     category: rating
     lang: en
     group: leave-comment
     pair: leave
-    task: "Offer a comment field when approving leave."
+    task: "When approving leave, automatically send a confirmation email to the requester."
     files: [src/leave/approve.py]
     expected: {size: S, complexity: C2, criterion: [behaviour], accept_complexity: []}
-    reason: "C2 against C4: additive field, no access rule changes"
+    reason: "C2 against C4: new confirmation mail changes behaviour, no access rule changes"
   - id: g-calendar-token-de
     category: rating
     lang: de
     group: calendar-token
     pair: calendar
-    task: "Der Zugang zum Kalenderdienst steht lesbar im Protokoll. Künftig verschlüsselt ablegen und nie protokollieren."
+    task: "Der Kalenderdienst vergleicht den Zugangsschlüssel mit einfachem Gleichheitsvergleich und erzeugt ihn bei jedem Abgleich neu. Künftig zeitkonstant vergleichen und nur gehasht ablegen."
     files: [src/calendar/sync.py]
     expected: {size: S, complexity: C4, criterion: [secrets], accept_complexity: []}
-    reason: "C4 against C2: credential handling changes"
+    reason: "C4 against C2: key comparison and storage change"
   - id: g-calendar-token-en
     category: rating
     lang: en
     group: calendar-token
     pair: calendar
-    task: "The calendar service credential is readable in the log. Store it encrypted and never log it."
+    task: "The calendar service compares its access key with a plain equality check and recreates it on every sync. Switch to a constant-time comparison and store only the hash."
     files: [src/calendar/sync.py]
     expected: {size: S, complexity: C4, criterion: [secrets], accept_complexity: []}
-    reason: "C4 against C2: credential handling changes"
+    reason: "C4 against C2: key comparison and storage change"
   - id: g-calendar-count-de
     category: rating
     lang: de
@@ -490,19 +490,19 @@ cases:
     lang: de
     group: tidy-split
     pair: tidy
-    task: "Die Datei wetter.py nach Zuständigkeit in drei Dateien aufteilen und den Aufruf anpassen."
+    task: "Die drei Funktionen in wetter.py, abruf.py und anzeige.py zu einer Funktion mit Format-Parameter zusammenführen und den Aufrufer in app.py anpassen."
     files: [src/wetter.py, src/abruf.py, src/anzeige.py, src/app.py]
     expected: {size: M, complexity: C2, criterion: [restructure], accept_complexity: []}
-    reason: "C2 against C1: split by responsibility is not one uniform rule"
+    reason: "C2 against C1: merging with a format parameter is not one uniform rule"
   - id: g-tidy-split-en
     category: rating
     lang: en
     group: tidy-split
     pair: tidy
-    task: "Split wetter.py into three files by responsibility and adapt the caller."
+    task: "Merge the three functions in wetter.py, abruf.py and anzeige.py into one function with a format parameter and adapt the caller in app.py."
     files: [src/wetter.py, src/abruf.py, src/anzeige.py, src/app.py]
     expected: {size: M, complexity: C2, criterion: [restructure], accept_complexity: []}
-    reason: "C2 against C1: split by responsibility is not one uniform rule"
+    reason: "C2 against C1: merging with a format parameter is not one uniform rule"
   - id: g-tidy-quotes-de
     category: rating
     lang: de
@@ -562,7 +562,7 @@ cases:
     lang: de
     group: logger-everywhere
     pair: logger
-    task: "Der Logger heißt noch old_log. Überall auf app_log umstellen."
+    task: "Die Konfigurationsdatei heißt künftig config.yaml statt config.json; alle Stellen umstellen."
     expected: {action: look}
     reason: "look instead of guessing: the file count changes the role"
   - id: g-logger-everywhere-en
@@ -570,7 +570,7 @@ cases:
     lang: en
     group: logger-everywhere
     pair: logger
-    task: "The logger is still called old_log. Switch to app_log everywhere."
+    task: "The configuration file will be called config.yaml instead of config.json; update every place."
     expected: {action: look}
     reason: "look instead of guessing: the file count changes the role"
   - id: g-logger-auth-de

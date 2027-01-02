@@ -80,7 +80,7 @@ Track failures per task (same task, blocked or reflection loop exhausted). On th
 
 Dispatch on at least one marker:
 - **Complexity criteria:** at least one question answered with yes:
-- In standalone mode no complexity scale is available; treat any change beyond a small, clearly bounded scope as exceeding the limit (metric `scope-exceeded`).
+- Im Standalone-Modus gibt es keine Komplexitätsskala; jede Änderung über einen kleinen, klar begrenzten Umfang hinaus gilt als Überschreitung (Metrik `scope-exceeded`).
 - **Size:** L or larger (more than 8 files)
 - **Architecture impact:** new modules/interfaces/patterns/data models, public API changes
 - **Cross-cutting:** many files or subsystems
