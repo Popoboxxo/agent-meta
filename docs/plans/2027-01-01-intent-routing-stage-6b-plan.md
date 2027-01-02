@@ -854,7 +854,7 @@ verified: python3 scripts/sync.py --dry-run → Exit 0, 3 action(s) (drei _selec
 **Review-Findings:** —
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_routing_selection.py tests/test_routing_complexity.py` → vorher `AttributeError: check_rating`, danach grün
 
-- [ ] Step 1: Tests schreiben (rot)
+- [x] Step 1: Tests schreiben (rot)
 
 ```python
 # tests/test_routing_selection.py
@@ -962,7 +962,7 @@ def test_rule_texts_name_only_existing_criteria():
     assert all(f"`{name}`" in rc.render_rating(framework_routing_model(ROOT)) for name in rc.RULE_CRITERIA)
 ```
 
-- [ ] Step 2: `check_rating`
+- [x] Step 2: `check_rating`
 
 ```python
 _RATING = re.compile(
@@ -1044,7 +1044,7 @@ def _plan_problem(model, entry, chain, level, role) -> str | None:
     return f"specialist {role} is not allowed at {level}" if is_raised(model.complexity, level) else None
 ```
 
-- [ ] Step 3: Matrixzeile. Nachbarklassen mit derselben wirksamen Rolle fallen zusammen:
+- [x] Step 3: Matrixzeile. Nachbarklassen mit derselben wirksamen Rolle fallen zusammen:
 
 ```python
 def render_matrix(model) -> str:
@@ -1065,7 +1065,7 @@ def render_matrix(model) -> str:
 
 `render_selections` bekommt für `implement` die Überschrift „erste passende Regel, sonst Matrix“, je Regel eine Zeile mit Pfaden, Fall, Größe, Klasse und Rollen, danach `render_matrix` und je Rückfall eine Zeile. Die Datei bleibt unter 6.000 Bytes (vorhandener Test aus 6a).
 
-- [ ] Step 4: `render_rating`. Die festen Regeln stehen als Text im Modul, Zahlen und Klassen kommen aus dem Modell:
+- [x] Step 4: `render_rating`. Die festen Regeln stehen als Text im Modul, Zahlen und Klassen kommen aus dem Modell:
 
 ```python
 # Criteria the prose below refers to; a test keeps them in step with the manifest.
@@ -1130,8 +1130,17 @@ def render_rating(model) -> str:
         l=f"{limits['M'] + 1}–{limits['L']}")
 ```
 
-- [ ] Step 5: Größe der Datei messen und notieren. Liegt sie über 8.500 Bytes, zuerst die Abschnitte „Regeln“ und „Unsicherheit“ kürzen, nie das Raster.
-- [ ] Step 6: Tests grün, commit
+- [x] Step 5: Größe der Datei messen und notieren. Liegt sie über 8.500 Bytes, zuerst die Abschnitte „Regeln“ und „Unsicherheit“ kürzen, nie das Raster.
+- [x] Step 6: Tests grün, commit
+
+```
+verified: python3 -m pytest -p no:homeassistant tests/test_routing_selection.py tests/test_routing_complexity.py --basetemp=/var/tmp/pytest-6b-task4-pre -q → 35 failed, 137 passed, Exit 1 (check_rating, render_rating, render_matrix, RULE_CRITERIA fehlten)
+verified: python3 -m pytest -p no:homeassistant tests/test_routing_selection.py tests/test_routing_complexity.py --basetemp=/var/tmp/pytest-6b-task4 → 172 passed, Exit 0
+verified: python3 -m pytest -p no:homeassistant tests/test_issue_1682_routing_details_path.py tests/test_pipelines.py -k "selection or detail or budget or extra" --basetemp=/var/tmp/pytest-6b-task4-detail → 39 passed, 193 deselected, Exit 0
+verified: render_rating=_rating.md 6737 Bytes (< 8500), render_selections=_selections.md 5010 Bytes (< 6000)
+verified: python3 scripts/sync.py --validate → Exit 0 (4 vorbestehende WARN)
+verified: python3 scripts/sync.py --dry-run → Exit 0, 3 action(s), 506 unchanged, 67 skipped, 11 warning(s)
+```
 
 ### Task 5: Pipelines und Plan-Rollen
 
@@ -1675,6 +1684,13 @@ def rating_coverage_gaps(cases, model) -> list[str]:
 ## Messung
 
 Trägt Task 1, 4 und 6 ein. Beim Schreiben des Plans wurde nichts gemessen. Die Rechnung aus IC-10 (+745, −720) stammt aus der Spec und ist nicht nachgerechnet.
+
+### Task 4 (`render_rating`, `_rating.md`)
+
+```
+gemessen: _rating.md ist=6737 Bytes, Grenze=8500 Bytes (Framework-Modell, framework_routing_model(ROOT))
+gemessen: _selections.md ist=5010 Bytes, Grenze=6000 Bytes (nach Task 4, Framework-Modell)
+```
 
 ### Task 1 (Startstand `feat/intent-routing-manifest` @ 92656a1620bb09d11e159270a88bbcf9da3ac442, 2027-01-02)
 

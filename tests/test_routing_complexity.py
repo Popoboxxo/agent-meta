@@ -118,3 +118,31 @@ def test_duplicate_keys_in_the_manifest_are_an_error(tmp_path):
 ])
 def test_size_limits_come_from_the_project(config, expected):
     assert task_size_limits(config) == expected
+
+
+# --- Stage 6b Task 4: _rating.md (IC-17) -------------------------------------
+
+def test_rating_file_is_complete_and_small():
+    model = framework_routing_model(ROOT)
+    text, scale = rc.render_rating(model), model.complexity
+    positions = [text.index(f"## {name}:") for name in reversed(scale["order"])]
+    assert positions == sorted(positions)
+    for level in scale["levels"].values():
+        for criterion in level["criteria"]:
+            assert text.count(f"- `{criterion['id']}`:") == 1
+            counter = criterion.get("no", {})
+            for example in (criterion["ask"], criterion["yes"], counter.get("task"), counter.get("why")):
+                assert example is None or text.count(example) == 1, example
+    for phrase in ("Hinzufügen ist kein Ändern", "`path-floor`", "`none`", "`unknown`", "Lockfiles",
+                   "höchstens einmal", "`ROOT_CAUSE`", "via=plan", "via=matrix", "via=stage",
+                   "via=fallback", "via=rule:<id>", "≤ 2", "3–8", "9–20"):
+        assert phrase in text, phrase
+    assert len(text.encode("utf-8")) < 8500
+
+
+def test_rule_texts_name_only_existing_criteria():
+    """The prose rules are code; a renamed criterion must not leave them behind."""
+    scale = framework_routing_model(ROOT).complexity
+    known = {c["id"] for level in scale["levels"].values() for c in level["criteria"]}
+    assert set(rc.RULE_CRITERIA) <= known
+    assert all(f"`{name}`" in rc.render_rating(framework_routing_model(ROOT)) for name in rc.RULE_CRITERIA)

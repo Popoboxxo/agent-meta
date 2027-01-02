@@ -377,3 +377,81 @@ def test_framework_ids_never_use_the_project_prefix():
     model = _model()
     ids = [c["id"] for level in model.complexity["levels"].values() for c in level["criteria"]]
     assert not [name for name in [*ids, *model.complexity["order"]] if name.startswith("x-")]
+
+
+# --- Stage 6b Task 4: rating line and matrix (IC-13, IC-17) ------------------
+
+LOGIN = ("src/auth/login.ts",)
+
+
+def _line(size="S/1", level="C2", criterion="behaviour", via="matrix", role="junior-developer"):
+    return (f'rating: size={size} complexity={level} criterion={criterion} evidence="x" '
+            f"via={via} role={role}")
+
+
+AUTH = dict(level="C4", criterion="path-floor")
+
+
+@pytest.mark.parametrize("line,files", [
+    ('rating: size=S/2 complexity=C4 criterion=access evidence="src/auth/login.ts prüft Rollen" '
+     "via=matrix role=senior-developer", ()),
+    ('rating: size=M/? complexity=C2 criterion=unknown evidence="Auftrag nennt keine Stelle, '
+     'explorer ohne Fund" via=matrix role=developer', ()),
+    ('rating: size=S/1 complexity=C2 criterion=behaviour evidence="Nachbesserung aus Review-Runde 1" '
+     "via=stage role=frontend-component-engineer", ()),
+    (_line(via="rule:frontend", role="frontend-component-engineer"), ("src/ui/Form.tsx",)),
+    (_line(size="XL/30", level="C3", criterion="runtime", via="fallback", role="senior-developer"), ()),
+    (_line(via="plan", role="developer"), ()),                                   # above the cell
+    (_line(via="plan", role="frontend-component-engineer"), ()),                 # specialist, default class
+    (_line(size="XL/30", level="C3", criterion="runtime", via="plan", role="senior-developer"), ()),
+    (_line(via="matrix", role="senior-developer", **AUTH), LOGIN),
+    (_line(via="stage", role="developer", **AUTH), LOGIN),
+])
+def test_valid_rating_lines(line, files):
+    assert rs.check_rating(_model(), line, files=files) == []
+
+
+@pytest.mark.parametrize("line,files,text", [
+    (_line().replace(' evidence="x"', ""), (), "malformed"),
+    (_line(level="C9"), (), "C9"),
+    (_line(criterion="access"), (), "criterion"),
+    (_line(level="C3", criterion="none", role="senior-developer"), (), "criterion"),
+    (_line(level="C1", criterion="unknown"), (), "criterion"),
+    (_line(criterion="path-floor"), (), "criterion"),
+    (_line(**AUTH, role="senior-developer"), ("src/a.py",), "criterion"),
+    (_line(size="S/3"), (), "size"),
+    (_line(size="M/2", role="developer"), (), "size"),
+    (_line(role="senior-developer"), LOGIN, "floor"),
+    (_line(via="guess"), (), "via"),
+    (_line(role="developer"), (), "junior-developer"),
+    (_line(size="L/12", level="C1", criterion="same-pattern", via="rule:refactoring",
+           role="refactoring-specialist"), (), "refactoring"),
+    (_line(via="rule:nope"), (), "nope"),
+    (_line(via="rule:frontend", role="frontend-component-engineer"), ("src/a.py",), "frontend"),
+    (_line(via="fallback", role="principal-developer"), (), "fallback"),
+    (_line(via="plan", role="tester"), (), "selection"),
+    (_line(via="stage", role="nobody"), (), "nobody"),
+    (_line(via="plan", role="developer", **AUTH), LOGIN, "below"),
+    (_line(via="plan", role="frontend-component-engineer", **AUTH), LOGIN, "specialist"),
+])
+def test_rating_violations(line, files, text):
+    found = rs.check_rating(_model(), line, files=files)
+    assert any(text in message for message in found), found
+
+
+def test_plan_with_an_inactive_role_is_reported():
+    assert "not active" in rs.check_rating(_model("developer"), _line(via="plan", role="developer"))[0]
+
+
+def test_size_limits_of_the_project_count():
+    model = replace(_model(), size_limits={"S": 3, "M": 8, "L": 20, "XL": None})
+    assert rs.check_rating(model, _line(size="S/3")) == []
+
+
+def test_matrix_line_shows_every_effective_cell():
+    assert rs.render_matrix(_model()) == (
+        "S: C1–C2 `junior-developer`, C3–C4 `senior-developer`; "
+        "M: C1–C2 `developer`, C3–C4 `senior-developer`; "
+        "L: C1 `developer`, C2–C4 `senior-developer`; "
+        "XL: C1 `developer`, C2 `senior-developer`, C3–C4 `principal-developer`")
+    assert "S: C1–C2 `developer`, C3–C4" in rs.render_matrix(_model("junior-developer"))

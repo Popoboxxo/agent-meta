@@ -547,6 +547,105 @@ def matrix_clamp_warnings(model: Any, config: Mapping[str, Any]) -> list[str]:
 
 
 # ---------------------------------------------------------------------------
+# Rating line and matrix (IC-13, IC-17)
+# ---------------------------------------------------------------------------
+
+_RATING = re.compile(
+    r'rating: size=(S|M|L|XL)/([1-9]\d*|\?) complexity=(\S+) criterion=([a-z][a-z0-9-]*) '
+    r'evidence="([^"]{1,120})" via=(\S+) role=([a-z0-9-]+)')
+
+
+def size_for(limits, count) -> str:
+    return next((size for size in ("S", "M", "L") if count <= limits[size]), "XL")
+
+
+def check_rating(model, line, *, files=()) -> list[str]:
+    """Formal violations of a rating line (IC-17); never judges the criterion itself."""
+    match = _RATING.fullmatch(line.strip())
+    if match is None:
+        return ["rating line is incomplete or malformed"]
+    size, count, level, criterion, _evidence, via, role = match.groups()
+    scale = model.complexity
+    if level not in scale["order"]:
+        return [f"unknown complexity class '{level}'"]
+    found = []
+    if count != "?" and size_for(model.size_limits, int(count)) != size:
+        found.append(f"size {size} does not fit {count} files")
+    if effective_level(model, level, files) != level:
+        found.append(f"complexity {level} is below the path floor {scale['floor']}")
+    if not _criterion_fits(model, level, criterion, files):
+        found.append(f"criterion '{criterion}' does not belong to {level}")
+    problem = _via_problem(model, size, level, via, role, files)
+    return [*found, problem] if problem else found
+
+
+def _criterion_fits(model, level, criterion, files) -> bool:
+    scale = model.complexity
+    if criterion in ("none", "unknown"):
+        return level == scale["default"]
+    if criterion == "path-floor":
+        return level == scale["floor"] and (not files or _touches(model, scale["floor-for"], files))
+    return criterion in {c["id"] for c in scale["levels"][level]["criteria"]}
+
+
+def _via_problem(model, size, level, via, role, files) -> str | None:
+    if role not in model.roles:
+        return f"unknown role '{role}'"
+    if via == "stage":                                   # fixed by pipeline, rework or user
+        return None
+    entry = model.selections[IMPLEMENT]
+    chain, kind, rule_id = cell_chain(entry, size, level), *via.partition(":")[::2]
+    if kind == "rule" and rule_id:
+        rule = next((r for r in entry["rules"] if r["id"] == rule_id), None)
+        if rule is None:
+            return f"unknown rule '{rule_id}'"
+        fits = _rule_fits(model, rule, size, level) and (
+            not files or _matches(model, rule, files, every=True))
+        return None if fits and role in rule["roles"] else f"rule '{rule_id}' does not select {role} here"
+    if via == "matrix":
+        expected = cell_role(model, entry, size, level)
+        return None if role == expected else f"matrix {size}/{level} selects {expected}, not {role}"
+    if via == "fallback":
+        return None if role in chain[1:] else f"{role} is not in the fallback chain of {size}/{level}"
+    if via == "plan":
+        return _plan_problem(model, entry, chain, level, role)
+    return f"unknown via '{via}'"
+
+
+def _plan_problem(model, entry, chain, level, role) -> str | None:
+    """A plan may raise the developer tier, never lower it (IC-13)."""
+    if role not in model.targets:
+        return f"{role} is not active"
+    tiers = {r for row in entry["matrix"].values() for r in row.values()} | {
+        r for pair in entry.get("fallback", {}).items() for r in pair}
+    if role in tiers:
+        # The gate of an escalation-only role is a judgement (OE-18): compare with the next one.
+        floor = next((r for r in chain if r in model.targets
+                      and not (model.roles[r].get("routing") or {}).get("orchestrator_only")), role)
+        rank = {r: tier_rank(model.roles[r].get("model")) or 0 for r in (role, floor)}
+        return f"{role} is below {floor}" if rank[role] < rank[floor] else None
+    if role not in {r for rule in entry["rules"] for r in rule["roles"]}:
+        return f"{role} is not part of the selection"
+    return f"specialist {role} is not allowed at {level}" if is_raised(model.complexity, level) else None
+
+
+def render_matrix(model) -> str:
+    """Effective cells in one line; neighbours with the same role are merged."""
+    entry, rows = model.selections[IMPLEMENT], []
+    for size in ("S", "M", "L", "XL"):
+        runs: list[list] = []
+        for level in model.complexity["order"]:
+            role = cell_role(model, entry, size, level) or "Stage-Rolle"
+            if runs and runs[-1][0] == role:
+                runs[-1][2] = level
+            else:
+                runs.append([role, level, level])
+        rows.append(f"{size}: " + ", ".join(
+            f"{first}{'' if first == last else f'–{last}'} `{role}`" for role, first, last in runs))
+    return "; ".join(rows)
+
+
+# ---------------------------------------------------------------------------
 # Rendering (_selections.md, IC-12 and IC-13)
 # ---------------------------------------------------------------------------
 
@@ -583,6 +682,9 @@ def _rule_condition(rule: Mapping[str, Any]) -> str:
     sizes = rule.get("sizes")
     if isinstance(sizes, list) and sizes:
         parts.append("Größen: " + ", ".join(str(item) for item in sizes))
+    classes = rule.get("complexity")
+    if isinstance(classes, list) and classes:
+        parts.append("Klassen: " + ", ".join(str(item) for item in classes))
     if rule.get("when"):
         parts.append(f'wenn: "{rule["when"]}"')
     return "; ".join(parts) or "immer"
@@ -691,6 +793,8 @@ def render_selections(model: Any, pipelines: Mapping[str, Mapping], *,
         if not isinstance(entry, Mapping):
             continue
         pick = _PICK_TEXT.get(entry.get("pick"), str(entry.get("pick")))
+        if name == IMPLEMENT:
+            pick = "erste passende Regel, sonst Matrix"
         rules = [rule for rule in entry.get("rules") or () if isinstance(rule, Mapping)]
         lines += ["", f"## {name}: {pick}", ""]
         users = _stage_users(name, pipelines)
@@ -701,6 +805,13 @@ def render_selections(model: Any, pipelines: Mapping[str, Mapping], *,
             roles = ", ".join(str(role) for role in rule.get("roles") or ())
             lines.append(f"| `{rule.get('id', '')}` | {rule.get('source', 'framework')} "
                          f"| {_rule_condition(rule)} | {roles} |")
+        if name == IMPLEMENT and isinstance(entry.get("matrix"), Mapping):
+            lines += ["", "Matrix (Größe × Klasse): " + render_matrix(model)]
+            fallback = entry.get("fallback")
+            if isinstance(fallback, Mapping) and fallback:
+                lines += ["", "### Rückfall", ""]
+                for role in sorted(fallback, key=str):
+                    lines.append(f"- `{role}` → `{fallback[role]}`")
         inactive = _inactive_in(rules, active)
         if inactive:
             lines.append("")
