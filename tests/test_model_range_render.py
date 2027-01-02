@@ -70,8 +70,12 @@ _TABLE_LAST_ROW = "| XL (>20 files) |"
 # Re-pinned 2026-12-28 (PR #1783 Batch 4): 514f6c2f.. -> 07f81089..; delta is
 # the Batch 4 orchestrator template changes (BARRIER step-6 conditionalized
 # for background-dispatch) outside the #960/d9-d11/d1/d5 revert scope.
+# Re-pinned 2027-01-02 (intent-routing stage 6a): 07f81089.. -> 2facc78b..;
+# delta is exactly the five rendered stage marks (`Auswahl:`/`Nachbesserung:`
+# in the pipeline loops) and the `_selections.md` pointer line, outside the
+# named revert scope.
 _FROZEN_GOLDEN_SHA256 = (
-    "07f81089517ff6641ea5c430de5c52570d96c758ab5aa86b73cef2b612bf8f59"
+    "2facc78b62ea7a59be38bb97d364861a744eb57ad9e2a2640c92401262f415cb"
 )
 
 
