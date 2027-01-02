@@ -1438,7 +1438,7 @@ def _apply_content_pipeline(
         pipeline_overrides = config.get("quality-pipelines", {})
         effective = apply_overrides(
             pipelines, pipeline_overrides,
-            reflection_pairs=_safe_load_reflection_pairs(agent_meta_root))
+            reflection_pairs=_safe_load_reflection_pairs(agent_meta_root, config=config))
     if effective:
         from .dod import resolve_dod
 

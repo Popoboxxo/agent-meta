@@ -491,7 +491,20 @@ def test_inactive_role_in_extension_warns_and_in_plugin_is_info(monkeypatch):
               "routing-extensions": {"schema": 1, "roles": {"tester": {"triggers": ["X1"]}}}}
     model = resolve_config(config)
     assert _codes(model.warnings) == ["routing.inactive-role"]
-    assert _codes(model.notes) == ["routing.inactive-role"]
+    assert any("plugin:playwright" in note for note in model.notes)
+    assert sum("selection: selections.review:" in note for note in model.notes) == 5
+
+
+def test_inactive_selection_roles_are_reported_even_when_all_are_inactive():
+    config = _config()
+    config["roles"] = ["developer"]
+    model = resolve_config(config)
+    notes = [note for note in model.notes
+             if note.startswith("routing.inactive-role: selection: selections.review:")]
+    assert len(notes) == 5
+    for role in ("frontend-reviewer", "ui-reviewer", "database-reviewer",
+                 "backend-reviewer", "security-auditor"):
+        assert any(role in note for note in notes)
 
 
 def test_skill_role_can_be_overridden_and_is_a_target():

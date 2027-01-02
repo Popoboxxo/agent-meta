@@ -16,7 +16,14 @@ from .dod import resolve_dod
 from .frontmatter import parse_frontmatter_text, split_frontmatter
 from .io import SyncError, load_yaml_cached, load_yaml_file
 from .providers import registered_provider_names
-from .reflection import effective_reflection_pairs, find_pair, resolve_stage_loop
+from .reflection import (
+    apply_project_overrides,
+    effective_reflection_pairs,
+    find_pair,
+    load_project_overrides,
+    load_reflection_pairs,
+    resolve_stage_loop,
+)
 from .routing_text import _shown, text_problem
 
 if TYPE_CHECKING:
@@ -401,12 +408,16 @@ def _validate_pipeline_composition(pipelines: dict, name: str, pipeline: dict) -
     return errors
 
 
-def _safe_load_reflection_pairs(agent_meta_root=None) -> list:
+def _safe_load_reflection_pairs(agent_meta_root=None, *, config=None) -> list:
     """Load *effective* reflection pairs (framework + project overrides).
 
     Default source for `loop_ref` resolution when the caller does not pass an
     explicit list. Mirrors the broad fallback already applied in config.py so a
     malformed role-defaults.yaml cannot crash rendering.
+
+    ``config`` is the consumer's loaded project config; when given, its
+    ``reflection-pairs.overrides`` are used instead of agent-meta's own tracked
+    ``.meta-config/project.yaml`` (same source as ``config._effective_pairs``).
 
     Catches ``SystemExit`` on purpose: the PyYAML-absent path in
     ``_require_yaml()`` raises ``SystemExit`` (not ``Exception``), which must not
@@ -415,6 +426,11 @@ def _safe_load_reflection_pairs(agent_meta_root=None) -> list:
     actually reaches the render path (M4).
     """
     try:
+        if isinstance(config, Mapping):
+            root = Path(agent_meta_root) if agent_meta_root is not None else _FRAMEWORK_ROOT
+            pairs = load_reflection_pairs(str(root / "config"))
+            return list(apply_project_overrides(
+                pairs, load_project_overrides(dict(config))))
         return list(effective_reflection_pairs(agent_meta_root))
     except (Exception, SystemExit) as exc:
         _logger.debug(
@@ -1430,8 +1446,9 @@ def effective_signal_pipelines(
     remain — the set that actually renders an intent-routing row.
     """
     pipelines = load_quality_pipelines(str(agent_meta_root))
-    effective = apply_overrides(pipelines, config.get("quality-pipelines", {}),
-                                reflection_pairs=_safe_load_reflection_pairs(agent_meta_root))
+    effective = apply_overrides(
+        pipelines, config.get("quality-pipelines", {}),
+        reflection_pairs=_safe_load_reflection_pairs(agent_meta_root, config=config))
 
     if not bool(config.get("se-focus", False)):
         effective = {

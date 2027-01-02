@@ -360,6 +360,37 @@ def test_extension_selection_rule_new_selection_and_pattern_are_valid(collect):
     assert [c.name for c in found.path_group_contributions] == ["sensitive"]
 
 
+def test_extension_rule_may_reference_existing_path_group(collect):
+    valid = {"routing-extensions": {"schema": 1, "selections": {"review": {"rules": [
+        {"id": "auth", "path-groups": ["sensitive"], "roles": ["tester"]}]}}}}
+    found = collect(valid)
+    assert found.errors == ()
+    assert [c.name for c in found.selection_contributions] == ["review"]
+    unknown = {"routing-extensions": {"schema": 1, "selections": {"review": {"rules": [
+        {"id": "auth", "path-groups": ["missing-group"], "roles": ["tester"]}]}}}}
+    bad = collect(unknown)
+    assert _codes(bad.errors) == ["routing.invalid-entry"]
+    assert any("unknown path group" in error for error in bad.errors)
+
+
+def test_plugin_rule_may_reference_existing_path_group(collect):
+    rule = {"id": "auth", "path-groups": ["sensitive"], "roles": ["tester"]}
+    config, plugins = _plugin_config(
+        {"schema": 1, "selections": {"review": {"rules": [rule]}}})
+    assert collect(config, plugins=plugins).errors == ()
+    bad_rule = {**rule, "path-groups": ["missing-group"]}
+    config, plugins = _plugin_config(
+        {"schema": 1, "selections": {"review": {"rules": [bad_rule]}}})
+    assert _codes(collect(config, plugins=plugins).errors) == ["routing.invalid-entry"]
+
+
+def test_skill_rule_may_reference_existing_path_group(collect):
+    rule = {"id": "grid", "path-groups": ["sensitive"], "roles": ["grid"]}
+    found = collect(skills={"s": _fragment_skill(
+        selection={"review": {"rules": [rule]}})})
+    assert found.errors == ()
+
+
 def test_extension_selection_rejects_tenth_pattern_new_group_and_orchestrator(collect):
     too_many = {"schema": 1, "path-groups": {
         "sensitive": [f"**/p{n}/**" for n in range(11)]}}

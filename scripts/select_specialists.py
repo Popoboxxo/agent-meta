@@ -30,24 +30,25 @@ def _tmp_env() -> dict[str, str]:
             paths = resolve_tmp_paths(project, load_config(config_path))
             if paths.enabled:
                 return tmp_env(paths, env)
-    except Exception:  # noqa: BLE001 - git probes fall back to the inherited env
+    except (Exception, SystemExit):  # noqa: BLE001 - git probes fall back to the inherited env
         pass
     return env
 
 
-def _git(*args: str) -> subprocess.CompletedProcess:
-    return subprocess.run(["git", *args], capture_output=True, env=_tmp_env())
+def _git(tmp_env: dict[str, str], *args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", *args], capture_output=True, env=tmp_env)
 
 
-def _changed_files(base: str) -> list[str] | None:
-    resolved = _git("rev-parse", "--verify", "--quiet", "--end-of-options", f"{base}^{{commit}}")
+def _changed_files(base: str, tmp_env: dict[str, str]) -> list[str] | None:
+    resolved = _git(
+        tmp_env, "rev-parse", "--verify", "--quiet", "--end-of-options", f"{base}^{{commit}}")
     if resolved.returncode != 0:
         return None
     commit = resolved.stdout.decode("utf-8", "replace").strip()
     files: list[str] = []
     for args in (("diff", "--name-only", "-z", commit),
                  ("ls-files", "--others", "--exclude-standard", "-z")):
-        result = _git(*args)
+        result = _git(tmp_env, *args)
         if result.returncode != 0:
             return None
         files.extend(name for name in result.stdout.decode("utf-8", "replace").split("\0") if name)
@@ -70,7 +71,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--base", required=True)
     args = parser.parse_args(argv)
 
-    files = _changed_files(args.base)
+    tmp_env = _tmp_env()
+    files = _changed_files(args.base, tmp_env)
     if files is None:
         print(f"error: invalid git base {args.base!r}", file=sys.stderr)
         return 2
@@ -86,7 +88,7 @@ def main(argv: list[str] | None = None) -> int:
         active = compute_active_set(config, _ROOT, project, warn_sink=[])
         model = resolve_routing_model(_ROOT, project, config, active)
         result = select_specialists(model, "review", files=files)
-    except Exception as exc:  # noqa: BLE001 - report as a clean input error
+    except (Exception, SystemExit) as exc:  # noqa: BLE001 - report as a clean input error
         print(f"error: {exc}", file=sys.stderr)
         return 2
 

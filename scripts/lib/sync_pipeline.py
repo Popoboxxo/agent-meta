@@ -134,6 +134,7 @@ from lib.opencode_v2_config import (
 )
 from lib.pipelines import (
     PIPELINES_EFFECTIVE_KEY,
+    _safe_load_reflection_pairs,
     apply_overrides,
     load_quality_pipelines,
     resolve_pipeline_details_dir,
@@ -2011,7 +2012,8 @@ def _sync_stage_per_provider(
         pipelines_for_details = variables.get(PIPELINES_EFFECTIVE_KEY)
         if not isinstance(pipelines_for_details, dict):
             pipelines_for_details = apply_overrides(
-                load_quality_pipelines(str(agent_meta_root)), config.get("quality-pipelines", {})
+                load_quality_pipelines(str(agent_meta_root)), config.get("quality-pipelines", {}),
+                reflection_pairs=_safe_load_reflection_pairs(agent_meta_root, config=config),
             )
         selection_files = {}
         routing_model = variables.get(ROUTING_MODEL_KEY)
@@ -2019,7 +2021,8 @@ def _sync_stage_per_provider(
             from .routing_selection import render_selections
 
             selection_files["_selections.md"] = render_selections(
-                routing_model, pipelines_for_details)
+                routing_model, pipelines_for_details,
+                reviews_dir=variables.get("ARTIFACT_REVIEWS_DIR", "docs/reviews"))
         if pipelines_for_details or PIPELINES_EFFECTIVE_KEY in variables:
             sync_pipeline_detail_files(
                 pipelines_for_details, provider, project_root / pipeline_details_dir,

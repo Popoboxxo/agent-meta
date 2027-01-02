@@ -237,6 +237,16 @@ def test_rendered_file_matches_the_rules():
     assert len(rs.render_selections(_model(), {}).encode("utf-8")) < 6000
 
 
+def test_rendered_file_resolves_reviews_dir():
+    model = _model()
+    default = rs.render_selections(model, {})
+    assert "{{" not in default
+    assert "`docs/reviews/`" in default
+    custom = rs.render_selections(model, {}, reviews_dir="docs/audits/reviews")
+    assert "{{" not in custom
+    assert "`docs/audits/reviews/`" in custom
+
+
 def test_review_request_without_paths():                                              # row 13
     # Without paths nothing is selected; the follow-up run is rule text for the orchestrator.
     assert rs.select_specialists(_model(), "review", files=[]).roles == ()

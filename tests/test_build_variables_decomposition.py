@@ -208,7 +208,9 @@ def test_build_variables_self_hosting_config_is_stable():
     against the pre-refactor monolithic build_variables() during implementation)."""
     config = load_config(REPO_ROOT / ".meta-config" / "project.yaml")
     variables, unmapped = build_variables(config, AGENT_META_ROOT, AGENT_META_ROOT)
-    assert unmapped == []
+    security = [w for w in unmapped if w.startswith("routing.security-role-inactive:")]
+    assert len(security) == 1 and "security-auditor" in security[0]
+    assert [w for w in unmapped if w not in security] == []
     assert variables["PREFIX"] == "am"
     assert "AGENT_DELEGATION_TABLE" in variables
     assert "INTENT_ROUTING_TABLE" in variables

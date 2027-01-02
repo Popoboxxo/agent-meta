@@ -1,6 +1,6 @@
 ---
 name: code-reviewer
-version: 1.9.8
+version: 1.9.9
 description: 'Code-health gatekeeper: Clean Code, SOLID, blast radius, AI-origin (VCAL),
   REQ traceability.'
 hint: Checks code quality, blast radius, and Clean Code — not functional correctness
@@ -11,7 +11,7 @@ tools:
 - Bash
 - Glob
 - Grep
-generated-from: 1-generic/code-reviewer.md@1.9.8
+generated-from: 1-generic/code-reviewer.md@1.9.9
 model: claude-opus-5-6
 memory: project
 permissionMode: plan

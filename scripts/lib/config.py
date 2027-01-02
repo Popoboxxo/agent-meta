@@ -6056,6 +6056,51 @@ def _one_log_line(message: str) -> str:
     return re.sub(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]", lambda m: repr(m[0])[1:-1], message)
 
 
+def _inactive_security_selection_warnings(effective: dict, routing_model) -> list[str]:
+    """IC-12 fallback: an inactive security role named by a used selection warns.
+
+    Only active pipelines count. The WARNING replaces the INFO fallback line for
+    the affected role when a stage selects such a selection.
+    """
+    if routing_model is None:
+        return []
+    targets = set(getattr(routing_model, "targets", ()) or ())
+    security = set(getattr(routing_model, "security_roles", ()) or ())
+    selections = getattr(routing_model, "selections", None) or {}
+    users: dict[str, list[str]] = {}
+    for name in sorted(effective, key=str):
+        pipeline = effective[name]
+        if not isinstance(pipeline, dict) or not pipeline.get("enabled", True):
+            continue
+        stages = pipeline.get("stages")
+        if not isinstance(stages, list):
+            continue
+        for stage in stages:
+            if isinstance(stage, dict) and isinstance(stage.get("select"), str):
+                users.setdefault(stage["select"], []).append(
+                    f"quality-pipelines.{name}.stages.{stage.get('id', '?')}")
+    warnings = []
+    for selection in sorted(users):
+        entry = selections.get(selection)
+        if not isinstance(entry, dict) or not isinstance(entry.get("rules"), list):
+            continue
+        inactive: list[str] = []
+        for rule in entry["rules"]:
+            if not isinstance(rule, dict):
+                continue
+            for role in rule.get("roles") or ():
+                if (isinstance(role, str) and role in security
+                        and role not in targets and role not in inactive):
+                    inactive.append(role)
+        for role in sorted(inactive):
+            warnings.append(
+                f"routing.security-role-inactive: selection: selections.{selection}: "
+                f"security role {role} is not active; selection {selection!r} is used by "
+                f"{', '.join(sorted(set(users[selection])))} and falls back to the stage role"
+            )
+    return warnings
+
+
 def _build_pipeline_variables(
     variables: dict, unmapped: list[str], config: dict, agent_meta_root: Path, dod_resolved: dict,
     active_set: ActiveSet | None = None,
@@ -6199,6 +6244,10 @@ def _build_pipeline_variables(
             unmapped.extend(
                 _one_log_line(warning)
                 for warning in lost_security_selections(pipelines, effective, routing_model))
+        else:
+            unmapped.extend(
+                _one_log_line(warning)
+                for warning in _inactive_security_selection_warnings(effective, routing_model))
         if effective:
             variables["QUALITY_PIPELINES_ENABLED"] = "true"
         # Build variables for active pipelines; also set BLOCK="" for disabled

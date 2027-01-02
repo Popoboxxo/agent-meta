@@ -2258,21 +2258,85 @@ def rendered_orchestrators(tmp_path_factory):
         ext = caps.get("agent_ext") or pc.get("agent_ext") or ".md"
         text = (project / agents_dir / f"orchestrator{ext}").read_text(encoding="utf-8")
         details = resolve_pipeline_details_dir(pc, provider)
-        has_file = (project / details / "_selections.md").is_file()
-        rendered[provider] = (text, has_file)
+        selection_path = project / details / "_selections.md"
+        selections = (selection_path.read_text(encoding="utf-8")
+                      if selection_path.is_file() else None)
+        reviewer_path = project / agents_dir / f"code-reviewer{ext}"
+        reviewer = (reviewer_path.read_text(encoding="utf-8")
+                    if reviewer_path.is_file() else None)
+        rendered[provider] = (text, selections, reviewer)
     return rendered
 
 
 def test_orchestrator_names_the_selection_file_once_or_never(rendered_orchestrators):
-    for provider, (text, has_file) in rendered_orchestrators.items():
-        assert text.count("_selections.md") == (1 if has_file else 0), provider
+    for provider, (text, selections, _reviewer) in rendered_orchestrators.items():
+        assert text.count("_selections.md") == (1 if selections is not None else 0), provider
+
+
+def test_rendered_selection_file_resolves_reviews_dir(rendered_orchestrators):
+    checked = 0
+    for provider, (_text, selections, _reviewer) in rendered_orchestrators.items():
+        if selections is None:
+            continue
+        checked += 1
+        assert "{{" not in selections, provider
+        assert "`docs/reviews/`" in selections, provider
+    assert checked > 0
 
 
 def test_code_reviewer_contract():
     text = (REPO_ROOT / "agents/1-generic/code-reviewer.md").read_text(encoding="utf-8")
     assert "MISSING_SPECIALISTS" in text and "{{SELECTIONS_PATH}}" in text
+    assert "{{AGENT_META_REL_PATH}}scripts/select_specialists.py" in text
     assert "Domain specialists (after this pass" not in text
     assert "after `code-reviewer` pass" not in text
+
+
+def test_code_reviewer_renders_embedded_agent_meta_path(rendered_orchestrators):
+    # The matrix project lives outside the framework checkout, so
+    # AGENT_META_REL_PATH resolves to ".agent-meta/" (embedded submodule layout).
+    rendered = [reviewer for _text, _selections, reviewer in rendered_orchestrators.values()
+                if reviewer is not None and "select_specialists.py" in reviewer]
+    assert rendered, "expected a provider with SUBAGENT_SHELL_ENABLED=true"
+    for reviewer in rendered:
+        assert "{{" not in reviewer
+        assert ".agent-meta/scripts/select_specialists.py --base" in reviewer
+        assert "`scripts/select_specialists.py --base" not in reviewer
+
+
+def test_inactive_security_role_warns_when_review_is_used(tmp_path):
+    from scripts.lib.config import build_variables, load_config
+
+    config = load_config(REPO_ROOT / ".meta-config" / "project.yaml")
+    _variables, warnings = build_variables(config, REPO_ROOT, REPO_ROOT)
+    assert any(
+        warning.startswith("routing.security-role-inactive:")
+        and "security-auditor" in warning
+        for warning in warnings
+    ), warnings
+
+    probe = load_config(REPO_ROOT / ".meta-config" / "project.yaml")
+    roles = list(probe.get("roles") or [])
+    if "security-auditor" not in roles:
+        roles.append("security-auditor")
+    probe["roles"] = roles
+    _probe_vars, probe_warnings = build_variables(probe, REPO_ROOT, tmp_path)
+    assert not any(
+        warning.startswith("routing.security-role-inactive:")
+        for warning in probe_warnings
+    ), probe_warnings
+
+
+def test_safe_load_reflection_pairs_uses_project_config_overrides():
+    from scripts.lib.pipelines import _safe_load_reflection_pairs
+
+    pairs = _safe_load_reflection_pairs(
+        REPO_ROOT,
+        config={"reflection-pairs": {"overrides": {"dev-review-loop": {
+            "max_iterations": 9}}}},
+    )
+    pair = next(pair for pair in pairs if pair.get("id") == "dev-review-loop")
+    assert pair["max_iterations"] == 9
 
 
 def test_sync_pipeline_detail_files_writes_selection_file_without_active_pipeline(tmp_path):

@@ -506,7 +506,8 @@ def test_build_variables_prerenders_intent_routing_tools_per_provider():
     # the default since PR 4.1).
     config["routing-overrides"] = {"format": "json"}
     variables, unmapped = build_variables(config, _AGENT_META_ROOT, _AGENT_META_ROOT)
-    assert unmapped == []
+    assert [w for w in unmapped
+            if not w.startswith("routing.security-role-inactive:")] == [], unmapped
     prerender = variables["_INTENT_ROUTING_TOOL_DEFS"]
     assert prerender, "empty prerender — resolve_providers returned no provider"
     for provider, text in prerender.items():

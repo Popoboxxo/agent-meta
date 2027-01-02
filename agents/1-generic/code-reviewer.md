@@ -1,6 +1,6 @@
 ---
 name: template-code-reviewer
-version: "1.9.8"
+version: "1.9.9"
 description: "Code-health gatekeeper: Clean Code, SOLID, blast radius, AI-origin (VCAL), REQ traceability."
 hint: "Checks code quality, blast radius, and Clean Code — not functional correctness (that's a dedicated validation role)."
 prompt_mode: modern
@@ -206,7 +206,7 @@ NEXT: [Merge{{#if ROLE_DEVELOPER_ACTIVE}} | Back to developer{{/if}} | Escalate]
 
 - **Domain specialists run before this pass** — rules and selection in `{{SELECTIONS_PATH}}`. Merge their results and own the overall verdict; list missing active roles in `MISSING_SPECIALISTS`.
 {{#if SUBAGENT_SHELL_ENABLED}}
-- Verify the selection against the real diff with `scripts/select_specialists.py --base <ref>` and take missing active roles from its output.
+- Verify the selection against the real diff with `{{AGENT_META_REL_PATH}}scripts/select_specialists.py --base <ref>` and take missing active roles from its output.
 {{else}}
 - Compare the changed files yourself against the selection table in `{{SELECTIONS_PATH}}` and list missing active roles in `MISSING_SPECIALISTS`.
 {{/if}}

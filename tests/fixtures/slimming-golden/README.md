@@ -933,3 +933,13 @@ Template, keine Version-Pins, keine Meta-Tokens, keine anderen Goldens,
 `_GOLDEN_ROLE_COUNT` (58) oder Normalisierungstabelle.
 `compact-golden/orchestrator.md` trägt dieselbe Änderung;
 `_GOLDEN_CORPUS_SHA256` und der AC-T4-Digest folgen.
+
+## Diff manifest — Etappe 6a Review-Fixes (RVW-02, 2027-01-02)
+
+**Grund:** `code-reviewer` 1.9.8 -> 1.9.9 nennt das Kontrollskript mit
+`{{AGENT_META_REL_PATH}}scripts/select_specialists.py` (eingebettetes
+Submodul-Layout). Betroffen ist nur `code-reviewer.md` in den zwei
+Version-Pins (`version`/`generated-from`); der gerenderte Body bleibt
+unverändert. Keine Meta-Tokens, keine anderen Goldens,
+`_GOLDEN_ROLE_COUNT` (58) oder Normalisierungstabelle geändert;
+`compact-golden` unverändert, AC-T4-Digest folgt.

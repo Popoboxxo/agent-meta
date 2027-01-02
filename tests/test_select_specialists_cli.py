@@ -39,3 +39,9 @@ def test_reports_untracked_files_too(repo):
     (), ("--base", "--output=x"), ("--base", "nope"), ("--base", "HEAD", "--task", "x")])
 def test_takes_nothing_but_a_git_base(repo, args):
     assert _run(repo, *args).returncode == 2
+
+
+def test_broken_project_config_is_reported_as_input_error(repo):
+    (repo / ".meta-config" / "project.yaml").write_text("ai-providers: [\n", encoding="utf-8")
+    result = _run(repo, "--base", "HEAD")
+    assert result.returncode == 2

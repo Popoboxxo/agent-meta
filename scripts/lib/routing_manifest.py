@@ -486,13 +486,12 @@ class _Resolver:
                     if isinstance(role, str) and role not in named:
                         named.append(role)
             active_named = [role for role in named if role in active]
-            if active_named:
-                for role in named:
-                    if role not in active:
-                        self.notes.add(_message(
-                            "routing.inactive-role", "selection", f"selections.{name}",
-                            f"role {_shown(role)} is not active in this project, the stage "
-                            "role takes over"))
+            for role in named:
+                if role not in active:
+                    self.notes.add(_message(
+                        "routing.inactive-role", "selection", f"selections.{name}",
+                        f"role {_shown(role)} is not active in this project, the stage "
+                        "role takes over"))
             if entry.get("pick") == "all" and len(active_named) > 8:
                 self.warnings.add(_message(
                     "routing.selection-size", "selection", f"selections.{name}",

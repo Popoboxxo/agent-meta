@@ -43,7 +43,7 @@ Tier = `model` aus `config/role-defaults.yaml`. Die Provider-Experten `claude-`,
 | **bug-feature-analyzer** | fast | 1.7.0 | Issue-Triage: Eingehende Bug-Meldungen und Feature-Requests analysieren und k... |
 | **chaos-engineer** | balanced | 1.0.2 | Failure injection with hypothesis, steady-state and kill switch — never production by d... |
 | **claude-expert** | powerful | 1.5.1 | Absoluter Analyse-Experte für die Plattform Claude Code: Funktionsweise, Konf... |
-| **code-reviewer** | powerful | 1.9.8 | Clean Code Gatekeeper: Blast-Radius-Analyse, SOLID/DRY Prüfung, Code-Qualität... |
+| **code-reviewer** | powerful | 1.9.9 | Clean Code Gatekeeper: Blast-Radius-Analyse, SOLID/DRY Prüfung, Code-Qualität... |
 | **concept-architect** | powerful | 1.5.0 | Systemdesign für komplexe Änderungen: Komponenten, Schnittstellen, Trade-offs |
 | **concept-reviewer** | powerful | 1.11.0 | Konzept-Critic: reviewt Design-Docs und Konzepte auf Vollständigkeit, Logik, ... |
 | **concept-specifier** | balanced | 1.7.0 | Technische Spezifikationen aus Anforderungen und Codebase-Kontext — implementiert nicht |

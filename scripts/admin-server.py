@@ -4546,16 +4546,6 @@ def _entry_users(framework: dict, project: Any, field: str, value: str, section:
     return users
 
 
-def _project_selection_users(framework_pipelines: Mapping, project: Any, name: str) -> list[str]:
-    """Stages that select ``name``, also in overrides and own pipelines (AC-62)."""
-    own = _as_dict(_as_dict(project).get("quality-pipelines"))
-    return sorted(set(_stage_users({
-        **_by_path("quality_pipelines", _as_dict(framework_pipelines)),
-        **_by_path("quality-pipelines.overrides", own.get("overrides")),
-        **_by_path("quality-pipelines.custom-pipelines", own.get("custom-pipelines")),
-    }, "select", name)))
-
-
 def delegate_users(roles: Any, prefix: str, pipeline: str) -> list[str]:
     """Routing entries whose ``not_for`` hands over to ``pipeline``."""
     target = f"pipeline:{pipeline}"
@@ -9229,6 +9219,7 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             return
         _ensure_scripts_on_path(self.__class__.root)
         from lib.pipelines import load_quality_pipelines
+        from lib.routing_selection import selection_users
         from lib.routing_source import load_routing_manifest
 
         try:
@@ -9241,7 +9232,7 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             return
         framework = load_quality_pipelines(str(self._agent_meta_root()))
         _assert_unused({
-            f"selection '{name}'": _project_selection_users(framework, candidate, name)
+            f"selection '{name}'": selection_users(name, framework, candidate)
             for name in removed})
 
     def _guard_routing_overrides_write(self, existing: dict, candidate: dict) -> None:

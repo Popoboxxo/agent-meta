@@ -497,7 +497,8 @@ class _Collector:
                     "only 'rules' may be added to an existing selection"))
         pick = target.get("pick", "all")
         findings.extend(selection_findings(
-            {name: {"pick": pick, "rules": entry.get("rules")}}, {},
+            {name: {"pick": pick, "rules": entry.get("rules")}},
+            self.framework_path_groups,
             known_roles=self.targets, source=source, path=base_path))
         return findings
 
@@ -549,8 +550,8 @@ class _Collector:
                         "a plugin may only add rules to a selection with pick: all"))
             elif kind == "extension":
                 findings = selection_findings(
-                    {name: entry}, {}, known_roles=self.targets,
-                    source=source, path=base_path)
+                    {name: entry}, self.framework_path_groups,
+                    known_roles=self.targets, source=source, path=base_path)
             else:
                 self._error(_INVALID, source, sel_path,
                             f"unknown selection {_shown(name)}")

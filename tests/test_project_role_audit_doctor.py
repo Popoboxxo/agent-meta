@@ -738,7 +738,7 @@ _PLATFORM_BASED_ON_PINS = {
     "agent-meta-gemini-expert.md": "1-generic/provider-expert.md@1.5.1",
     "agent-meta-mammouth-expert.md": "1-generic/provider-expert.md@1.5.1",
     "agent-meta-opencode-expert.md": "1-generic/provider-expert.md@1.5.1",
-    "hacs-code-reviewer.md": "1-generic/code-reviewer.md@1.9.8",
+    "hacs-code-reviewer.md": "1-generic/code-reviewer.md@1.9.9",
     "hacs-developer.md": "1-generic/developer.md@4.11.0",
     "hacs-devops-engineer.md": "1-generic/devops-engineer.md@1.8.3",
     "hacs-release.md": "1-generic/release.md@1.16.0",

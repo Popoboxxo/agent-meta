@@ -371,7 +371,7 @@ def validate_test_repo(test_repo_path: Path, agent_meta_root: Path, config: dict
         if not isinstance(pipelines_for_details, dict):
             pipelines_for_details = apply_overrides(
                 load_quality_pipelines(str(agent_meta_root)), config.get("quality-pipelines", {}),
-                reflection_pairs=_safe_load_reflection_pairs(agent_meta_root),
+                reflection_pairs=_safe_load_reflection_pairs(agent_meta_root, config=config),
             )
         selection_files = {}
         routing_model = test_variables.get(ROUTING_MODEL_KEY)
@@ -379,7 +379,8 @@ def validate_test_repo(test_repo_path: Path, agent_meta_root: Path, config: dict
             from lib.routing_selection import render_selections
 
             selection_files["_selections.md"] = render_selections(
-                routing_model, pipelines_for_details)
+                routing_model, pipelines_for_details,
+                reviews_dir=test_variables.get("ARTIFACT_REVIEWS_DIR", "docs/reviews"))
         if pipelines_for_details or PIPELINES_EFFECTIVE_KEY in test_variables:
             sync_pipeline_detail_files(
                 pipelines_for_details, provider, test_repo_path / pipeline_details_dir,

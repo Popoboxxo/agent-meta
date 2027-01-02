@@ -52,7 +52,6 @@ from .io import load_yaml_file
 from .path_glob import (
     _glob_error,
     _has_literal,
-    _match_segments,
     _matches_glob,
     _normalize_rel_path,
 )

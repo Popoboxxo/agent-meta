@@ -174,9 +174,6 @@ _PIPELINE_DETAILS_DIR_NAME = "pipeline-details"
 # agents_dir, not an external-tool injection. Registered as a known basename
 # so scan_injection_drift does not report it as an undeclared "other" file.
 _ROUTING_DETAILS_FILE_NAME = "routing-details.md"
-# Written by sync_pipeline_detail_files() into the pipeline-details dir
-# (intent-routing stage 6a) and tracked in that dir's managed index.
-_SELECTIONS_FILE_NAME = "_selections.md"
 # Per-provider hardcoded fallback dirs for capability-gated keys that some
 # providers historically never stored in ai-providers.yaml, relying instead on
 # a literal default in the sync code itself (dir_specs above /
@@ -524,7 +521,6 @@ def scan_injection_drift(
                         known_names.add(Path(fallbacks[provider]).name)
                 known_names.add(_PIPELINE_DETAILS_DIR_NAME)
                 known_names.add(_ROUTING_DETAILS_FILE_NAME)
-                known_names.add(_SELECTIONS_FILE_NAME)
                 # settings_local_file's basename varies per provider (e.g.
                 # Continue: config.local.yaml, not settings.local.json).
                 settings_local_val = pc.get("settings_local_file")

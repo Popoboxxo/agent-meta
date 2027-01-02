@@ -350,8 +350,9 @@ _USAGE_LINES = (
     "Review-Auftrag ohne Pfade: zuerst `code-reviewer`, dann fehlende "
     "Spezialisten, dann abschließend `code-reviewer`.",
     "Inaktive Rollen und ungeprüfte Gebiete im Bericht nennen.",
-    "Lange Reports nach `{{ARTIFACT_REVIEWS_DIR}}/`, kurze Antwort zurück.",
 )
+# Framework default of ``ARTIFACT_REVIEWS_DIR`` (artifact-locations preset).
+_DEFAULT_REVIEWS_DIR = "docs/reviews"
 _PICK_TEXT = {"all": "alle passenden, dann Stage-Rolle", "one": "erste passende Rolle"}
 
 
@@ -457,10 +458,17 @@ def _inactive_in(rules: Sequence[Any], active: Collection[str]) -> list[str]:
     return seen
 
 
-def render_selections(model: Any, pipelines: Mapping[str, Mapping]) -> str:
-    """Render the usage rules, path groups and one table per selection."""
+def render_selections(model: Any, pipelines: Mapping[str, Mapping], *,
+                      reviews_dir: str = _DEFAULT_REVIEWS_DIR) -> str:
+    """Render the usage rules, path groups and one table per selection.
+
+    ``reviews_dir`` is the resolved ``ARTIFACT_REVIEWS_DIR`` value; the generated
+    file must not carry an unresolved ``{{ARTIFACT_REVIEWS_DIR}}`` placeholder.
+    """
     lines = ["# Spezialisten-Auswahlen", "", "## Nutzung", ""]
-    lines.extend(f"- {line}" for line in _USAGE_LINES)
+    usage = (*_USAGE_LINES,
+             f"Lange Reports nach `{reviews_dir}/`, kurze Antwort zurück.")
+    lines.extend(f"- {line}" for line in usage)
     active = set(model.targets)
     for name, entry in model.selections.items():
         if not isinstance(entry, Mapping):
