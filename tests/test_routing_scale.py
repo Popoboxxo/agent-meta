@@ -10,7 +10,9 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from lib.routing_complexity import is_raised, render_rating  # noqa: E402
-from lib.routing_manifest import framework_routing_model  # noqa: E402
+from lib.routing_manifest import (  # noqa: E402
+    framework_active_set, framework_routing_model, resolve_routing_model,
+)
 from lib.routing_scale import known_rule_levels, merge_scale  # noqa: E402
 from lib.routing_selection import check_rating, select_specialists  # noqa: E402
 
@@ -59,6 +61,11 @@ def _model(result):
     entry = {**model.selections["implement"], "matrix": result.matrix}
     return replace(model, complexity=result.scale,
                    selections={**model.selections, "implement": entry})
+
+
+def _resolve(config):
+    return resolve_routing_model(ROOT, ROOT / ".tmp" / "no-project", config,
+                                 framework_active_set(ROOT))
 
 
 def test_example_of_the_spec():                                                     # AC-70, row 26
@@ -296,3 +303,82 @@ def test_project_default_does_not_move_the_raised_border():
 def test_rule_levels_follow_the_scale(levels, kept, lost):                           # OE-25
     rule, missing = known_rule_levels({"id": "x-a", "complexity": levels}, ("C1", "C2", "C3", "C4"))
     assert (rule and rule["complexity"], missing) == (kept, lost)
+
+
+@pytest.mark.parametrize("level", [["C1"], {"name": "C1"}, 3])
+def test_non_text_counter_level_is_an_error_not_a_crash(level):                     # B1
+    extension = _with("x-C2b", criteria=[
+        {**OWN, "id": "x-own", "no": {"task": "Etwas.", "level": level, "why": "Darum."}}])
+    result = _merge(extension)
+    assert _codes(result.errors) == ["routing.invalid-scale"]
+    scale, matrix = _framework()
+    assert (result.scale, result.matrix) == (scale, matrix)
+    model = _resolve({"routing-extensions": {"schema": 1, "complexity": extension}})
+    assert _codes(model.violations) == ["routing.invalid-scale"]
+
+
+@pytest.mark.parametrize("takes", ["new-dependency", 123, ["new-dependency", 7]])
+def test_takes_must_be_a_list_of_text(takes):                                       # M1
+    result = _merge(_with("x-C2b", takes=takes))
+    assert _codes(result.errors) == ["routing.invalid-scale"]
+    assert any("takes" in message for message in result.errors)
+    scale, matrix = _framework()
+    assert (result.scale, result.matrix) == (scale, matrix)
+
+
+@pytest.mark.parametrize("criteria", [None, {"id": "x-one"}, "x-one"])
+def test_refinement_needs_a_criteria_list(criteria):                                # M1
+    extension = copy.deepcopy(EXAMPLE)
+    extension["levels"]["C3"]["criteria"] = criteria
+    result = _merge(extension=extension)
+    assert _codes(result.errors) == ["routing.invalid-scale"]
+    assert any("criteria" in message for message in result.errors)
+    scale, matrix = _framework()
+    assert (result.scale, result.matrix) == (scale, matrix)
+    assert "complexity.C3" not in result.effective
+
+
+def test_cells_none_still_means_unset_in_merge_scale():                             # M1
+    result = _merge(cells=None)
+    assert (result.errors, result.warnings) == ((), ())
+
+
+@pytest.mark.parametrize("entry", [
+    _class("x-A", "C3", 2),
+    _class("C2", "x-A", 2),
+])
+def test_active_project_class_cannot_be_after_or_base(entry):                       # M2
+    extension = {"levels": {"x-A": _class("C1", "C2", 1), "x-B": entry}}
+    result = _merge(extension)
+    assert _codes(result.errors) == ["routing.invalid-scale"]
+    assert any("x-A" in message for message in result.errors), result.errors
+
+
+@pytest.mark.parametrize("entry", [
+    _class("x-A", "C3", 2),
+    _class("C2", "x-A", 2),
+])
+def test_resting_project_class_reference_is_drift(entry):                           # M2
+    resting = {"after": "C1", "base": "C2", "short": "ruht", "takes": ["gone-criterion"]}
+    result = _merge({"levels": {"x-A": resting, "x-B": entry}})
+    assert result.errors == ()
+    assert "routing.scale-drift" in _codes(result.warnings)
+    assert result.scale["order"] == ("C1", "C2", "C3", "C4")
+
+
+def test_counter_example_to_resting_project_class_does_not_count():                 # m1
+    extension = {"levels": {
+        "x-Rest": {"after": "C1", "base": "C2", "short": "ruht",
+                   "takes": ["gone-criterion"]},
+        "C3": {"criteria": [
+            {"id": "x-counter", "ask": "Ist das so?", "yes": "Ein Beispiel.",
+             "no": {"task": "Etwas anderes.", "level": "x-Rest", "why": "Darum."}}]}}}
+    result = _merge(extension)
+    assert result.errors == ()
+    drift = [w for w in result.warnings
+             if "counter example does not count" in w and "x-Rest" in w]
+    assert drift, result.warnings
+    criterion = next(c for c in result.scale["levels"]["C3"]["criteria"]
+                     if c["id"] == "x-counter")
+    assert "no" not in criterion
+    assert "complexity.C3" in result.effective

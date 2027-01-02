@@ -1035,7 +1035,8 @@ def test_routing_modules_contain_no_provider_name_literal():
     providers = yaml.safe_load((_ROOT / "config" / "ai-providers.yaml").read_text(encoding="utf-8"))
     names = set(providers["providers"])
     assert names
-    for rel in ("scripts/lib/routing_manifest.py", "scripts/lib/routing_text.py"):
+    for rel in ("scripts/lib/routing_manifest.py", "scripts/lib/routing_text.py",
+                "scripts/lib/routing_scale.py"):
         tree = ast.parse((_ROOT / rel).read_text(encoding="utf-8"), filename=rel)
         literals = {node.value for node in ast.walk(tree)
                     if isinstance(node, ast.Constant) and isinstance(node.value, str)}

@@ -65,7 +65,9 @@ def criterion_findings(criterion: object, *, level: str, levels: Collection[str]
         text_problem = _bounded_text_problem(counter[field], 2, 100)
         if text_problem:
             found.append(f"{name}.no.{field}: {text_problem}")
-    if counter["level"] == level or counter["level"] not in levels:
+    counter_level = counter["level"]
+    if (not isinstance(counter_level, str) or counter_level == level
+            or counter_level not in levels):
         found.append(f"{name}.no.level: must name another class of the scale")
     return found
 

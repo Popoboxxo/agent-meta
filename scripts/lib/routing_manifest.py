@@ -494,6 +494,9 @@ class _Resolver:
                     self._violation(_NOT_ALLOWED, _join(path, str(field)),
                                     "only 'disable-rules' is allowed here" if field != "cells"
                                     else "only allowed for a selection with a matrix")
+            if "cells" in entry and "cells" in allowed and not isinstance(entry["cells"], list):
+                self._violation(_INVALID, _join(path, "cells"),
+                                f"expected a list, got {_shown(entry['cells'])}")
             if "disable-rules" not in entry:
                 if not entry:
                     self._violation(_INVALID, path, "expected disable-rules or cells")
@@ -537,11 +540,14 @@ class _Resolver:
         if not self.complexity or not entry or "matrix" not in entry:
             return                                      # a broken framework scale is reported already
         overrides = _mapping(self.config.get("routing-overrides"))
+        cells = _mapping(_mapping(overrides.get("selections")).get(IMPLEMENT)).get("cells")
+        if not isinstance(cells, list):
+            cells = None          # absent or already reported by _apply_selection_overrides
         result = merge_scale(
             self.complexity, entry["matrix"],
             extension=_mapping(self.config.get("routing-extensions")).get("complexity"),
             default=_mapping(overrides.get("complexity")).get("default"),
-            cells=_mapping(_mapping(overrides.get("selections")).get(IMPLEMENT)).get("cells"),
+            cells=cells,
             known_roles=self.active_set.known_roles)
         self.violations.update(result.errors)
         self.warnings.update(result.warnings)

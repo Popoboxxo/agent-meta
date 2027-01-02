@@ -25,7 +25,8 @@ from .registry_query import (
     resolve_active_mcp_servers,
 )
 from .role_config import _DEFAULT_SECURITY_CRITICAL_ROLES, load_roles_config
-from .routing_scale import known_rule_levels
+from .routing_complexity import build_scale, complexity_findings
+from .routing_scale import known_rule_levels, merge_scale
 from .routing_selection import selection_findings
 from .routing_source import load_routed_roles, load_routing_manifest
 from .routing_text import (
@@ -317,9 +318,11 @@ class _Collector:
         self.selection_contributions: list[SelectionContribution] = []
         self.path_group_contributions: list[PathGroupContribution] = []
         self.protected, self.framework_triggers = self._load_framework()
-        (self.intents, self.framework_selections,
-         self.framework_path_groups, framework_levels) = self._load_manifest_parts()
-        self.complexity_levels = framework_levels + self._declared_levels(framework_levels)
+        (self.intents, self.framework_selections, self.framework_path_groups,
+         self.framework_levels, self.framework_scale) = self._load_manifest_parts()
+        declared = self._declared_levels(self.framework_levels)
+        self.complexity_levels = self._effective_levels(declared)
+        self.resting_levels = frozenset(declared) - set(self.complexity_levels)
         self.skills = self._load_skills()
         self.known_roles = frozenset(
             cfg["role"] for cfg in self.skills.values()
@@ -350,15 +353,20 @@ class _Collector:
                     if isinstance(info, Mapping)}
         return protected, triggers
 
-    def _load_manifest_parts(self) -> tuple[Mapping, Mapping, Mapping, tuple[str, ...]]:
+    def _load_manifest_parts(
+            self) -> tuple[Mapping, Mapping, Mapping, tuple[str, ...], Mapping | None]:
         try:
             manifest = load_routing_manifest(self.root)
         except Exception:  # noqa: BLE001 - manifest errors are reported by the resolver
-            return {}, {}, {}, ()
+            return {}, {}, {}, (), None
         order = _mapping(manifest.get("complexity")).get("order")
         levels = tuple(str(item) for item in order) if isinstance(order, list) else ()
+        raw_scale = manifest.get("complexity")
+        scale = (build_scale(raw_scale)
+                 if isinstance(raw_scale, Mapping) and not complexity_findings(raw_scale)
+                 else None)
         return (_mapping(manifest.get("intents")), _mapping(manifest.get("selections")),
-                _mapping(manifest.get("path-groups")), levels)
+                _mapping(manifest.get("path-groups")), levels, scale)
 
     def _declared_levels(self, framework_levels: tuple[str, ...]) -> tuple[str, ...]:
         """Valid project classes declared under routing-extensions.complexity."""
@@ -369,6 +377,16 @@ class _Collector:
                     and isinstance(entry, Mapping) and "after" in entry and "base" in entry):
                 declared.append(name)
         return tuple(declared)
+
+    def _effective_levels(self, declared: tuple[str, ...]) -> tuple[str, ...]:
+        """Classes of the effective scale: a resting project class is not among them."""
+        extension = _mapping(_mapping(self.config.get("routing-extensions")).get("complexity"))
+        if self.framework_scale is None or not extension:
+            return self.framework_levels + declared
+        result = merge_scale(self.framework_scale, {}, extension=extension, known_roles=())
+        if result.errors:
+            return self.framework_levels + declared
+        return tuple(result.scale["order"])
 
     def _load_skills(self) -> Mapping[str, Any]:
         try:
@@ -558,7 +576,19 @@ class _Collector:
             if not isinstance(rule, Mapping) or "complexity" not in rule:
                 rules.append(rule)
                 continue
-            kept, lost = known_rule_levels(rule, self.complexity_levels)
+            original = rule
+            complexity = rule.get("complexity")
+            resting = ([item for item in complexity
+                        if isinstance(item, str) and item in self.resting_levels]
+                       if isinstance(complexity, list) else [])
+            if resting:
+                remaining = [item for item in complexity if item not in resting]
+                rule = {**rule, "complexity": remaining} if remaining else None
+            if rule is None:
+                kept, lost = None, resting
+            else:
+                kept, lost = known_rule_levels(rule, self.complexity_levels)
+                lost = resting + lost
             if lost:
                 changed = True
                 path = f"{_join(base_path, name)}.rules[{index}].complexity"
@@ -569,7 +599,7 @@ class _Collector:
             if kept is None:
                 changed = True
                 continue
-            if kept != dict(rule):
+            if kept != dict(original):
                 changed = True
             rules.append(kept)
         return {**entry, "rules": rules} if changed else entry

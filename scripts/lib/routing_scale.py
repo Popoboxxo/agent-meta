@@ -91,20 +91,35 @@ class _Merger:
         gone = [key for key in ("after", "base", "short") if key not in entry]
         if gone:
             return f"missing {', '.join(gone)}"
+        if "takes" in entry:
+            takes = entry["takes"]
+            if not isinstance(takes, list) or not all(isinstance(name, str) for name in takes):
+                return "takes must be a list of criterion names"
         if not entry.get("takes") and not entry.get("criteria"):
             return "needs takes or criteria"
         return _bounded_text_problem(entry["short"], 2, 80)
 
+    def _refers_to_own(self, entry: Mapping) -> bool:
+        return any(isinstance(entry.get(key), str) and entry.get(key) in self.own
+                   for key in ("after", "base"))
+
     def add_classes(self) -> None:
-        for name, entry in self.own.items():
+        ordered = sorted(self.own.items(), key=lambda item: self._refers_to_own(item[1]))
+        for name, entry in ordered:
             path = f"{_LEVELS}.{name}"
             problem = self._own_problem(name, entry)
             if problem:
                 self.bad(path, problem)
                 continue
-            unknown = [entry[key] for key in ("after", "base") if entry[key] not in self.framework]
-            for reference in unknown:
-                self.missing(path, reference, "the project class rests and its criteria go back")
+            unknown = [key for key in ("after", "base") if entry[key] not in self.framework]
+            for key in unknown:
+                reference = entry[key]
+                if isinstance(reference, str) and reference in self.places:
+                    self.bad(path, f"{key} must name a framework class, not the project "
+                                   f"class {_shown(reference)}")
+                else:
+                    self.missing(path, reference,
+                                 "the project class rests and its criteria go back")
             if unknown or not self._base_fits(path, entry):
                 continue
             if entry["after"] in self.places.values():
@@ -150,7 +165,8 @@ class _Merger:
         known, accepted = {*self.framework, *self.own}, []
         for criterion in criteria:
             counter = criterion.get("no") if isinstance(criterion, Mapping) else None
-            if isinstance(counter, Mapping) and "level" in counter and counter["level"] not in known:
+            if isinstance(counter, Mapping) and "level" in counter and (
+                    not isinstance(counter["level"], str) or counter["level"] not in known):
                 self.missing(path, counter["level"], "the counter example does not count")
                 criterion = {key: value for key, value in criterion.items() if key != "no"}
             found = criterion_findings(criterion, level=level, levels=known, need_no=False, seen=self.seen)
@@ -173,9 +189,34 @@ class _Merger:
             elif name not in self.framework:
                 self.missing(path, name, "its criteria do not count")
             else:
-                added = self._criteria(path, name, entry["criteria"])
-                self.levels[name]["criteria"] += tuple(added)
-                self.effective.append(f"complexity.{name}")
+                criteria = entry["criteria"]
+                if not isinstance(criteria, list):
+                    self.bad(path, f"criteria: expected 1-8 criteria, got {_shown(criteria)}")
+                    continue
+                added = self._criteria(path, name, criteria)
+                if added:
+                    self.levels[name]["criteria"] += tuple(added)
+                    self.effective.append(f"complexity.{name}")
+
+    def drop_resting_counters(self) -> None:
+        """A counter example to a resting project class does not count (like a lost class)."""
+        resting = set(self.own) - set(self.places)
+        if not resting:
+            return
+        for level, entry in self.levels.items():
+            criteria, changed = [], False
+            for criterion in entry["criteria"]:
+                counter = criterion.get("no") if isinstance(criterion, Mapping) else None
+                target = counter.get("level") if isinstance(counter, Mapping) else None
+                if isinstance(target, str) and target in resting:
+                    self.warn("scale-drift", f"{_LEVELS}.{level}",
+                              f"{_shown(target)} is not in the scale (any more), "
+                              "the counter example does not count")
+                    criterion = {key: value for key, value in criterion.items() if key != "no"}
+                    changed = True
+                criteria.append(criterion)
+            if changed:
+                entry["criteria"] = tuple(criteria)
 
     # -- default and cells -------------------------------------------------
 
@@ -252,6 +293,7 @@ def merge_scale(scale, matrix, *, extension=None, default=None, cells=None, know
     merger.read(extension)
     merger.add_classes()
     merger.refine_classes()
+    merger.drop_resting_counters()
     order = merger.order()
     effective_default = merger.default(default)
     effective_matrix = merger.cells(cells, order)

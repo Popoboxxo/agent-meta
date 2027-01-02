@@ -549,3 +549,26 @@ def test_skill_and_plugin_cannot_change_the_scale(collect):
     plugin = {"kind": "cli-tool", "routing": {"schema": 1, "complexity": scale}}
     found = collect({"plugins": {"p": {"enabled": True}}}, plugins={"p": plugin})
     assert _codes(found.errors) == ["routing.field-not-allowed"]
+
+
+def test_null_cells_is_rejected():                                                  # M1
+    config = copy.deepcopy(_SCALE)
+    config["routing-overrides"]["selections"]["implement"]["cells"] = None
+    model = _resolve(config)
+    assert any(v.startswith("routing.invalid-entry:")
+               and "routing-overrides.selections.implement.cells" in v
+               and "expected a list" in v for v in model.violations), model.violations
+
+
+def test_project_rule_on_resting_project_class_warns_and_rests():                   # m1
+    config = copy.deepcopy(_SCALE)
+    config["routing-extensions"]["complexity"]["levels"]["x-C2b"]["takes"] = ["gone-criterion"]
+    config["routing-extensions"]["selections"] = {"implement": {"rules": [
+        {"id": "x-pay", "paths": ["src/pay/**"], "complexity": ["x-C2b"], "roles": ["tester"]}]}}
+    model = _resolve(config)
+    assert model.violations == ()
+    assert any(w.startswith("routing.scale-drift:")
+               and "routing-extensions.selections.implement.rules[0].complexity" in w
+               for w in model.warnings), model.warnings
+    assert all(not r["id"].endswith(":x-pay")
+               for r in model.selections["implement"]["rules"])
