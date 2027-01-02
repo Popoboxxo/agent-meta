@@ -259,6 +259,26 @@ def test_ac62_manual_catalog_is_short_and_justified(manual_cases):
         assert "source_keyword" not in case and "source_example" not in case, case["id"]
 
 
+def test_core_cases_cover_twelve_requests_in_two_languages():
+    core = [c for c in _manual_cases() if c.get("core")]
+    assert len(core) == 24
+    groups = {}
+    for case in core:
+        groups.setdefault(case["group"], set()).add(case["lang"])
+    assert len(groups) == 12 and all(langs == {"de", "en"} for langs in groups.values())
+    assert {c["group"] for c in _manual_cases() if c.get("heldout")} == set(groups)
+
+
+def test_heldout_wording_is_not_copied_into_the_routes():
+    from scripts.lib.routing_manifest import framework_routing_model
+
+    texts = {c["task"].casefold() for c in _manual_cases() if c.get("heldout")}
+    assert len(texts) == 12
+    for info in framework_routing_model(REPO_ROOT).roles.values():
+        for text in (info.get("routing") or {}).get("examples") or []:
+            assert str(text).casefold() not in texts
+
+
 def test_ac62_generated_files_are_deterministic_and_drift_free(tmp_path):
     """[AC-62] regenerating yields byte-identical files (drift test)."""
     out = tmp_path / "roles"
