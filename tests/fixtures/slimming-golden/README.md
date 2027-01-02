@@ -934,6 +934,20 @@ Template, keine Version-Pins, keine Meta-Tokens, keine anderen Goldens,
 `compact-golden/orchestrator.md` trägt dieselbe Änderung;
 `_GOLDEN_CORPUS_SHA256` und der AC-T4-Digest folgen.
 
+## Diff manifest — Etappe 6a (Intent-Routing, 2027-01-02)
+
+**Grund:** Etappe 6a rendert die Spezialisten-Auswahl (`select`,
+`rework_from`). Betroffen sind zwei Goldens: `orchestrator.md` erhält die fünf
+Stage-Marken (`Auswahl:` und `Nachbesserung:` in den Pipeline-Blöcken) und die
+Zeile „Direkte Reviews und Stages mit `Auswahl:` → Rollen nach
+`.claude/pipeline-details/_selections.md`“;
+`code-reviewer.md` verschiebt die Domänen-Spezialisten vor den Pass (zwei
+Zeilen, `MISSING_SPECIALISTS` im Output-Vertrag) und bewegt die Version-Pins
+auf 1.9.9. Die Meta-Tokens, `model:`-Pins, die anderen 56 Goldens,
+`_GOLDEN_ROLE_COUNT` (58) und die Normalisierungstabelle bleiben unverändert;
+`compact-golden/orchestrator.md` trägt dieselbe Pointer-Zeile. Der AC-T4-Digest
+der `slimming-golden` und `_GOLDEN_CORPUS_SHA256` folgen.
+
 ## Diff manifest — Etappe 6a Review-Fixes (RVW-02, 2027-01-02)
 
 **Grund:** `code-reviewer` 1.9.8 -> 1.9.9 nennt das Kontrollskript mit

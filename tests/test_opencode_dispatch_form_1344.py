@@ -21,8 +21,9 @@ Regression contract (data-driven, provider-agnostic):
   delegation-first §1a/Research Brief wave (see
   ``_neutralize_delegation_first``), the #1004 §7a resume subsection
   (see ``_neutralize_resume_section``), the #1674 refused-commit fallback
-  wave (see ``_neutralize_refusal_fallback_wave``) and the #1888 §2
-  pipeline-signal rows (see ``_neutralize_pipeline_signals_1d``);
+  wave (see ``_neutralize_refusal_fallback_wave``), the #1888 §2
+  pipeline-signal rows (see ``_neutralize_pipeline_signals_1d``) and the
+  stage-6a selection pointer/stage marks (see ``_neutralize_selections_6a``);
 * no generated provider output is written — rendering happens in ``tmp_path``.
 
 Run: python3 -m pytest tests/test_opencode_dispatch_form_1344.py -q
@@ -984,9 +985,40 @@ def test_pipeline_signal_1d_pairs_present_in_current_render(provider: str, tmp_p
         assert new in rendered, f"#1888 pipeline-signal row not rendered for {provider}"
 
 
+#: Stage 6a (intent routing, IC-12/IC-13): the orchestrator gains the
+#: provider-relative pointer line to ``_selections.md`` and the pipeline blocks
+#: render the ``Auswahl:`` / ``Nachbesserung:`` stage marks. The baseline
+#: (41dd69ac) predates both; drop exactly these lines on both sides (the
+#: baseline carries none, so the removal is a no-op there). The pointer line
+#: carries the provider-relative path, so it is matched by shape; the marks
+#: are only the two documented mark prefixes.
+_SELECTIONS_POINTER_6A_RE = re.compile(
+    r"\nDirekte Reviews und Stages mit `Auswahl:` → Rollen nach "
+    r"`[^`\n]+/pipeline-details/_selections\.md`\."
+)
+_SELECTION_MARKS_6A_RE = re.compile(
+    r"\n  (?:Auswahl: `[^`\n]+`|Nachbesserung: Rolle aus `[^`\n]+`)"
+)
+
+
+def _neutralize_selections_6a(rendered: str) -> str:
+    """Drop the stage-6a selection pointer line and pipeline stage marks."""
+    rendered = _SELECTIONS_POINTER_6A_RE.sub("", rendered)
+    return _SELECTION_MARKS_6A_RE.sub("", rendered)
+
+
+@pytest.mark.parametrize("provider", _NON_OPENCODE_PROVIDERS)
+def test_selections_6a_present_in_current_render(provider: str, tmp_path: Path):
+    """Stage-6a pointer/marks must exist in the real render, or the neutralizer is stale."""
+    rendered = _render_orchestrator(provider, tmp_path / "now", REPO_ROOT)
+    assert "Direkte Reviews und Stages mit `Auswahl:`" in rendered
+    assert "  Auswahl: `review`" in rendered
+    assert "  Nachbesserung: Rolle aus `fix`" in rendered
+
+
 def _normalize(rendered: str) -> str:
     """Apply the release-volatile normalizations used by the byte contract."""
-    return _neutralize_pipeline_signals_1d(
+    normalized = _neutralize_pipeline_signals_1d(
         _neutralize_barrier_body(
             _neutralize_batch4_orchestrator_wave(
                 _neutralize_spec_plan_guard_1794(
@@ -1021,6 +1053,7 @@ def _normalize(rendered: str) -> str:
             )
         )
     )
+    return _neutralize_selections_6a(normalized)
 
 
 #: #1418 (440a5cbe, ``frontmatter_strip_fields``): for Gemini the bookkeeping

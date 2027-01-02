@@ -543,8 +543,12 @@ EXPECTED_ORCHESTRATOR_DIGESTS = {
     # Intent routing stage 1b (orchestrator 8.27.0): routing text, match order
     # in §3 and first-example-only routing lines; re-pinned with the same
     # documented scope (slimming/compact/topology goldens follow the template).
+    # Intent routing stage 6a (orchestrator 8.27.0, no version bump): the gated
+    # pointer "Direkte Reviews und Stages mit `Auswahl:` → Rollen nach
+    # `…/_selections.md`" in §3; re-pinned with the same documented scope
+    # (slimming/compact/topology goldens follow the template).
     "agents/1-generic/orchestrator.md": (
-        "459ec60c6b9fc86fb81cd737cf89e6d8266c38ef4a23d4bb4e596b1eb2069160"
+        "ad8499e42e35ca7dc5b28ac20e21f5127db6746211f889ff75006c7caf9ac7c0"
     ),
     "agents/1-generic/_wf-orchestrator-reference.md": (
         "0c99cf08b9a21e98e3e081f7ae916484be898a773bb22a814fe51100587343e1"

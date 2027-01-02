@@ -6067,9 +6067,13 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # Intent routing stage 1b (routing text and first examples, 2026-12-31): slimming-golden
 # re-pinned 1b0cd2a5.. -> 5e3c2f39.., compact-golden re-pinned 89688215.. -> c02007e5..
 # (digests measured by the fixture-tree pin tests; Log: tests/fixtures/slimming-golden/README.md).
+# Intent-routing stage 6a (IC-12/IC-13, 2027-01-02): slimming-golden re-pinned
+# 8418c89c.. -> fa842e72.. (orchestrator marks/pointer line, code-reviewer
+# specialists before the pass, README diff manifest); ac01-baseline and
+# compact-golden are unchanged.
 _FIXTURE_TREES = {
     "ac01-baseline": "53ea11e0c8bd4c52666fcf5217e41c12a06f142fc544223a5e7dbf426c0fe8c4",
-    "slimming-golden": "8418c89c1db412be837f1412d754d4393477db2eec11d000cab6bbb0925a3288",
+    "slimming-golden": "fa842e72603b69eab4726a899a6e6e039fb2468d2de08eafbb1208203ee8edf8",
     "compact-golden": "a2516b3fd7f258f21f9a9bc99680fef992fa0c9ef392fe2e08f56462f9aab72d",
 }
 

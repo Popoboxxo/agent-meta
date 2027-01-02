@@ -677,6 +677,16 @@ Golden rebaseline log (the frozen set is edited only with a documented reason):
   topology orchestrator goldens, AC-01 hashes and the AC-T4 digest follow
   (diff manifest entry in `tests/fixtures/slimming-golden/README.md`).
 
+* Intent-routing stage 6a (2027-01-02, ``code-reviewer.md 1.9.8 -> 1.9.9``):
+  ``orchestrator.md`` gains the five stage selection marks and the gated
+  ``_selections.md`` pointer line; ``code-reviewer.md`` moves the domain
+  specialists before the pass and adds ``MISSING_SPECIALISTS``. Two goldens
+  changed (``orchestrator.md``, ``code-reviewer.md``); the other 56 goldens,
+  ``_GOLDEN_ROLE_COUNT`` (58) and the normalization table are unchanged.
+  ``compact-golden/orchestrator.md`` takes the pointer line; the topology
+  orchestrator goldens, `_GOLDEN_CORPUS_SHA256` and the AC-T4 digest follow
+  (diff manifest entry in ``tests/fixtures/slimming-golden/README.md``).
+
 * D11 spawn-row namespace fix (2026-12-27, ``feat/local-model-routing``
   follow-up; scenario 109 false-fail under ``ignore-preferred``): the nine
   per-class spawn rows in the D11 block render as nested bullets

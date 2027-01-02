@@ -518,6 +518,31 @@ def test_ac49_no_dangling_mention_in_orchestrator_pipelines_commands(matrix, nam
     assert found == [], "\n".join(f"{f.file}: {f.message}" for f in found)
 
 
+def test_selections_table_is_exempt_from_mention_scan_only(synced, tmp_path):
+    """IC-12/AC-36: ``_selections.md`` lists inactive roles by design (INFO).
+
+    The mention exemption is scoped to that exact generated file name and to
+    the mention scan; a sibling pipeline-detail file still reports, and a
+    dispatch-shaped line in ``_selections.md`` still raises ERROR.
+    """
+    _, active = synced("p10")
+    details = tmp_path / ".claude" / "pipeline-details"
+    details.mkdir(parents=True)
+    (details / "_selections.md").write_text(
+        "Hier nicht aktiv: validator, senior-developer\n", encoding="utf-8")
+    (details / "other.md").write_text("see `validator`\n", encoding="utf-8")
+
+    found = asr.check_dangling_mention(tmp_path, _PROVIDERS, {}, active)
+    assert [(f.file, f.check) for f in found] == [
+        (".claude/pipeline-details/other.md", "active-set.dangling-mention")]
+
+    (details / "_selections.md").write_text("Delegiere an `validator`.\n",
+                                            encoding="utf-8")
+    dispatched = asr.check_dangling_dispatch(tmp_path, _PROVIDERS, {}, active)
+    assert [(f.file, f.check) for f in dispatched] == [
+        (".claude/pipeline-details/_selections.md", "active-set.dangling-dispatch")]
+
+
 def test_unmanaged_user_command_is_not_scanned(synced, tmp_path):
     # Review fix: with a managed index present only sync-managed files are scanned,
     # so a user's own command can never make --doctor fail.

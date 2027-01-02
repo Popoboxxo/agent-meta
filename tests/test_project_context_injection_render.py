@@ -975,7 +975,12 @@ def test_all_prose_matches_golden(tmp_path):
 # Intent-routing stage 3 (IC-5/AC-18, 2027-01-01): the plugin fragments add
 # Playwright/Graphify, moving the slimming orchestrator golden, its README diff
 # manifest and the equivalence-test reason log; reviewed pin advance.
-_GOLDEN_CORPUS_SHA256 = "c523a871c1cd09b2f8aef0493cedaf7014f74f5eaa22bbf82d5425cb8eed1cc1"
+# Intent-routing stage 6a (IC-12/IC-13, 2027-01-02): the orchestrator golden
+# gains the five selection marks and the `_selections.md` pointer line, the
+# code-reviewer golden moves the specialists before the pass; the README diff
+# manifest and the equivalence-test reason log record the same scope; reviewed
+# pin advance.
+_GOLDEN_CORPUS_SHA256 = "0aa96ca409f58b26757f378f275a9551e377ab4fc165be0b2a889e90f43b14f1"
 
 
 def _golden_corpus_paths():

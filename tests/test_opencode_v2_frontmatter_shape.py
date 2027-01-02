@@ -209,12 +209,17 @@ _ALLOWED_KEYS = frozenset({
 #:   literal is gated on SUBAGENT_BACKGROUND_DISPATCH so the foreground render
 #:   contract holds); the v1 render moves with the pin; the v2-strip-map
 #:   independence guard stays green (no map leakage).
+#: - 8.27.0 (stage 6a, no version bump): the gated
+#:   ``Direkte Reviews und Stages mit `Auswahl:` …`` pointer line in §3 moves
+#:   the v1 render with the template; the v2-strip-map independence guard
+#:   stays green (the v1 strip fields are identical with and without the v2
+#:   map).
 #:
 #: The leak question is answered separately and mechanically by
 #: `test_ac1464_6_v1_render_is_independent_of_the_v2_strip_map` — that test is
 #: the AC-6/R3 guard, so a red digest here is not evidence of a leak.
 _V1_ORCHESTRATOR_SHA256 = (
-    "da84c5a66a4253a6bbd28a28f4f2ca2c54960263620198a7cd5b40be9c7aa484"
+    "4ecc63d6030bbe0d91d5690eacc2562964a691ab3b99d4415058c441af97d163"
 )
 
 

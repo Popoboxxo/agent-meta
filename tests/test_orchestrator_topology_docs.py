@@ -46,6 +46,13 @@ fragments add ``Playwright`` to ``e2e-tester`` and ``Graphify`` to
 ``unset-derived-subagent.{claude,gemini,opencode}``) were re-rendered via
 ``render_orchestrator``; only those two routing lines changed per file, the
 masked-baseline comparisons stay untouched.
+Rebaseline (intent-routing stage 6a, IC-12/IC-13, 2027-01-02): the orchestrator
+template gains the gated ``Direkte Reviews und Stages mit `Auswahl:` …``
+pointer line and the pipeline blocks carry the ``Auswahl:`` /
+``Nachbesserung:`` stage marks. The twelve orchestrator goldens (three
+equality-compared plus nine ``unset-derived-subagent.*``) were re-rendered via
+``render_orchestrator``; the masked-baseline comparisons stay untouched. The
+schema allowlist gains the three stage-6a config paths.
 
 Run: python3 -m pytest tests/test_orchestrator_topology_docs.py -q
 """
@@ -1288,6 +1295,12 @@ _AC26_ALLOWED_NEW_PROPERTY_PREFIXES = (
     "tier-presets",  # #1765: top-level project config keys declared in schema (standalone config schema wave)
     "environments",  # #1765: top-level project config keys declared in schema (standalone config schema wave)
     "context_file.soft_cap_override",  # #1755: project-side soft-cap override/waiver is a standalone context-cap config wave, not the topology gate
+    # Intent-routing stage 6a (IC-12/IC-13): the `select`/`rework_from` config
+    # wave adds the selection table and path-group keys; standalone config
+    # schema wave, not the topology gate.
+    "routing-extensions.selections",
+    "routing-extensions.path-groups",
+    "routing-overrides.selections",
 )
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))

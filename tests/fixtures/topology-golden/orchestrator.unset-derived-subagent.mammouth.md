@@ -157,6 +157,8 @@ Execution mode: loop
   - background(agent="developer", prompt="Code-Qualität, Blast-Radius, SOLID/DRY prüfen")
   - background(agent="code-reviewer", prompt="Review / Critic feedback")
   Max iterations: 2 → Erfolg pruefen; bei Abbruch User benachrichtigen
+  Auswahl: `review`
+  Nachbesserung: Rolle aus `fix`
 
 4. background(agent="documenter", prompt="CODEBASE_OVERVIEW und Session-Erkenntnisse aktualisieren") → warten bis abgeschlossen
 
@@ -193,12 +195,15 @@ Execution mode: loop
   - background(agent="developer", prompt="Task-Review Stufe 1 — Requirement-Treue gegen die Akzeptanzkriterien des Tasks (vor der Qualitätsprüfung)")
   - background(agent="validator", prompt="Review / Critic feedback")
   Max iterations: 2 → Erfolg pruefen; bei Abbruch User benachrichtigen
+  Nachbesserung: Rolle aus `implement`
 
 
 **review-quality** — REPEAT_UNTIL Loop:
   - background(agent="developer", prompt="Task-Review Stufe 2 — Code-Qualität und Blast-Radius")
   - background(agent="code-reviewer", prompt="Review / Critic feedback")
   Max iterations: 2 → Erfolg pruefen; bei Abbruch User benachrichtigen
+  Auswahl: `review`
+  Nachbesserung: Rolle aus `implement`
 
 
 **validate** — Parallel dispatch:
@@ -216,6 +221,8 @@ Execution mode: loop
   - background(agent="developer", prompt="Refactoring auf Clean Code, SOLID, DRY prüfen und Feedback einarbeiten")
   - background(agent="code-reviewer", prompt="Review / Critic feedback")
   Max iterations: 2 → Erfolg pruefen; bei Abbruch User benachrichtigen
+  Auswahl: `review`
+  Nachbesserung: Rolle aus `implement`
 
 3. background(agent="git", prompt="Commit + Push") → warten bis abgeschlossen
 
@@ -246,6 +253,7 @@ Match-Reihenfolge:
 3. **Mehrere Rollen:** höhere Priorität gewinnt.
 4. **Gleichstand** oder unscharfes Ziel: zwischen Entwickler-Stufen `effort-estimator` (nie Default-Routing), sonst genau eine Rückfrage nach §11; nie best-effort dispatchen.
 Danach: Tier via §4, dann §5 Self-Validation. `orchestrator_only`: kein direkter Dispatch — Eskalations-Gate (§4: `principal-developer` nur via `senior-developer`-ESCALATE-Card). Kein Treffer → §11; nie raten, nie selbst ausführen.
+Direkte Reviews und Stages mit `Auswahl:` → Rollen nach `.mammouth/pipeline-details/_selections.md`.
 
 
 

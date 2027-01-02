@@ -49,6 +49,11 @@ template 8.19.0 -> 8.20.0 adds the gated §1a Direct-Read Policy and the
 strip the delegation-first deviations via
 ``_strip_delegation_first_deviations`` in this module and
 ``tests/test_orchestrator_topology_docs.py``.
+Rebaseline (intent-routing stage 6a, 2027-01-02): the gated ``Auswahl:``
+pointer line and the pipeline ``Auswahl:`` / ``Nachbesserung:`` marks change
+all nine ``orchestrator.unset-derived-subagent.*`` fixtures and the three
+equality goldens; all were re-rendered via ``render_orchestrator``, the
+masked-baseline masks stay unchanged.
 
 Deviation after the ``aaed14c2`` freeze (#1400): the working-tree orchestrator
 gained one unconditional line (Rule ``delivery-contract``). The frozen goldens
