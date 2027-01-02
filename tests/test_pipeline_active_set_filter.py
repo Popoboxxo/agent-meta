@@ -22,6 +22,7 @@ from scripts.lib.config import load_config
 from scripts.lib.dod import resolve_dod
 from scripts.lib.pipelines import (
     PipelineDrop,
+    apply_overrides,
     filter_pipelines_by_active_set,
     format_pipeline_drop,
     load_quality_pipelines,
@@ -41,8 +42,10 @@ def _active(tmp_path: Path, fixture: str):
     return config, compute_active_set(config, REPO_ROOT, tmp_path, warn_sink=[])
 
 
-def _filter(config, active):
+def _filter(config, active, overrides=None):
     pipelines = load_quality_pipelines(str(REPO_ROOT))
+    if overrides:
+        pipelines = apply_overrides(pipelines, overrides)
     return filter_pipelines_by_active_set(
         pipelines, active, {}, active_dod=resolve_dod(config, REPO_ROOT))
 
@@ -169,13 +172,20 @@ def test_allowed_agents_never_become_an_empty_restriction(tmp_path):
 
 
 def test_real_feature_lifecycle_allowed_agents_on_p10_with_validator_active(tmp_path):
-    # feature-lifecycle is dropped on p10 (validator); with validator active the
-    # real pipeline survives and its allowed_agents shrink to the active roles.
+    # feature-lifecycle is dropped on p10 (validator); with validator active and
+    # a project override that sets allowed_agents, the real pipeline survives
+    # and its allowed_agents shrink to the active roles.
     import dataclasses
 
     config, active = _active(tmp_path, "p10")
     widened = dataclasses.replace(active, roles=active.roles | {"validator"})
-    kept, _ = _filter(config, widened)
+    overrides = {"overrides": {"feature-lifecycle": {"stages": {"implement": {
+        "plan-driven": {
+            "fallback_agent": "developer",
+            "allowed_agents": ["junior-developer", "developer", "senior-developer",
+                               "frontend-component-engineer"],
+        }}}}}}
+    kept, _ = _filter(config, widened, overrides)
     stage = next(s for s in kept["feature-lifecycle"]["stages"] if s["id"] == "implement")
     assert stage["plan-driven"]["allowed_agents"] == ["developer"]
 

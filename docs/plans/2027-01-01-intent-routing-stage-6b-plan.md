@@ -1158,7 +1158,7 @@ verified: python3 scripts/sync.py --dry-run → Exit 0, 3 action(s), 506 unchang
 **Review-Findings:** —
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_pipelines.py tests/test_pipeline_active_set_filter.py tests/test_pipeline_editing.py` → vorher rot, danach grün
 
-- [ ] Step 1: Tests schreiben (rot)
+- [x] Step 1: Tests schreiben (rot)
 
 ```python
 # tests/test_pipelines.py
@@ -1225,8 +1225,8 @@ def test_plan_stage_text_names_the_rule(plan_driven, expected):
 
 Signatur laut `pipelines.py:1463`: `(pipeline, provider, all_pipelines, …)`. Die Plantabelle folgt dem Muster in `parse_plan_ref` (`:1009`): Nummer, Text, Rolle.
 
-- [ ] Step 2: Daten: `select: implement` an den vier Stages; `bugfix/root-cause` erhält im `task` den Zusatz „betroffene Dateien nennen“; `concept-driven-dev` verliert den Tier-Text in `description` und im `task` von `implement`; `feature-lifecycle/implement` verliert `allowed_agents`. `short_desc` und `description` des Junior verlieren „≤2 Dateien“ (OE-20).
-- [ ] Step 3: Code:
+- [x] Step 2: Daten: `select: implement` an den vier Stages; `bugfix/root-cause` erhält im `task` den Zusatz „betroffene Dateien nennen“; `concept-driven-dev` verliert den Tier-Text in `description` und im `task` von `implement`; `feature-lifecycle/implement` verliert `allowed_agents`. `short_desc` und `description` des Junior verlieren „≤2 Dateien“ (OE-20).
+- [x] Step 3: Code:
 
 ```python
 def plan_agents(stage: Mapping, active_roles: Collection[str]) -> list[str]:
@@ -1248,8 +1248,15 @@ Der Zweig ohne Liste im Renderer bekommt zwei Fälle:
 
 `validate_plan_ref` behält die Signatur. Unter `scripts/` hat sie weiterhin keinen Aufrufer; das ist im Docstring zu vermerken.
 
-- [ ] Step 4: `tests/test_pipeline_active_set_filter.py:171-180` erwartet an der ausgelieferten `feature-lifecycle` eine auf `developer` gekürzte Liste. Der Test bekommt stattdessen einen Projekt-Override mit `allowed_agents`; das Kürzen selbst bleibt geprüft.
-- [ ] Step 5: Tests grün, commit
+- [x] Step 4: `tests/test_pipeline_active_set_filter.py:171-180` erwartet an der ausgelieferten `feature-lifecycle` eine auf `developer` gekürzte Liste. Der Test bekommt stattdessen einen Projekt-Override mit `allowed_agents`; das Kürzen selbst bleibt geprüft.
+- [x] Step 5: Tests grün, commit
+
+```
+verified: python3 -m pytest -p no:homeassistant tests/test_pipelines.py tests/test_pipeline_active_set_filter.py --basetemp=/var/tmp/pytest-6b-task5-pre -q → 10 failed, 243 passed, Exit 1
+verified: python3 -m pytest -p no:homeassistant tests/test_pipelines.py tests/test_pipeline_active_set_filter.py tests/test_pipeline_editing.py --basetemp=/var/tmp/pytest-6b-task5 -q → 491 passed, Exit 0
+verified: python3 scripts/sync.py --validate → Exit 0
+verified: python3 scripts/sync.py --dry-run → Exit 0, 20 action(s), 489 unchanged, 67 skipped, 11 warning(s)
+```
 
 ### Task 6: Templates, Variablen, Ausgabe
 

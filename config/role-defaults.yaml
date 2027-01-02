@@ -63,8 +63,8 @@ roles:
     model: fast
     memory: ''
     workflow_tier: optional
-    description: Triviale Code-Änderungen (≤2 Dateien, kein Architektur-Impact) —
-      eskaliert strukturiert
+    description: Triviale Code-Änderungen (kein Architektur-Impact) — eskaliert
+      strukturiert
     routing:
       addressability: keyword
       parallel: true
@@ -86,7 +86,7 @@ roles:
       output_contract: dev-result-v1
       input_schema: schemas/handoffs/task-spec.schema.json
       timeout_sec: 120
-    short_desc: Triviale Code-Änderungen (≤2 Dateien, kein Architektur-Impact)
+    short_desc: Triviale Code-Änderungen (kein Architektur-Impact)
   intern-developer:
     model: nano
     memory: ''
@@ -2075,13 +2075,9 @@ quality_pipelines:
       agent: developer
       task: Implementierung
       mode: plan-driven
+      select: implement
       plan-driven:
         fallback_agent: developer
-        allowed_agents:
-        - junior-developer
-        - developer
-        - senior-developer
-        - frontend-component-engineer
     - id: verify
       agent: tester
       task: Tests grün, keine Regression
@@ -2138,13 +2134,15 @@ quality_pipelines:
       mode: sequential
     - id: root-cause
       agent: bug-feature-analyzer
-      task: 'Root-Cause belegen: root_cause + prior_attempts. Ein Symptom-Fix erfüllt
-        das Gate nicht — ohne belegte Ursache wird fix nicht betreten.'
+      task: 'Root-Cause belegen: root_cause + prior_attempts, betroffene Dateien nennen.
+        Ein Symptom-Fix erfüllt das Gate nicht — ohne belegte Ursache wird fix nicht
+        betreten.'
       mode: sequential
     - id: fix
       agent: developer
       task: Bugfix implementieren
       mode: sequential
+      select: implement
     - id: review
       agent: code-reviewer
       task: Code-Qualität, Blast-Radius, SOLID/DRY prüfen
@@ -2190,8 +2188,7 @@ quality_pipelines:
     description: 'Concept-driven development (#370): explore → classify → specify
       → review (max 3 iterations) → approve → plan → implement → validate.
       classify/approve/plan sind an das spec-plan-Gate (spec-plan-enabled) gebunden;
-      Developer implementiert nur gegen die freigegebene Spezifikation;
-      Implementierungs-Tier nach Task-Größe S/M/L/XL.'
+      Developer implementiert nur gegen die freigegebene Spezifikation.'
     signal_keywords:
     - concept-driven-dev
     - Konzept-Pipeline
@@ -2237,9 +2234,9 @@ quality_pipelines:
         dod_flag: spec-plan-enabled
     - id: implement
       agent: developer
-      task: 'Implementierung gegen die freigegebene Spezifikation — Tier nach Task-Größe
-        (S/M/L/XL): S junior-developer, M developer, L senior-developer, XL principal-developer'
+      task: Implementierung gegen die freigegebene Spezifikation
       mode: sequential
+      select: implement
     - id: review-req
       agent: validator
       task: 'Task-Review Stufe 1 — Requirement-Treue gegen die Akzeptanzkriterien
@@ -2280,6 +2277,7 @@ quality_pipelines:
       agent: developer
       task: Refactoring implementieren ohne funktionale Änderungen
       mode: sequential
+      select: implement
     - id: review
       agent: developer
       task: Refactoring auf Clean Code, SOLID, DRY prüfen und Feedback einarbeiten

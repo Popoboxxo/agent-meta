@@ -2382,3 +2382,75 @@ def test_selection_file_over_budget_warns(tmp_path):                       # AC-
         extra_files={"_selections.md": text},
     )
     assert any("routing.budget" in warning for warning in log.warnings), log.warnings
+
+
+# --- Implementation selection in pipelines (intent routing stage 6b, Task 5) ---
+
+def _stages(name, section=None):
+    from scripts.lib.pipelines import load_quality_pipelines
+
+    pipelines = apply_overrides(load_quality_pipelines(str(REPO_ROOT)), section or {})
+    return {stage["id"]: stage for stage in pipelines[name]["stages"]}
+
+
+def test_shipped_implementation_stages_use_the_selection():
+    for name, stage in (("bugfix", "fix"), ("refactor", "implement"),
+                        ("concept-driven-dev", "implement"), ("feature-lifecycle", "implement")):
+        assert _stages(name)[stage]["select"] == "implement", name
+    assert all("select" not in stage for stage in _stages("quick-fix").values())
+    assert "allowed_agents" not in _stages("feature-lifecycle")["implement"]["plan-driven"]
+    assert "betroffene Dateien" in _stages("bugfix")["root-cause"]["task"]
+
+
+def test_rework_returns_to_the_implementing_stage():                                         # row 12
+    for name, stage in (("bugfix", "fix"), ("refactor", "implement")):
+        assert _stages(name)["review"]["rework_from"] == stage
+
+
+def test_fixed_project_role_keeps_its_stage():                                               # row 14
+    section = {"overrides": {"bugfix": {"stages": {"fix": {"agent": "my-developer"}}}}}
+    fix = _stages("bugfix", section)["fix"]
+    assert fix["agent"] == "my-developer" and "select" not in fix
+
+
+def test_tier_prose_is_gone_from_pipelines():
+    from scripts.lib.pipelines import load_quality_pipelines
+
+    text = yaml.safe_dump(load_quality_pipelines(str(REPO_ROOT))["concept-driven-dev"],
+                          allow_unicode=True)
+    assert not [role for role in ("junior-developer", "senior-developer", "principal-developer")
+                if role in text]
+
+
+ACTIVE = ("orchestrator", "developer", "documenter", "git")
+
+
+@pytest.mark.parametrize("plan_driven,agent,accepted", [
+    ({}, "documenter", True), ({}, "git", True), ({}, "orchestrator", False), ({}, "nobody", False),
+    ({"allowed_agents": ["developer"]}, "developer", True),
+    ({"allowed_agents": ["developer"]}, "documenter", False),
+    ({"allowed_agents": ["developer"]}, "git", False),
+])
+def test_plan_roles_are_checked_against_active_roles(tmp_path, plan_driven, agent, accepted):
+    from scripts.lib.pipelines import plan_agents, validate_plan_ref
+
+    plan = tmp_path / "plan-x.md"
+    plan.write_text("---\npipeline_stages:\n  implement: 1\n---\n"
+                    f"| # | Step | Agent |\n|---|---|---|\n| 1 | Do it | {agent} |\n", encoding="utf-8")
+    stage = {"id": "implement", "select": "implement", "plan-driven": plan_driven}
+    errors = validate_plan_ref(str(plan), "p", "implement", "developer", plan_agents(stage, ACTIVE))
+    assert (errors == []) is accepted
+
+
+@pytest.mark.parametrize("plan_driven,expected", [
+    ({"fallback_agent": "developer"}, "andere aktive Rollen wie geplant"),
+    ({"fallback_agent": "developer", "allowed_agents": ["developer"]}, "∈ {developer}"),
+])
+def test_plan_stage_text_names_the_rule(plan_driven, expected):
+    from scripts.lib.pipelines import _generate_pipeline_block
+
+    pipeline = {"enabled": True, "description": "d", "stages": [
+        {"id": "implement", "agent": "developer", "task": "t", "mode": "plan-driven",
+         "select": "implement", "plan-driven": plan_driven}]}
+    text = _generate_pipeline_block(pipeline, "Claude", {"p": pipeline})
+    assert expected in text and "Keine allowed_agents-Restriktion" not in text

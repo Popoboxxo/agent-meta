@@ -6,7 +6,7 @@ import json
 import logging
 import os
 import re
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -1224,6 +1224,12 @@ def parse_plan_ref(plan_path: str) -> dict:
     return result
 
 
+def plan_agents(stage: Mapping, active_roles: Collection[str]) -> list[str]:
+    """Roles a plan may name at *stage*: the project's list, else every active worker (IC-13)."""
+    return list((stage.get("plan-driven") or {}).get("allowed_agents") or ()) or sorted(
+        role for role in active_roles if role != "orchestrator")
+
+
 def validate_plan_ref(
     plan_path: str,
     pipeline_name: str,
@@ -1232,6 +1238,9 @@ def validate_plan_ref(
     allowed_agents: list[str],
 ) -> list[str]:
     """Validate a plan file against a pipeline's plan-driven stage constraints.
+
+    Callers pass ``plan_agents(stage, active_roles)`` as ``allowed_agents``. This
+    helper has no caller under ``scripts/`` today (IC-13).
 
     Returns:
         list of error messages (empty = valid plan_ref for this stage).
@@ -1936,8 +1945,12 @@ def _generate_pipeline_block(
             lines.append(f"  2. Prüfe: Plan-Frontmatter `pipeline_stages` enthält `{stage_id}` → sonst Fehler")
             if allowed:
                 lines.append(f"  3. Prüfe: Agent in Stage `{stage_id}` ∈ {{{', '.join(allowed)}}} → sonst `{fallback}`")
+            elif stage.get("select"):
+                lines.append(f"  3. Entwickler und Spezialisten nach Auswahl `{stage['select']}`; andere "
+                             "aktive Rollen wie geplant; unbekannte oder `orchestrator` → Auswahl, "
+                             f"sonst `{fallback}`")
             else:
-                lines.append("  3. Keine allowed_agents-Restriktion — jeder Agent aus Plan akzeptiert")
+                lines.append(f"  3. Jede aktive Rolle außer `orchestrator`, sonst `{fallback}`")
             lines.append(f"  4. Bei allen Fehlern: `{fallback}` verwenden, Fehler in Status-Payload dokumentieren")
             lines.append("")
 
