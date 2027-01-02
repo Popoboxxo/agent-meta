@@ -1942,6 +1942,17 @@ def resolve_pipeline_details_dir(pc: dict, provider: str) -> str:
     return str(Path(agents_dir).parent / "pipeline-details")
 
 
+def resolve_selections_path(pc: dict, provider: str) -> str:
+    """Project-relative ``_selections.md`` path, empty when details are skipped."""
+    if not _pipeline_notation_declared(provider, _DEFAULT_CONFIG_DIR):
+        return ""
+    return str(Path(resolve_pipeline_details_dir(pc, provider)) / "_selections.md")
+
+
+#: Size limit of the rendered ``_selections.md`` (IC-10); larger files warn.
+_SELECTIONS_BUDGET_BYTES = 6000
+
+
 def sync_pipeline_detail_files(
     pipelines: dict,
     provider: str,
@@ -1950,6 +1961,7 @@ def sync_pipeline_detail_files(
     active_dod: dict,
     log,
     dry_run: bool,
+    extra_files: Mapping[str, str] | None = None,
 ) -> None:
     """Write one `<name>.md` stage-detail file per active pipeline to `target_dir`.
 
@@ -2012,6 +2024,23 @@ def sync_pipeline_detail_files(
 
         if write_checked(target_path, content, log, f"pipelines/{name}", dry_run=dry_run):
             log.action("WRITE", rel_out, f"pipeline-details/{name}")
+        else:
+            log.note_unchanged(rel_out)
+
+    for filename, content in (extra_files or {}).items():
+        if filename == "_selections.md":
+            size = len(content.encode("utf-8"))
+            if size > _SELECTIONS_BUDGET_BYTES:
+                log.warning(
+                    f"routing.budget: {filename} is {size} bytes "
+                    f"(framework limit {_SELECTIONS_BUDGET_BYTES})"
+                )
+        now_managed.add(filename)
+        target_path = safe_path(target_dir, filename)
+        rel_out = str(target_path.relative_to(project_root))
+        if write_checked(target_path, content, log, f"pipeline-details/{filename}",
+                         dry_run=dry_run):
+            log.action("WRITE", rel_out, f"pipeline-details/{filename}")
         else:
             log.note_unchanged(rel_out)
 

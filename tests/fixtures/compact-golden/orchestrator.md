@@ -203,6 +203,7 @@ Match-Reihenfolge:
 3. **Mehrere Rollen:** höhere Priorität gewinnt.
 4. **Gleichstand** oder unscharfes Ziel: zwischen Entwickler-Stufen `effort-estimator` (nie Default-Routing), sonst genau eine Rückfrage nach §11; nie best-effort dispatchen.
 Danach: Tier via §4, dann §5 Self-Validation. `orchestrator_only`: kein direkter Dispatch — Eskalations-Gate (§4: `principal-developer` nur via `senior-developer`-ESCALATE-Card). Kein Treffer → §11; nie raten, nie selbst ausführen.
+Direkte Reviews und Stages mit `Auswahl:` → Rollen nach `.claude/pipeline-details/_selections.md`.
 
 
 

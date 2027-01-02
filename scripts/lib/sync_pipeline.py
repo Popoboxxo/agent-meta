@@ -157,6 +157,7 @@ from lib.providers import (
     runtime_gate_vars,
 )
 from lib.release_scaffold import scaffold_release_process
+from lib.routing_manifest import ROUTING_MODEL_KEY
 from lib.repo_containment import (
     TmpSinkError,
     cleanup_tmp_sink,
@@ -2012,10 +2013,18 @@ def _sync_stage_per_provider(
             pipelines_for_details = apply_overrides(
                 load_quality_pipelines(str(agent_meta_root)), config.get("quality-pipelines", {})
             )
+        selection_files = {}
+        routing_model = variables.get(ROUTING_MODEL_KEY)
+        if routing_model is not None:
+            from .routing_selection import render_selections
+
+            selection_files["_selections.md"] = render_selections(
+                routing_model, pipelines_for_details)
         if pipelines_for_details or PIPELINES_EFFECTIVE_KEY in variables:
             sync_pipeline_detail_files(
                 pipelines_for_details, provider, project_root / pipeline_details_dir,
                 project_root, resolve_dod(config, agent_meta_root), log, args.dry_run,
+                extra_files=selection_files,
             )
 
         # PR 4.1 / P26 (E-23): lazy routing detail file. One provider-agnostic
@@ -2028,7 +2037,6 @@ def _sync_stage_per_provider(
                 render_routing_detail,
                 resolve_routing_detail_path,
             )
-            from .routing_manifest import ROUTING_MODEL_KEY
             routing_rules = variables.get("_ROUTING_MODEL_RULES") or []
             detail_doc = render_routing_detail(
                 routing_rules, root=agent_meta_root, model=variables[ROUTING_MODEL_KEY])

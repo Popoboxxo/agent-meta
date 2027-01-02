@@ -150,6 +150,9 @@ Match-Reihenfolge:
 3. **Mehrere Rollen:** höhere Priorität gewinnt.
 4. **Gleichstand** oder unscharfes Ziel: {{#if ROLE_EFFORT_ESTIMATOR_ACTIVE}}{{#if DEVELOPER_TIERS_ENABLED}}zwischen Entwickler-Stufen `effort-estimator` (nie Default-Routing), sonst {{/if}}{{/if}}genau eine Rückfrage nach §11; nie best-effort dispatchen.
 Danach: Tier via §4, dann §5 Self-Validation. `orchestrator_only`: kein direkter Dispatch — Eskalations-Gate{{#if ROLE_PRINCIPAL_DEVELOPER_ACTIVE}} (§4: `principal-developer` nur via `senior-developer`-ESCALATE-Card){{else}} (§4: ESCALATE-Card intake){{/if}}. Kein Treffer → §11; nie raten, nie selbst ausführen.
+{{#if SELECTIONS_ENABLED}}
+Direkte Reviews und Stages mit `Auswahl:` → Rollen nach `{{SELECTIONS_PATH}}`.
+{{/if}}
 
 {{#if ROLE_AGENT_META_MANAGER_ACTIVE}}
 {{#if ROLE_META_OPTIMIZER_ACTIVE}}

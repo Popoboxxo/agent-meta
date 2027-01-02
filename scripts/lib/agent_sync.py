@@ -880,17 +880,17 @@ def _build_provider_vars(
     """
     from .delegation_syntax import DelegationSyntaxEngine
     from .intent_routing import resolve_routing_detail_path
+    from .pipelines import resolve_selections_path
+    from .provider_transform import _shell_grant_active
 
     _ds_engine = DelegationSyntaxEngine(config_dir=agent_meta_root / "config")
     file_based = _ds_engine.has_file_based_agents(provider)
+    _provider_caps = load_provider_capabilities(agent_meta_root).get(provider) or {}
     # SPEC-WORKER-CONTROL-CAPABILITY-2026-11-19 (IC-2 / O4): per-provider
     # messaging/worker-control capability, read once from the data registry.
     # Missing/empty key -> empty list -> both gates fail-safe false. No
     # provider-name branch, no hook coupling.
-    _declared_wc = (
-        (load_provider_capabilities(agent_meta_root).get(provider) or {})
-        .get("worker_control_tools")
-    )
+    _declared_wc = _provider_caps.get("worker_control_tools")
     _provider_worker_tools = (
         [t for t in _declared_wc if isinstance(t, str) and t]
         if isinstance(_declared_wc, list) else []
@@ -902,6 +902,7 @@ def _build_provider_vars(
     from .ask_user_render import ask_user_render_vars
 
     _ask_user_vars = ask_user_render_vars(agent_meta_root, provider)
+    _selections_path = resolve_selections_path(pc, provider)
     provider_vars = {
         'EXTENSION_DIR': pc.get('extension_dir', f".{provider.lower()}/3-project"),
         'SNIPPETS_DIR': pc.get('snippets_dir', f".{provider.lower()}/snippets"),
@@ -965,6 +966,17 @@ def _build_provider_vars(
         # (provider-agnostic policy). One pointer line in the orchestrator.
         'ROUTING_DETAILS_PATH': resolve_routing_detail_path(pc, provider)
         if str(variables.get('ROUTING_DETAILS_ENABLED', 'true')).lower() == 'true' else '',
+        # Intent-routing stage 6a: the provider-relative `_selections.md`
+        # pointer and its availability gate, plus the subagent-shell grant
+        # (same capability gate as provider_transform's bash permission).
+        'SELECTIONS_PATH': _selections_path,
+        'SELECTIONS_ENABLED': 'true' if _selections_path else 'false',
+        'SUBAGENT_SHELL_ENABLED': (
+            'true' if _shell_grant_active(
+                _provider_caps.get('subagent-shell'),
+                _provider_caps.get('subagent-shell-verified-state'),
+            ) else 'false'
+        ),
     }
     # issue #1307 / #1335: inline git-sentinel scope texts, capability-driven
     # so gh-only calls may omit the sentinel on hook-agent-id providers, both

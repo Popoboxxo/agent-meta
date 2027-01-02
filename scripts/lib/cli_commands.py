@@ -373,10 +373,18 @@ def validate_test_repo(test_repo_path: Path, agent_meta_root: Path, config: dict
                 load_quality_pipelines(str(agent_meta_root)), config.get("quality-pipelines", {}),
                 reflection_pairs=_safe_load_reflection_pairs(agent_meta_root),
             )
+        selection_files = {}
+        routing_model = test_variables.get(ROUTING_MODEL_KEY)
+        if routing_model is not None:
+            from lib.routing_selection import render_selections
+
+            selection_files["_selections.md"] = render_selections(
+                routing_model, pipelines_for_details)
         if pipelines_for_details or PIPELINES_EFFECTIVE_KEY in test_variables:
             sync_pipeline_detail_files(
                 pipelines_for_details, provider, test_repo_path / pipeline_details_dir,
                 test_repo_path, resolve_dod(config, agent_meta_root), log, dry_run,
+                extra_files=selection_files,
             )
 
         sync_agents_for_provider(agent_meta_root, test_repo_path, sync_config, test_variables,

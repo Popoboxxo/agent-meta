@@ -108,6 +108,9 @@ _STANDALONE_CONTEXT_FALLBACKS: dict[str, str] = {
     "PIPELINE_DETAIL_BLOCKS": "",
     "INTENT_ROUTING_TOOLS": "",
     "ROUTING_DETAILS_PATH": "routing-details.md",
+    "SELECTIONS_PATH": "pipeline-details/_selections.md",
+    "SELECTIONS_ENABLED": "false",
+    "SUBAGENT_SHELL_ENABLED": "false",
     "GIT_SENTINEL_SCOPE_BLOCK": "",
     "GIT_SENTINEL_BASH_RULE": (
         "always prefixed with `#agent-meta:agent=git` as the first line "

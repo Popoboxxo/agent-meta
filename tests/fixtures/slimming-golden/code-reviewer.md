@@ -187,6 +187,7 @@ VCAL_LEVEL: 1 | 2 | 3 | 4 | 5
 PROVENANCE_AVAILABLE: true | false
 FINDINGS: [count, worst first]
 BLOCKERS: [list]
+MISSING_SPECIALISTS: <role — reason> | none
 ARTIFACTS: [review.md path]
 NEXT: [Merge | Back to developer | Escalate]
 ```
@@ -205,12 +206,8 @@ NEXT: [Merge | Back to developer | Escalate]
 
 **Handoff:** declared centrally in `config/role-defaults.yaml` (`handoff`) — do not restate targets here.
 
-**Domain specialists (after this pass, when a finding is domain-specific — see `<constraints>` for full loop):**
-
-| Concern | Specialist | Tier |
-|---------|-----------|------|
-
-Condition: after `code-reviewer` pass, only when the finding needs domain depth beyond general Clean-Code/blast-radius review. Each domain reviewer routes back here for general-quality concerns outside its own boundary (see each reviewer's `<context>` Boundaries) — bidirectional, not a one-way handoff.
+- **Domain specialists run before this pass** — rules and selection in `.claude/pipeline-details/_selections.md`. Merge their results and own the overall verdict; list missing active roles in `MISSING_SPECIALISTS`.
+- Compare the changed files yourself against the selection table in `.claude/pipeline-details/_selections.md` and list missing active roles in `MISSING_SPECIALISTS`.
 
 **User proxy:** `main_chat`.
 

@@ -2235,3 +2235,86 @@ def test_shipped_pipelines_carry_review_selections():                       # IC
                 "review", "implement")
     assert all("select" not in s for s in shipped["quick-fix"]["stages"])
     assert "Review" not in shipped["feature-lifecycle"]["description"]
+
+
+# --- Output of the selection file (intent routing stage 6a, IC-10/IC-13) ---
+
+@pytest.fixture(scope="module")
+def rendered_orchestrators(tmp_path_factory):
+    from scripts.lib.pipelines import resolve_pipeline_details_dir
+    from scripts.lib.providers import load_provider_capabilities, load_providers_config
+    from tests.conftest import ALL_PROVIDERS
+    from tests.test_ac01_render_identity import _make_project
+
+    root = tmp_path_factory.mktemp("selection-orchestrators")
+    provider_config = load_providers_config(REPO_ROOT, {})
+    capabilities = load_provider_capabilities(REPO_ROOT)
+    rendered = {}
+    for provider in ALL_PROVIDERS:
+        project = _make_project(root, provider)
+        caps = capabilities.get(provider) or {}
+        pc = provider_config.get(provider) or {}
+        agents_dir = caps.get("agents_dir") or pc.get("agents_dir") or ".claude/agents"
+        ext = caps.get("agent_ext") or pc.get("agent_ext") or ".md"
+        text = (project / agents_dir / f"orchestrator{ext}").read_text(encoding="utf-8")
+        details = resolve_pipeline_details_dir(pc, provider)
+        has_file = (project / details / "_selections.md").is_file()
+        rendered[provider] = (text, has_file)
+    return rendered
+
+
+def test_orchestrator_names_the_selection_file_once_or_never(rendered_orchestrators):
+    for provider, (text, has_file) in rendered_orchestrators.items():
+        assert text.count("_selections.md") == (1 if has_file else 0), provider
+
+
+def test_code_reviewer_contract():
+    text = (REPO_ROOT / "agents/1-generic/code-reviewer.md").read_text(encoding="utf-8")
+    assert "MISSING_SPECIALISTS" in text and "{{SELECTIONS_PATH}}" in text
+    assert "Domain specialists (after this pass" not in text
+    assert "after `code-reviewer` pass" not in text
+
+
+def test_sync_pipeline_detail_files_writes_selection_file_without_active_pipeline(tmp_path):
+    from scripts.lib.log import SyncLog
+    from scripts.lib.pipelines import sync_pipeline_detail_files
+
+    project_root = tmp_path / "project"
+    target_dir = project_root / ".claude" / "pipeline-details"
+    log = SyncLog()
+    text = "# Spezialisten-Auswahlen\n"
+    sync_pipeline_detail_files(
+        {}, "Opencode", target_dir, project_root, {}, log, dry_run=False,
+        extra_files={"_selections.md": text},
+    )
+    assert (target_dir / "_selections.md").read_text(encoding="utf-8") == text
+    index_path = target_dir / ".agent-meta-managed"
+    assert set(index_path.read_text(encoding="utf-8").split()) == {"_selections.md"}
+
+
+def test_selection_file_over_budget_warns(tmp_path):                       # AC-36
+    from dataclasses import replace
+
+    from scripts.lib.log import SyncLog
+    from scripts.lib.pipelines import sync_pipeline_detail_files
+    from scripts.lib.routing_manifest import framework_routing_model
+    from scripts.lib.routing_selection import render_selections
+
+    base = framework_routing_model(REPO_ROOT)
+    rules = [
+        {"id": f"r{index}", "source": "project",
+         "paths": [f"**/*{'x' * 40}{index}.py"], "roles": ["ui-reviewer"]}
+        for index in range(20)
+    ]
+    selections = {f"sel{group}": {"pick": "all", "rules": rules} for group in range(6)}
+    text = render_selections(replace(base, selections=selections), {})
+    assert len(text.encode("utf-8")) > 6000
+
+    project_root = tmp_path / "project"
+    target_dir = project_root / ".claude" / "pipeline-details"
+    log = SyncLog()
+    sync_pipeline_detail_files(
+        {}, "Opencode", target_dir, project_root, {}, log, dry_run=False,
+        extra_files={"_selections.md": text},
+    )
+    assert any("routing.budget" in warning for warning in log.warnings), log.warnings

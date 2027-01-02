@@ -223,6 +223,11 @@ _FALSE_DEFAULT_CONDITIONALS: frozenset[str] = frozenset({
     # opt-in capability gate, false-default so an absent flag renders the
     # artefact-only branch instead of leaking both branches.
     "STATUS_PROBE_ENABLED",
+    # Intent-routing stage 6a: both gates are capability/provider-derived and
+    # false-default, so an unwired render drops the selection sentence/script
+    # branch instead of keeping it.
+    "SELECTIONS_ENABLED",
+    "SUBAGENT_SHELL_ENABLED",
 }) | _MODEL_ROUTING_CONDITIONAL_FLAGS | _DELEGATION_CONDITIONAL_FLAGS
 
 #: The four boolean topology flags as a static set. The strip helper builds
@@ -1234,6 +1239,8 @@ def strip_inactive_conditional_blocks(
     # PR 4.1 / P26: the lazy routing detail-file pointer is gated by
     # routing-overrides.detail-file; register so {{#if}} strips cleanly.
     conditional_vars.update({"ROUTING_DETAILS_ENABLED"})
+    # Intent-routing stage 6a: per-provider selection file / shell grant.
+    conditional_vars.update({"SELECTIONS_ENABLED", "SUBAGENT_SHELL_ENABLED"})
     conditional_vars.update({k for k in variables if k.startswith("ORCH_MODE_")})
     # IC-4: the topology axis. The prefix catches every present builder value;
     # the static set keeps the four boolean flags resolvable even when the
