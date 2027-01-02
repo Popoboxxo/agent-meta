@@ -149,6 +149,8 @@ flowchart TD
 |---|---|---|---|
 | P6b | PR-S6b, Branch `feat/intent-routing-developers` | task-1 bis task-9 | alle `Verification:` grün beobachtet; Budget vorher und nachher im PR-Text; offene Befunde: keine |
 
+> Abweichung bei der Umsetzung (Validator-MINOR): Etappe 6b wurde auf dem bestehenden Branch `feat/intent-routing-manifest` (PR #1892) umgesetzt statt auf einem neuen Branch `feat/intent-routing-developers`. Kein neuer Branch, kein Rebase; die Aufgaben 1–8 bleiben unverändert.
+
 ## Task-Übersicht
 
 | # | Task | Agent | Phase | Depends on | Parallel with | Conflicts with | Commit |
@@ -1711,7 +1713,14 @@ verified: python3 -m pytest -p no:homeassistant tests/test_docs_reference_freshn
 **Review-Findings:** —
 **Verification:** `gh pr checks` → alle Pflichtprüfungen grün
 
-- [ ] Step 1: Branch aktualisieren, nach dem Rebase `sync.py` und Messung wiederholen, pushen, PR mit Budgettabelle und Vergleich der Modellzeilen öffnen; kein Merge ohne Freigabe
+- [x] Step 1: Branch aktualisieren, nach dem Rebase `sync.py` und Messung wiederholen, pushen, PR mit Budgettabelle und Vergleich der Modellzeilen öffnen; kein Merge ohne Freigabe
+  - Abweichung: kein Rebase und kein neuer Branch; Arbeit auf dem bestehenden Branch `feat/intent-routing-manifest` (PR #1892) fortgesetzt und gepusht.
+  - Push-Commits: `50b638bf` gepusht (Rating-Fälle, Standalone-Fallbacks), PR-Beschreibung um den 6b-Abschnitt erweitert, CI-Fix `835bf535` (übersehene 6b-Erwartungen), Merge-Verbot ohne Nutzerfreigabe notiert.
+
+```
+verified: gh pr checks 1892 → alle Pflichtprüfungen grün (refresh-durations skipped)
+verified: PR #1892 → state OPEN, mergeable MERGEABLE, mergeStateStatus CLEAN, headRefOid 835bf53507bfcc30c55b29b30fe0d634ee653c0b; kein Merge
+```
 
 ## Messung
 
@@ -1811,6 +1820,12 @@ Re-Review (APPROVED, Stand `ca501d45`) — MINOR-Befunde nachgezogen:
 - S7-4: `g-tidy-split-de`/`-en` vom Raster-Yes (`restructure`-Beispiel) gelöst: drei Funktionen zusammenführen, vier Dateien (M).
 - S7-5: `g-notify-protocol-de`/`-en` vom Raster-Yes (`coupled-behaviour`-Beispiel) gelöst: Nachrichtenformat JSON statt CSV, beide Seiten.
 - F5-Lesbarkeit: Standalone-Fallbacks als deutsche Nominalphrasen/Sätze ohne Klassennamen; `standalone/agents/*.md` neu gerendert.
+
+CI-Fix `835bf535` (nach dem Review, 2027-01-02):
+- `tests/test_orchestrator_name_dispatch.py`: Step-4-Test umbenannt und auf „nennt `effort-estimator` nie“ umgestellt (6b strich den Tie-Breaker).
+- `tests/fixtures/compact-golden/agents-managed.md`: Junior-Zeile ohne „≤2 Dateien“ (OE-20) neu erzeugt.
+- `tests/test_opencode_v2_surface.py`: Digest-Pin `compact-golden` von `6c4c1c26…` auf `004341e1…` neu gepinnt; `ac01-baseline` und `slimming-golden` unverändert.
+- `tests/test_gate_card_compact.py`: Rebaseline-Log um den 6b-Grund ergänzt.
 
 ## Live-Verifikation
 
