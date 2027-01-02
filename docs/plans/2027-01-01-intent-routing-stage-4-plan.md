@@ -619,8 +619,11 @@ verified: NIT Fokus → blockiertes Withdraw trägt `aria-disabled="true"` statt
 **PR:** PR-S4
 **Review-Findings:** —
 **Verification:** `gh pr checks` → alle Pflichtprüfungen grün
+**Beleg:** verified: `gh pr checks 1892` → alle Pflichtprüfungen grün (`test 3.9`/`3.12`, `subprocess-shard`, `validate`, `validate-gate`, `orchestration-gate`, `scenarios`, `issue-hygiene`, `Repowise review`; `refresh-durations` skipping); `gh pr view 1892` → state OPEN, mergeable MERGEABLE, mergeStateStatus CLEAN, head `63d62954`
+verified: Etappe 4 wurde laut Nutzerauftrag auf dem bestehenden Branch `feat/intent-routing-manifest` (PR #1892, Etappen 2+3+4) gestapelt statt auf eigenem Branch `feat/intent-routing-collisions`/PR-S4 — kein Rebase, kein Force-Push, kein Merge
+verified: Commit `63d62954` entfernt die veralteten `.test_durations`-Einträge der gelöschten `tests/test_routing_overlap.py` und baut `framework_routing_model` ohne zweiten `compute_active_set`-Aufruf (Ursache des roten `test_active_set_consumers_identity`)
 
-- [ ] Step 1: Branch aktualisieren, Baseline nach dem Rebase neu messen, pushen, PR mit den drei gemessenen Zahlen öffnen; kein Merge ohne Freigabe
+- [x] Step 1: Branch aktualisieren, Baseline nach dem Rebase neu messen, pushen, PR mit den drei gemessenen Zahlen öffnen; kein Merge ohne Freigabe
 
 ## Review Focus
 
