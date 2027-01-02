@@ -18,7 +18,7 @@ from __future__ import annotations
 import copy
 import difflib
 from collections.abc import Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -567,13 +567,28 @@ def resolve_routing_model(
 
 
 def framework_routing_model(agent_meta_root: Path) -> RoutingModel:
-    """Model of the framework itself: every role counts as active, no project input."""
-    from .active_set import compute_active_set  # noqa: PLC0415 - avoids an import cycle
+    """Model of the framework itself: every role counts as active, no project input.
 
+    Builds the framework ActiveSet directly from ``role-defaults`` instead of
+    calling ``compute_active_set``: the framework view is project-free and
+    counts every defined role as active, so no gate resolution is needed. This
+    keeps the per-sync "one ActiveSet" guarantee intact (the collision check
+    builds the framework stock during sync).
+    """
     root = Path(agent_meta_root)
     nowhere = root / ".tmp" / "no-project"
-    active = compute_active_set({}, root, nowhere, warn_sink=[])
-    everyone = replace(active, roles=frozenset(load_roles_config(root)["roles"]))
+    roles = frozenset(load_roles_config(root)["roles"])
+    everyone = ActiveSet(
+        roles=roles,
+        routable=roles,
+        known_roles=roles,
+        sources={role: "framework" for role in sorted(roles)},
+        gates={},
+        gate_dropped=(),
+        missing_template=(),
+        producers={},
+        raw_roles=None,
+    )
     return resolve_routing_model(root, nowhere, {}, everyone, everything=True)
 
 
