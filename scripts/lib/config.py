@@ -78,6 +78,7 @@ from .pipelines import (
     generate_pipeline_match_table,
     is_valid_pipeline_name,
     load_quality_pipelines,
+    lost_security_selections,
     pipeline_config_notices,
     pipeline_var_stem,
     validate_pipelines,
@@ -6121,8 +6122,9 @@ def _build_pipeline_variables(
         overrides = config.get("quality-pipelines", {})
         # Transition period: a badly named pipeline is rendered nowhere. Filtered
         # first, the code below expects string names.
-        effective = {name: pl for name, pl in apply_overrides(pipelines, overrides).items()
-                     if is_valid_pipeline_name(name)}
+        effective = {name: pl for name, pl in apply_overrides(
+            pipelines, overrides, reflection_pairs=_effective_pairs).items()
+            if is_valid_pipeline_name(name)}
         # Filter SE pipelines when se-focus is off
         se_focus = bool(config.get("se-focus", False))
         if not se_focus:
@@ -6139,12 +6141,19 @@ def _build_pipeline_variables(
         # ``pipeline.invalid`` findings come from validate_pipelines(), which runs
         # below against the active roles and reports them itself. The double loop
         # source does not depend on roles and keeps the IC-16 message format.
+        routing_model = variables.get(ROUTING_MODEL_KEY)
         findings = [
             finding for finding in check_pipeline_config(
                 pipelines, overrides, known_roles=set(all_roles),
-                reflection_pairs=_effective_pairs)
+                reflection_pairs=_effective_pairs,
+                selections=getattr(routing_model, "selections", None))
             if not finding.startswith("pipeline.invalid: ")
             or "both 'loop' and 'loop_ref'" in finding]
+        # Selection errors abort the sync without a grace period (AC-39).
+        fatal = [finding for finding in findings
+                 if finding.startswith("pipeline.invalid-selection: ")]
+        if fatal:
+            raise SyncError("\n".join(fatal))
         unmapped.extend(
             _one_log_line(finding) + " (tolerated for now, will become an error)"
             for finding in findings)
@@ -6186,6 +6195,10 @@ def _build_pipeline_variables(
         )
         for _drop in _drops:
             unmapped.append(_one_log_line(format_pipeline_drop(_drop, _active, agent_meta_root)))
+        if "security-auditor" in _active.roles:
+            unmapped.extend(
+                _one_log_line(warning)
+                for warning in lost_security_selections(pipelines, effective, routing_model))
         if effective:
             variables["QUALITY_PIPELINES_ENABLED"] = "true"
         # Build variables for active pipelines; also set BLOCK="" for disabled

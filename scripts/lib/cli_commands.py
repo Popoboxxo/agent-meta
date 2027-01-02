@@ -67,6 +67,7 @@ from lib.opencode_v2_config import (
 )
 from lib.pipelines import (
     PIPELINES_EFFECTIVE_KEY,
+    _safe_load_reflection_pairs,
     apply_overrides,
     load_quality_pipelines,
     resolve_pipeline_details_dir,
@@ -369,7 +370,8 @@ def validate_test_repo(test_repo_path: Path, agent_meta_root: Path, config: dict
         pipelines_for_details = test_variables.get(PIPELINES_EFFECTIVE_KEY)
         if not isinstance(pipelines_for_details, dict):
             pipelines_for_details = apply_overrides(
-                load_quality_pipelines(str(agent_meta_root)), config.get("quality-pipelines", {})
+                load_quality_pipelines(str(agent_meta_root)), config.get("quality-pipelines", {}),
+                reflection_pairs=_safe_load_reflection_pairs(agent_meta_root),
             )
         if pipelines_for_details or PIPELINES_EFFECTIVE_KEY in test_variables:
             sync_pipeline_detail_files(

@@ -2034,7 +2034,7 @@ reflection_pairs:
   on_blocked: escalate_to_orchestrator
 quality_pipelines:
   feature-lifecycle:
-    description: Vollständiger Feature-Lifecycle mit optionalem Plan-Input, REQ, TDD, Review, PR
+    description: Vollständiger Feature-Lifecycle mit optionalem Plan-Input, REQ, TDD, Implementierung, PR
     signal_keywords:
     - Feature implementieren
     - Feature bauen
@@ -2149,6 +2149,8 @@ quality_pipelines:
       agent: code-reviewer
       task: Code-Qualität, Blast-Radius, SOLID/DRY prüfen
       mode: loop
+      select: review
+      rework_from: fix
       loop:
         generator: developer
         critic: code-reviewer
@@ -2243,11 +2245,14 @@ quality_pipelines:
       task: 'Task-Review Stufe 1 — Requirement-Treue gegen die Akzeptanzkriterien
         des Tasks (vor der Qualitätsprüfung)'
       mode: loop
+      rework_from: implement
       loop_ref: task-req-review-loop
     - id: review-quality
       agent: code-reviewer
       task: 'Task-Review Stufe 2 — Code-Qualität und Blast-Radius'
       mode: loop
+      select: review
+      rework_from: implement
       loop_ref: task-quality-review-loop
     - id: validate
       mode: parallel_group
@@ -2279,6 +2284,8 @@ quality_pipelines:
       agent: developer
       task: Refactoring auf Clean Code, SOLID, DRY prüfen und Feedback einarbeiten
       mode: loop
+      select: review
+      rework_from: implement
       loop:
         generator: developer
         critic: code-reviewer

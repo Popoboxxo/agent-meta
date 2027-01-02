@@ -3451,7 +3451,8 @@ class RoutingService:
         project_pipelines = config.get("quality-pipelines") or {}
         try:
             pipelines = apply_overrides(
-                copy.deepcopy(pipelines), copy.deepcopy(project_pipelines))
+                copy.deepcopy(pipelines), copy.deepcopy(project_pipelines),
+                reflection_pairs=_config_effective_pairs(root, config))
             for key in ("overrides", "custom-pipelines"):
                 for pname, pipeline in (project_pipelines.get(key) or {}).items():
                     if not isinstance(pipeline, dict):
@@ -4632,10 +4633,12 @@ def _framework_save_errors(old: dict, new: dict, project: Any, root: Path) -> li
            for name in old_pipelines if isinstance(name, str) and name not in pipelines},
         **{f"reflection pair '{pair_id}'": pair_users(new, project, pair_id)
            for pair_id in old_ids - ids}})
+    selections = _pipeline_selection_names(root)
     before, after = (
         check_pipeline_config(_as_dict(doc.get("quality_pipelines")), {},
                               known_roles={str(role) for role in _as_dict(doc.get("roles"))},
-                              reflection_pairs=_pair_list(doc))
+                              reflection_pairs=_pair_list(doc),
+                              selections=selections)
         for doc in (old, new))
     entries = {"reflection_pairs",
                *_by_path("quality_pipelines", old_pipelines),
@@ -4663,6 +4666,35 @@ def _effective_pairs(framework: dict, project_doc: dict) -> list[dict]:
         {pair_id: entry for pair_id, entry in pair_overrides.items() if isinstance(entry, dict)})
 
 
+def _config_effective_pairs(root: Path, config: Any) -> list[dict]:
+    """Effective reflection pairs for a config document (no role-defaults doc at hand)."""
+    from lib.reflection import apply_project_overrides, load_reflection_pairs
+
+    try:
+        pairs = load_reflection_pairs(str(Path(root) / "config"))
+    except Exception:  # noqa: BLE001 - unreadable framework pairs degrade to none
+        return []
+    overrides = _as_dict(_as_dict(_as_dict(config).get("reflection-pairs")).get("overrides"))
+    return apply_project_overrides(
+        [pair for pair in pairs if isinstance(pair, dict) and isinstance(pair.get("id"), str)],
+        {key: value for key, value in overrides.items() if isinstance(value, dict)})
+
+
+def _pipeline_selection_names(root: Path, project_doc: Any = None) -> set | None:
+    """Known selection names for check_pipeline_config(), or None if unreadable."""
+    try:
+        from lib.routing_source import load_routing_manifest
+        manifest = load_routing_manifest(Path(root))
+    except Exception:  # noqa: BLE001 - manifest errors are reported elsewhere
+        return None
+    raw = manifest.get("selections")
+    names = set(raw) if isinstance(raw, dict) else set()
+    extensions = _as_dict(_as_dict(project_doc).get("routing-extensions")).get("selections")
+    if isinstance(extensions, dict):
+        names.update(str(name) for name in extensions)
+    return names
+
+
 def _project_save_errors(framework: dict, old: dict, new: dict, root: Path) -> list[str]:
     """Same check for ``quality-pipelines`` of a new ``project.yaml`` document."""
     from lib.pipelines import _pipeline_location, apply_overrides, check_pipeline_config
@@ -4675,10 +4707,10 @@ def _project_save_errors(framework: dict, old: dict, new: dict, root: Path) -> l
     old_section, section = old.get("quality-pipelines"), new.get("quality-pipelines")
 
     # Effective state: a disabled framework pipeline no longer uses anything.
-    effective = apply_overrides(base, section)
+    effective = apply_overrides(base, section, reflection_pairs=pairs)
     by_path = {_pipeline_location(name, section)[1]: pipeline
                for name, pipeline in effective.items()}
-    removed = [name for name in apply_overrides(base, old_section)
+    removed = [name for name in apply_overrides(base, old_section, reflection_pairs=pairs)
                if isinstance(name, str) and name not in effective]
     # Only a real removal reads the manifest; other saves stay independent of it.
     sources = _delegation_sources(new, root) if removed else []
@@ -4686,8 +4718,10 @@ def _project_save_errors(framework: dict, old: dict, new: dict, root: Path) -> l
                                   + _delegated_users(sources, name)
                     for name in removed})
 
+    selections = _pipeline_selection_names(root, new)
     before, after = (
-        check_pipeline_config(base, state, known_roles=known_roles, reflection_pairs=pairs)
+        check_pipeline_config(base, state, known_roles=known_roles, reflection_pairs=pairs,
+                              selections=selections)
         for state in (old_section, section))
     changed: set[str] = set()
     entries: set[str] = set()
@@ -4733,12 +4767,13 @@ class PipelineService:
         framework = self.read_pipelines()["pipelines"]
         project_doc = _as_dict(manager.read("project"))
         project = project_doc.get("quality-pipelines") or {}
-        effective = apply_overrides(framework, project)
+        pairs = _effective_pairs(self._editor.load(), project_doc)
+        effective = apply_overrides(framework, project, reflection_pairs=pairs)
         return {
             "pipelines": framework,
             "effective": effective,
             # Reflection pairs as the project sees them (disabled ones are absent).
-            "effective_pairs": _effective_pairs(self._editor.load(), project_doc),
+            "effective_pairs": pairs,
             # Includes framework pipelines the project disables ("override").
             "origins": {name: _pipeline_location(name, project)[0]
                         for name in {**framework, **effective}},

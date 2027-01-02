@@ -1410,8 +1410,8 @@ def _apply_content_pipeline(
     keeps the historic byte-identical render (no slot).
     """
     from .pipelines import (
-        PIPELINES_EFFECTIVE_KEY, apply_overrides, inject_pipeline_blocks,
-        load_quality_pipelines,
+        PIPELINES_EFFECTIVE_KEY, _safe_load_reflection_pairs, apply_overrides,
+        inject_pipeline_blocks, load_quality_pipelines,
     )
     from .platform import substitute_platform
     from .delegation_syntax import DelegationSyntaxEngine
@@ -1424,7 +1424,9 @@ def _apply_content_pipeline(
     if not isinstance(effective, dict):
         pipelines = load_quality_pipelines(str(agent_meta_root))
         pipeline_overrides = config.get("quality-pipelines", {})
-        effective = apply_overrides(pipelines, pipeline_overrides)
+        effective = apply_overrides(
+            pipelines, pipeline_overrides,
+            reflection_pairs=_safe_load_reflection_pairs(agent_meta_root))
     if effective:
         from .dod import resolve_dod
 

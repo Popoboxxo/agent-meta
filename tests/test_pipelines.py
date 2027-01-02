@@ -19,6 +19,7 @@ from scripts.lib.pipelines import (
     apply_overrides,
     build_pipeline_variables,
     check_pipeline_config,
+    lost_security_selections,
     pipeline_config_notices,
     validate_pipelines,
 )
@@ -2108,3 +2109,129 @@ def test_shipped_keys_are_never_reported_as_unknown():                      # R-
     copies = {f"{name}-copy": pipeline for name, pipeline in shipped.items()}
     notices = pipeline_config_notices(shipped, {"custom-pipelines": copies})
     assert not [n for n in notices if n.startswith("pipeline.unknown-key: ")], notices
+
+
+# --- Selection fields in stages (intent routing stage 6a, IC-13 / IC-16) ---
+
+_SELECT_LOOP = {"generator": "developer", "critic": "code-reviewer", "max_iterations": 2}
+_SELECT_BASE = {"p": {"stages": [
+    {"id": "fix", "agent": "developer", "task": "t", "mode": "sequential", "select": "review"},
+    {"id": "review", "agent": "developer", "task": "t", "mode": "loop", "select": "review",
+     "rework_from": "fix", "loop": _SELECT_LOOP}]}}
+_SELECT_PAIRS = [{"id": "own", "generator": "my-dev", "critic": "code-reviewer"}]
+
+
+@pytest.mark.parametrize("stage,override,select,rework", [
+    ("fix", {"agent": "my-dev"}, None, None),
+    ("fix", {"agent": "developer"}, "review", None),
+    ("fix", {"agent": "my-dev", "select": "review"}, "review", None),
+    ("review", {"agent": "code-reviewer"}, "review", "fix"),               # only the critic counts
+    ("review", {"loop": {**_SELECT_LOOP, "max_iterations": 5}}, "review", "fix"),
+    ("review", {"loop": {**_SELECT_LOOP, "critic": "validator"}}, None, "fix"),
+    ("review", {"loop": {**_SELECT_LOOP, "generator": "my-dev"}}, "review", None),
+    ("review", {"loop_ref": "own"}, "review", None),
+    ("review", {"select": None}, None, "fix"),
+])
+def test_override_drops_inherited_selection_only_for_another_role(
+        stage, override, select, rework):
+    result = apply_overrides(_SELECT_BASE, {"overrides": {"p": {"stages": {stage: override}}}},
+                             reflection_pairs=_SELECT_PAIRS)
+    merged = next(s for s in result["p"]["stages"] if s["id"] == stage)
+    assert (merged.get("select"), merged.get("rework_from")) == (select, rework)
+
+
+@pytest.mark.parametrize("change,text", [
+    ({"mode": "fanout"}, "select"), ({"select": "nope"}, "nope"), ({"rework_from": "gone"}, "gone"),
+])
+def test_invalid_selection_fields_are_findings(change, text):
+    stage = {"id": "s", "agent": "developer", "task": "t", "mode": "loop",
+             "loop": _SELECT_LOOP, "select": "review", **change}
+    found = check_pipeline_config(
+        {"p": {"stages": [stage]}}, {}, known_roles={"developer", "code-reviewer"},
+        reflection_pairs=[], selections={"review"})
+    assert any(text in finding for finding in found)
+
+
+_ONLY_FIX = [{"id": "fix", "agent": "developer", "task": "t", "mode": "sequential"}]
+
+
+@pytest.mark.parametrize("section", [
+    {"overrides": {"bugfix": {"stages": {"review": {"select": None}}}}},                     # row 22
+    {"overrides": {"bugfix": {"stages": {"review": {"loop": {**_SELECT_LOOP, "critic": "validator"}}}}}},
+    {"overrides": {"bugfix": {"stages": _ONLY_FIX}}},
+    {"custom-pipelines": {"bugfix": {"stages": _ONLY_FIX}}},
+])
+def test_lost_security_review_is_reported(section):
+    from scripts.lib.pipelines import load_quality_pipelines
+    from scripts.lib.routing_manifest import framework_routing_model
+
+    base = load_quality_pipelines(str(REPO_ROOT))
+    model = framework_routing_model(REPO_ROOT)
+    lost = lost_security_selections(base, apply_overrides(base, section), model)
+    assert len(lost) == 1 and "bugfix" in lost[0]
+    assert lost[0].startswith("routing.security-rule-disabled:")
+    assert lost_security_selections(base, base, model) == []
+
+
+def test_selection_merge_without_pairs_or_unknown_loop_ref_does_not_crash():
+    stage = {"id": "ref", "agent": "code-reviewer", "task": "t", "mode": "loop",
+             "loop_ref": "missing", "select": "review", "rework_from": "fix"}
+    base = {"p": {"stages": [{"id": "fix", "agent": "developer", "task": "t"}, stage]}}
+    for pairs in ((), []):
+        result = apply_overrides(base, {"overrides": {"p": {"stages": {
+            "ref": {"agent": "other"}}}}}, reflection_pairs=pairs)
+        merged = result["p"]["stages"][1]
+        assert merged["id"] == "ref"
+        assert merged.get("rework_from") == "fix"
+    assert apply_overrides(base, {}) == base
+
+
+def test_select_does_not_change_stage_roles():                              # AC-35
+    from types import SimpleNamespace
+
+    from scripts.lib.pipelines import _stage_roles, filter_pipelines_by_active_set
+
+    stage = {"id": "review", "agent": "code-reviewer", "task": "t", "mode": "loop",
+             "loop": _SELECT_LOOP}
+    with_select = {**stage, "select": "review", "rework_from": "fix"}
+    assert _stage_roles(with_select, []) == _stage_roles(stage, []) == {
+        "developer", "code-reviewer"}
+    base = {"p": {"stages": [
+        {"id": "fix", "agent": "developer", "task": "t", "mode": "sequential"}, with_select]}}
+    kept, drops = filter_pipelines_by_active_set(
+        base, SimpleNamespace(roles=frozenset({"developer", "code-reviewer"})), {},
+        reflection_pairs=[])
+    assert drops == [] and set(kept) == {"p"}
+
+
+def test_generate_pipeline_block_marks_selection_and_rework():
+    from scripts.lib.pipelines import _generate_pipeline_block
+
+    pipeline = {"stages": [{
+        "id": "review", "agent": "code-reviewer", "task": "t", "mode": "loop",
+        "select": "review", "rework_from": "fix", "loop": _SELECT_LOOP}]}
+    block = _generate_pipeline_block(pipeline, "Opencode")
+    assert "Auswahl: `review`" in block
+    assert "Nachbesserung: Rolle aus `fix`" in block
+
+
+def test_shipped_pipelines_carry_review_selections():                       # IC-13 table
+    from scripts.lib.pipelines import load_quality_pipelines
+
+    shipped = load_quality_pipelines(str(REPO_ROOT))
+
+    def stage(name, stage_id):
+        return next(s for s in shipped[name]["stages"] if s.get("id") == stage_id)
+
+    assert (stage("bugfix", "review").get("select"),
+            stage("bugfix", "review").get("rework_from")) == ("review", "fix")
+    assert (stage("refactor", "review").get("select"),
+            stage("refactor", "review").get("rework_from")) == ("review", "implement")
+    assert stage("refactor", "review")["agent"] == "developer"
+    assert stage("concept-driven-dev", "review-req").get("rework_from") == "implement"
+    assert "select" not in stage("concept-driven-dev", "review-req")
+    assert (stage("concept-driven-dev", "review-quality").get("select"),
+            stage("concept-driven-dev", "review-quality").get("rework_from")) == (
+                "review", "implement")
+    assert all("select" not in s for s in shipped["quick-fix"]["stages"])
+    assert "Review" not in shipped["feature-lifecycle"]["description"]

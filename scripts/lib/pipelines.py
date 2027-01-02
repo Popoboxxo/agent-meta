@@ -234,28 +234,58 @@ def _mapping(value: object) -> Mapping:
     return value if isinstance(value, Mapping) else {}
 
 
-def _merge_stage(stage_id: str, stage: Mapping, override: Mapping) -> dict:
+def _loop_role(stage: Mapping, pairs: list, key: str) -> object:
+    """``key`` of the resolved loop of a loop stage, else ``None``.
+
+    Tolerates missing pairs and an unresolvable ``loop_ref`` (returns ``None``).
+    """
+    if stage.get("mode") != "loop":
+        return None
+    return (resolve_stage_loop(stage, pairs) or {}).get(key)
+
+
+def _stage_role(stage: Mapping, pairs: list) -> object:
+    """Who is responsible for the stage: the critic of a loop, else ``agent``."""
+    return _loop_role(stage, pairs, "critic") or stage.get("agent")
+
+
+def _merge_stage(
+    stage_id: str, stage: Mapping, stage_override: Mapping, pairs: list = (),
+) -> dict:
     """Merge one id-keyed stage override (IC-13); the key supplies a missing ``id``.
 
     ``loop`` and ``loop_ref`` exclude each other: setting one drops the inherited
     other. ``None`` removes a field. Nested fields are replaced as a whole.
 
+    A differing stage role without an explicit ``select`` drops the inherited
+    ``select``; a differing loop generator without an explicit ``rework_from``
+    drops the inherited ``rework_from`` (resolved through ``loop_ref``).
+
     An ``id`` in the body still wins over the key; check_pipeline_config()
     reports the mismatch instead of changing this precedence.
     """
-    merged = {**stage, **override}
+    merged = {**stage, **stage_override}
     for field, other in (("loop", "loop_ref"), ("loop_ref", "loop")):
-        if override.get(field) is not None and other not in override:
+        if stage_override.get(field) is not None and other not in stage_override:
             merged.pop(other, None)
+    if "select" not in stage_override and merged.get("select") is not None:
+        if _stage_role(merged, pairs) != _stage_role(stage, pairs):
+            merged.pop("select", None)
+    if "rework_from" not in stage_override and merged.get("rework_from") is not None:
+        if _loop_role(merged, pairs, "generator") != _loop_role(stage, pairs, "generator"):
+            merged.pop("rework_from", None)
     return {"id": stage_id, **{key: val for key, val in merged.items() if val is not None}}
 
 
-def apply_overrides(base: dict, overrides: dict) -> dict:
+def apply_overrides(base: dict, overrides: dict, *, reflection_pairs: list = ()) -> dict:
     """Merge overrides: {**base, **override} per pipeline.
 
     Handles two override sources:
     - overrides.get('overrides')   -> modify existing base pipelines
     - overrides.get('custom-pipelines') -> add new project-specific pipelines
+
+    ``reflection_pairs`` resolves ``loop_ref`` roles when deciding whether an
+    override keeps the inherited ``select`` / ``rework_from`` (IC-13).
 
     Entries that must be mappings but are not are ignored; check_pipeline_config()
     reports them.
@@ -295,7 +325,8 @@ def apply_overrides(base: dict, overrides: dict) -> dict:
                 for stage_id, stage_override in override_stages.items():
                     if isinstance(stage_override, dict):
                         base_by_id[stage_id] = _merge_stage(
-                            stage_id, _mapping(base_by_id.get(stage_id)), stage_override)
+                            stage_id, _mapping(base_by_id.get(stage_id)), stage_override,
+                            reflection_pairs)
                 merged_pipeline["stages"] = list(base_by_id.values())
 
         result[name] = merged_pipeline
@@ -698,6 +729,8 @@ _REQUIRED_STAGE_FIELDS = {
     "plan-driven": (),
     "run_pipeline": ("run_pipeline",),
 }
+# Modes that allow a ``select`` field (IC-13); in all others it is an error.
+_SELECT_MODES = ("sequential", "loop", "plan-driven", "conditional")
 PIPELINE_MODES: tuple[str, ...] = tuple(_REQUIRED_STAGE_FIELDS)
 
 # Expected types: a dict describes a mapping, a one-item list a list of that item.
@@ -710,6 +743,7 @@ _PIPELINE_SHAPE = {
 }
 _STAGE_SHAPE = {
     "id": str, "agent": str, "task": str, "loop_ref": str, "run_pipeline": str,
+    "select": str, "rework_from": str,
     "optional": bool, "allow_orchestrator": bool,
     "loop": {"generator": str, "critic": str, "max_iterations": int},
     "condition": {"dod_flag": str, "payload_flag": str, "type": str, "agent": str},
@@ -781,6 +815,92 @@ def _ignored_override_findings(base: dict, overrides: object) -> list[str]:
     return findings
 
 
+def _selection_field_findings(
+    name: str, stage: Mapping, mode: str, stage_path: str, source: str,
+    stage_ids: set, selections,
+) -> list[str]:
+    """Findings for ``select`` and ``rework_from`` of one stage (IC-13, AC-39)."""
+    findings = []
+    stage_id = stage.get("id")
+    select = _mapping(stage).get("select")
+    if isinstance(select, str):
+        prefix = (f"pipeline.invalid-selection: {source}: {stage_path}.select: "
+                  f"Pipeline '{name}': stage '{stage_id}': ")
+        if mode in PIPELINE_MODES and mode not in _SELECT_MODES:
+            findings.append(prefix + f"select is not allowed for mode '{mode}'")
+        if selections is not None and select not in selections:
+            findings.append(prefix + f"unknown selection {_shown(select)}")
+    rework_from = _mapping(stage).get("rework_from")
+    if isinstance(rework_from, str):
+        prefix = (f"pipeline.invalid-selection: {source}: {stage_path}.rework_from: "
+                  f"Pipeline '{name}': stage '{stage_id}': ")
+        if mode != "loop":
+            findings.append(prefix + f"rework_from is only allowed for mode 'loop'")
+        if rework_from == stage_id:
+            findings.append(prefix + f"rework_from points to the stage itself "
+                                      f"({_shown(rework_from)})")
+        elif rework_from not in stage_ids:
+            findings.append(prefix + f"rework_from refers to no stage in this pipeline "
+                                      f"({_shown(rework_from)})")
+    return findings
+
+
+def lost_security_selections(base: Mapping, effective: Mapping, model) -> list[str]:
+    """Warn when a framework stage loses a selection that names a security role.
+
+    Compares the framework pipelines (``base``) with the effective, enabled
+    pipelines of the same name (``effective``, IC-13). Disabled pipelines do not
+    count. Covers ``select: null``, another stage role, list-form overrides and
+    custom pipelines that replace a framework pipeline.
+    """
+    security = set(getattr(model, "security_roles", ()) or ())
+    selections = _mapping(getattr(model, "selections", None))
+    cache: dict = {}
+
+    def _roles_of(selection: object) -> set:
+        if selection not in cache:
+            entry = _mapping(selections.get(selection))
+            cache[selection] = {
+                role for rule in entry.get("rules") or []
+                if isinstance(rule, Mapping)
+                for role in rule.get("roles") or []
+                if isinstance(role, str) and role in security}
+        return cache[selection]
+
+    lost: set[str] = set()
+    for name, pipeline in _mapping(base).items():
+        if not isinstance(pipeline, Mapping) or not pipeline.get("enabled", True):
+            continue
+        active = _mapping(effective).get(name)
+        if not isinstance(active, Mapping) or not active.get("enabled", True):
+            continue
+        base_stages = pipeline.get("stages")
+        if not isinstance(base_stages, list):
+            continue
+        active_stages = active.get("stages")
+        by_id = {stage.get("id"): stage for stage in active_stages
+                 if isinstance(stage, Mapping)} if isinstance(active_stages, list) else {}
+        for stage in base_stages:
+            if not isinstance(stage, Mapping):
+                continue
+            selected = _mapping(stage).get("select")
+            if not isinstance(selected, str):
+                continue
+            roles = _roles_of(selected)
+            if not roles:
+                continue
+            active_stage = by_id.get(stage.get("id"))
+            active_select = (_mapping(active_stage).get("select")
+                             if isinstance(active_stage, Mapping) else None)
+            if isinstance(active_select, str) and roles <= _roles_of(active_select):
+                continue
+            lost.add(
+                f"routing.security-rule-disabled: pipeline: quality-pipelines.{name}"
+                f".stages.{stage.get('id')}: stage no longer uses selection {selected!r}; "
+                f"security role(s) {', '.join(sorted(roles))} are no longer selected")
+    return sorted(lost)
+
+
 def _pipeline_location(name: str, overrides: object) -> tuple[str, str]:
     """Return ``(source, path)`` of the entry that decides pipeline ``name``."""
     for source, section in (("custom", "custom-pipelines"), ("override", "overrides")):
@@ -800,15 +920,18 @@ def _new_stage_ids(base: dict, overrides: object, name: str) -> set:
 
 def check_pipeline_config(
     base: dict, overrides: dict, *, known_roles: set[str], reflection_pairs: list,
+    selections=None,
 ) -> list[str]:
     """Return every finding that blocks a save of the pipeline config (IC-16).
 
     Checks the effective state of ``base`` (framework pipelines) and ``overrides``
     (the project's ``quality-pipelines``) with :func:`validate_pipelines` against
     all ``known_roles`` (code ``pipeline.invalid``) and adds what that function
-    does not cover. The sync reports the same findings as warnings. Messages read
-    ``"<code>: <framework|override|custom>: <path>: <text>"``, sorted and unique.
-    Never raises on malformed input.
+    does not cover. ``selections`` is the collection of known selection names
+    (``None`` skips the unknown-selection check). Selection errors use the code
+    ``pipeline.invalid-selection`` and abort the sync without a grace period.
+    Messages read ``"<code>: <framework|override|custom>: <path>: <text>"``,
+    sorted and unique. Never raises on malformed input.
     """
     findings = _ignored_override_findings(base, overrides)
     for name, override in _mapping(_mapping(overrides).get("overrides")).items():
@@ -838,7 +961,7 @@ def check_pipeline_config(
                     f"pipeline.id-mismatch: override: quality-pipelines.overrides.{name}"
                     f".stages.{key}.id: {_shown(stage_id)} differs from the key {_shown(key)}")
 
-    effective = apply_overrides(base, overrides)
+    effective = apply_overrides(base, overrides, reflection_pairs=reflection_pairs)
     type_findings = []
     valid_names = {}
     for name, pipeline in effective.items():
@@ -855,9 +978,12 @@ def check_pipeline_config(
             findings.append(f"pipeline.out-of-range: {source}: {path}.task-review.max-rounds: "
                             f"must be at least 1, got {rounds}")
         stages = _mapping(pipeline).get("stages")
+        stage_list = stages if isinstance(stages, list) else []
+        stage_ids = {_mapping(s).get("id") for s in stage_list
+                     if isinstance(_mapping(s).get("id"), str)}
         new_ids = _new_stage_ids(base, overrides, name) if source == "override" else set()
         seen_ids: set = set()
-        for index, stage in enumerate(stages if isinstance(stages, list) else []):
+        for index, stage in enumerate(stage_list):
             if not isinstance(stage, Mapping):
                 continue  # reported by validate_pipelines()
             stage_path = f"{path}.stages.{stage.get('id') or index}"
@@ -891,6 +1017,8 @@ def check_pipeline_config(
                             "so the entry must be complete")
                 findings += [f"{code}: {source}: {stage_path}.{field}: required for mode "
                              f"'{mode}'{hint}" for field in _missing_fields(stage, mode)]
+            findings += _selection_field_findings(
+                name, stage, mode, stage_path, source, stage_ids, selections)
         type_findings += [f"pipeline.invalid-type: {source}: {where}: {text}"
                           for where, text in shapes]
     findings += type_findings
@@ -1302,7 +1430,8 @@ def effective_signal_pipelines(
     remain — the set that actually renders an intent-routing row.
     """
     pipelines = load_quality_pipelines(str(agent_meta_root))
-    effective = apply_overrides(pipelines, config.get("quality-pipelines", {}))
+    effective = apply_overrides(pipelines, config.get("quality-pipelines", {}),
+                                reflection_pairs=_safe_load_reflection_pairs(agent_meta_root))
 
     if not bool(config.get("se-focus", False)):
         effective = {
@@ -1565,6 +1694,27 @@ def _single_line(value: object) -> object:
     return value
 
 
+def _selection_marks(stage: Mapping, available: bool) -> list[str]:
+    """Short stage marks when the provider gets ``_selections.md`` (IC-13)."""
+    if not available:
+        return []
+    select = _mapping(stage).get("select")
+    rework_from = _mapping(stage).get("rework_from")
+    marks = []
+    if isinstance(select, str) and select:
+        marks.append(f"Auswahl: `{select}`")
+    if isinstance(rework_from, str) and rework_from:
+        marks.append(f"Nachbesserung: Rolle aus `{rework_from}`")
+    return marks
+
+
+def _append_selection_marks(lines: list, marks: list) -> None:
+    if not marks:
+        return
+    at = len(lines) - 1 if lines and lines[-1] == "" else len(lines)
+    lines[at:at] = [f"  {mark}" for mark in marks]
+
+
 def _generate_pipeline_block(
     pipeline: dict,
     provider: str,
@@ -1582,6 +1732,10 @@ def _generate_pipeline_block(
     instead of falling back to the Opencode ``task()`` notation.
     """
     fmt = pipeline_notation(provider, config_dir or _DEFAULT_CONFIG_DIR)
+    # Same provider gate as the pipeline-detail writer: only a provider that
+    # receives pipeline details (and thus ``_selections.md``) gets the marks.
+    selections_available = _pipeline_notation_declared(
+        provider, config_dir or _DEFAULT_CONFIG_DIR)
     active_dod = active_dod or {}
     lines = []
     stages = pipeline.get("stages", [])
@@ -1609,6 +1763,7 @@ def _generate_pipeline_block(
         agent = stage.get("agent", "")
         task = stage.get("task", "")
         stage_id = stage.get("id", "")
+        marks = _selection_marks(stage, selections_available) if mode in _SELECT_MODES else []
 
         if _stage_requires_approval(stage, pipeline):
             lines.append(
@@ -1696,6 +1851,7 @@ def _generate_pipeline_block(
                     index=seq_idx, agent=agent, task=task
                 )
                 lines.append(line + " → warten bis abgeschlossen")
+                _append_selection_marks(lines, marks)
                 continue
             lines.append("")
             lines.append(f"**{stage_id}** — {fmt['conditional_start']}")
@@ -1760,6 +1916,8 @@ def _generate_pipeline_block(
                 lines.append("  3. Keine allowed_agents-Restriktion — jeder Agent aus Plan akzeptiert")
             lines.append(f"  4. Bei allen Fehlern: `{fallback}` verwenden, Fehler in Status-Payload dokumentieren")
             lines.append("")
+
+        _append_selection_marks(lines, marks)
 
     if not lines:
         return ""

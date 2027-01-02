@@ -1313,6 +1313,11 @@ STAGE_FIELD_CASES = {
                  "loop_ref": "dev-review-loop"},
     "plan-driven": {"id": "s", "mode": "plan-driven", "plan-driven": {"fallback_agent": "developer"}},
     "run_pipeline": {"id": "s", "mode": "run_pipeline", "run_pipeline": "quick-fix"},
+    "select": {**_BASE_STAGE, "select": "review"},
+    "rework_from": {"id": "u", "agent": "developer", "task": "t", "mode": "loop",
+                    "loop": {"generator": "developer", "critic": "code-reviewer",
+                             "max_iterations": 2},
+                    "rework_from": "s"},
 }
 # AC-58: one case per top-level pipeline field; the value is a complete pipeline.
 PIPELINE_FIELD_CASES = {
@@ -1391,7 +1396,8 @@ def test_stage_field_is_saved_and_read_back_through_the_api(api: Api, field: str
     case = copy.deepcopy(STAGE_FIELD_CASES[field])
     assert api("PUT", "/api/pipelines/c", {"stages": [_BASE_STAGE]})[0] == 200
     assert case != _BASE_STAGE
-    status, reply = api("PUT", "/api/pipelines/c", {"stages": [case]})
+    stages = [case, _BASE_STAGE] if "rework_from" in case else [case]
+    status, reply = api("PUT", "/api/pipelines/c", {"stages": stages})
     assert status == 200, reply
     stored = api.pipelines()["c"]["stages"][0]  # /api/pipelines/<name> writes the framework
     assert field in stored and stored[field] == case[field]
