@@ -78,6 +78,7 @@ from .pipelines import (
     generate_pipeline_match_table,
     is_valid_pipeline_name,
     load_quality_pipelines,
+    lost_security_selections,
     pipeline_config_notices,
     pipeline_var_stem,
     validate_pipelines,
@@ -131,6 +132,11 @@ from .routing_manifest import (
     ROUTING_MODEL_KEY,
     RoutingModel,
     resolve_routing_model,
+)
+from .routing_text import _shown
+from .tier_mapping import (  # noqa: F401 - DEFAULT_TASK_SIZE_LIMITS re-exported
+    DEFAULT_TASK_SIZE_LIMITS,
+    task_size_limits,
 )
 from .roles import (
     build_role_map,
@@ -202,10 +208,10 @@ def resolve_a2a_t_size_limit(config: dict) -> int:
 
 #: Single source of truth for the ``orchestrator.delegation`` granularity
 #: defaults (D5/D9, SPEC-local-model-routing IC-2):
-#: ``task-sizes`` thresholds (XL ``None`` = unlimited), the optional per-dispatch
+#: ``task-sizes`` thresholds (XL ``None`` = unlimited; DEFAULT_TASK_SIZE_LIMITS
+#: lives in tier_mapping and is re-exported above), the optional per-dispatch
 #: file cap (``None`` = off) and the local file cap (default 1, one file per
 #: local dispatch).
-DEFAULT_TASK_SIZE_LIMITS: dict = {"S": 2, "M": 8, "L": 20, "XL": None}
 DEFAULT_MAX_FILES_PER_DISPATCH: int | None = None
 DEFAULT_LOCAL_MAX_FILES: int = 1
 #: D10: runtime local-delegation instructions are ON by default.
@@ -250,17 +256,7 @@ def resolve_delegation_limits(config: dict) -> dict:
     if not isinstance(delegation, dict):
         delegation = {}
 
-    sizes: dict = dict(DEFAULT_TASK_SIZE_LIMITS)
-    raw_sizes = delegation.get("task-sizes")
-    if isinstance(raw_sizes, dict):
-        for task_class in _TASK_SIZE_CLASSES:
-            if task_class not in raw_sizes:
-                continue
-            raw = raw_sizes[task_class]
-            if task_class == "XL" and raw is None:
-                sizes[task_class] = None
-            elif isinstance(raw, int) and not isinstance(raw, bool) and raw >= 1:
-                sizes[task_class] = raw
+    sizes: dict = task_size_limits(config)
 
     raw_cap = delegation.get("max-files-per-dispatch", DEFAULT_MAX_FILES_PER_DISPATCH)
     if raw_cap is None:
@@ -1132,14 +1128,15 @@ def _finalize_config(config: dict, config_path: Path) -> dict:
 
     Order is part of the contract: ``_normalize_null_blocks``,
     ``_normalize_auto_commit_mode``, ``_normalize_subagent_permissions_mode``,
-    ``_normalize_routing_format``, ``normalize_release_checklist_mode``,
-    ``_validate_config`` and finally ``_normalize_non_mapping_blocks``. Mutates
-    and returns *config*.
+    ``_normalize_routing_format``, ``_normalize_routing_complexity``,
+    ``normalize_release_checklist_mode``, ``_validate_config`` and finally
+    ``_normalize_non_mapping_blocks``. Mutates and returns *config*.
     """
     _normalize_null_blocks(config)
     _normalize_auto_commit_mode(config)
     _normalize_subagent_permissions_mode(config)
     _normalize_routing_format(config)
+    _normalize_routing_complexity(config)
     from .release_checklist import normalize_release_checklist_mode
     normalize_release_checklist_mode(config)
     _validate_config(config, config_path)
@@ -1552,6 +1549,19 @@ def _normalize_routing_format(config: dict) -> None:
             block["format"] = "off"
 
 
+def _normalize_routing_complexity(config: dict) -> None:
+    """Restore literal ``yes``/``no`` keys in the project complexity scale.
+
+    PyYAML 1.1 reads an unquoted ``yes:``/``no:`` key as a boolean, so the
+    criterion block would lose its field names before the resolver sees it.
+    Only the project block is touched, and only when it is present.
+    """
+    extensions = config.get("routing-extensions")
+    if isinstance(extensions, dict) and "complexity" in extensions:
+        from .routing_complexity import plain_keys
+        extensions["complexity"] = plain_keys(extensions["complexity"])
+
+
 def _normalize_subagent_permissions_mode(config: dict) -> None:
     """Canonicalize YAML-1.1 booleans in ``subagent_permissions`` to ``"off"``.
 
@@ -1865,11 +1875,12 @@ def _emit_provider_option_warnings(config: dict, config_path: Path) -> None:
 def _is_judged_elsewhere(path) -> bool:
     """Whether a schema error path lies in a section with its own check.
 
-    (Provider-scoped) routing-overrides belong to the routing resolver,
-    quality-pipelines to check_pipeline_config().
+    (Provider-scoped) routing-overrides and routing-extensions belong to the
+    routing resolver, quality-pipelines to check_pipeline_config().
     """
     parts = list(path)
-    return parts[:1] in (["routing-overrides"], ["quality-pipelines"]) or (
+    return parts[:1] in (["routing-overrides"], ["routing-extensions"],
+                         ["quality-pipelines"]) or (
         parts[:1] == ["provider-overrides"] and parts[2:3] == ["routing-overrides"])
 
 
@@ -6055,6 +6066,64 @@ def _one_log_line(message: str) -> str:
     return re.sub(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]", lambda m: repr(m[0])[1:-1], message)
 
 
+_SAFE_LOG_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,79}")
+
+
+def _log_id_field(value: object, *, quoted: bool = False) -> str:
+    """Log-safe id interpolation: valid ids stay verbatim, anything else via _shown."""
+    if isinstance(value, str) and _SAFE_LOG_ID.fullmatch(value):
+        return f"{value!r}" if quoted else value
+    return _shown(value)
+
+
+def _inactive_security_selection_warnings(effective: dict, routing_model) -> list[str]:
+    """IC-12 fallback: an inactive security role named by a used selection warns.
+
+    Only active pipelines count. The WARNING replaces the INFO fallback line for
+    the affected role when a stage selects such a selection.
+    """
+    if routing_model is None:
+        return []
+    targets = set(getattr(routing_model, "targets", ()) or ())
+    security = set(getattr(routing_model, "security_roles", ()) or ())
+    selections = getattr(routing_model, "selections", None) or {}
+    users: dict[str, list[str]] = {}
+    for name in sorted(effective, key=str):
+        pipeline = effective[name]
+        if not isinstance(pipeline, dict) or not pipeline.get("enabled", True):
+            continue
+        stages = pipeline.get("stages")
+        if not isinstance(stages, list):
+            continue
+        for stage in stages:
+            if isinstance(stage, dict) and isinstance(stage.get("select"), str):
+                users.setdefault(stage["select"], []).append(
+                    f"quality-pipelines.{name}.stages.{stage.get('id', '?')}")
+    warnings = []
+    for selection in sorted(users):
+        entry = selections.get(selection)
+        if not isinstance(entry, dict) or not isinstance(entry.get("rules"), list):
+            continue
+        inactive: list[str] = []
+        for rule in entry["rules"]:
+            if not isinstance(rule, dict):
+                continue
+            for role in rule.get("roles") or ():
+                if (isinstance(role, str) and role in security
+                        and role not in targets and role not in inactive):
+                    inactive.append(role)
+        for role in sorted(inactive):
+            warnings.append(
+                f"routing.security-role-inactive: selection: "
+                f"selections.{_log_id_field(selection)}: "
+                f"security role {_log_id_field(role)} is not active; "
+                f"selection {_log_id_field(selection, quoted=True)} is used by "
+                f"{', '.join(_log_id_field(user) for user in sorted(set(users[selection])))} "
+                f"and falls back to the stage role"
+            )
+    return warnings
+
+
 def _build_pipeline_variables(
     variables: dict, unmapped: list[str], config: dict, agent_meta_root: Path, dod_resolved: dict,
     active_set: ActiveSet | None = None,
@@ -6121,8 +6190,9 @@ def _build_pipeline_variables(
         overrides = config.get("quality-pipelines", {})
         # Transition period: a badly named pipeline is rendered nowhere. Filtered
         # first, the code below expects string names.
-        effective = {name: pl for name, pl in apply_overrides(pipelines, overrides).items()
-                     if is_valid_pipeline_name(name)}
+        effective = {name: pl for name, pl in apply_overrides(
+            pipelines, overrides, reflection_pairs=_effective_pairs).items()
+            if is_valid_pipeline_name(name)}
         # Filter SE pipelines when se-focus is off
         se_focus = bool(config.get("se-focus", False))
         if not se_focus:
@@ -6139,12 +6209,19 @@ def _build_pipeline_variables(
         # ``pipeline.invalid`` findings come from validate_pipelines(), which runs
         # below against the active roles and reports them itself. The double loop
         # source does not depend on roles and keeps the IC-16 message format.
+        routing_model = variables.get(ROUTING_MODEL_KEY)
         findings = [
             finding for finding in check_pipeline_config(
                 pipelines, overrides, known_roles=set(all_roles),
-                reflection_pairs=_effective_pairs)
+                reflection_pairs=_effective_pairs,
+                selections=getattr(routing_model, "selections", None))
             if not finding.startswith("pipeline.invalid: ")
             or "both 'loop' and 'loop_ref'" in finding]
+        # Selection errors abort the sync without a grace period (AC-39).
+        fatal = [finding for finding in findings
+                 if finding.startswith("pipeline.invalid-selection: ")]
+        if fatal:
+            raise SyncError("\n".join(fatal))
         unmapped.extend(
             _one_log_line(finding) + " (tolerated for now, will become an error)"
             for finding in findings)
@@ -6167,7 +6244,7 @@ def _build_pipeline_variables(
             and not any(finding.endswith(f": {err}") for finding in findings)
         ]
         for err in pipeline_errors:
-            unmapped.append(f"quality-pipelines: {err}")
+            unmapped.append(_one_log_line(f"quality-pipelines: {err}"))
         # Drop structurally malformed pipelines (e.g. 'stages' left as a dict
         # by a stale per-stage override, see audit #402/#403) before they
         # reach rendering — validate_pipelines() already reported them above,
@@ -6185,7 +6262,15 @@ def _build_pipeline_variables(
             reflection_pairs=_effective_pairs,
         )
         for _drop in _drops:
-            unmapped.append(format_pipeline_drop(_drop, _active, agent_meta_root))
+            unmapped.append(_one_log_line(format_pipeline_drop(_drop, _active, agent_meta_root)))
+        if "security-auditor" in _active.roles:
+            unmapped.extend(
+                _one_log_line(warning)
+                for warning in lost_security_selections(pipelines, effective, routing_model))
+        else:
+            unmapped.extend(
+                _one_log_line(warning)
+                for warning in _inactive_security_selection_warnings(effective, routing_model))
         if effective:
             variables["QUALITY_PIPELINES_ENABLED"] = "true"
         # Build variables for active pipelines; also set BLOCK="" for disabled
@@ -6552,7 +6637,8 @@ def build_variables(
         agent_meta_root, project_root or agent_meta_root, config, active_set)
     if routing_model.violations:
         raise SyncError("\n".join(routing_model.violations))
-    variables: dict = {ROUTING_MODEL_KEY: routing_model}
+    from .routing_selection import developer_variables
+    variables: dict = {ROUTING_MODEL_KEY: routing_model, **developer_variables(routing_model)}
     unmapped = _build_core_variables(
         variables, config, agent_meta_root, project_root, active_set=active_set)
     unmapped.extend(routing_model.warnings)
@@ -6609,17 +6695,36 @@ def build_variables(
     # ai-providers list and deactivation filter, matching the per-provider
     # sync loop's provider set.
     routing_info: list[str] = []
+    routing_providers = resolve_providers(config, load_providers_config(agent_meta_root))
     variables["_INTENT_ROUTING_TOOL_DEFS"] = build_routing_tool_definitions_for_providers(
         agent_meta_root,
         config,
         variables,
-        providers=resolve_providers(config, load_providers_config(agent_meta_root)),
+        providers=routing_providers,
         pipelines=effective,
         warn_sink=unmapped,
         info_sink=routing_info,
         active_set=active_set,
         model=routing_model,
     )
+    # IC-10/AC-28: report an exceeded routing line budget per provider that
+    # renders the compact line block. JSON has no lines to measure; nothing is
+    # truncated. Duplicate messages collapse into one warning.
+    from .delegation_syntax import DelegationSyntaxEngine
+    from .intent_routing import resolve_routing_format, routing_budget_warning
+    _routing_engine = DelegationSyntaxEngine()
+    budget_warnings: set[str] = set()
+    for _provider in routing_providers:
+        if resolve_routing_format(
+            config, _provider,
+            route_intent_tool=_routing_engine.has_route_intent_tool(_provider),
+        ) != "compact":
+            continue
+        _warning = routing_budget_warning(
+            variables["_INTENT_ROUTING_TOOL_DEFS"].get(_provider, ""))
+        if _warning:
+            budget_warnings.add(_warning)
+    unmapped.extend(sorted(budget_warnings))
     # PR 4.1: the routing model rules are the single source for the lazy detail
     # file (rendered per provider in sync_pipeline). Same resolver call, same
     # activation/language filtering as the inline block — no second source.

@@ -18,6 +18,11 @@ The second half renders ``agents/1-generic/orchestrator.md`` itself: the
 and before §5, appears only under ``model-routing: orchestrator-decides`` and
 degrades loudly when the provider has no verified runtime model parameter.
 
+Rebaseline (intent-routing stage 3, IC-5/AC-18, 2027-01-01): the plugin
+fragments add ``Playwright`` (e2e-tester) and ``Graphify`` (explorer); the
+slimming ``orchestrator.md`` golden was re-rendered and moves by exactly those
+two routing lines, no template or version pin change.
+
 Run: python3 -m pytest tests/test_orchestrator_model_routing_render.py -q
 """
 from __future__ import annotations

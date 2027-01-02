@@ -3,7 +3,7 @@
 Task 13: routing API (``GET /api/routing/model``, ``GET``/``POST``
 ``/api/routing/preview``) plus the fail-closed write check for
 ``routing-overrides`` on both project writers: the resolver
-(``lib.routing_manifest``) and then the IC-29 keyword-overlap check.
+(``lib.routing_manifest``) and then the IC-9 collision check.
 Task 14: static wiring/a11y assertions for the ``/project/routing`` Admin UI
 view (AC-R9).
 Task 15: eval generator data source (``routing.triggers``), collision report,
@@ -85,6 +85,7 @@ def test_get_routes_registered_without_post_alias():
     assert "/api/config/project/section" not in posts
     assert "/api/routing/model" not in posts
     assert posts.get("/api/routing/preview") == "_route_post_routing_preview"
+    assert posts.get("/api/routing/select") == "_route_post_routing_select"
     put = admin_server.AdminRequestHandler._PUT_EXACT_ROUTES
     assert put.get("/api/config/project/section") == "_write_project_section"
 
@@ -136,6 +137,78 @@ def test_get_routing_model_returns_effective_default_top_fields(tmp_path: Path):
     assert isinstance(dev["size_class"], str) and dev["size_class"]
     assert payload["source"]["roles.developer.addressability"] == "default"
     assert payload["source"]["roles.developer.size_class"] == "default"
+
+
+def test_get_routing_model_exposes_selections_path_groups_and_users(tmp_path: Path):
+    handler, captured = _make_handler(tmp_path)
+    handler.config_manager.write("project", {"quality-pipelines": {
+        "overrides": {"bugfix": {"stages": {"review": {"select": "review"}}}},
+        "custom-pipelines": {"own": {"stages": [
+            {"id": "s", "agent": "developer", "task": "t", "mode": "sequential",
+             "select": "review"}]}}}})
+    handler._route_get_routing_model()
+    payload = captured["payload"]
+    review = payload["selections"]["review"]
+    assert review["pick"] == "all"
+    assert {rule["id"] for rule in review["rules"]} >= {"ui", "security"}
+    assert all(rule["source"] == "framework" for rule in review["rules"])
+    assert "sensitive" in payload["path_groups"]
+    assert isinstance(payload["path_groups"]["sensitive"], list)
+    users = payload["selection_users"]["review"]
+    assert "quality-pipelines.overrides.bugfix.stages.review" in users
+    assert "quality-pipelines.custom-pipelines.own.stages.s" in users
+    assert any(user.startswith("quality_pipelines.") and user.endswith(".stages.review")
+               for user in users)
+    assert isinstance(payload["active_roles"], list)
+
+
+def test_selection_helpers_name_every_user():
+    from scripts.lib.routing_selection import path_group_users, selection_users
+
+    framework = {"p": {"stages": [
+        {"id": "a", "mode": "sequential", "select": "review"},
+        {"id": "b", "mode": "sequential"}]}}
+    project = {"quality-pipelines": {
+        "overrides": {"bugfix": {"stages": {"review": {"select": "review"}}}},
+        "custom-pipelines": {"own": {"stages": [
+            {"id": "s", "select": "review"}, {"id": "t", "select": "other"}]}}}}
+    assert selection_users("review", framework, project) == [
+        "quality-pipelines.custom-pipelines.own.stages.s",
+        "quality-pipelines.overrides.bugfix.stages.review",
+        "quality_pipelines.p.stages.a"]
+    assert selection_users("other", framework, project) == [
+        "quality-pipelines.custom-pipelines.own.stages.t"]
+    assert selection_users("nope", framework, project) == []
+    assert selection_users("review", framework, {}) == ["quality_pipelines.p.stages.a"]
+    selections = {
+        "review": {"pick": "all", "rules": [
+            {"id": "security", "path-groups": ["sensitive", "delivery"],
+             "roles": ["security-auditor"]},
+            {"id": "ui", "paths": ["**/*.tsx"], "roles": ["ui-reviewer"]}]},
+        "other": {"pick": "all", "rules": [{"id": "x", "path-groups": ["delivery"]}]},
+    }
+    assert path_group_users("sensitive", selections) == [
+        "selections.review.rules.security"]
+    assert path_group_users("delivery", selections) == [
+        "selections.other.rules.x", "selections.review.rules.security"]
+    assert path_group_users("nope", selections) == []
+
+
+def test_select_service_is_read_only_and_validates_input(tmp_path: Path):
+    handler, _captured = _make_handler(tmp_path)
+    handler.config_manager.write("project", {})
+    service = handler._routing_service()
+    result = service.select({"selection": "review", "files": ["src/auth/login.ts"]})
+    assert set(result) == {"roles", "inactive", "undecided", "reasons", "complexity"}
+    assert "security-auditor" in result["roles"] + result["inactive"]
+    for body in ({"task": "Prüfe das"}, {"selection": "review", "files": "x"},
+                 {"selection": "review", "files": [], "size": 1}, [], "x"):
+        with pytest.raises(ValueError):
+            service.select(body)
+    before = _project_file(tmp_path).read_bytes()
+    service.select({"selection": "review", "files": ["src/ui/Form.tsx"],
+                    "size": "M", "complexity": "C2"})
+    assert _project_file(tmp_path).read_bytes() == before
 
 
 def test_get_routing_model_reports_non_mapping_pipeline_entries(tmp_path: Path):
@@ -222,7 +295,7 @@ def test_put_routing_overrides_unknown_role_rejected_without_write(tmp_path: Pat
 
 
 def test_put_routing_overrides_new_overlap_rejected_without_write(tmp_path: Path):
-    """check_keyword_overlap (IC-29) is fail-closed for NEW collisions (AC-R5)."""
+    """New exact routing collisions are rejected on save (IC-9, AC-26, AC-R5)."""
     handler, _ = _make_handler(tmp_path)
     handler.config_manager.write("project", {"version": "1.2.3"})
     before = _project_file(tmp_path).read_bytes()
@@ -230,7 +303,7 @@ def test_put_routing_overrides_new_overlap_rejected_without_write(tmp_path: Path
         "developer": {"triggers": ["shared-routing-token"]},
         "tester": {"triggers": ["shared-routing-token"]},
     }}
-    with pytest.raises(ValueError, match=r"overlap"):
+    with pytest.raises(ValueError, match=r"shared-routing-token"):
         _put_routing(handler, data)
     assert _project_file(tmp_path).read_bytes() == before
 
@@ -240,6 +313,101 @@ def test_put_routing_overrides_valid_section_persists(tmp_path: Path):
     data = {"format": "compact", "roles": {"developer": {"priority": 2}}}
     _put_routing(handler, data)
     assert handler.config_manager.read("project")["routing-overrides"] == data
+
+
+# --------------------------------------------------------------------------- #
+# Intent routing stage 4, Task 4 — project collision entries and save check   #
+# --------------------------------------------------------------------------- #
+
+_BUGFIX_PAIR = {"pair": "developer:Bugfix ~ tester:Bugfix", "resolved_by": "accepted",
+                "reason": "bewusst"}
+
+
+def test_new_exact_collision_is_rejected_until_it_is_accepted(tmp_path):
+    handler, _captured = _make_handler(tmp_path)
+    data = {"roles": {"tester": {"triggers": ["Bugfix"]}}}
+    with pytest.raises(ValueError, match="developer:Bugfix ~ tester:Bugfix"):
+        _put_routing(handler, data)
+    assert not _project_file(tmp_path).exists()
+    _put_routing(handler, {**data, "resolved-collisions": [_BUGFIX_PAIR]})
+    assert _project_file(tmp_path).exists()
+
+
+def test_token_collision_is_saved_and_reported(tmp_path):
+    handler, captured = _make_handler(tmp_path)
+    _put_routing(handler, {"roles": {"tester": {"triggers": ["Bugfix melden"]}}})
+    assert captured["status"] == 200
+    hints = handler._routing_service().get_model()["collisions"]
+    assert {"pair": "developer:Bugfix ~ tester:Bugfix melden", "rule": "token"}.items() <= hints[0].items()
+
+
+@pytest.mark.parametrize("entries", [
+    "x", [{}], [{"pair": "a:b ~ c:d"}], [{"pair": "a:b ~ c:d", "resolved_by": "maybe"}],
+    [{"pair": "a:b ~ c:d", "resolved_by": "accepted"}],
+])
+def test_malformed_project_entries_are_rejected(tmp_path, entries):
+    handler, _captured = _make_handler(tmp_path)
+    with pytest.raises(ValueError, match="resolved-collisions"):
+        _put_routing(handler, {"resolved-collisions": entries})
+
+def test_duplicate_project_triggers_yield_one_hint_and_one_error(tmp_path):
+    handler, captured = _make_handler(tmp_path)
+    handler.config_manager.write("project", {"routing-overrides": {"roles": {
+        "tester": {"triggers": ["Bugfix", "Bugfix"]}}}})
+    hints = [hint for hint in handler._routing_service().get_model()["collisions"]
+             if hint["pair"] == "developer:Bugfix ~ tester:Bugfix"]
+    assert len(hints) == 1
+    lint = _post_preview(handler, captured, {})["lint"]
+    collisions = [entry for entry in lint
+                  if entry["check"] == "routing.collision"
+                  and "'developer':'Bugfix' ~ 'tester':'Bugfix'" in entry["message"]]
+    assert len(collisions) == 1
+
+
+def test_stored_collision_error_does_not_block_an_unrelated_save(tmp_path):
+    """Only NEW ERRORs reject a save: a stored ERROR stays and the save passes."""
+    handler, _captured = _make_handler(tmp_path)
+    handler.config_manager.write("project", {"routing-overrides": {
+        "roles": {"tester": {"triggers": ["Bugfix"]}}}})
+    _put_routing(handler, {"format": "compact",
+                           "roles": {"tester": {"triggers": ["Bugfix"]}}})
+    stored = handler.config_manager.read("project")["routing-overrides"]
+    assert stored["format"] == "compact"
+
+
+def test_routing_extensions_triggers_run_through_the_collision_guard(tmp_path):
+    handler, _captured = _make_handler(tmp_path)
+    handler.config_manager.write("project", {})
+    data = {"schema": 1, "roles": {"tester": {"triggers": ["Bugfix"]}}}
+    with pytest.raises(ValueError, match="developer:Bugfix ~ tester:Bugfix"):
+        _put(handler, "routing-extensions", data)
+    assert "routing-extensions" not in handler.config_manager.read("project")
+
+
+def test_project_role_triggers_run_through_the_collision_guard(tmp_path):
+    handler, _captured = _make_handler(tmp_path)
+    (tmp_path / ".agent-meta").symlink_to(_PROJECT_ROOT, target_is_directory=True)
+    template = tmp_path / ".meta-config" / "agents" / "billing.md"
+    template.parent.mkdir(parents=True, exist_ok=True)
+    template.write_text(
+        "---\nname: billing\nversion: 1.0.0\ndescription: fixture\ntools: Read\n---\n\n"
+        "# billing\n", encoding="utf-8")
+    handler.config_manager.write("project", {"project-roles": {
+        "billing": {"short_desc": "Fachwissen Abrechnung"}}})
+    existing = {"project-roles": {"billing": {"short_desc": "Fachwissen Abrechnung"}}}
+    candidate = {"project-roles": {"billing": {
+        "short_desc": "Fachwissen Abrechnung",
+        "routing": {"schema": 1, "addressability": "keyword",
+                    "triggers": ["Bugfix"]}}}}
+    old_root = admin_server.AdminRequestHandler.root
+    old_manager = admin_server.AdminRequestHandler.config_manager
+    admin_server.AdminRequestHandler.root = tmp_path
+    try:
+        with pytest.raises(ValueError, match="Bugfix"):
+            handler._guard_routing_overrides_write(existing, candidate)
+    finally:
+        admin_server.AdminRequestHandler.root = old_root
+        admin_server.AdminRequestHandler.config_manager = old_manager
 
 
 # --------------------------------------------------------------------------- #
@@ -388,7 +556,7 @@ def test_exact_overlap_is_still_rejected(tmp_path: Path, writer):
     before = _project_file(tmp_path).read_bytes()
     data = {"roles": {role: {"triggers": ["shared-routing-token"]}
                       for role in ("developer", "tester")}}
-    with pytest.raises(ValueError, match="overlap"):
+    with pytest.raises(ValueError, match="shared-routing-token"):
         _write(writer, handler, data)
     assert _project_file(tmp_path).read_bytes() == before
     assert _do_put(handler, captured, writer, data) == 400
@@ -644,6 +812,8 @@ _AC30_CASES = [
     ("triggers", {}, {"roles": {"developer": {"triggers": ["Feature zusammenschrauben"]}}}, False),
     ("examples", {}, {"roles": {"developer": {"examples": ["Teste das Feature."]}}}, False),
     ("direct_dispatch", {}, {"roles": {"git": {"direct_dispatch": False}}}, False),
+    ("not_for", {}, {"roles": {"developer": {
+        "not_for": [{"when": "Bug nur melden", "delegate_to": "feedback"}]}}}, False),
     ("format-json", {}, {"format": "json"}, False),
     ("detail-file", {}, {"detail-file": False}, False),
     ("name_only_reason-roster-provider",
@@ -723,6 +893,22 @@ def test_ui_view_has_role_table_badges_reset_and_server_preview():
     assert "saveProjectSection(\"routing-overrides\"" in view
 
 
+def test_ui_view_shows_source_per_field():                       # Task 7, IC-11, AC-32
+    """Each field badge names its sources from model.sources, never HTML."""
+    view = _routing_view()
+    assert "sourceLabel(" in view
+    assert "(model.sources || {})" in view
+    assert "innerHTML" not in view
+    assert "const sourceLabel = (name, key) => {" in view
+    assert 'if (!raw) return "Default";' in view
+    assert 'raw.split(", ").map(' in view
+    assert '.join(" + ")' in view
+    # The badge carries role + field and keeps the plain "Override" text.
+    assert "const sourceBadge = (name, key) => {" in view
+    assert "sourceLabel(name, key)" in view
+    assert 'kind === "override" ? "Override"' in view
+
+
 def test_ui_preview_is_debounced_and_accessible():
     view = _routing_view()
     assert "setTimeout" in view and "400" in view
@@ -775,6 +961,61 @@ def test_ui_priority_is_bounded_and_server_text_is_never_html():
 
 
 # --------------------------------------------------------------------------- #
+# Intent routing stage 4, Task 5 — UI: show and accept collisions             #
+# --------------------------------------------------------------------------- #
+
+def test_ui_collision_box_shows_both_owners_and_accepts_with_reason():
+    view = _routing_view()
+    assert "collisionBox(" in view
+    assert "Accept overlap" in view and "Withdraw" in view
+    assert 'overrides["resolved-collisions"]' in view
+    assert 'delete overrides["resolved-collisions"]' in view
+    # The reason dialog reuses promptDialog (the "Add pipeline" helper): its
+    # input is labelled via aria-label and validation keeps the dialog open.
+    assert "promptDialog(" in view and '"Reason"' in view
+    assert "A reason is required." in view
+    dialog = HTML[HTML.index("function promptDialog("):HTML.index("function hideModal(")]
+    assert '"aria-label": label' in dialog
+    assert "validate && validate(input.value)" in dialog
+    # Focus returns to the triggering button after the dialog closes.
+    assert "focusControl(collisionControlId(pair, owner))" in view
+    assert "innerHTML" not in view
+
+
+def test_ui_collision_controls_keep_focus_on_their_own_owner():
+    """Browser review F1/F2: one id per owner, focus after accept and withdraw."""
+    view = _routing_view()
+    # F1: the same pair is rendered in both owner boxes, so the pair alone must
+    # not be the DOM id — the owner belongs into the id (WCAG 4.1.1).
+    assert "const collisionControlId = (pair, owner) =>" in view
+    assert "`routing-collision-${encodeURIComponent(pair)}--${owner}`" in view
+    assert "`routing-collision-${encodeURIComponent(pair)}`" not in view
+    assert "id: collisionControlId(c.pair, name)" in view
+    assert "askReason(c.pair, name, reason => setResolved(" in view
+    # F2: withdraw re-renders the table, so the focus target is looked up again
+    # after the re-render — otherwise the active element is the page root.
+    box = view[view.index("const collisionBox = (name)"):view.index("// ── Findings:")]
+    assert "focusControl(collisionControlId(c.pair, name))" in box
+
+
+def test_ui_collision_withdraw_is_disabled_for_exact_pairs():
+    """Review F3: withdrawing an exact pair would only reopen an admin ERROR."""
+    box = _routing_view()
+    start = box.index("const collisionBox = (name)")
+    box = box[start:box.index("// ── Findings:")]
+    assert 'const withdrawBlocked = entry && c.rule === "exact";' in box
+    # aria-disabled keeps the button focusable (the disabled attribute does
+    # not), the click handler still refuses the withdrawal.
+    assert '"aria-disabled": withdrawBlocked ? "true" : null' in box
+    assert "disabled: withdrawBlocked" not in box
+    assert "'disabled'" not in box and ' "disabled"' not in box
+    assert "if (withdrawBlocked) return;" in box
+    assert '"aria-describedby": withdrawBlocked ?' in box
+    assert "Change a trigger first" in box
+    assert "innerHTML" not in box
+
+
+# --------------------------------------------------------------------------- #
 # Task 15 — eval generator: routing.triggers, collisions, idempotence        #
 # --------------------------------------------------------------------------- #
 
@@ -790,23 +1031,23 @@ def _generator():
 
 
 def test_generator_prefers_routing_triggers(monkeypatch):
-    """Decision 2: `routing.triggers` is the primary source; legacy is fallback."""
+    """The generator reads ``routing.triggers``/``routing.examples`` (manifest form)."""
+    from scripts.lib import routing_source
+
     gen = _generator()
     roles = {
         "developer": {
             "routing": {"triggers": ["Feature bauen"], "examples": ["Baue Feature X."]},
-            "routing_patterns": {"keywords": ["LEGACY"], "examples": ["legacy ex"]},
         },
         "tester": {
-            "routing_patterns": {"keywords": ["Tests schreiben"], "examples": []},
+            "routing": {"triggers": ["Tests schreiben"], "examples": []},
         },
     }
-    monkeypatch.setattr(gen, "load_roles_config", lambda _root: {"roles": roles})
+    monkeypatch.setattr(routing_source, "load_routed_roles", lambda _root: roles)
     cases = gen.generate_catalog(_PROJECT_ROOT)["cases"]
     tasks = [c["task"] for c in cases]
     assert any("Feature bauen" in t for t in tasks)
     assert any("Baue Feature X." in t for t in tasks)
-    assert not any("LEGACY" in t for t in tasks)
     assert any("Tests schreiben" in t for t in tasks)
 
 
@@ -849,4 +1090,292 @@ def test_list_cases_lists_role_cases_without_llm(tmp_path: Path):
     lines = [line for line in result.stdout.splitlines() if line.strip()]
     expected = len((__import__("yaml").safe_load(catalog.read_text()) or {}).get("cases", []))
     assert len(lines) == expected
-    assert all(line.split("\x1f")[0].startswith(("rk-", "rx-", "rn-", "rc-")) for line in lines)
+    assert all(line.split("\x1f")[0].startswith(("rk-", "rx-", "rn-", "rc-", "kp-")) for line in lines)
+
+
+# --------------------------------------------------------------------------- #
+# Intent routing stage 3, Task 6 — schema and admin API                       #
+# --------------------------------------------------------------------------- #
+
+def _put(handler, section, data):
+    handler._read_body = lambda: {"section": section, "data": data}
+    handler._write_project_section()
+
+
+def test_routing_extensions_is_writable_section():
+    assert "routing-extensions" in admin_server.PROJECT_WRITABLE_SECTIONS
+    assert "routing-extensions" in admin_server.RoutingService.DRAFT_SECTIONS
+
+
+def test_valid_extension_is_saved_and_shown_with_its_source(tmp_path):
+    handler, captured = _make_handler(tmp_path)
+    data = {"schema": 1, "roles": {"tester": {"triggers": ["Regressionslauf"]}}}
+    _put(handler, "routing-extensions", data)
+    assert handler.config_manager.read("project")["routing-extensions"] == data
+    model = handler._routing_service().get_model()
+    assert "Regressionslauf" in model["roles"]["tester"]["triggers"]
+    assert model["sources"]["tester.triggers"] == "framework, extension"
+    # ``source`` keeps the coarse default/override classification.
+    assert model["source"]["roles.tester.triggers"] == "default"
+
+
+@pytest.mark.parametrize("data", [
+    {"roles": {"tester": {"triggers": ["X1"]}}},
+    {"schema": 1, "roles": {"tester": {"priority": 70}}},
+    {"schema": 1, "roles": {"tseter": {"triggers": ["X1"]}}},
+])
+def test_invalid_extension_is_rejected_and_nothing_is_written(tmp_path, data):
+    handler, _captured = _make_handler(tmp_path)
+    _put(handler, "routing-overrides", {"roles": {"tester": {"priority": 60}}})
+    before = _project_file(tmp_path).read_bytes()
+    with pytest.raises(ValueError, match="routing\\."):
+        _put(handler, "routing-extensions", data)
+    assert _project_file(tmp_path).read_bytes() == before
+
+
+def test_preview_accepts_routing_extensions_and_shows_the_trigger(tmp_path):
+    handler, captured = _make_handler(tmp_path)
+    handler.config_manager.write("project", {})
+    payload = _post_preview(handler, captured, {
+        "routing-extensions": {"schema": 1, "roles": {"tester": {
+            "triggers": ["Regressionslauf"]}}}})
+    assert payload["violations"] == []
+    assert "Regressionslauf" in payload["block"]
+
+
+@pytest.mark.parametrize("draft", [[], 5])
+def test_preview_rejects_non_mapping_routing_extensions(tmp_path, draft):
+    handler, captured = _make_handler(tmp_path)
+    handler.config_manager.write("project", {})
+    with pytest.raises(ValueError, match="routing-extensions"):
+        _post_preview(handler, captured, {"routing-extensions": draft})
+
+
+def test_get_model_shows_project_role_routing_with_its_source(tmp_path):
+    handler, _captured = _make_handler(tmp_path)
+    handler.config_manager.write("project", {"project-roles": {
+        "billing": {"short_desc": "Fachwissen Abrechnung", "routing": {
+            "schema": 1, "addressability": "keyword", "triggers": ["SEPA"]}}}})
+    model = handler._routing_service().get_model()
+    assert "SEPA" in model["roles"]["billing"]["triggers"]
+    assert model["sources"]["billing.triggers"] == "project"
+    assert model["source"]["roles.billing.triggers"] == "default"
+
+
+@pytest.mark.parametrize("routing", [
+    {"schema": 2, "triggers": ["SEPA"]},
+    {"schema": 1, "roles": {"tester": {"triggers": ["X1"]}}},
+    {"schema": 1, "priority": 200, "triggers": ["SEPA"]},
+])
+def test_guard_rejects_invalid_project_role_routing(tmp_path, routing):
+    handler, _captured = _make_handler(tmp_path)
+    existing = {"project-roles": {"billing": {"short_desc": "Fachwissen Abrechnung"}}}
+    candidate = {"project-roles": {"billing": {
+        "short_desc": "Fachwissen Abrechnung", "routing": routing}}}
+    with pytest.raises(ValueError, match=r"routing\."):
+        handler._guard_routing_overrides_write(existing, candidate)
+
+
+def test_guard_accepts_valid_project_role_routing(tmp_path):
+    handler, _captured = _make_handler(tmp_path)
+    existing = {"project-roles": {"billing": {"short_desc": "Fachwissen Abrechnung"}}}
+    candidate = {"project-roles": {"billing": {
+        "short_desc": "Fachwissen Abrechnung",
+        "routing": {"schema": 1, "addressability": "keyword", "triggers": ["SEPA"]}}}}
+    handler._guard_routing_overrides_write(existing, candidate)
+
+
+def test_routing_extensions_schema_and_validator_agree():
+    from scripts.lib import routing_fragments as rf
+    from scripts.lib import routing_manifest as rm
+
+    schema = json.loads((_PROJECT_ROOT / "config/project-config.schema.json")
+                        .read_text(encoding="utf-8"))
+    extension = schema["properties"]["routing-extensions"]
+    assert extension["additionalProperties"] is False
+    assert set(extension["properties"]) == set(rf._ENVELOPE)
+    assert set(extension.get("required", [])) == {"schema"}
+    assert {item["required"][0] for item in extension.get("anyOf", [])} == {
+        "roles", "selections", "path-groups", "complexity"}
+    assert extension["properties"]["schema"]["enum"] == [rm.SCHEMA_VERSION]
+    contribution = extension["properties"]["roles"]["additionalProperties"]
+    assert contribution["additionalProperties"] is False
+    assert set(contribution["properties"]) == set(rm._FIELDS["contribution"])
+    assert contribution.get("required") == ["triggers"]
+
+
+def test_stage_selection_fields_in_schema_match_the_validator():
+    from scripts.lib.pipelines import _STAGE_SHAPE, check_pipeline_config
+
+    schema = json.loads((_PROJECT_ROOT / "config/project-config.schema.json")
+                        .read_text(encoding="utf-8"))
+    stage_item = schema["$defs"]["stageItem"]
+    stage_override = schema["$defs"]["stageOverride"]
+    for field in ("select", "rework_from"):
+        assert field in stage_item["properties"]
+        assert stage_item["properties"][field] == {"type": "string"}
+        assert _STAGE_SHAPE[field] is str
+        assert stage_override["properties"][field] == {
+            "anyOf": [{"type": "null"},
+                      {"$ref": f"#/$defs/stageItem/properties/{field}"}]}
+        assert field not in stage_item.get("required", [])
+        assert field not in stage_override.get("required", [])
+    jsonschema = pytest.importorskip("jsonschema")
+    item_validator = jsonschema.Draft7Validator(
+        {"$ref": "#/$defs/stageItem", **schema})
+    override_validator = jsonschema.Draft7Validator(
+        {"$ref": "#/$defs/stageOverride", **schema})
+    cases = [
+        {"id": "s", "agent": "developer", "task": "t", "mode": "sequential",
+         "select": "review"},
+        {"id": "u", "agent": "developer", "task": "t", "mode": "loop",
+         "loop": {"generator": "developer", "critic": "code-reviewer",
+                  "max_iterations": 2},
+         "rework_from": "s"},
+    ]
+    for stage in cases:
+        fields = {key: stage[key] for key in ("select", "rework_from") if key in stage}
+        valid = item_validator.is_valid(stage)
+        findings = check_pipeline_config(
+            {"p": {"stages": [stage] if "rework_from" not in stage
+                   else [{"id": "s", "agent": "developer", "task": "t"}, stage]}},
+            {}, known_roles={"developer", "code-reviewer"}, reflection_pairs=[],
+            selections={"review"})
+        assert valid and not findings
+        bad = {**stage,
+               **{key: 1 for key in fields}}
+        assert not item_validator.is_valid(bad)
+        assert any(".select" in f or ".rework_from" in f for f in check_pipeline_config(
+            {"p": {"stages": [bad] if "rework_from" not in bad else [
+                {"id": "s", "agent": "developer", "task": "t"}, bad]}},
+            {}, known_roles={"developer", "code-reviewer"}, reflection_pairs=[],
+            selections={"review"}))
+    assert override_validator.is_valid({"select": "review", "rework_from": None})
+    assert not override_validator.is_valid({"select": 1})
+
+
+@pytest.mark.parametrize("kind,node_path", [
+    ("project-role", ("$defs", "projectRole", "properties", "routing")),
+])
+def test_project_role_routing_schema_and_validator_agree(kind, node_path):
+    from scripts.lib import routing_manifest as rm
+
+    schema = json.loads((_PROJECT_ROOT / "config/project-config.schema.json")
+                        .read_text(encoding="utf-8"))
+    node = schema
+    for key in node_path:
+        node = node[key]
+    assert node["additionalProperties"] is False
+    assert set(node["properties"]) == set(rm._FIELDS[kind]) | {"schema"}
+    assert node["properties"]["schema"]["enum"] == [rm.SCHEMA_VERSION]
+
+
+_ROUTING_AGREEMENT_CASES = {
+    "contribution": [
+        ("triggers", ["Regressionslauf"]), ("triggers", []), ("triggers", ["x"]),
+        ("triggers", [f"T{n}" for n in range(13)]), ("triggers", "ok"), ("triggers", [1]),
+        ("priority", 70),
+    ],
+    "project-role": [
+        ("triggers", ["SEPA"]), ("triggers", []), ("triggers", "ok"),
+        ("examples", {"de": ["Rechnung prüfen."]}), ("examples", {"de": "x"}),
+        ("priority", 1), ("priority", 0), ("priority", 101), ("priority", True),
+        ("addressability", "keyword"), ("addressability", "name_only"),
+        ("addressability", "excluded"),
+        ("size_class", "XL"), ("size_class", "XXL"),
+        ("parallel", True), ("parallel", "no"),
+        ("direct_dispatch_order", 3), ("direct_dispatch_order", "3"),
+        ("direct_dispatch_operation", "run"), ("direct_dispatch_operation", "x" * 251),
+        ("orchestrator_only", False), ("orchestrator_only", "no"),
+    ],
+}
+
+
+@pytest.mark.parametrize("kind", ["contribution", "project-role"])
+def test_schema_and_validator_agree_on_routing_blocks(kind):
+    jsonschema = pytest.importorskip("jsonschema")
+    from scripts.lib import routing_manifest as rm
+
+    schema = json.loads((_PROJECT_ROOT / "config/project-config.schema.json")
+                        .read_text(encoding="utf-8"))
+    node = (schema["properties"]["routing-extensions"]["properties"]["roles"][
+                "additionalProperties"] if kind == "contribution"
+            else schema["$defs"]["projectRole"]["properties"]["routing"])
+    validator = jsonschema.Draft7Validator(node)
+    for field, value in _ROUTING_AGREEMENT_CASES[kind]:
+        findings = rm._entry_findings({field: value}, kind, {})
+        by_schema = validator.is_valid({field: value})
+        assert by_schema == (not findings), (kind, field, value)
+
+
+# --------------------------------------------------------------------------- #
+# Stage-3 review rework: plugin overlay guards (m-03, m-05)                   #
+# --------------------------------------------------------------------------- #
+
+def test_guard_plugin_overlay_write_rejects_framework_plugin_routing(tmp_path):
+    """AC-19/m-03: PLUGIN_OVERRIDE_FORBIDDEN is enforced at the write guard."""
+    handler, _captured = _make_handler(tmp_path)
+    framework_id = sorted(handler._framework_plugin_ids())[0]
+    with pytest.raises(ValueError, match="PLUGIN_OVERRIDE_FORBIDDEN"):
+        handler._guard_plugin_overlay_write("plugin-catalog", {
+            "plugins": {framework_id: {"routing": {"schema": 1, "roles": {
+                "developer": {"triggers": ["X1"]}}}}}})
+
+
+def test_guard_rejects_activation_of_plugin_with_invalid_routing(tmp_path):
+    """m-05: activating a stored plugin whose fragment is invalid is rejected."""
+    handler, _captured = _make_handler(tmp_path)
+    handler.config_manager.write("project", {"plugin-catalog": {"plugins": {
+        "my-tool": {"kind": "cli-tool", "routing": {
+            "schema": 1, "roles": {"tester": {"triggers": ["OWASP"]}}}}}}})
+    before = _project_file(tmp_path).read_bytes()
+    with pytest.raises(ValueError, match=r"routing\.protected-trigger"):
+        _put(handler, "plugins", {"my-tool": {"enabled": True}})
+    assert _project_file(tmp_path).read_bytes() == before
+
+
+def test_guard_accepts_activation_of_plugin_with_valid_routing(tmp_path):
+    """m-05: activating a stored plugin with a valid fragment stays saveable."""
+    handler, _captured = _make_handler(tmp_path)
+    handler.config_manager.write("project", {"plugin-catalog": {"plugins": {
+        "my-tool": {"kind": "cli-tool", "routing": {
+            "schema": 1, "roles": {"tester": {"triggers": ["LocalTool"]}}}}}}})
+    _put(handler, "plugins", {"my-tool": {"enabled": True}})
+    assert handler.config_manager.read("project")["plugins"] == {
+        "my-tool": {"enabled": True}}
+    handler._validate_plugin_overlay_overrides({
+        "my-tool": {"kind": "cli-tool", "routing": {
+            "schema": 1, "roles": {"tester": {"triggers": ["LocalTool"]}}}}})
+
+
+def test_project_plugin_catalog_file_guard_rejects_invalid_routing(tmp_path):
+    """m-05: the separate project plugin-catalog file route validates too."""
+    handler, _captured = _make_handler(tmp_path)
+    handler.config_manager.write("project", {"plugins": {"my-tool": {"enabled": True}}})
+    with pytest.raises(ValueError, match=r"routing\.protected-trigger"):
+        handler._validate_plugin_overlay_overrides({
+            "my-tool": {"kind": "cli-tool", "routing": {
+                "schema": 1, "roles": {"tester": {"triggers": ["OWASP"]}}}}})
+
+
+def test_preview_accepts_a_stored_value_that_saving_tolerates(tmp_path: Path):   # R-08
+    handler, captured = _make_handler(tmp_path)
+    section = {"overrides": {"quick-fix": {"stages": "x"}}}
+    handler.config_manager.write("project", {"quality-pipelines": section})
+    result = _post_preview(handler, captured, {"quality-pipelines": section})
+    assert result["provider"] == "Claude"
+
+
+@pytest.mark.parametrize("overrides", [
+    {"complexity": {"default": "Gone"}},
+    {"selections": {"implement": {"cells": [
+        {"size": "S", "level": "Gone", "role": "developer", "replaces": "developer"}]}}},
+])
+def test_saving_a_drifted_scale_is_rejected(tmp_path: Path, overrides):
+    """A sync tolerates a lost class with a warning, a new save does not (IC-17)."""
+    handler, _captured = _make_handler(tmp_path)
+    handler.config_manager.write("project", {"version": "1.2.3"})
+    before = _project_file(tmp_path).read_bytes()
+    with pytest.raises(ValueError, match="routing.scale-drift"):
+        _put_routing(handler, overrides)
+    assert _project_file(tmp_path).read_bytes() == before

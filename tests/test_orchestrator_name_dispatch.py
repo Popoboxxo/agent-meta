@@ -128,9 +128,9 @@ def test_callable_branch_keeps_route_intent_sentence():
 
 @pytest.mark.parametrize("estimator_active", [False, True])
 @pytest.mark.parametrize("developer_tiers", [False, True])
-def test_step4_names_estimator_only_when_both_flags_on(estimator_active, developer_tiers):
-    """Step 4 (tie / unclear target) names ``effort-estimator`` only when the
-    estimator AND developer tiers are on; the single question per §11 stays."""
+def test_step4_never_names_estimator_and_keeps_single_question(estimator_active, developer_tiers):
+    """Step 4 (tie / unclear target) never names ``effort-estimator`` (stage 6b
+    dropped the tie-breaker); the single question per §11 stays."""
     provider = _active_provider()
     template = (
         _AGENT_META_ROOT / "agents" / "1-generic" / "orchestrator.md"
@@ -150,7 +150,7 @@ def test_step4_names_estimator_only_when_both_flags_on(estimator_active, develop
     step4 = next(
         line for line in rendered.splitlines() if line.startswith("4. **Gleichstand**")
     )
-    assert ("effort-estimator" in step4) == (estimator_active and developer_tiers)
+    assert "effort-estimator" not in step4
     assert step4.count("genau eine Rückfrage nach §11") == 1
 
 

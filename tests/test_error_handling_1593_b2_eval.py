@@ -101,6 +101,22 @@ def test_inactive_role_dispatch_is_computed_from_predictions():
     assert runner.compute_metrics(_CASES, pipeline)["inactive_role_dispatch"] == 0.0
 
 
+def test_inactive_role_dispatch_uses_active_targets_when_given():
+    case = {"id": "c-one", "task": "Fix it.", "expected": {"target": "tester"}}
+    wrong = {"c-one": _pred("Developer")}
+    assert runner.compute_metrics(
+        [case], wrong, active_targets={"Tester", "pipeline:bugfix"}
+    )["inactive_role_dispatch"] == 100.0
+    assert runner.compute_metrics(
+        [case], wrong, active_targets={"tester", "developer"}
+    )["inactive_role_dispatch"] == 0.0
+    # A pipeline target stays a non-role dispatch even with explicit active targets.
+    pipeline = {"c-one": _pred("pipeline:bugfix")}
+    assert runner.compute_metrics(
+        [case], pipeline, active_targets={"tester"}
+    )["inactive_role_dispatch"] == 0.0
+
+
 # --- 3. missing metrics must not be filled with 0.0 ------------------------
 
 

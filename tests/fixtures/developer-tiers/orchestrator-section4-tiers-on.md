@@ -1,24 +1,22 @@
 ## 4. Developer tier selection
-| Tier | When |
-|------|------|
-| `junior-developer` | Solution obvious, ≤2 files |
-| `developer` | Standard, clear scope, ≤3 files |
-| `senior-developer` | Architecture impact, risk |
-| `principal-developer` | Last resort: `senior-developer` has failed 2+ times on the same task and returns `STATUS: escalate` with `RECOMMENDED_TIER: principal-developer` — requires explicit escalation gate (reason + metric per ESCALATE-Card intake, typically `repeated_failure` / `attempts: 2`, plus task summary + failure log), `orchestrator_only`, never called directly by other agents |
+Rolle nach Größe und Klasse: S: C1–C2 `junior-developer`, C3–C4 `senior-developer`; M: C1–C2 `developer`, C3–C4 `senior-developer`; L: C1 `developer`, C2–C4 `senior-developer`; XL: C1 `developer`, C2 `senior-developer`, C3–C4 `principal-developer`.
+Vor der Einstufung `.claude/pipeline-details/_rating.md` lesen. Ohne Treffer C2, Größe unbekannt: M. Heikle Pfade (Rechte, Geheimnisse, Migrationen, Schnittstellen): mindestens C4.
+Jede Umsetzung außer `quick-fix` (immer `developer`) beginnt mit: `rating: size=<S|M|L|XL>/<n|?> complexity=<Klasse> criterion=<id> evidence="<Beleg>" via=<matrix|rule:<id>|fallback|plan|stage> role=<Rolle>`.
+`principal-developer` only with an approved concept or after `senior-developer` failed 2+ times (ESCALATE-Card with reason + metric: `repeated_failure`, `attempts: 2`, task summary + failure log); otherwise `senior-developer`.
 
 **Routing policy (Issue #346):** match order in §3.
-Tier still in doubt after §3 → higher tier (below `principal-developer`). Max 1 escalation per task, except the explicit `senior-developer` → `principal-developer` last-resort gate.
+Max 1 escalation per task, except the explicit `senior-developer` → `principal-developer` last-resort gate.
 
-**Task-size routing (issue #370):** Für Implementierungs-Tasks — Concept-Agent vorschalten, Developer-Tier nach Größe wählen. Signal-Keywords → Pipeline `concept-driven-dev` (§2). Concept-Agents vorschalten, NICHT selbst analysieren (Router, nicht Worker):
+**Task-size routing (issue #370):** Für Implementierungs-Tasks — Concept-Agent vorschalten. Signal-Keywords → Pipeline `concept-driven-dev` (§2). Concept-Agents vorschalten, NICHT selbst analysieren (Router, nicht Worker):
 
-| Task size | Concept agents | Developer tier |
-|:---------:|----------------|:--------------:|
-| S (≤2 files) | *(skipped — solution obvious)* | `junior-developer` |
-| M (3–8 files) | `concept-specifier` + `concept-reviewer` | `developer` |
-| L (9–20 files) | `concept-specifier` + `concept-reviewer` | `senior-developer` |
-| XL (>20 files) | `concept-architect` + `concept-reviewer` | `principal-developer` |
+| Task size | Concept agents |
+|:---------:|----------------|
+| S (≤2 files) | *(skipped — solution obvious)* |
+| M (3–8 files) | `concept-specifier` + `concept-reviewer` |
+| L (9–20 files) | `concept-specifier` + `concept-reviewer` |
+| XL (>20 files) | `concept-architect` + `concept-reviewer` |
 
-S: Pipeline überspringen, direkt delegieren. M–XL: erst `concept-driven-dev` (explore → specify → review), dann Implementierung gegen die freigegebene Spec. XL-Implementierung → `principal-developer` NUR mit freigegebener Concept-Basis (Approved Spec/Design); ohne Concept-Basis gilt unverändert der Last-Resort-Eskalations-Gate (reason + metric gemäß ESCALATE-Card intake, plus task summary + failure log, `senior-developer` failed 2+).
+S: Pipeline überspringen, direkt delegieren. M–XL: erst `concept-driven-dev` (explore → specify → review), dann Implementierung gegen die freigegebene Spec.
 
 **Model range (Taskgröße → Tier-Klammer):** Die Tier-Klammer je Taskgröße (`S`/`M`/`L`/`XL`) stammt aus dem optionalen top-level Block `model_range` der Projekt-Config (`.meta-config/project.yaml`). Der Sync klemmt Rollen mit deklariertem `size_class` bereits beim Rendern in diese Klammer. Ein `payload.tier_override` gewinnt gegenüber der Klammer (AC-4), muss aber innerhalb der Klammer gewählt und als `tier_override=<tier> (applied|rejected: <reason>)` protokolliert werden. Keine zweite Wahrheit: die Empfehlungstabelle (P2) wird hier nicht dupliziert — maßgeblich sind `MODEL_RANGE_DEFAULT` (`scripts/lib/tier_mapping.py`) und ADR 0010 (`docs/adr/0010-model-range-tier-clamp.md`).
 

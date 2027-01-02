@@ -20,6 +20,32 @@ _OVERRIDE_ROLES = {
     "developer": {"addressability": "name_only", "name_only_reason": "Nur ueber das Team"},
     "tester": {"priority": 70},
 }
+_PROJECT_ROLE = {
+    "short_desc": "checks contracts",
+    "model": "balanced",
+    "description": "checks contracts",
+    "routing": {
+        "schema": 1,
+        "addressability": "keyword",
+        "triggers": ["Vertragsprüfung", "Contract Review"],
+        "examples": ["Prüfe den Vertrag auf Lücken."],
+    },
+    "handoff": {"output_contract": "contract-report"},
+}
+_SKILL = "reqogniloom-change-manager"
+
+
+def _seed_fragments(project: Path) -> None:
+    """Project role template and a local stand-in for the skill repo (offline)."""
+    agents = project / ".meta-config" / "agents"
+    agents.mkdir(parents=True, exist_ok=True)
+    (agents / "auditor.md").write_text(
+        "---\nname: auditor\nversion: 1.0.0\ndescription: project-local auditor\n"
+        "tools: Read\n---\n\n# auditor\n",
+        encoding="utf-8")
+    entry = project / "external" / "ReqogniLoom" / "docs" / "agent-templates" / "change-manager.md"
+    entry.parent.mkdir(parents=True, exist_ok=True)
+    entry.write_text("# Change Manager\n\nChange requests.\n", encoding="utf-8")
 
 
 def _synced_check(project):
@@ -81,6 +107,58 @@ def test_detail_doc_contains_all_deferred_fields():
     assert "task-spec-v1" in doc
 
 
+def test_detail_rows_for_not_for_sources_and_orchestrator_only():
+    from types import SimpleNamespace
+
+    rule = {
+        "agent": "developer",
+        "intents": ["fix"],
+        "size_class": "M",
+        "keywords": ["Bugfix"],
+        "examples": ["Fixe X."],
+        "orchestrator_only": True,
+        "not_for": [{"when": "Bug nur melden", "delegate_to": "feedback"}],
+    }
+    plain = render_routing_detail(
+        [{**rule, "orchestrator_only": False, "not_for": []}],
+        model=SimpleNamespace(roles={}, sources={"developer.triggers": "framework"}),
+    )
+    assert "| not_for | — |" in plain
+    assert "| orchestrator_only | false |" in plain
+    assert "| sources | triggers: framework |" in plain
+
+    doc = render_routing_detail(
+        [rule],
+        model=SimpleNamespace(
+            roles={},
+            sources={"developer.triggers": "framework", "developer.not_for": "override"},
+        ),
+    )
+    assert "| not_for | Bug nur melden > feedback |" in doc
+    assert "| orchestrator_only | true |" in doc
+    assert "| sources | not_for: override, triggers: framework |" in doc
+
+
+def test_detail_shows_plugin_source_and_skill_role_row():
+    """AC-18/AC-17: plugin provenance and a skill role appear in the detail file."""
+    from types import SimpleNamespace
+
+    rules = [
+        {"agent": "e2e-tester", "keywords": ["E2E", "Playwright"],
+         "examples": ["Prüfe den Login im Browser."]},
+        {"agent": "home-organization-specialist", "keywords": ["Gridfinity"],
+         "examples": ["Plane ein Raster."]},
+    ]
+    doc = render_routing_detail(rules, model=SimpleNamespace(
+        roles={},
+        sources={"e2e-tester.triggers": "framework, plugin:playwright",
+                 "home-organization-specialist.triggers": "skill:home-organization"},
+    ))
+    assert "## home-organization-specialist" in doc
+    assert "| sources | triggers: framework, plugin:playwright |" in doc
+    assert "| sources | triggers: skill:home-organization |" in doc
+
+
 def test_detail_pointer_is_single_provider_agnostic_line():
     # The path is derived from the provider's agents_dir (data), never a
     # hardcoded provider name in the template.
@@ -113,11 +191,18 @@ def stage1a_trees(tmp_path_factory):
     plain = default_config()
     plain["plugins"] = list(_PLUGINS)
     reversed_plugins = dict(plain, plugins=list(reversed(_PLUGINS)))
-    override = dict(plain, **{"routing-overrides": {"roles": _OVERRIDE_ROLES}})
+    override = dict(
+        plain,
+        **{"routing-overrides": {"roles": _OVERRIDE_ROLES}},
+        **{"project-roles": {"auditor": _PROJECT_ROLE}},
+        **{"external-skills": {_SKILL: {"enabled": True}}},
+    )
     trees = {}
     for name, config in (("plain", plain), ("reversed", reversed_plugins), ("override", override)):
         project = base / name
         project.mkdir()
+        if name == "override":
+            _seed_fragments(project)
         _sync(project, config)
         trees[name] = _tree(project)
     # AC-6 "two syncs": the same input again in the same project directory.

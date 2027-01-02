@@ -40,10 +40,10 @@ Tier = `model` aus `config/role-defaults.yaml`. Die Provider-Experten `claude-`,
 | **api-specialist** | balanced | 1.8.2 | OpenAPI/Contract-First API Design, Schnittstellen-Spezifikationen. |
 | **app-lifecycle-governor** | balanced | 1.5.2 | App-Lifecycle-Governance: Ownership, SLA, Data-Classification, Deprecation |
 | **backend-reviewer** | balanced | 1.4.2 | Backend-Domain-Review: API-Contracts, Silent Failures, Concurrency, Middleware-Ketten. |
-| **bug-feature-analyzer** | fast | 1.7.0 | Issue-Triage: Eingehende Bug-Meldungen und Feature-Requests analysieren und k... |
+| **bug-feature-analyzer** | fast | 1.8.0 | Issue-Triage: Eingehende Bug-Meldungen und Feature-Requests analysieren und k... |
 | **chaos-engineer** | balanced | 1.0.2 | Failure injection with hypothesis, steady-state and kill switch — never production by d... |
 | **claude-expert** | powerful | 1.5.1 | Absoluter Analyse-Experte für die Plattform Claude Code: Funktionsweise, Konf... |
-| **code-reviewer** | powerful | 1.9.8 | Clean Code Gatekeeper: Blast-Radius-Analyse, SOLID/DRY Prüfung, Code-Qualität... |
+| **code-reviewer** | powerful | 1.9.9 | Clean Code Gatekeeper: Blast-Radius-Analyse, SOLID/DRY Prüfung, Code-Qualität... |
 | **concept-architect** | powerful | 1.5.0 | Systemdesign für komplexe Änderungen: Komponenten, Schnittstellen, Trade-offs |
 | **concept-reviewer** | powerful | 1.11.0 | Konzept-Critic: reviewt Design-Docs und Konzepte auf Vollständigkeit, Logik, ... |
 | **concept-specifier** | balanced | 1.7.0 | Technische Spezifikationen aus Anforderungen und Codebase-Kontext — implementiert nicht |
@@ -57,7 +57,7 @@ Tier = `model` aus `config/role-defaults.yaml`. Die Provider-Experten `claude-`,
 | **database-reviewer** | powerful | 1.5.2 | Datenbank-Domain-Review: Migration-Safety, N+1, Injection-Vektoren, Indexing, Transakti... |
 | **dependency-auditor** | balanced | 1.8.2 | Supply-Chain-Hygiene: SBOM-Analyse, Lizenz-Kompatibilität, Version-Drift und ... |
 | **design-system-architect** | balanced | 1.0.0 | Design-System-Schema → echte Token-Artefakte, Farbharmonie, Variant-Contracts. |
-| **developer** | balanced | 4.11.0 | Feature-Implementierung und Bugfixes |
+| **developer** | balanced | 4.12.0 | Feature-Implementierung und Bugfixes |
 | **devops-engineer** | fast | 1.8.3 | CI/CD, Infrastructure as Code, Kubernetes, Observability. |
 | **docker** | fast | 1.10.1 | Dev-Stack verwalten, Test-Stack starten, Binary-Management, Dockerfiles erste... |
 | **documenter** | fast | 1.11.4 | CODEBASE_OVERVIEW, ARCHITECTURE, README, Erkenntnisse pflegen |
@@ -74,7 +74,7 @@ Tier = `model` aus `config/role-defaults.yaml`. Die Provider-Experten `claude-`,
 | **ideation** | balanced | 1.17.0 | Neue Ideen explorieren, Vision schärfen, Übergabe an requirements |
 | **incident-responder** | balanced | 1.6.4 | Live-Incident-Koordination: korreliert Logs und Metriken, führt Runbook-Schri... |
 | **intern-developer** | nano | 1.2.1 | [EASTER EGG / GAG] Der übereifrige Praktikant |
-| **junior-developer** | fast | 1.8.3 | Triviale Code-Änderungen (≤2 Dateien, kein Architektur-Impact) |
+| **junior-developer** | fast | 1.9.0 | Triviale Code-Änderungen (kein Architektur-Impact) |
 | **knowledge-curator** | balanced | 1.4.3 | Strategische Knowledge-Engine-Steuerung: Schema-Evolution, Wiki-Strukturierun... |
 | **knowledge-gardener** | nano | 1.4.2 | Kleinteilige Wiki-Pflege: Links reparieren, Tags harmonisieren, Frontmatter e... |
 | **knowledge-indexer** | nano | 1.4.2 | Pflegt index.md (Content-Katalog, OKF §6) und log.md (Chronologisches Event-L... |
@@ -91,7 +91,7 @@ Tier = `model` aus `config/role-defaults.yaml`. Die Provider-Experten `claude-`,
 | **meta-optimizer** | balanced | 1.0.0 | Proposes compact project-config variants (proposal only) |
 | **opencode-expert** | balanced | 1.5.1 | Absoluter Analyse-Experte für die Plattform Opencode: Funktionsweise, Konfigu... |
 | **openscad-developer** | balanced | 1.6.0 | Parametrische 3D-Modelle in OpenSCAD generieren, Render-Inspect-Refine via MC... |
-| **orchestrator** | balanced | 8.27.0 | Einstiegspunkt für alle Entwicklungsaufgaben |
+| **orchestrator** | balanced | 8.28.0 | Einstiegspunkt für alle Entwicklungsaufgaben |
 | **performance-optimizer** | powerful | 1.8.1 | Big-O Bottleneck-Identifikation und datengetriebene Performance-Optimierung. |
 | **planner** | balanced | 1.11.0 | Umsetzungsplanung |
 | **plugin-lifecycle-manager** | fast | 1.0.0 | Plugin lifecycle: status, plan, provision, update, doctor |
@@ -110,7 +110,7 @@ Tier = `model` aus `config/role-defaults.yaml`. Die Provider-Experten `claude-`,
 | **risk-based-audit-planner** | balanced | 1.2.0 | Risk-based audit scoping: auditable area to objectives, risks, key controls and... |
 | **secrets-manager** | balanced | 1.0.0 | Secret lifecycle: creation, storage, rotation, revocation, leak handling — references only |
 | **security-auditor** | powerful | 2.8.3 | Sicherheits-Audit: OWASP, Secrets, Dependencies, Supply-Chain |
-| **senior-developer** | powerful | 1.11.3 | Komplexe Features, Architektur-Entscheidungen, schwierige Bugs, Cross-Cutting... |
+| **senior-developer** | powerful | 1.12.0 | Komplexe Features, Architektur-Entscheidungen, schwierige Bugs, Cross-Cutting... |
 | **sre-engineer** | balanced | 1.0.0 | Proaktive Reliability-Disziplin: SLI/SLO-Definition, Error-Budgets, Capacity-... |
 | **technical-writer** | fast | 1.0.0 | Externe entwickler- und nutzergerichtete Doku: API-Referenzen, Getting-Starte... |
 | **template-auditor** | fast | 1.2.0 | Read-only Audit der Agenten-Definitionen — Findings statt Fixes |
@@ -352,6 +352,22 @@ Projektvariablen stehen in `.meta-config/project.yaml` unter `variables:`.
 
 Weitere SE-Details: [SE-Workflow](../se-cascade/se-workflow.md), PAL-Variablen: [pal-variables](../api/pal-variables.md).
 
+### Entwickler-Stufen- und Bewertungsvariablen (Etappe 6b)
+
+Aus dem aufgelösten Routing-Modell (`scripts/lib/routing_selection.py` → `developer_variables`, `render_matrix`, `scripts/lib/routing_complexity.py` → `render_rating`):
+
+| Variable | Inhalt | Verwendung |
+|---|---|---|
+| `DEVELOPER_MATRIX` | wirksame Matrix als eine Zeile, benachbarte gleiche Zellen zusammengefasst (z. B. `S: C1–C2 junior-developer, C3–C4 senior-developer; …`) | Orchestrator §4 |
+| `COMPLEXITY_DEFAULT` | Standardklasse der wirksamen Skala (Framework `C2`) | Orchestrator §4 |
+| `COMPLEXITY_FLOOR` | Klasse mit `floor-for` (Framework `C4`) | Orchestrator §4 |
+| `COMPLEXITY_SHORT` | Kurztexte der Klassen, deren S-Zelle eine stärkere Rolle nennt als die unterste Klasse (Framework `C3: …; C4: …`) | Orchestrator ohne Detaildatei (Ersatz für die Lesepflicht) |
+| `STRONGER_CRITERIA` | Markdown-Liste der Kriterien dieser Klassen mit ID und Frage (z. B. `- C3 unclear-cause: …`) | Junior- und Senior-Template |
+| `RATING_PATH` | Provider-relativer Pfad zu `_rating.md` (leer ohne Pipeline-Notation) | Orchestrator, Developer |
+| `SELECTIONS_ENABLED` | `true`, wenn der Provider die Detaildateien erhält (dann auch `_selections.md` und `_rating.md`); steuert die Lesepflicht und die `rating:`-Zeile | Orchestrator, Developer |
+
+Ohne gültige Skala oder Matrix liefert `developer_variables` leere Texte. `scripts/lib/standalone.py` setzt Ersatzwerte für die Variablen; `scripts/lib/consistency/placeholders.py` führt sie. Ein eigenes `RATING_FILE_ENABLED` gibt es nicht: die Bedingung heißt `SELECTIONS_ENABLED`.
+
 ## 6. README-Struktur-Standard (`readme:`)
 
 Der `documenter` pflegt die `README.md` eines Zielprojekts nach demselben additiven Managed-Block-Prinzip wie
@@ -371,4 +387,651 @@ Siehe auch `docs/concepts/agent-meta-version-badge.md`.
 
 ## 7. Routing-Sprache und Keywords
 
-`routing_patterns.keywords` in `config/role-defaults.yaml` sind kanonisch und sprachneutral: sie sind die einzige Quelle der Routing-Begriffe und werden unverändert durch alle Provider und Sprachen gereicht (`scripts/lib/delegation_table.py:236-255`). Sprachliche Nuance liegt ausschließlich in `routing_patterns.examples` als sprachgetagtes Mapping `{"Deutsch": [...], "English": [...]}`; der Generator löst die Variante über `COMMUNICATION_LANGUAGE` auf und fällt bei unbekanntem Schlüssel deterministisch auf die erste Variante zurück (nur Log als INFO `routing.examples-language-fallback`). Die 16 Einträge in `config/routing-language.yaml:keyword_allow` sind die eingefrorene Ist-Menge historisch gewachsener DE-Keywords (Entscheidung D-H3): bestehende DE-Keywords bleiben erlaubt, neue Umlaut- oder Stoppwort-Keywords sind verboten und die Liste darf nur schrumpfen (`PHASE0_ALLOW_MAX = 16`, Ratchet in `tests/test_routing_keywords_language_neutral.py`, Guard in `tests/test_routing_language_guard.py`).
+**Feldorte (ADR 0027, DECISION 1 der Spec).** Jedes Routing-Feld hat genau einen Ort. In `config/routing/manifest.yaml` → `roles.<r>` stehen `triggers`, `examples`, `not_for`, `priority` und `intents`; das Intent-Vokabular steht in `intents` derselben Datei (16 Intents, `schema: 1`). Top-Level `selections`, `path-groups` und `complexity` stehen ebenfalls im Manifest (ab Etappe 6a bzw. 6b). `addressability`, `name_only_reason`, `orchestrator_only`, `size_class`, `direct_dispatch*` und `parallel` bleiben in `config/role-defaults.yaml` → `roles.<r>.routing`. `scripts/lib/routing_source.py` lädt das Manifest und mischt seine Felder in `roles.<r>.routing` (`load_routed_roles`, `scripts/lib/routing_source.py:43`); alle Leser nehmen dieses Ergebnis oder das `RoutingModel`. Ein Feld am falschen Ort meldet `manifest_location_findings` (`scripts/lib/routing_source.py:54`) als `routing.field-not-allowed`, eine Keyword-Rolle ohne Manifest-Eintrag als `routing.missing-entry`, ein unbekannter Manifest-Eintrag als `routing.unknown-role`.
+
+### Routing-Fragment schreiben
+
+**Wo ein Fragment stehen darf.** Routing steht nur an drei Orten: `config/skills-registry.yaml` → `skills.<id>.routing`,
+`config/plugin-catalog.yaml` → `<plugin-id>.routing` und `.meta-config/project.yaml` → `project-roles.<r>.routing` sowie
+`routing-extensions`. **Extension-Dateien (`.claude/3-project/<rolle>-ext.md` und die Entsprechungen der anderen Provider)
+tragen kein Routing:** sie sind Freitext und werden erst zur Laufzeit gelesen. Wer eine Rolle per Extension erweitert,
+schreibt die Trigger in `routing-extensions`. Externe Skill-Repos werden nie gelesen (OE-6 A); Name, Rolle und
+Beschreibung im Register sind die einzige Skill-Quelle. Gesammelt und geprüft wird in `scripts/lib/routing_fragments.py`
+(`collect_sources`), gemischt in `scripts/lib/routing_manifest.py`.
+
+**Hülle (Skill, Plugin, Projekt-Erweiterung).** Pflicht ist `schema: 1`; mindestens einer der Schlüssel `roles`,
+`selections`, `path-groups` oder – nur in `routing-extensions` – `complexity` muss vorhanden sein, jeder weitere Schlüssel
+ist `routing.field-not-allowed`. `complexity` erlaubt nur der Umschlag von `routing-extensions`; in Skill- und
+Plugin-Fragmenten meldet es `routing.field-not-allowed`. Ein Umschlag, der nur `complexity` trägt, ist gültig. Im
+Framework-Manifest steht die Skala seit Etappe 6b (Abschnitt „Skala, Matrix und Bewertungszeile“), Anpassungen durch ein
+Projekt beschreibt „Projektangaben zur Skala (Etappe 6c)“. Eine fehlende, höhere oder ungültige Version meldet
+`routing.unsupported-schema`.
+
+#### Skill-Fragment (`config/skills-registry.yaml`)
+
+```yaml
+# config/skills-registry.yaml
+skills:
+  billing-expert:
+    approved: true
+    role: billing-expert
+    # ... repo, source, entry, name, description wie bisher
+    routing:
+      schema: 1
+      roles:
+        billing-expert:
+          triggers: [Rechnungslauf, SEPA]
+          examples:
+            de: ["Warum fehlt im Rechnungslauf die SEPA-Datei?"]
+            en: ["Why is the SEPA file missing from the invoice run?"]
+          not_for:
+            - when: Code ändern
+              delegate_to: developer
+          priority: 40
+```
+
+- `roles` darf **nur die eigene Rolle** nennen (`skills.<id>.role`) und genau einen Schlüssel: jeder andere Name ist
+  `routing.field-not-allowed` (`a skill may only describe its own role '<role>'`).
+- Der Skill muss **freigegeben und aktiv** sein (`approved: true` und `_skill_is_active(...)`). Ohne `approved: true`
+  entsteht kein Eintrag und die WARNING `routing.skill-not-approved`; ein inaktiver Skill liefert still keinen Eintrag.
+- Pflichtfelder des Eintrags sind `triggers` (mindestens einer) und `examples` (mindestens ein Beispiel); `priority`
+  höchstens 50. Ein Skill beschreibt nur seine Rolle, er ergänzt nie eine fremde.
+- Ein geschützter Trigger in `triggers` oder `examples` ist ein **Fehler** (`routing.protected-trigger`), der den Sync
+  abbricht.
+- Je Rolle gibt es genau einen Eigentümer: zwei Skills (oder ein Skill und eine Framework-Rolle) mit derselben Rolle sind
+  `routing.owner-conflict`.
+
+#### Plugin-Fragment (`config/plugin-catalog.yaml`)
+
+```yaml
+# config/plugin-catalog.yaml
+plugins:
+  playwright:
+    kind: mcp-server
+    enabled-by-default: false
+    # ... übrige Felder unverändert
+    routing:
+      schema: 1
+      roles:
+        e2e-tester:
+          triggers: [Playwright, Browser-Automation]
+```
+
+- Ein Plugin-Fragment nennt **nur Framework-Rollen** (Projekt- oder Skill-Rolle: `routing.field-not-allowed`; unbekannter
+  Name: `routing.unknown-role`) und trägt nur `triggers` bei, höchstens 4 je Rolle.
+- Beiträge hängen nur an; vorhandene Trigger werden ohne Beachtung der Groß- und Kleinschreibung nicht doppelt aufgenommen.
+  Andere Felder (`examples`, `priority`, …) sind `routing.field-not-allowed`. Der Beitrag wirkt nur, wenn das Plugin aktiv
+  ist (MCP-Server oder CLI-Tool eingeschaltet).
+- Ein geschützter Trigger ist ein **Fehler** (`routing.protected-trigger`), **außer** das Framework führt den Trigger für
+  dieselbe Rolle schon (`exclude_own_role`): Bestand ist erlaubt und wird nicht gemeldet.
+- **Projekt-Overlay:** `.meta-config/plugin-catalog.yaml` oder inline `plugin-catalog:` in `project.yaml` (dort auch mit
+  `plugins:`-Hülle) darf `routing` nur für **eigene** Plugins setzen. Für eine Framework-Plugin-ID wird es abgewiesen mit
+  `PLUGIN_OVERRIDE_FORBIDDEN` und dem Hinweis auf `routing-overrides` (`plugin '<id>' sets 'routing'; use routing-overrides
+  to change the routing of a framework plugin`). Für Framework-Plugins ist `routing-overrides` der Weg. Ein eigenes
+  Plugin mit `routing` gilt als Plugin — die Schutzregel greift mit Abbruch. Die Prüfung liegt in
+  `validate_catalog_overrides(overrides, *, source, framework_ids)` (`scripts/lib/plugin_lifecycle.py`); `framework_ids`
+  stammt aus dem Framework-Katalog **vor** jedem Merge.
+
+#### Projektrolle (`project-roles.<r>.routing`)
+
+```yaml
+# .meta-config/project.yaml
+project-roles:
+  billing-expert:
+    short_desc: Fachwissen zur Abrechnung
+    routing:
+      schema: 1
+      addressability: keyword
+      triggers: [Rechnungslauf, SEPA]
+      examples:
+        de: ["Warum fehlt im Rechnungslauf die SEPA-Datei?"]
+        en: ["Why is the SEPA file missing from the invoice run?"]
+      not_for:
+        - when: Code ändern
+          delegate_to: developer
+      priority: 40
+      size_class: M
+```
+
+- `schema` ist hier **optional** (die Bestandsform gilt als Version 1 und darf `schema: 1` tragen). Erlaubt sind die
+  Override-Felder plus `direct_dispatch_order`, `direct_dispatch_operation`, `direct_dispatch_condition` und `parallel`:
+  `triggers`, `examples`, `not_for`, `priority`, `addressability`, `name_only_reason`, `orchestrator_only`, `intents`,
+  `size_class`, `direct_dispatch` (Art `project-role`). Der Rollenname muss `PROJECT_ROLE_KEY_RE` erfüllen.
+- **Altform:** `routing_patterns` (`keywords`, `examples`) wird noch gelesen, meldet aber WARNING `config.deprecated-key`
+  (`project-roles.<r>.routing_patterns: deprecated, use project-roles.<r>.routing`). Beide Formen gleichzeitig sind ein
+  Fehler (`routing.invalid-entry`, `both routing forms at once; use only project-roles.<r>.routing`).
+- Ungültige Inhalte in `project-roles.<r>.routing` sind ein **Fehler** (`routing.invalid-entry`,
+  `routing.field-not-allowed`, `routing.unsupported-schema`): der Sync bricht vor dem ersten Schreiben ab,
+  `--validate` meldet ERROR, das Speichern in der Admin-UI antwortet HTTP 400.
+- Ein geschützter Trigger ist erlaubt und meldet nur WARNING `routing.protected-trigger`.
+
+#### Projekt-Erweiterung (`routing-extensions`)
+
+```yaml
+# .meta-config/project.yaml
+routing-extensions:
+  schema: 1
+  roles:
+    tester:
+      triggers: [Regressionslauf, Abnahmelauf]
+    billing-expert:
+      triggers: [Mahnlauf]
+```
+
+- Beitrag (Art `contribution`): nur `triggers`, 1–12 je Rolle. Als Rolle sind Framework-, Projekt- und Skill-Rollen des
+  Registers erlaubt; ein unbekannter Name ist `routing.unknown-role`.
+- Außerdem trägt nur `routing-extensions` den Schlüssel `complexity` für die Skala (Abschnitt „Projektangaben zur Skala
+  (Etappe 6c)“); ein Skill- oder Plugin-Fragment meldet ihn als `routing.field-not-allowed`.
+- Die Quelle wird immer gelesen, hängt nach Eigentümern und Plugins an und nimmt vorhandene Trigger (Groß-/Kleinschreibung
+  egal) nicht doppelt auf; `name_only`-Rollen ignorieren Beiträge. Ist die genannte Rolle im Projekt nicht aktiv, meldet
+  der Sync WARNING `routing.inactive-role`.
+- Ein geschützter Trigger ist erlaubt und meldet nur WARNING `routing.protected-trigger`.
+- Der Abschnitt ist projekt-schreibbar (`PUT /api/config/project/section`, `section: "routing-extensions"`) und steht in der
+  Vorschau (`POST /api/routing/preview`, `sections.routing-extensions`).
+
+#### Grenzwerte
+
+| Quelle | Art | Rollen | Felder des Eintrags | `triggers` |
+|---|---|---|---|---|
+| `skills.<id>.routing` | `skill` | nur `skills.<id>.role`, genau ein Schlüssel | `triggers`, `examples`, `not_for`, `priority`, `intents` | 1–12, `priority` ≤ 50 |
+| `<plugin-id>.routing` | `contribution` | nur Framework-Rolle | `triggers` | 1–4 |
+| `routing-extensions` | `contribution` | Framework-, Projekt- oder Skill-Rolle | `triggers` | 1–12 |
+| `project-roles.<r>.routing` | `project-role` | eigener Schlüssel | Override-Felder + `direct_dispatch_order/-operation/-condition`, `parallel` | 1–12 |
+
+- `triggers` je 2–60 Zeichen; `examples` höchstens 3 je Sprache und je 1–160 Zeichen, als Liste oder Mapping `de`/`en`
+  (mindestens eine Sprache, im Skill Pflicht); `not_for` höchstens 3 Fälle, `when` 2–60 Zeichen, `delegate_to` optional;
+  `priority` 1–100 (im Skill höchstens 50); `name_only_reason` höchstens 250 Zeichen; `size_class` `S`, `M`, `L`, `XL`.
+- Textregeln (IC-7) für alle Textfelder: kein führender oder folgender Leerraum, kein leerer Text, keine Überlänge; verboten
+  sind `|`, `` ` ``, `<`, `>`, `{`, `}` und `;` (ausgenommen `name_only_reason`) sowie Steuer- und Formatzeichen (Unicode
+  `Cc`, `Cf`, `Zl`, `Zp`). Verstoß: `routing.invalid-entry`.
+- `complexity` ist nur in `routing-extensions` erlaubt (`routing.field-not-allowed` in Skill- und Plugin-Fragmenten;
+  Abschnitt „Projektangaben zur Skala (Etappe 6c)“); `selections` und `path-groups` folgen den Regeln im Abschnitt
+  „Auswahlen, Pfadgruppen und Abschalten“ (Skill/Plugin ohne `path-groups`, Plugin nur `pick: all`, neue Pfadgruppen nur
+  im Framework).
+- `selections`: höchstens 20 Regeln je Auswahl und Quelle; je Regel `id`, `paths` 1–10 Muster, `path-groups` (nur vorhandene
+  Gruppen), `sizes` aus `S`/`M`/`L`/`XL`, `complexity` (Klassen der wirksamen Skala, nur `pick: one`), `when` 2–60 Zeichen,
+  `roles` 1–5 bekannte Rollen ohne `orchestrator`; mindestens eine Bedingung. Regeln aus Fragmenten tragen nach dem Mischen
+  `<quelle>:<id>`.
+- `path-groups`: Framework-Gruppen höchstens 25 Muster je Gruppe; `routing-extensions` hängt höchstens 10 Muster je
+  Fragment und Gruppe an (gesamt höchstens 25); neue Gruppen oder Entfernen sind in dieser Etappe nicht erlaubt.
+
+#### Auswahlen, Pfadgruppen und Abschalten
+
+Quelle: `config/routing/manifest.yaml` (`selections`, `path-groups`, `complexity`), `scripts/lib/routing_selection.py`
+(`selection_findings`, `select_specialists`, `render_selections`, `render_matrix`, `effective_level`, `cell_role`),
+`scripts/lib/routing_complexity.py` (`complexity_findings`, `build_scale`, `render_rating`), `scripts/lib/routing_manifest.py`
+(Mischen, `disable-rules`) und `scripts/lib/routing_fragments.py` (`collect_sources`). Regeln der Spec:
+`SPEC-intent-routing-manifest` IC-12, IC-13 und IC-17.
+
+Eine **Auswahl** ist eine benannte Regelliste, die Spezialisten nach geänderten Dateien wählt. Framework-Auswahlen stehen im
+Manifest: `review` (`pick: all`) für Review-Spezialisten mit den Regeln `ui`, `database`, `backend` und `security`;
+`implement` (`pick: one`) für die Umsetzung mit den Regeln `frontend` und `refactoring`, einer Matrix und `fallback`.
+Die erzeugten Dateien `_selections.md` und `_rating.md` stehen neben den Pipeline-Detaildateien und enthalten die
+Nutzungsregeln, die Pfadgruppen und je Auswahl eine Tabelle (`SELECTIONS_PATH`) bzw. das Einstufungsraster (`RATING_PATH`).
+
+**Feldregeln einer Auswahl und ihrer Regeln:**
+
+| Feld | Regel |
+|---|---|
+| `pick` | `all`: jede passende Regel zählt, alle aktiven Rollen laufen; `one`: die erste passende Regel zählt, `roles` ist dort eine Vorzugsliste (erste aktive Rolle gewinnt). |
+| `id` | Pflicht, `[a-z0-9][a-z0-9-]*`, eindeutig je Auswahl und Quelle. |
+| `paths` | 1–10 Muster. `pick: all`: eine Datei muss passen. `pick: one`: **alle** Dateien müssen passen, sonst gilt die nächste Regel oder die Matrix. |
+| `path-groups` | Namen aus `path-groups`; zählt wie `paths`, beide zusammen als „oder“. |
+| `sizes` | `S`, `M`, `L`, `XL`; Grenzen aus `orchestrator.delegation.task-sizes`. |
+| `complexity` | Klassen der wirksamen Skala, nur bei `pick: one`; eine Klasse mit `base` passt auch, wenn die Regel ihre Basisklasse nennt. |
+| `matrix`, `fallback` | nur im Framework und nur bei `pick: one`; jede Zelle aus Größe und Klasse genau einmal mit bekannter Rolle; `fallback` bildet Rollen auf Rollen ab (Kette endet vor der ersten Wiederholung; Kreise sind erlaubt). Projekte ändern einzelne Zellen über `routing-overrides.selections.implement.cells` (Abschnitt „Projektangaben zur Skala (Etappe 6c)“). |
+| `when` | Fachgebiet als kurzer Text (2–60 Zeichen, Textregeln aus IC-7); darüber entscheidet das LLM. |
+| `roles` | 1–5 bekannte Rollen, nicht `orchestrator`. |
+
+Mehrere Bedingungen einer Regel gelten gemeinsam. Mindestens eine Bedingung ist Pflicht: in `pick: all` aus `paths`,
+`path-groups`, `sizes`, `when`; in `pick: one` aus `paths`, `path-groups`, `when` (wer nur nach Größe und Komplexität
+ändern will, ändert die Zelle). Muster sind relative Pfade mit `/`, erlaubt sind Buchstaben, Ziffern, `_`, `-`, `.`, `/`,
+`,`, `*`, `?`, bis zu drei nicht verschachtelte Gruppen `{a,b}` und die Klassen `[A-Z]` und `[A-Z.]`; `..`, führendes `/`
+und `{{` sind verboten. Nach dem Mischen tragen Regeln aus Skill-, Plugin- und Projektfragmenten die ID `<quelle>:<id>`
+(`extension:billing`, `skill:<skill-id>:<regel>`, `plugin:<plugin-id>:<regel>`); Framework-Regeln behalten ihre ID.
+
+**Reihenfolge in `pick: one`:** Regeln des Projekts, des Frameworks, der Skills, zuletzt die Matrix. Eine Projektregel ohne
+`complexity` gilt für alle Klassen (auch C3 und C4); ein Skill zählt in `pick: one` nur mit `paths` und nie oberhalb des
+Framework-Standards (im Framework C3 und C4; der Skill trägt dann nicht zur Auswahl bei).
+
+**Wer was darf:**
+
+| Quelle | Darf |
+|---|---|
+| Skill-Fragment | Regeln an eine bestehende Auswahl anhängen, nur mit der eigenen Rolle; kein `path-groups` im Fragment (`routing.field-not-allowed`). In `pick: one` nur mit `paths` und je Muster mindestens einem Buchstaben oder einer Ziffer außerhalb der Platzhalter (`**`, `**/*`, `**/*.*` sind verboten). Neue Auswahl: Fehler (`routing.invalid-entry`). |
+| Plugin-Fragment | Regeln an eine bestehende Auswahl mit `pick: all` anhängen, nur mit Framework-Rollen; kein `path-groups`. In `pick: one` verboten. Neue Auswahl: Fehler. |
+| `routing-extensions` | Regeln an bestehende Auswahlen anhängen, neue Auswahlen anlegen (mit `pick`, auch mit Projektrollen; kein `matrix`/`fallback`), Muster an bestehende Pfadgruppen anhängen, eigene Komplexitätsklassen anlegen und Framework-Klassen um Kriterien verfeinern (`complexity`). Keine neuen Pfadgruppen (`routing.invalid-entry`). |
+| `routing-overrides.selections.<name>.disable-rules` | Regeln abschalten: Framework-ID oder `<quelle>:<id>` für Fragmentregeln. Nur `disable-rules` ist erlaubt; unbekannte ID ist `routing.invalid-entry`. Regeln ändern oder ersetzen kann niemand. |
+
+```yaml
+# .meta-config/project.yaml — Auswahl und Regeln ergänzen
+routing-extensions:
+  schema: 1
+  selections:
+    review:                      # bestehende Auswahl: nur rules erlaubt
+      rules:
+        - id: billing
+          paths: ["src/billing/**"]
+          roles: [billing-expert]
+    papers:                      # neue Auswahl braucht pick
+      pick: all
+      rules:
+        - id: x-docs
+          paths: ["docs/**"]
+          roles: [documenter]
+```
+
+```yaml
+# .meta-config/project.yaml — Muster an eine bestehende Pfadgruppe anhängen
+routing-extensions:
+  schema: 1
+  path-groups:
+    sensitive:
+      - "**/billing/keys/**"
+```
+
+- **Pfadgruppen:** Framework-Gruppen sind `sensitive`, `delivery` und `contract` (höchstens 25 Muster je Gruppe).
+  `routing-extensions` hängt je Fragment und Gruppe höchstens 10 Muster an; die Gruppe bleibt zusammen höchstens 25 Muster
+  groß. Entfernen oder Ersetzen kann kein Fragment; neue Gruppen lehnt die Prüfung in dieser Etappe ab.
+- **Skill-Fragment mit Auswahl:**
+
+```yaml
+# config/skills-registry.yaml
+skills:
+  home-organization:
+    approved: true
+    role: home-organization-specialist
+    routing:
+      schema: 1
+      selections:
+        review:
+          rules:
+            - id: home-org
+              paths: ["**/*.scad"]
+              roles: [home-organization-specialist]
+```
+
+- **Plugin-Fragment mit Auswahl (nur Framework-Rollen):**
+
+```yaml
+# config/plugin-catalog.yaml
+plugins:
+  playwright:
+    routing:
+      schema: 1
+      selections:
+        review:
+          rules:
+            - id: e2e
+              paths: ["tests/e2e/**"]
+              roles: [e2e-tester]
+```
+
+- **Abschalten:** `routing-overrides.selections.<name>.disable-rules` nimmt eine Liste von IDs; Framework-Regeln mit ihrer
+  ID, Fragmentregeln mit `<quelle>:<id>`. Unbekannte Auswahl oder ID ist `routing.invalid-entry`. Das Abschalten einer Regel,
+  die eine Sicherheitsrolle aus `security-critical-roles` nennt, ist erlaubt und meldet bei jedem Sync WARNING
+  `routing.security-rule-disabled`; dieselbe Warnung erscheint, wenn eine Framework-Stage eine solche Auswahl in der
+  wirksamen aktiven Pipeline verliert (`select: null`, andere Rolle, Listenform oder eigene Pipeline als Ersatz). Ist die
+  Sicherheitsrolle inaktiv, gilt stattdessen `routing.security-role-inactive`.
+
+```yaml
+# .meta-config/project.yaml — Regeln abschalten
+routing-overrides:
+  selections:
+    review:
+      disable-rules:
+        - ui                                # Framework-Regel
+        - extension:billing                 # Regel aus routing-extensions
+        - skill:home-organization:home-org  # Regel aus einem Skill-Fragment
+        - plugin:playwright:e2e             # Regel aus einem Plugin-Fragment
+```
+
+- **Weitere Warnungen:** `routing.selection-size` (WARNING), wenn eine Auswahl mit `pick: all` nach dem Mischen mehr als
+  acht verschiedene aktive Rollen nennt; `routing.security-role-inactive` (WARNING), wenn eine aktive Pipeline eine Auswahl
+  nutzt, die eine inaktive Sicherheitsrolle nennt (die Stage-Rolle übernimmt; inaktive Spezialisten erscheinen sonst als
+  INFO `routing.inactive-role`); `routing.budget` (WARNING), wenn die erzeugte `_selections.md` größer als 6.000 Bytes oder
+  `_rating.md` größer als 8.500 Bytes ist.
+
+#### Skala, Matrix und Bewertungszeile (Etappe 6b)
+
+Quelle: `config/routing/manifest.yaml` (`complexity`, `selections.implement`), `scripts/lib/routing_complexity.py`
+(`complexity_findings`, `build_scale`, `render_rating`), `scripts/lib/routing_selection.py` (`select_specialists`,
+`check_rating`, `render_matrix`, `developer_variables`), `scripts/lib/routing_manifest.py` (`resolve_routing_model`,
+`matrix_clamp_warnings`), `scripts/lib/pipelines.py` (`plan_agents`). Spec: `SPEC-intent-routing-manifest` DECISION 9,
+IC-12, IC-13, IC-17.
+
+**Skala `complexity`.** Klassen sind Daten; Code kennt nur Reihenfolge, Standard und Untergrenze. Im Manifest:
+`default` (Framework `C2`; im Projekt ab Etappe 6c `routing-overrides.complexity.default`), `order: [C1, C2, C3, C4]`
+(von niedrig nach hoch) und `levels.<Klasse>` mit `short`, optional `base`, optional `floor-for` (genau eine Klasse trägt es;
+Framework: `C4` mit `[sensitive, contract]`) und 1–8 `criteria` je Klasse (`id`, `ask` mit `?`, `yes`, optional
+`no: {task, level, why}`; oberhalb des Standards ist `no` im Framework Pflicht). IDs sind eindeutig; `path-floor`, `none`
+und `unknown` sind reserviert. Das Framework hat 14 Kriterien:
+
+| Klasse | Kurz | Kriterien |
+|---|---|---|
+| C4 | Rechte, Geheimnisse, Daten, Schnittstelle nach außen | `access`, `secrets`, `data-model`, `public-contract` (+ `path-floor` aus `sensitive`/`contract`) |
+| C3 | Ursache unklar, Absprache zwischen Teilsystemen, neue Struktur, Leistung | `unclear-cause`, `coupled-behaviour`, `new-structure`, `new-dependency`, `runtime` |
+| C2 | Verhalten oder Aufbau ändert sich an bekannter Stelle | `behaviour`, `restructure`, `routine-update` |
+| C1 | gleichförmig oder nur Text | `same-pattern`, `text-only` |
+
+- **Auswertung:** von der höchsten zur niedrigsten Klasse; die erste Klasse mit mindestens einem Ja gilt, kein Ja ergibt
+  `default`. Gefragt ist, was im Auftrag, im Plan oder in der Analyse steht.
+- **Gegenbeispiele** beantworten nur ihr eigenes Kriterium mit Nein, nie die ganze Aufgabe. „Hinzufügen ist kein Ändern“
+  gilt nur für `data-model`, `public-contract` und `coupled-behaviour`; `access`, `secrets`, `new-structure` und
+  `new-dependency` werden immer gefragt.
+- **Pfaduntergrenze:** Eine Datei aus `sensitive` oder `contract` ergibt mindestens `C4` (`path-floor`), auch wenn eine
+  niedrigere Klasse übergeben wurde. Pfadsignale kommen aus `path-groups`, inhaltliche Kriterien aus
+  `complexity.levels.<C>.criteria`; `contract` ersetzt die frühere `api*`-Regel.
+- **Größe:** gezählt werden von Hand geänderte Dateien mit Tests und Config, ohne erzeugte Dateien und Lockfiles; erste
+  Quelle ist der `Files:`-Block des Plans, sonst die Dateiliste aus Analyse/Root-Cause/Explore, sonst die im Auftrag
+  genannten Pfade, sonst genau eine beschriebene Stelle (`S`). Nicht raten bei „alle“, „überall“, mehrfach Benutztem oder
+  fehlender Stelle.
+- **Unsicherheit:** höchstens einmal nachsehen und nur, wenn es die Rolle ändern kann: Umfang über `explorer` bzw. die
+  Analyse-Stage, Ursache über `bug-feature-analyzer` (`ROOT_CAUSE: <cause with evidence file:line> | unknown`; `unknown`
+  ergibt `unclear-cause`). Eine vertretbare Frage mit Ja/Nein wird mit Ja beantwortet.
+- **Vollständiges Raster:** `_rating.md` (von hoch nach niedrig, Beispiele, Regeln für Größe, Unsicherheit, Rolle aus dem
+  Plan und Bewertungszeile). Sie wird neben `_selections.md` erzeugt und ist auf 8.500 Bytes begrenzt; darüber meldet der
+  Sync `routing.budget`. Provider ohne Detaildateien bekommen statt der Lesepflicht die Kurztexte (`COMPLEXITY_SHORT`).
+
+**Matrix `selections.implement`.** `pick: one`, Regeln `frontend` (`**/*.{tsx,jsx,vue,svelte,css,scss}`, `sizes: [S, M]`,
+`complexity: [C1, C2]` → `frontend-component-engineer`) und `refactoring` (`when: Umbau ohne Verhaltensänderung`,
+`sizes: [L, XL]`, `complexity: [C2]` → `refactoring-specialist`; `when` entscheidet das LLM), Matrix und `fallback`:
+
+| Größe | C1 | C2 | C3 | C4 |
+|---|---|---|---|---|
+| **S** | `junior-developer` | `junior-developer` | `senior-developer` | `senior-developer` |
+| **M** | `developer` | `developer` | `senior-developer` | `senior-developer` |
+| **L** | `developer` | `senior-developer` | `senior-developer` | `senior-developer` |
+| **XL** | `developer` | `senior-developer` | `principal-developer` | `principal-developer` |
+
+`fallback`: `junior-developer` → `developer`, `developer` → `senior-developer`, `senior-developer` → `developer`,
+`principal-developer` → `senior-developer`. Die Kette endet an der ersten aktiven Rolle, sonst bei der Stage-Rolle.
+`principal-developer` gilt nur mit freigegebenem Konzept oder nach zwei gescheiterten `senior-developer`-Läufen
+(sonst `fallback`). `quick-fix` bleibt immer `developer`; ohne aktive Entwickler-Stufen geht alles an `developer` und die
+Matrix wird nicht gerendert. Eine Klasse mit `base` (Projekt, Etappe 6c) zählt für die Zelle wie ihre Basis.
+
+**Bewertungszeile.** Jeder Umsetzungs-Dispatch außer `quick-fix` beginnt mit:
+
+```
+rating: size=<S|M|L|XL>/<n|?> complexity=<Klasse> criterion=<id> evidence="<Beleg>" via=<matrix|rule:<id>|fallback|plan|stage> role=<Rolle>
+```
+
+`size` nennt Klasse und Dateizahl (`?` ohne Zählung), `criterion` das erste zutreffende Kriterium der höchsten Klasse oder
+`path-floor`/`none`/`unknown`, `evidence` einen Pfad oder ein kurzes Zitat (höchstens 120 Zeichen). `via` und die
+Rollenprüfung:
+
+| `via` | Bedeutung | Prüfung |
+|---|---|---|
+| `matrix` | Zelle aus Größe und Klasse | Rolle gleich der Zelle |
+| `rule:<id>` | passende Regel der Auswahl | Rolle der Regel, Regel gilt für Größe und Klasse |
+| `fallback` | Zellenrolle inaktiv oder nicht erlaubt | Rolle in der `fallback`-Kette |
+| `plan` | Plan nennt die Rolle und sie besteht vor der Tabelle | in der Auswahl, Entwickler-Stufe nicht unter der Zelle, Spezialist nur unterhalb der höheren Klassen |
+| `stage` | Rolle stand vorher fest (Stage ohne `select`, Nachbesserung, Nutzer) | nur bekannte Rolle |
+
+Der Plan kann anheben, nie senken. Fehlt die Zeile oder ist sie unvollständig, sollte der Orchestrator sie in der
+Selbstprüfung ergänzen; die Rolle arbeitet sonst weiter und nennt das Fehlen. `check_rating` prüft nur die Form (Format,
+Kriterium gehört zur Klasse, Dateizahl passt zur Größe, Pfaduntergrenze, Rolle passt zu `via`) — nicht, ob das Kriterium
+inhaltlich zutrifft. Sieht die empfangende Rolle ein höheres Kriterium, meldet sie es per ESCALATE-Card (`metric` nennt
+die ID). `_selections.md` und `_rating.md` werden nur bei Providern mit Pipeline-Detaildateien erzeugt und über
+`SELECTIONS_PATH`/`RATING_PATH` verwiesen (`SELECTIONS_ENABLED`).
+
+**Warnung `routing.matrix-clamped`.** Hat eine Rolle der Matrix eine `size_class` und senkt die aktive
+`model_range`-Klammer ihre Stufe unter die Rollenstufe, meldet der Sync `routing.matrix-clamped` (WARNING) mit beiden
+Werten, z. B. `routing.matrix-clamped: project: model_range.S: lowers senior-developer from powerful to balanced`. Im
+Auslieferungsstand fehlt sie; Rollen mit `tier-overrides` und Rollen ohne Rang werden übersprungen.
+
+**Geänderte Rollen-Templates (Stufe 6b):** `orchestrator` 8.28.0, `junior-developer` 1.9.0, `senior-developer` 1.12.0,
+`developer` 4.12.0, `bug-feature-analyzer` 1.8.0; `rules/1-generic/spec-plan-workflow.md` verweist für die Rolle auf
+Orchestrator §4.
+
+#### Projektangaben zur Skala (Etappe 6c)
+
+Quelle: `scripts/lib/routing_scale.py` (`merge_scale`, `known_rule_levels`, `ScaleResult`),
+`scripts/lib/routing_manifest.py` (`_Resolver.merge_scale`), `scripts/lib/routing_fragments.py` (`_envelope_problem`),
+`scripts/lib/config.py` (`plain_keys`), `config/project-config.schema.json`. Spec: `SPEC-intent-routing-manifest` IC-17,
+OE-22 bis OE-25 (`docs/plans/2027-01-01-intent-routing-stages-2-9-overview-plan.md`).
+
+Ein Projekt legt eigene Komplexitätsklassen an, verfeinert Framework-Klassen um Kriterien, ändert den Standard und
+einzelne Zellen der Matrix. Ohne Projekteintrag bleibt jede Ausgabe byteidentisch. Ein Fehler in den Projektangaben lässt
+die ganze Skala und Matrix des Frameworks gelten; bei Drift (siehe unten) gilt der feste Rückfall.
+
+```yaml
+# .meta-config/project.yaml
+routing-extensions:
+  schema: 1
+  complexity:
+    levels:
+      x-C2b:                           # eigene Namen beginnen mit x-
+        after: C2                      # Platz: direkt über C2
+        base: C3                       # zählt für Zellen, Regeln und Modell wie C3
+        short: "fremder Dienst über fertige Bibliothek"
+        takes: [new-dependency]        # Kriterium wandert samt Beispielen von C3 hierher
+        criteria:
+          - id: x-external-service
+            ask: "Ruft der geänderte Code einen fremden Dienst auf?"
+            yes: "Zahlungsanbieter über dessen Bibliothek anbinden."
+      C3:                              # vorhandene Klasse verfeinern: nur ergänzen
+        criteria:
+          - id: x-billing-run
+            ask: "Ändert sich die Reihenfolge im Rechnungslauf?"
+            yes: "Gutschriften vor den Rechnungen buchen."
+routing-overrides:
+  complexity: {default: C2}
+  selections:
+    implement:
+      cells:
+        - {size: S, level: x-C2b, role: developer, replaces: senior-developer}
+```
+
+- **Eigene Klasse** (`routing-extensions.complexity.levels.<name>`): Name `x-` + Großbuchstabe + bis zu sieben
+  Buchstaben oder Ziffern; Pflichtfelder `after` und `base` (Framework-Klassen), `short` (2–80 Zeichen) und mindestens
+  `takes` oder `criteria`; höchstens vier eigene Klassen. Jeder Eintrag mit `after` oder `base` zählt als eigene
+  Klasse, jeder andere verfeinert eine Framework-Klasse. `x-`-Namen sind für Projekte reserviert; das Framework vergibt
+  sie nie.
+- **Verfeinerte Framework-Klasse:** trägt nur `criteria` (1–8 je Klasse und Quelle); jeder andere Schlüssel ist ein
+  Fehler. Framework-Klassen lassen sich nicht löschen oder umbenennen, Projekte legen keine Größenklasse an.
+- **Kriterien:** eigene IDs beginnen mit `x-`; Form und Textregeln entsprechen IC-17 (`ask` bis 160 Zeichen mit `?`,
+  Beispiele bis 100 Zeichen). `takes` verschiebt ein Framework-Kriterium samt Beispielen in die Projektklasse; nötig,
+  weil die Skala von hoch nach niedrig ausgewertet wird. Ein Kriterium lässt sich nur einmal über `takes` verteilen. Aus
+  der Klasse mit `floor-for` gibt `takes` nichts ab: der Eintrag wirkt nie (Sync `routing.scale-drift`, Speichern
+  HTTP 400); Projekte setzen `floor-for` nicht.
+- **Zelle** (`routing-overrides.selections.implement.cells`): Liste aus Objekten mit genau `size`, `level`, `role`,
+  `replaces`; `size` ist `S`, `M`, `L` oder `XL`, `role` eine bekannte Rolle außer `orchestrator`, `replaces` der
+  Framework-Wert, der ohne den Eintrag gälte. Doppelte Zellen oder ein fehlendes `replaces` sind ein Fehler. Eine eigene
+  Klasse erbt die ganze Spalte ihrer `base`; geerbt wird der Framework-Wert der Spalte, auch wenn das Projekt eine Zelle
+  der `base` ändert (OE-24). Geerbte Zellen folgen dem Framework ohne Zutun.
+- **Standard** (`routing-overrides.complexity.default`): eine wirksame Klasse; ohne Eintrag gilt der Framework-Standard
+  (`C2`). Der Standard verschiebt die Untergrenze nicht.
+- **`yes`/`no` in `project.yaml`:** PyYAML liest unquotierte Schlüssel `yes:`/`no:` als Wahrheitswerte; der Lader gibt
+  sie über `plain_keys` als Namen zurück. Anführungszeichen sind nicht nötig (OE-22).
+- **Konsumenten:** `_rating.md`, `_selections.md` und die Matrix (`DEVELOPER_MATRIX`) zeigen Projektklassen ohne
+  Sonderfall: in der Reihenfolge der wirksamen Skala und mit den Zellen der Spalte ihrer `base`.
+- **Grenze der Genauigkeit:** Eine höhere Zahl eigener Klassen belegt keine genauere Einstufung. Jede Klasse ist eine
+  weitere Stufe, die das LLM weiterhin über ihre Kriterien beantworten muss.
+
+**Fehler und Drift.** Ein Verstoß gegen die Grenzen (unbekannter `x-`-Name als Tippfehler, falscher Name, fehlendes
+`after`/`base`, zwei Klassen am selben Platz, `base` unterhalb von `after`, ungültiges Kriterium oder `floor-for`, falsche
+Zelle) ist `routing.invalid-scale`: der Sync bricht ab, `--validate` meldet ERROR, Speichern antwortet HTTP 400. Bei
+einem Fehler gelten die Skala und Matrix des Frameworks.
+
+Verweist ein Projekteintrag auf etwas, das ein Framework-Update entfernt oder umbenannt hat, gilt `routing.scale-drift`
+(WARNING mit Fundort und Korrektur) und ein fester Rückfall; der Sync läuft weiter, das Speichern weist neu eingeführte
+Drift ab (HTTP 400, `ValueError`), bestehende Drift an anderer Stelle bleibt speicherbar. `base` muss `after` sein oder
+die Framework-Klasse direkt darüber: liegt eine Framework-Klasse dazwischen, ist es Drift (OE-23); unterhalb von `after`
+ist es ein Fehler. Eine Projektregel, die eine weggefallene Framework-Klasse nennt, verliert diesen Namen auf
+dieselbe Weise; bleibt keine Klasse übrig, ruht die Regel. Ein unbekannter `x-`-Name bleibt auch in einer Regel ein
+Fehler (OE-25). Die Rückfall-Tabelle aus IC-17:
+
+| Änderung im Framework | Rückfall |
+|---|---|
+| Kriterium aus `takes` entfernt, umbenannt oder in die Klasse mit der Untergrenze verschoben | dieser Eintrag in `takes` zählt nicht; die Klasse behält ihre übrigen Kriterien |
+| Klasse des Projekts hat danach kein Kriterium mehr | sie ruht samt ihren Zellen; ihre Aufgaben stuft das Raster des Frameworks ein |
+| `complexity.default` nennt eine ruhende Projektklasse | es gilt der Standard des Frameworks |
+| Neue Framework-Klasse zwischen Projektklasse und ihrer `base` | die Projektklasse bleibt direkt über `after`, `base` und Zellen bleiben |
+| Framework-Klasse aus `after` oder `base` gibt es nicht mehr | die Projektklasse ruht, ihre `takes` gehen zurück |
+| Framework-Klasse aus `cells`, `complexity.default`, einem Gegenbeispiel (`level`) oder einer verfeinerten Klasse gibt es nicht mehr | der Eintrag zählt nicht; es gilt der Wert des Frameworks |
+
+**Weitere Meldungen.** `routing.cell-outdated` (WARNING) meldet jeden Sync, wenn `replaces` einer Zelle nicht mehr dem
+aktuellen Framework-Wert der Spalte entspricht; die Projektrolle bleibt bis dahin wirksam. Die Zelle bestätigen heißt:
+`replaces` auf den neuen Framework-Wert setzen. `routing.floor-role-changed` (WARNING) erscheint bei jeder Zelle der
+Klasse mit `floor-for` oder einer höheren Klasse, die eine andere Rolle nennt als das Framework. Beide Warnungen
+blockieren kein Speichern. Die wirksamen Einträge listet der Sync in der Zeile `routing-overrides: in effect: …`
+(`complexity.<Klasse>`, `complexity.default`, `implement.<Größe>/<Klasse>`).
+
+Für das Framework selbst gilt: Wer ein Kriterium oder eine Klasse entfernt, umbenennt oder verschiebt, nennt im
+CHANGELOG den alten und den neuen Namen.
+
+#### Geschützte Trigger
+
+Schutzliste sind die Framework-Trigger der Rollen in `tier-override-policy.security-critical-roles`
+(`config/role-defaults.yaml`; derzeit `security-auditor`, `code-reviewer`) — heute `Security`, `Audit`, `OWASP`
+(`security-auditor`) und `Code Review`, `Code-Qualität`, `Audit` (`code-reviewer`). Die Übereinstimmung zählt per
+`exact` oder `token` (`match_triggers`, `scripts/lib/routing_text.py`).
+
+| Quelle | Treffer auf einen geschützten Trigger |
+|---|---|
+| Skill (`triggers`, `examples`) | **Fehler** `routing.protected-trigger`, Sync-Abbruch |
+| Plugin, an einer anderen Rolle | **Fehler** `routing.protected-trigger`, Sync-Abbruch |
+| Plugin, Trigger den das Framework für dieselbe Rolle schon führt | Bestand, keine Meldung |
+| `routing-extensions`, `project-roles`, `routing-overrides` | erlaubt, WARNING `routing.protected-trigger` bei jedem Sync und Hinweis beim Speichern |
+
+Der Projekteigentümer entscheidet über sein Projekt selbst, soll die Umleitung aber sehen. Die Liste gilt auch dann, wenn
+die geschützte Rolle im Projekt inaktiv ist.
+
+#### Meldungen und Prüfungen
+
+- **Fehler (Sync-Abbruch vor dem ersten Schreiben, ERROR in `--validate`, HTTP 400 beim Speichern):**
+  `routing.invalid-entry`, `routing.invalid-scale` (Skala oder Matrix im Manifest oder in Projektangaben),
+  `routing.field-not-allowed`, `routing.unsupported-schema`, `routing.unknown-role`, `routing.protected-trigger`
+  (Skill/Plugin), `routing.owner-conflict`.
+- **Warnungen:** `routing.skill-not-approved`, `routing.protected-trigger` (Projektquellen), `routing.scale-drift`
+  (Grace-Code: Speichern weist neu eingeführte Drift ab), `routing.cell-outdated`, `routing.floor-role-changed`,
+  `config.deprecated-key`, `routing.inactive-role`, `routing.selection-size`, `routing.security-rule-disabled`,
+  `routing.security-role-inactive`, `routing.budget` (für `_selections.md` über 6.000 Bytes oder `_rating.md` über
+  8.500 Bytes), `routing.matrix-clamped`.
+- Format jeder Meldung: `<code>: <quelle>: <pfad>: <text>`.
+- `check_routing_fragments` (`scripts/lib/consistency/routing_fragments_check.py`, eingehängt in
+  `scripts/consistency-check.py`) prüft im Framework-Repo **alle** ausgelieferten Fragmente, auch die inaktiver Skills und
+  Plugins (`everything=True`).
+- `check_routing_targets` läuft am Sync-Ende und meldet WARNING `routing.target-missing`, wenn eine aktive Skill-Rolle
+  keine Wrapper-Datei beim Provider hat.
+
+**Sprache der Begriffe.** `triggers` sind kanonisch und sprachneutral: sie sind die einzige Quelle der Routing-Begriffe und werden unverändert durch alle Provider und Sprachen gereicht. Sprachliche Nuance liegt ausschließlich in `examples`: eine Liste ist sprachneutral, ein sprachgetagtes Mapping nutzt die Schlüssel `de` und `en` (Aliase `de` → `deutsch`, `en` → `english`). Der Generator löst die Variante über `COMMUNICATION_LANGUAGE` auf (`_select_examples`, `scripts/lib/delegation_table.py:267`) und fällt bei unbekanntem Schlüssel deterministisch auf die erste Variante zurück (nur Log als INFO `routing.examples-language-fallback`). Die 16 Einträge in `config/routing-language.yaml:keyword_allow` sind die eingefrorene Ist-Menge historisch gewachsener DE-Keywords (Entscheidung D-H3): bestehende DE-Keywords bleiben erlaubt, neue Umlaut- oder Stoppwort-Keywords sind verboten und die Liste darf nur schrumpfen (`PHASE0_ALLOW_MAX = 16`, Ratchet in `tests/test_routing_keywords_language_neutral.py`, Guard in `tests/test_routing_language_guard.py`).
+
+### Kollisionen lesen und lösen
+
+Quelle: `scripts/lib/consistency/routing_collisions.py` (`find_collisions`, `check_routing_collisions`, `is_resolved`), `scripts/lib/routing_text.py` (`match_triggers`); Regeln und Schweregrade: Spec `SPEC-intent-routing-manifest` IC-9.
+
+Verglichen werden Trigger von Keyword-Rollen und Signale aktiver Pipelines, jeweils zwischen **verschiedenen Besitzern** (Rolle gegen Rolle, Rolle gegen Pipeline, Pipeline gegen Pipeline). Datenquelle im Projekt ist das effektive Modell, eingeschränkt auf die aktiven Zielrollen (`model.targets`); Pipelines kommen aus `effective_signal_pipelines`. Besitzer einer Pipeline ist `pipeline:<name>`.
+
+| Regel | Definition (ohne Groß-/Kleinschreibung) | Beispiel |
+|---|---|---|
+| `exact` | gleicher Text | `Docs` ↔ `docs` |
+| `token` | alle Wörter des einen stehen zusammenhängend im anderen; Trennung an Leerzeichen, `-`, `/`; Satzzeichen am Wortrand werden entfernt (`OWASP.` = `OWASP`) | `docs` ↔ `sdk docs` |
+| `substring` | ein einzelnes Wort ab 4 Zeichen steckt in einem Wort des anderen | `design` ↔ `systemdesign` |
+
+Ein Paar zählt nur in der **stärksten** zutreffenden Regel (`exact` vor `token` vor `substring`). Der Paartext `<besitzer>:<trigger> ~ <besitzer>:<trigger>` ist sortiert; `~` und `:` sind reine Trennzeichen des Schlüssels und werden nie zerlegt. Gehört derselbe Trigger drei Rollen, entstehen drei Paare und drei Einträge. Trigger derselben Rolle kollidieren nie; `name_only`-Rollen zählen nicht mit.
+
+**Schweregrade je Oberfläche** (ein Paar ohne Eintrag):
+
+| Regel | Framework (`consistency-check.py`) | Projekt `--validate` | Projekt-Sync | Admin speichern |
+|---|---|---|---|---|
+| `exact` | ERROR | ERROR | WARNING | HTTP 400 (ERROR) |
+| `token` | ERROR | WARNING | INFO | Hinweis (WARNING) |
+| `substring` | WARNING | INFO | keine Meldung | Hinweis (WARNING) |
+
+`substring` geht nie über WARNING hinaus. Ein Sync bricht wegen einer Kollision **nie** ab. Prüf-Kennungen: `routing.collision` (Paar ohne Eintrag) und `routing.collision-baseline` (unbrauchbarer, veralteter oder doppelter Eintrag; im Projekt ohne `resolved_by` oder mit nicht gedecktem `resolved_by`: ERROR in `--validate` und Admin, WARNING im Sync; veraltet oder doppelt im Projekt: WARNING, im Framework ERROR).
+
+**Umfang und Bestand.** Ein Projekt erhält keine Meldung für Paare, deren beide Trigger Bestand sind. Bestand entscheidet sich am **Text**, nicht an der Quelle: ein Override, der Framework-Trigger wiederholt und einen unkritischen ergänzt, erzeugt keinen Befund. Gemeldet wird nur, was mindestens einen eigenen Trigger des Projekts enthält.
+
+**Einträge.** Ein Paar gilt nur als gelöst, wenn es einen eigenen Eintrag mit `resolved_by` hat; Priorität oder `not_for` ohne Eintrag ändern nichts am Befund.
+
+- **Framework:** `config/routing/collision-baseline.yaml`. Gemessener Bestand vom 2027-01-01: **629 Paare** (`exact` 4, `token` 78, `substring` 547), davon offen: `exact` 1, `token` 78, `substring` 547. Bekannte offene Paare erscheinen in `consistency-check.py` nur als eine INFO-Summenzeile (`routing.collision: known routing collisions: exact 1, token 78, substring 547`). Die Datei wird nur geschrieben mit `python3 scripts/lib/consistency/routing_collisions.py --write` (vorhandene Einträge behalten `resolved_by` und `reason`, verschwundene Paare entfallen, neue kommen ohne `resolved_by` dazu; sortiert, eine Zeile je Paar). **Nur schrumpfen** — jede Vergrößerung ist eine Review-Entscheidung (Zahl im Test gepinnt). Fehlt die Baseline, ist das ein ERROR.
+- **Projekt:** `routing-overrides.resolved-collisions` in `.meta-config/project.yaml`. Schlüssel ist neu (Stufe 4), **keine Übergangsfrist**; ein unbekanntes Feld, ein leerer `pair` oder ein ungültiges `resolved_by` ist der sofortige Fehler `routing.invalid-entry` (HTTP 400, Sync-Abbruch).
+
+```yaml
+# .meta-config/project.yaml
+routing-overrides:
+  resolved-collisions:
+    - pair: "developer:Bugfix ~ tester:Bugfix"
+      resolved_by: accepted
+      reason: "tester prüft den Bugfix, developer behebt ihn."
+```
+
+| Feld | Pflicht | Bedeutung |
+|---|---|---|
+| `pair` | ja | sortierter Paartext `<besitzer>:<trigger> ~ <besitzer>:<trigger>`; löst genau dieses eine Paar |
+| `resolved_by` | ja (Projekt) | `accepted`, `not_for` oder `priority` |
+| `reason` | bei `accepted` | 1–250 Zeichen nach IC-7 (Textregeln wie oben; `;` ist hier erlaubt) |
+
+- `accepted` verlangt einen nicht leeren `reason`.
+- `not_for` wird nachgeprüft: zwischen den beiden Besitzern muss ein `not_for`-Fall auf den anderen zeigen.
+- `priority` wird nachgeprüft: die beiden Rollen müssen verschiedene Prioritäten haben; Pipelines haben keine Priorität und sind mit `priority` nicht auflösbar.
+- Ein Eintrag ohne `resolved_by` ist im Projekt ungültig; ein Eintrag mit `resolved_by`, den die Routing-Daten nicht decken, meldet `routing.collision-baseline`. Ein Eintrag ohne zugehöriges Paar (veraltet) oder ein doppelter Eintrag muss entfernt werden.
+
+**Warnung: `--validate` scheitert an eigenen exakten Kollisionen.** Seit Stufe 4 nimmt `--validate` die Kollisionsbefunde der Oberfläche `validate` in die strengen Befunde auf und zählt ERRORs wie die übrigen: eine eigene exakte Kollision endet mit **Exit 1** (ERROR `routing.collision`). Das kann die CI eines Projekts brechen; der Sync läuft weiter (WARNING). Zwei Auswege:
+
+1. **Auflösung eintragen:** passenden Eintrag in `routing-overrides.resolved-collisions` schreiben (Beispiel oben; in der Admin-UI **Accept overlap** mit Pflicht-Begründung; **Withdraw** nimmt sie für andere Regeln (`token`/`substring`) zurück, für exakte Paare ist der Knopf `aria-disabled` — fokussierbar, löst aber nichts aus, bis ein Trigger geändert ist).
+2. **Trigger ändern oder verzichten:** einen der beiden Trigger schärfen/entfernen oder den neuen Trigger im Projekt nicht aufnehmen (Trigger-Verzicht).
+
+**Orte der Ausgabe.** `python3 scripts/consistency-check.py` prüft das Framework (alle Rollen und Fragmente, auch inaktive; neue Paare als Befund, bekannte als Summenzeile). `python3 scripts/sync.py --validate` und der Sync prüfen das Projekt (Oberflächen `validate` und `sync`). Die Admin-UI zeigt die Hinweise im Routing-Modell unter `collisions` (Feldbeschreibung: `docs/api/admin-ui-reference.md`).
+
+### Projekt-Szenarien schreiben (`.meta-config/routing-scenarios.yaml`)
+
+Ein Projekt legt eigene Routing-Szenarien in `.meta-config/routing-scenarios.yaml` ab. Die
+kostenlose Prüfung läuft offline und ohne Provider:
+`python3 scripts/run_role_routing_eval.py --check --project <pfad>`. Sie belegt eindeutige
+Daten, nicht das Verhalten eines LLM. Der Framework-Lauf ohne `--project` prüft den einen
+Routing-Katalog unter `tests/routing-llm-eval/roles/` (`catalog.generated.yaml` +
+`catalog.manual.yaml`); `tests/routing-llm-eval/catalog.behavior.yaml` enthält nur
+behaviorale Fälle und gehört nicht zur Regelebene.
+
+```yaml
+# .meta-config/routing-scenarios.yaml
+schema: 1
+cases:
+  - id: x-bug-fix-de
+    task: "Behebe den Bug in der Preisberechnung."
+    expected:
+      target: "pipeline:bugfix"
+      accept: [developer]
+      not: [feedback]
+  - id: x-triage-en
+    task: "Please triage the issue for me."
+    expected:
+      target: bug-feature-analyzer
+      tier_escalation: true
+  - id: x-review-de
+    task: "Prüfe die Änderung auf Lesbarkeit."
+    expected:
+      target: code-reviewer
+```
+
+- **Hülle:** `schema: 1` ist optional (Standard `1`); ein anderer Wert ist ein Fehler.
+  `cases` ist eine Liste. Jeder Fall braucht `id`, `task` und `expected.target`.
+- **IDs:** Projektfälle beginnen mit `x-` (`x-…`); doppelte IDs sind ein Fehler.
+- **Aufgabe:** `task` darf nicht mit `-` beginnen (sonst würde der Text vom
+  Provider-Wrapper als Option gelesen), keinen führenden/folgenden Leerraum enthalten und
+  nicht leer sein. Verboten sind `|`, `` ` ``, `<`, `>`, `{`, `}`, Steuer- und
+  Formatzeichen; `;` ist im Task erlaubt.
+- **Ziele:** `expected.target` ist eine Rolle, `pipeline:<name>` oder `ASK`;
+  `expected.accept` (optional) nennt weitere akzeptierte Ziele, `expected.not` (optional)
+  verbotene Ziele und darf `expected.target` nicht enthalten. `tier_escalation` ist
+  bool und wird in der Regelprüfung nicht ausgewertet. `core`, `group` und `lang` sind
+  Katalog-Metadaten; `heldout: true` verschiebt einen Fall in die eigene `heldout`-Zeile.
+- **Bekannt und aktiv:** Jedes Ziel muss dem effektiven Projektmodell bekannt sein; ein
+  unbekanntes Ziel ist ein Fehler (Exit 1). Ein inaktives Ziel (oder eine Pipeline ohne
+  Signale) wird **übersprungen** und gezählt, auch wenn `accept` eine aktive Rolle nennt.
+- **Lage:** `--check` bestimmt je Fall die Trigger-Lage aus den Regeln `exact`/`token`
+  (`eindeutig`, `mehrdeutig`, `irreführend`, `kein Treffer`) und löst `mehrdeutig` über
+  geprüfte Kollisionseinträge des Projekts auf. Im Projekt gibt es keine Trigger-Baseline:
+  jeder `irreführend`-Fall außerhalb von `heldout`/`ASK` ist ein Fehler.
+- **Fehlende Datei:** Fehlt `.meta-config/routing-scenarios.yaml`, lautet die Ausgabe
+  `keine Szenarien: <pfad> fehlt` und der Exitcode ist 0.
+- **Exitcodes:** 0 in Ordnung, 1 Prüffehler (unbekanntes Ziel, Modellverletzung,
+  `irreführend` über der Baseline), 2 unlesbare/ungültige Szenariendatei oder nicht
+  ladbare Projekt-/Modell-Konfiguration.
+
+Die Ausgabe nennt je Lage eine Zeile, dazu `heldout`, `ASK`, `aufgelöst` und
+`übersprungen` (mit Fall-IDs) und endet mit dem Satz
+„Die Prüfung belegt eindeutige Daten, nicht das Verhalten eines LLM.“

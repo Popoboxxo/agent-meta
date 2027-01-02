@@ -236,6 +236,12 @@ plugins:
     description: Playwright MCP Server for browser automation and E2E tests
     category: testing
     enabled-by-default: false
+    routing:
+      schema: 1
+      roles:
+        e2e-tester:
+          triggers:
+            - Playwright
     tools:
       allowed_tools:
       - browser_navigate
@@ -298,6 +304,12 @@ plugins:
       agent-meta bereitgestellt, muss lokal installiert sein.
     category: dev-tool
     enabled-by-default: false
+    routing:
+      schema: 1
+      roles:
+        explorer:
+          triggers:
+            - Graphify
     provider-skip: []
     rule-content: |
       ## graphify

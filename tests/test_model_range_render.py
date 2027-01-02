@@ -22,6 +22,12 @@ Covers IC-4/IC-5 of ``SPEC-model-range-960``:
 * IC-5: with ``model_range`` present the paragraph is unchanged (clamp values
   never enter the template) and the routing detail file carries no
   ``model_range`` line.
+
+Rebaseline (intent-routing stage 3, IC-5/AC-18, 2027-01-01): the plugin
+fragments add ``Playwright`` (e2e-tester) and ``Graphify`` (explorer) to the
+slimming ``orchestrator.md`` golden; the golden diff is exactly those two
+routing lines. ``_revert_plugin_routing_contribution`` reverses them for the
+AC-1 pin, so the frozen digest below stays unchanged.
 """
 from __future__ import annotations
 
@@ -64,8 +70,12 @@ _TABLE_LAST_ROW = "| XL (>20 files) |"
 # Re-pinned 2026-12-28 (PR #1783 Batch 4): 514f6c2f.. -> 07f81089..; delta is
 # the Batch 4 orchestrator template changes (BARRIER step-6 conditionalized
 # for background-dispatch) outside the #960/d9-d11/d1/d5 revert scope.
+# Re-pinned 2027-01-02 (intent-routing stage 6a): 07f81089.. -> 2facc78b..;
+# delta is exactly the five rendered stage marks (`Auswahl:`/`Nachbesserung:`
+# in the pipeline loops) and the `_selections.md` pointer line, outside the
+# named revert scope.
 _FROZEN_GOLDEN_SHA256 = (
-    "07f81089517ff6641ea5c430de5c52570d96c758ab5aa86b73cef2b612bf8f59"
+    "2facc78b62ea7a59be38bb97d364861a744eb57ad9e2a2640c92401262f415cb"
 )
 
 
@@ -591,12 +601,72 @@ _INTENT_ROUTES_PAIRS = (
 )
 
 
+def _revert_plugin_routing_contribution(text: str) -> str:
+    """Reverse the stage-3 plugin triggers for the AC-1 pin (IC-5/AC-18)."""
+    for new, old in (
+        (";Browser-Barrierefreiheit;Playwright|", ";Browser-Barrierefreiheit|"),
+        ("Recherche;Graphify|", "Recherche|"),
+    ):
+        assert new in text, f"plugin contribution missing: {new[:60]!r}"
+        text = text.replace(new, old, 1)
+    return text
+
+
 def _revert_intent_route_correction(text: str) -> str:
     """Reverse the intent route correction (2027-01-01) for the AC-1 pin."""
     for new, old in _INTENT_ROUTES_PAIRS:
         assert new in text, f"intent route correction missing: {new[:60]!r}"
         text = text.replace(new, old, 1)
     return text
+
+
+_OLD_SECTION4 = """## 4. Developer tier selection
+| Tier | When |
+|------|------|
+| `junior-developer` | Solution obvious, ≤2 files |
+| `developer` | Standard, clear scope, ≤3 files |
+| `senior-developer` | Architecture impact, risk |
+| `principal-developer` | Last resort: `senior-developer` has failed 2+ times on the same task and returns `STATUS: escalate` with `RECOMMENDED_TIER: principal-developer` — requires explicit escalation gate (reason + metric per ESCALATE-Card intake, typically `repeated_failure` / `attempts: 2`, plus task summary + failure log), `orchestrator_only`, never called directly by other agents |
+
+**Routing policy (Issue #346):** match order in §3.
+Tier still in doubt after §3 → higher tier (below `principal-developer`). Max 1 escalation per task, except the explicit `senior-developer` → `principal-developer` last-resort gate.
+
+**Task-size routing (issue #370):** Für Implementierungs-Tasks — Concept-Agent vorschalten, Developer-Tier nach Größe wählen. Signal-Keywords → Pipeline `concept-driven-dev` (§2). Concept-Agents vorschalten, NICHT selbst analysieren (Router, nicht Worker):
+
+| Task size | Concept agents | Developer tier |
+|:---------:|----------------|:--------------:|
+| S (≤2 files) | *(skipped — solution obvious)* | `junior-developer` |
+| M (3–8 files) | `concept-specifier` + `concept-reviewer` | `developer` |
+| L (9–20 files) | `concept-specifier` + `concept-reviewer` | `senior-developer` |
+| XL (>20 files) | `concept-architect` + `concept-reviewer` | `principal-developer` |
+
+S: Pipeline überspringen, direkt delegieren. M–XL: erst `concept-driven-dev` (explore → specify → review), dann Implementierung gegen die freigegebene Spec. XL-Implementierung → `principal-developer` NUR mit freigegebener Concept-Basis (Approved Spec/Design); ohne Concept-Basis gilt unverändert der Last-Resort-Eskalations-Gate (reason + metric gemäß ESCALATE-Card intake, plus task summary + failure log, `senior-developer` failed 2+).
+
+**Model range"""
+
+_PAIRS_6B = (
+    ('- **S** (≤2 Dateien, Lösung offensichtlich) → Workflow überspringen; Implementierung über die bestehende Pipeline, Rolle nach §4, kein Artefakt.', '- **S** (≤2 Dateien, Lösung offensichtlich) → Workflow überspringen; Implementierung über die bestehende Pipeline, Tier via `plan-driven.allowed_agents`, kein Artefakt.'),
+    ('überschritten wird; das bestimmt den Prozess, nicht die Rolle. Die Dateizahl bleibt zusätzliches Signal.', 'überschritten wird. Die Dateizahl bleibt zusätzliches Signal.'),
+    ('- Trivial or explicit "do it now" command → skip\n- **Complexity gate', '- Trivial or explicit "do it now" command → skip\n- effort-estimator (when active) ONLY as tie-breaker for ambiguous tier mapping (§3, step 4) — not default routing\n- **Complexity gate'),
+    ('  3. Entwickler und Spezialisten nach Auswahl `implement`; andere aktive Rollen wie geplant; unbekannte oder `orchestrator` → Auswahl, sonst `developer`\n  4. Bei allen Fehlern: `developer` verwenden, Fehler in Status-Payload dokumentieren\n  Auswahl: `implement`\n', '  3. Prüfe: Agent in Stage `implement` ∈ {junior-developer, developer, senior-developer, frontend-component-engineer} → sonst `developer`\n  4. Bei allen Fehlern: `developer` verwenden, Fehler in Status-Payload dokumentieren\n'),
+    ('2. background(agent="bug-feature-analyzer", prompt="Root-Cause belegen: root_cause + prior_attempts, betroffene Dateien nennen. Ein Symptom-Fix erfüllt das Gate nicht — ohne belegte Ursache wird fix nicht betreten.") → warten bis abgeschlossen\n3. background(agent="developer", prompt="Bugfix implementieren") → warten bis abgeschlossen\n  Auswahl: `implement`\n', '2. background(agent="bug-feature-analyzer", prompt="Root-Cause belegen: root_cause + prior_attempts. Ein Symptom-Fix erfüllt das Gate nicht — ohne belegte Ursache wird fix nicht betreten.") → warten bis abgeschlossen\n3. background(agent="developer", prompt="Bugfix implementieren") → warten bis abgeschlossen\n'),
+    ('6. background(agent="developer", prompt="Implementierung gegen die freigegebene Spezifikation") → warten bis abgeschlossen\n  Auswahl: `implement`\n', '6. background(agent="developer", prompt="Implementierung gegen die freigegebene Spezifikation — Tier nach Task-Größe (S/M/L/XL): S junior-developer, M developer, L senior-developer, XL principal-developer") → warten bis abgeschlossen\n'),
+    ('2. background(agent="developer", prompt="Refactoring implementieren ohne funktionale Änderungen") → warten bis abgeschlossen\n  Auswahl: `implement`\n', '2. background(agent="developer", prompt="Refactoring implementieren ohne funktionale Änderungen") → warten bis abgeschlossen\n'),
+    ('4. **Gleichstand** oder unscharfes Ziel: genau eine Rückfrage nach §11; nie best-effort dispatchen.', '4. **Gleichstand** oder unscharfes Ziel: zwischen Entwickler-Stufen `effort-estimator` (nie Default-Routing), sonst genau eine Rückfrage nach §11; nie best-effort dispatchen.'),
+    ('Direkte Reviews und Umsetzungen sowie Stages mit `Auswahl:` → Rollen nach `.claude/pipeline-details/_selections.md`.', 'Direkte Reviews und Stages mit `Auswahl:` → Rollen nach `.claude/pipeline-details/_selections.md`.'),
+    ('3. Expected result concrete enough?\n4. Umsetzung: `rating:`-Zeile vollständig und Rolle passend zur Matrix?\n', '3. Expected result concrete enough?\n'),
+)
+
+def _revert_developer_tiers_6b(text: str) -> str:
+    """Reverse the stage 6b matrix block and pipeline changes for the AC-1 pin."""
+    for new, old in _PAIRS_6B:
+        assert new in text, f"stage 6b text missing: {new[:60]!r}"
+        text = text.replace(new, old, 1)
+    start = text.find("## 4. Developer tier selection\n")
+    end = text.find("**Per-task tier override", start)
+    assert start != -1 and end != -1
+    old_section = _OLD_SECTION4.rsplit("\n\n**Model range", 1)[0] + "\n\n"
+    return text[:start] + old_section + text[end:]
 
 
 def _revert_routing_text_1b(text: str) -> str:
@@ -774,15 +844,17 @@ def test_without_model_range_only_the_two_named_ac1_deltas(tmp_path):
     _paragraph_line(golden)
 
     # Exception 2: the template version line and the pin derived from it.
-    assert _pin_value(golden, "version") == "8.27.0"
-    assert _pin_value(golden, "generated-from").endswith("/orchestrator.md@8.27.0")
+    assert _pin_value(golden, "version") == "8.28.0"
+    assert _pin_value(golden, "generated-from").endswith("/orchestrator.md@8.28.0")
 
     # Everything else: byte-identical to the frozen pre-#960 golden once the
     # #960 deltas and the later waves are reversed (paragraph dropped,
     # delegation-first §1a/Research Brief reverted, §7a resume subsection
     # reverted, pins ported back to 8.18.0).
     without_deltas = _with_version_pin(_without_paragraph(golden), "8.18.0")
+    without_deltas = _revert_plugin_routing_contribution(without_deltas)
     without_deltas = _revert_intent_route_correction(without_deltas)
+    without_deltas = _revert_developer_tiers_6b(without_deltas)
     without_deltas = _revert_routing_text_1b(without_deltas)
     without_deltas = _revert_local_routing_wave(without_deltas)
     without_deltas = _revert_delegation_first_wave(without_deltas)
@@ -830,4 +902,4 @@ def test_orchestrator_version_bumped_to_8_24_0():
     frontmatter = _TEMPLATE.read_text(encoding="utf-8").split("\n---", 1)[0]
     match = re.search(r'^version:\s*"?([^"\n]+)"?', frontmatter, re.MULTILINE)
     assert match, "orchestrator template has no frontmatter version"
-    assert match.group(1) == "8.27.0"
+    assert match.group(1) == "8.28.0"

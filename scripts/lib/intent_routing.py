@@ -81,6 +81,26 @@ def resolve_routing_format(
 
 
 # ---------------------------------------------------------------------------
+# Routing line budget (IC-10 / AC-28)
+# ---------------------------------------------------------------------------
+
+ROUTING_LINE_MEAN_BYTES = 140
+
+
+def routing_budget_warning(block: str) -> str | None:
+    """``routing.budget`` when the mean role line exceeds the limit (IC-10)."""
+    sizes = {line.split("|", 1)[0]: len(line.encode("utf-8"))
+             for line in block.splitlines()
+             if "|" in line and not line.startswith("pipeline:")}
+    if not sizes or sum(sizes.values()) <= ROUTING_LINE_MEAN_BYTES * len(sizes):
+        return None
+    longest = sorted(sizes, key=lambda role: (-sizes[role], role))[:5]
+    return (f"routing.budget: mean routing line is {sum(sizes.values()) // len(sizes)} bytes "
+            f"(limit {ROUTING_LINE_MEAN_BYTES}); longest: "
+            + ", ".join(f"{role} ({sizes[role]})" for role in longest))
+
+
+# ---------------------------------------------------------------------------
 # Reduced name_index (E2 / AC-R3)
 # ---------------------------------------------------------------------------
 
@@ -207,6 +227,7 @@ def render_routing_detail(
         ),
         "",
     ]
+    sources_map = model.sources if model is not None else {}
     for rule in sorted(rules, key=lambda entry: str(entry.get("agent", ""))):
         agent = str(rule.get("agent", ""))
         intents = ", ".join(str(i) for i in (rule.get("intents") or [])) or "—"
@@ -220,6 +241,27 @@ def render_routing_detail(
         input_contracts = ", ".join(
             str(c) for c in (rule.get("input_contracts") or [])
         ) or "—"
+        prefix = f"{agent}."
+        role_sources = {
+            key[len(prefix):]: value for key, value in sources_map.items()
+            if key.startswith(prefix)
+        }
+        cases = rule.get("not_for")
+        cases = cases if isinstance(cases, list) else []
+        case_text = "; ".join(
+            f"{case.get('when', '')} > {case['delegate_to']}" if case.get("delegate_to")
+            else str(case.get("when", ""))
+            for case in cases if isinstance(case, dict)
+        ) or "—"
+        orchestrator_only = "true" if rule.get("orchestrator_only") is True else "false"
+        source_text = ", ".join(
+            f"{field}: {value}" for field, value in sorted(role_sources.items())
+        ) or "—"
+        extra_rows = [
+            f"| not_for | {case_text} |",
+            f"| orchestrator_only | {orchestrator_only} |",
+            f"| sources | {source_text} |",
+        ]
         lines.extend([
             f"## {agent}",
             "",
@@ -232,6 +274,7 @@ def render_routing_detail(
             f"| examples | {examples} |",
             f"| output_contract | {output_contract} |",
             f"| input_contracts | {input_contracts} |",
+            *extra_rows,
             "",
         ])
     return "\n".join(lines).rstrip() + "\n"

@@ -122,7 +122,7 @@ from scripts.lib.config import read_version
 from scripts.lib.discovery import AGENTS_DIR, GENERIC_DIR, role_path
 from scripts.lib.frontmatter import is_deprecated_template, parse_frontmatter_text
 from scripts.lib.io import yaml_safe_load
-from scripts.lib.roles import load_roles_config
+from scripts.lib.routing_source import load_routed_roles
 from scripts.lib.standalone import discover_standalone_roles, render_standalone_agent
 
 REPO_URL = "https://github.com/Popoboxxo/agent-meta"
@@ -359,9 +359,9 @@ def collect_role_meta(
     handoff = entry.get("handoff") or {}
     if not isinstance(handoff, dict):
         handoff = {}
-    patterns = entry.get("routing_patterns") or {}
-    if not isinstance(patterns, dict):
-        patterns = {}
+    routing = entry.get("routing") or {}
+    if not isinstance(routing, dict):
+        routing = {}
     if has_entry:
         tier, warning = resolve_abstract_tier(str(entry.get("model", "") or ""))
     else:
@@ -370,7 +370,7 @@ def collect_role_meta(
         "tier": tier,
         "source": _rel_source(agent_meta_root, role),
         "description": _role_description(role, entry, agent_meta_root),
-        "keywords": [str(k) for k in (patterns.get("keywords") or [])],
+        "keywords": [str(k) for k in (routing.get("triggers") or [])],
         "output_contract": handoff.get("output_contract"),
         "input_contracts": [str(c) for c in (handoff.get("input_contracts") or [])],
         "input_schema": handoff.get("input_schema"),
@@ -673,7 +673,7 @@ def export_skill_pack(
         )
 
     version = read_version(agent_meta_root)
-    roles_cfg = load_roles_config(agent_meta_root)
+    roles_cfg = {"roles": load_routed_roles(agent_meta_root)}
 
     manifest_roles: dict[str, dict] = {}
     written: list[str] = []

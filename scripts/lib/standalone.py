@@ -108,6 +108,25 @@ _STANDALONE_CONTEXT_FALLBACKS: dict[str, str] = {
     "PIPELINE_DETAIL_BLOCKS": "",
     "INTENT_ROUTING_TOOLS": "",
     "ROUTING_DETAILS_PATH": "routing-details.md",
+    "SELECTIONS_PATH": "pipeline-details/_selections.md",
+    "SELECTIONS_ENABLED": "false",
+    "RATING_PATH": "pipeline-details/_rating.md",
+    "DEVELOPER_MATRIX": (
+        "keine feste Rollenzuordnung im Standalone-Modus; klein und klar begrenzt "
+        "bleiben, sonst eskalieren"
+    ),
+    "COMPLEXITY_DEFAULT": "bei der aktuellen Rolle bleiben",
+    "COMPLEXITY_FLOOR": "die stärkste verfügbare Rolle",
+    "COMPLEXITY_SHORT": (
+        "Im Standalone-Modus gibt es keine Komplexitätsskala; Änderungen klein und "
+        "klar begrenzt halten und alles darüber eskalieren"
+    ),
+    "STRONGER_CRITERIA": (
+        "- Im Standalone-Modus gibt es keine Komplexitätsskala; jede Änderung über "
+        "einen kleinen, klar begrenzten Umfang hinaus gilt als Überschreitung "
+        "(Metrik `scope-exceeded`)."
+    ),
+    "SUBAGENT_SHELL_ENABLED": "false",
     "GIT_SENTINEL_SCOPE_BLOCK": "",
     "GIT_SENTINEL_BASH_RULE": (
         "always prefixed with `#agent-meta:agent=git` as the first line "

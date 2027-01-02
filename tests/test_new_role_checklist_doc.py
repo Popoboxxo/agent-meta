@@ -56,7 +56,7 @@ def test_item_one_and_two_and_four_details():
     items = dict(_items(_section().split("### Praxis-Hinweise")[0]))
     for name in ("PROJECT_CONTEXT", "PROMPT_INJECTION_DEFENSE_BLOCK", "OUTPUT_GUARD_BLOCK"):
         assert name in items["1"], name
-    assert "test_name_only_roles_have_no_routing_patterns" in items["2"]
+    assert "test_name_only_roles_have_no_triggers" in items["2"]
     assert "_EXPECTED_DISTRIBUTION" in items["4"]
 
 

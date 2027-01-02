@@ -41,6 +41,15 @@ mention_allow:
   - '*prompts/open-docs.*'
   - '*commands/set-release-checklist.*'
   - '*prompts/set-release-checklist.*'
+  # Intent-routing stage 6a (IC-12/AC-36): the generated `_selections.md`
+  # documents inactive specialist roles as "Hier nicht aktiv" by design; the
+  # sibling pipeline-detail files stay scanned (the glob is exact to that
+  # file name).
+  - '*pipeline-details/_selections.md'
+  # Intent-routing stage 6b (IC-17): the generated `_rating.md` names
+  # `bug-feature-analyzer` as the root-cause lookup role; same exact-file
+  # exemption for the mention scan only (dispatch stays scanned).
+  - '*pipeline-details/_rating.md'
 provider_literal_allow:
   # F-06 (open, Q6): provider-specific expert in the generic layer; kept as a
   # documented exception until the structural move.

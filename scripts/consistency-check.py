@@ -89,6 +89,8 @@ from lib.consistency.reference_standards import check_reference_standards
 from lib.consistency.repo_containment import check_repo_containment_templates
 from lib.consistency.report import Finding, Severity, print_json_report, print_report
 from lib.consistency.report_content import check_report_completeness
+from lib.consistency.routing_collisions import framework_collision_findings
+from lib.consistency.routing_fragments_check import check_routing_fragments
 from lib.consistency.spec_plan import check_spec_plan_locations
 from lib.consistency.subagent_permissions import check_subagent_permission_templates
 from lib.consistency.temp_literals import check_temp_literals
@@ -341,6 +343,12 @@ def _model_and_template_checks(
     findings += check_project_roles(
         project_root or root, agent_meta_root=root
     )
+    # Shipped routing fragments (IC-3, IC-6): every skill/plugin fragment,
+    # including inactive ones, plus framework-routing violations.
+    findings += check_routing_fragments(_AGENT_META_ROOT)
+    # Routing trigger collisions (IC-9, AC-25): known pairs appear only in one
+    # INFO sum line; a new pair or a stale baseline entry is a finding.
+    findings += framework_collision_findings(_AGENT_META_ROOT)
 
     # Temp-literal check (SPEC-tmp-sink-injection AC-21/IC-11, WARNING only):
     # shipped text must not point at the machine temp directory.

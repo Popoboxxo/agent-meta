@@ -149,6 +149,8 @@ flowchart TD
 |---|---|---|---|
 | P6b | PR-S6b, Branch `feat/intent-routing-developers` | task-1 bis task-9 | alle `Verification:` grün beobachtet; Budget vorher und nachher im PR-Text; offene Befunde: keine |
 
+> Abweichung bei der Umsetzung (Validator-MINOR): Etappe 6b wurde auf dem bestehenden Branch `feat/intent-routing-manifest` (PR #1892) umgesetzt statt auf einem neuen Branch `feat/intent-routing-developers`. Kein neuer Branch, kein Rebase; die Aufgaben 1–8 bleiben unverändert.
+
 ## Task-Übersicht
 
 | # | Task | Agent | Phase | Depends on | Parallel with | Conflicts with | Commit |
@@ -177,9 +179,9 @@ flowchart TD
 **Review-Findings:** —
 **Verification:** `python3 scripts/measure_context_repin.py --profile full` → eine Zahl je Provider; `python3 -m pytest -p no:homeassistant tests/test_context_budgets.py` → grün
 
-- [ ] Step 1: Auf dem Startstand messen und notieren: `gemessen: <provider> <artefakt> ist=<n> grenze=<n> frei=<n>` für `orchestrator`, `harness-roster` und `always-loaded`. Die Grenze kommt aus `_ceiling(_IST_FULL[…])`.
-- [ ] Step 2: Die Modellzeilen sichern: `git grep -n "^model:" -- .claude/agents` in den PR-Text. Task 6 vergleicht dagegen (AC-66).
-- [ ] Step 3: Entscheiden:
+- [x] Step 1: Auf dem Startstand messen und notieren: `gemessen: <provider> <artefakt> ist=<n> grenze=<n> frei=<n>` für `orchestrator`, `harness-roster` und `always-loaded`. Die Grenze kommt aus `_ceiling(_IST_FULL[…])`.
+- [x] Step 2: Die Modellzeilen sichern: `git grep -n "^model:" -- .claude/agents` in den PR-Text. Task 6 vergleicht dagegen (AC-66).
+- [x] Step 3: Entscheiden:
 
 | Frei am Orchestrator des engsten Providers | Folge |
 |---|---|
@@ -206,7 +208,7 @@ flowchart TD
 **Review-Findings:** —
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_routing_complexity.py tests/test_routing_manifest.py tests/test_local_model_routing_delegation_config.py tests/test_import_acyclicity.py` → vorher `ModuleNotFoundError`, danach grün
 
-- [ ] Step 1: Tests schreiben (rot)
+- [x] Step 1: Tests schreiben (rot)
 
 ```python
 # tests/test_routing_complexity.py
@@ -332,7 +334,7 @@ def test_size_limits_come_from_the_project(config, expected):
     assert task_size_limits(config) == expected
 ```
 
-- [ ] Step 2: Modul
+- [x] Step 2: Modul
 
 ```python
 """Complexity scale of the routing manifest: check, normalize, render (IC-17).
@@ -480,7 +482,7 @@ def is_raised(scale: Mapping, level: str) -> bool:
 
 `str.removeprefix` gibt es seit Python 3.9. Die Kennung `x-` ist für Projektkriterien aus 6c; das Framework vergibt sie nie, ein Test in Task 3 hält das fest.
 
-- [ ] Step 3: `load_routing_manifest` prüft vor dem Laden auf doppelte Schlüssel, weil PyYAML sonst still den letzten nimmt und eine doppelte Zelle unsichtbar bliebe:
+- [x] Step 3: `load_routing_manifest` prüft vor dem Laden auf doppelte Schlüssel, weil PyYAML sonst still den letzten nimmt und eine doppelte Zelle unsichtbar bliebe:
 
 ```python
 def _duplicate_key(node: yaml.Node) -> str | None:
@@ -496,7 +498,7 @@ def _duplicate_key(node: yaml.Node) -> str | None:
 
 Der Fehler ist ein `SyncError` mit dem Text `duplicate key '<name>'`. Danach läuft `plain_keys` nur über den Abschnitt `complexity`.
 
-- [ ] Step 4: `tier_mapping.py` bekommt Konstante und Leser; `config.py` importiert beide und ersetzt in `resolve_delegation_limits` den Block für `task-sizes` durch den Aufruf. `DEFAULT_TASK_SIZE_LIMITS` bleibt aus `config` importierbar (`tests/test_local_model_routing_delegation_config.py:59`).
+- [x] Step 4: `tier_mapping.py` bekommt Konstante und Leser; `config.py` importiert beide und ersetzt in `resolve_delegation_limits` den Block für `task-sizes` durch den Aufruf. `DEFAULT_TASK_SIZE_LIMITS` bleibt aus `config` importierbar (`tests/test_local_model_routing_delegation_config.py:59`).
 
 ```python
 DEFAULT_TASK_SIZE_LIMITS: dict = {"S": 2, "M": 8, "L": 20, "XL": None}
@@ -515,8 +517,15 @@ def task_size_limits(config: object) -> dict:
     return sizes
 ```
 
-- [ ] Step 5: Beide Resolver füllen die Felder: `complexity=build_scale(...)`, wenn es keine Befunde gibt, sonst `{}` plus Verstöße; `size_limits=task_size_limits(config)`. `routing_manifest.py` hatte vor Etappe 2 schon 557 Zeilen; die Logik bleibt deshalb in den neuen Modulen.
-- [ ] Step 6: Tests grün, commit
+- [x] Step 5: Beide Resolver füllen die Felder: `complexity=build_scale(...)`, wenn es keine Befunde gibt, sonst `{}` plus Verstöße; `size_limits=task_size_limits(config)`. `routing_manifest.py` hatte vor Etappe 2 schon 557 Zeilen; die Logik bleibt deshalb in den neuen Modulen.
+- [x] Step 6: Tests grün, commit
+
+```
+verified: python3 -m pytest -p no:homeassistant tests/test_routing_complexity.py --basetemp=/var/tmp/pytest-6b-task2-pre → vorher rot, ImportError: cannot import name 'routing_complexity' from 'lib'
+verified: python3 -m pytest -p no:homeassistant tests/test_routing_complexity.py tests/test_routing_manifest.py tests/test_local_model_routing_delegation_config.py tests/test_import_acyclicity.py --basetemp=/var/tmp/pytest-6b-task2 → 338 passed, Exit 0
+verified: python3 scripts/sync.py --validate → Exit 0 (nur vorbestehende WARN)
+verified: python3 scripts/sync.py --dry-run → Exit 0, 0 action(s), 509 unchanged, 67 skipped
+```
 
 ### Task 3: Auswahl `implement`
 
@@ -536,7 +545,7 @@ def task_size_limits(config: object) -> dict:
 **Review-Findings:** —
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_routing_selection.py tests/test_routing_fragments.py tests/test_routing_manifest.py tests/test_import_acyclicity.py` → vorher rot (`implement` unbekannt), danach grün
 
-- [ ] Step 1: Tests schreiben (rot), Auswertung
+- [x] Step 1: Tests schreiben (rot), Auswertung
 
 ```python
 # tests/test_routing_selection.py
@@ -612,7 +621,7 @@ def test_review_ignores_size_and_class_of_the_matrix():
     assert rs.select_specialists(_model(), "review", files=["a.css"], size="S").complexity is None
 ```
 
-- [ ] Step 2: Tests schreiben (rot), Prüfung
+- [x] Step 2: Tests schreiben (rot), Prüfung
 
 ```python
 LEVELS = ("Low", "High")
@@ -712,7 +721,7 @@ def test_clamped_matrix_role_warns_only_when_configured():
 
 `_resolve` und `collect` stammen aus Etappe 3 und 6a. Die Aktivmenge von `_resolve` muss zusätzlich die vier Entwickler-Stufen, `frontend-component-engineer` und `refactoring-specialist` enthalten.
 
-- [ ] Step 3: Auswertung. `select_specialists` verzweigt nach dem Nachschlagen der Auswahl bei `pick: one`:
+- [x] Step 3: Auswertung. `select_specialists` verzweigt nach dem Nachschlagen der Auswahl bei `pick: one`:
 
 ```python
 _RULE_ORDER = {"extension": 0, "framework": 1}          # skills last (IC-12)
@@ -783,7 +792,7 @@ def _pick_one(model, entry, files, size, complexity) -> SelectionResult:
 
 `_matches` liefert bei leerer Dateiliste für Pfadregeln `False`. Eine eigene Auswahl eines Projekts mit `pick: one` hat keine Matrix; ohne passende Regel übernimmt die Stage-Rolle.
 
-- [ ] Step 4: Prüfung. `selection_findings` erlaubt `pick: one`. `picks` nennt für Fragmente die Art der vorhandenen Auswahl, weil ein Fragment `pick` dort nicht wiederholt; fehlt sie in beiden, ist das ein Fehler wie in 6a. Regeln:
+- [x] Step 4: Prüfung. `selection_findings` erlaubt `pick: one`. `picks` nennt für Fragmente die Art der vorhandenen Auswahl, weil ein Fragment `pick` dort nicht wiederholt; fehlt sie in beiden, ist das ein Fehler wie in 6a. Regeln:
 
 | Feld | Prüfung bei `pick: one` |
 |---|---|
@@ -799,7 +808,7 @@ def _has_literal(pattern: str) -> bool:
     return any(char.isalnum() for char in re.sub(r"\[[^\]]*\]", "", pattern))
 ```
 
-- [ ] Step 5: Warnung. Der Resolver ruft sie nach dem Mischen auf und übernimmt die Meldungen in `warnings`.
+- [x] Step 5: Warnung. Der Resolver ruft sie nach dem Mischen auf und übernimmt die Meldungen in `warnings`.
 
 ```python
 def matrix_clamp_warnings(model, config) -> list[str]:
@@ -821,7 +830,15 @@ def matrix_clamp_warnings(model, config) -> list[str]:
 
 `IMPLEMENT = "implement"` ist die einzige Auswahl mit Matrix. `tier-overrides` ist ausgenommen, weil `model_resolution.py:1349-1359` die Klammer dort auslässt.
 
-- [ ] Step 6: Tests grün, commit
+- [x] Step 6: Tests grün, commit
+
+```
+verified: python3 -m pytest -p no:homeassistant tests/test_routing_selection.py tests/test_routing_fragments.py --basetemp=/var/tmp/pytest-6b-task3-pre -q → 33 failed, 144 passed, Exit 1 (unknown selection 'implement', matrix_clamp_warnings fehlt)
+verified: python3 -m pytest -p no:homeassistant tests/test_routing_selection.py tests/test_routing_fragments.py tests/test_routing_manifest.py tests/test_import_acyclicity.py --basetemp=/var/tmp/pytest-6b-task3 → 477 passed, Exit 0
+verified: python3 -m pytest -p no:homeassistant tests/test_routing_complexity.py --basetemp=/var/tmp/pytest-6b-task3-complexity -q → 31 passed, Exit 0 (test_code_and_schema_do_not_know_class_names grün)
+verified: python3 scripts/sync.py --validate → Exit 0 (4 vorbestehende WARN)
+verified: python3 scripts/sync.py --dry-run → Exit 0, 3 action(s) (drei _selections.md), 506 unchanged, 67 skipped, 11 warning(s)
+```
 
 ### Task 4: Bewertungszeile und `_rating.md`
 
@@ -839,7 +856,7 @@ def matrix_clamp_warnings(model, config) -> list[str]:
 **Review-Findings:** —
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_routing_selection.py tests/test_routing_complexity.py` → vorher `AttributeError: check_rating`, danach grün
 
-- [ ] Step 1: Tests schreiben (rot)
+- [x] Step 1: Tests schreiben (rot)
 
 ```python
 # tests/test_routing_selection.py
@@ -947,7 +964,7 @@ def test_rule_texts_name_only_existing_criteria():
     assert all(f"`{name}`" in rc.render_rating(framework_routing_model(ROOT)) for name in rc.RULE_CRITERIA)
 ```
 
-- [ ] Step 2: `check_rating`
+- [x] Step 2: `check_rating`
 
 ```python
 _RATING = re.compile(
@@ -1029,7 +1046,7 @@ def _plan_problem(model, entry, chain, level, role) -> str | None:
     return f"specialist {role} is not allowed at {level}" if is_raised(model.complexity, level) else None
 ```
 
-- [ ] Step 3: Matrixzeile. Nachbarklassen mit derselben wirksamen Rolle fallen zusammen:
+- [x] Step 3: Matrixzeile. Nachbarklassen mit derselben wirksamen Rolle fallen zusammen:
 
 ```python
 def render_matrix(model) -> str:
@@ -1050,7 +1067,7 @@ def render_matrix(model) -> str:
 
 `render_selections` bekommt für `implement` die Überschrift „erste passende Regel, sonst Matrix“, je Regel eine Zeile mit Pfaden, Fall, Größe, Klasse und Rollen, danach `render_matrix` und je Rückfall eine Zeile. Die Datei bleibt unter 6.000 Bytes (vorhandener Test aus 6a).
 
-- [ ] Step 4: `render_rating`. Die festen Regeln stehen als Text im Modul, Zahlen und Klassen kommen aus dem Modell:
+- [x] Step 4: `render_rating`. Die festen Regeln stehen als Text im Modul, Zahlen und Klassen kommen aus dem Modell:
 
 ```python
 # Criteria the prose below refers to; a test keeps them in step with the manifest.
@@ -1115,8 +1132,17 @@ def render_rating(model) -> str:
         l=f"{limits['M'] + 1}–{limits['L']}")
 ```
 
-- [ ] Step 5: Größe der Datei messen und notieren. Liegt sie über 8.500 Bytes, zuerst die Abschnitte „Regeln“ und „Unsicherheit“ kürzen, nie das Raster.
-- [ ] Step 6: Tests grün, commit
+- [x] Step 5: Größe der Datei messen und notieren. Liegt sie über 8.500 Bytes, zuerst die Abschnitte „Regeln“ und „Unsicherheit“ kürzen, nie das Raster.
+- [x] Step 6: Tests grün, commit
+
+```
+verified: python3 -m pytest -p no:homeassistant tests/test_routing_selection.py tests/test_routing_complexity.py --basetemp=/var/tmp/pytest-6b-task4-pre -q → 35 failed, 137 passed, Exit 1 (check_rating, render_rating, render_matrix, RULE_CRITERIA fehlten)
+verified: python3 -m pytest -p no:homeassistant tests/test_routing_selection.py tests/test_routing_complexity.py --basetemp=/var/tmp/pytest-6b-task4 → 172 passed, Exit 0
+verified: python3 -m pytest -p no:homeassistant tests/test_issue_1682_routing_details_path.py tests/test_pipelines.py -k "selection or detail or budget or extra" --basetemp=/var/tmp/pytest-6b-task4-detail → 39 passed, 193 deselected, Exit 0
+verified: render_rating=_rating.md 6737 Bytes (< 8500), render_selections=_selections.md 5010 Bytes (< 6000)
+verified: python3 scripts/sync.py --validate → Exit 0 (4 vorbestehende WARN)
+verified: python3 scripts/sync.py --dry-run → Exit 0, 3 action(s), 506 unchanged, 67 skipped, 11 warning(s)
+```
 
 ### Task 5: Pipelines und Plan-Rollen
 
@@ -1134,7 +1160,7 @@ def render_rating(model) -> str:
 **Review-Findings:** —
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_pipelines.py tests/test_pipeline_active_set_filter.py tests/test_pipeline_editing.py` → vorher rot, danach grün
 
-- [ ] Step 1: Tests schreiben (rot)
+- [x] Step 1: Tests schreiben (rot)
 
 ```python
 # tests/test_pipelines.py
@@ -1201,8 +1227,8 @@ def test_plan_stage_text_names_the_rule(plan_driven, expected):
 
 Signatur laut `pipelines.py:1463`: `(pipeline, provider, all_pipelines, …)`. Die Plantabelle folgt dem Muster in `parse_plan_ref` (`:1009`): Nummer, Text, Rolle.
 
-- [ ] Step 2: Daten: `select: implement` an den vier Stages; `bugfix/root-cause` erhält im `task` den Zusatz „betroffene Dateien nennen“; `concept-driven-dev` verliert den Tier-Text in `description` und im `task` von `implement`; `feature-lifecycle/implement` verliert `allowed_agents`. `short_desc` und `description` des Junior verlieren „≤2 Dateien“ (OE-20).
-- [ ] Step 3: Code:
+- [x] Step 2: Daten: `select: implement` an den vier Stages; `bugfix/root-cause` erhält im `task` den Zusatz „betroffene Dateien nennen“; `concept-driven-dev` verliert den Tier-Text in `description` und im `task` von `implement`; `feature-lifecycle/implement` verliert `allowed_agents`. `short_desc` und `description` des Junior verlieren „≤2 Dateien“ (OE-20).
+- [x] Step 3: Code:
 
 ```python
 def plan_agents(stage: Mapping, active_roles: Collection[str]) -> list[str]:
@@ -1224,8 +1250,15 @@ Der Zweig ohne Liste im Renderer bekommt zwei Fälle:
 
 `validate_plan_ref` behält die Signatur. Unter `scripts/` hat sie weiterhin keinen Aufrufer; das ist im Docstring zu vermerken.
 
-- [ ] Step 4: `tests/test_pipeline_active_set_filter.py:171-180` erwartet an der ausgelieferten `feature-lifecycle` eine auf `developer` gekürzte Liste. Der Test bekommt stattdessen einen Projekt-Override mit `allowed_agents`; das Kürzen selbst bleibt geprüft.
-- [ ] Step 5: Tests grün, commit
+- [x] Step 4: `tests/test_pipeline_active_set_filter.py:171-180` erwartet an der ausgelieferten `feature-lifecycle` eine auf `developer` gekürzte Liste. Der Test bekommt stattdessen einen Projekt-Override mit `allowed_agents`; das Kürzen selbst bleibt geprüft.
+- [x] Step 5: Tests grün, commit
+
+```
+verified: python3 -m pytest -p no:homeassistant tests/test_pipelines.py tests/test_pipeline_active_set_filter.py --basetemp=/var/tmp/pytest-6b-task5-pre -q → 10 failed, 243 passed, Exit 1
+verified: python3 -m pytest -p no:homeassistant tests/test_pipelines.py tests/test_pipeline_active_set_filter.py tests/test_pipeline_editing.py --basetemp=/var/tmp/pytest-6b-task5 -q → 491 passed, Exit 0
+verified: python3 scripts/sync.py --validate → Exit 0
+verified: python3 scripts/sync.py --dry-run → Exit 0, 20 action(s), 489 unchanged, 67 skipped, 11 warning(s)
+```
 
 ### Task 6: Templates, Variablen, Ausgabe
 
@@ -1248,7 +1281,7 @@ Der Zweig ohne Liste im Renderer bekommt zwei Fälle:
 **Review-Findings:** —
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_developer_tiers_gate.py tests/test_active_set_dangling.py tests/test_model_range_render.py tests/test_opencode_dispatch_form_1344.py tests/test_local_model_routing_threshold_templates.py tests/test_no_role_routes_in_templates.py tests/test_escalate_card_contract.py tests/test_context_budgets.py` und `python3 scripts/sync.py --validate` → vorher rot, danach grün; Zuwachs am Orchestrator höchstens 150 Bytes
 
-- [ ] Step 1: Tests schreiben (rot)
+- [x] Step 1: Tests schreiben (rot)
 
 ```python
 # tests/test_developer_tiers_gate.py
@@ -1321,7 +1354,7 @@ def test_no_tier_mapping_outside_the_manifest():
 
 Der letzte Test nimmt die SE-Kaskade aus (`config/role-defaults.yaml:3148-3155`). Meldet er dort eine Zeile ohne „se-“, wird der Zeilenbereich der Pipeline `se-cascade` ausgenommen, nicht die Regel gelockert.
 
-- [ ] Step 2: Variablen in `build_variables` nach dem Auflösen des Modells:
+- [x] Step 2: Variablen in `build_variables` nach dem Auflösen des Modells:
 
 ```python
 def _stronger_levels(model) -> list[str]:
@@ -1349,7 +1382,7 @@ def developer_variables(model) -> dict[str, str]:
 
 `provider_detail_path_vars` liefert `RATING_PATH` neben `SELECTIONS_PATH` und `RATING_FILE_ENABLED` (`"true"`, wenn der Provider Detaildateien bekommt, sonst `"false"`). Das Flag kommt in die feste Liste in `strip_inactive_conditional_blocks` mit Standard inaktiv. Hat 6a für dieselbe Bedingung schon ein Flag angelegt, wird jenes genutzt und hier keins ergänzt. `standalone.py` bekommt Ersatzwerte für alle sechs Variablen, `placeholders.py` die Einträge.
 
-- [ ] Step 3: Orchestrator. Die Überschrift `## 4. Developer tier selection` bleibt, mehrere Tests suchen sie.
+- [x] Step 3: Orchestrator. Die Überschrift `## 4. Developer tier selection` bleibt, mehrere Tests suchen sie.
 
 | Stelle | Neu |
 |---|---|
@@ -1378,18 +1411,25 @@ Developer tiers are inactive in this project (`developer_tiers` gate off): every
 
 Der Satz zum Principal enthält „ESCALATE-Card“, weil `tests/test_no_role_routes_in_templates.py` ein Eskalationswort in der Zeile verlangt.
 
-- [ ] Step 4: Übrige Templates; Versionen je Datei um eine Nebenversion erhöhen:
+- [x] Step 4: Übrige Templates; Versionen je Datei um eine Nebenversion erhöhen:
   - Junior: Die Tabelle behält „Affected files | max {{TASK_SIZE_S_MAX}}“ und „Change size“. Darunter: „Keine dieser Fragen darf mit Ja beantwortet werden; sonst ESCALATE-Card, `metric` nennt die ID:“ und `{{STRONGER_CRITERIA}}`. Zeile 4 und `:87` verlieren die feste Zahl. Ein Satz: „Fehlt die `rating:`-Zeile, arbeite weiter und nenne das im Bericht.“
   - Senior: „Dispatch on at least one marker“ nennt `{{STRONGER_CRITERIA}}`, Größe ab L und Eskalationen. Der Absatz zur Twelve-Factor App bleibt.
   - Developer: nur bei `DEVELOPER_TIERS_ENABLED` ein Satz ohne Rollennamen: „Trifft ein höheres Kriterium aus `{{RATING_PATH}}` zu als in der `rating:`-Zeile, ESCALATE-Card mit der ID als `metric`.“ Ohne Detaildatei entfällt er.
   - `bug-feature-analyzer`: im Ausgabevertrag `ROOT_CAUSE: <cause with evidence file:line> | unknown`, vor dem Abschnitt zur Reproduktion; ein Satz im Ablauf, dass die Klasse nicht genannt wird.
   - `spec-plan-workflow.md:46`: „Rolle nach Orchestrator §4“.
-- [ ] Step 5: `_rating.md` neben `_selections.md` in `extra_files` übergeben, an denselben drei Stellen wie in 6a. Über 8.500 Bytes meldet der Sync `routing.budget` (WARNING).
-- [ ] Step 6: `python3 scripts/sync.py`, dann messen wie in Task 1. Über 150 Bytes wird in dieser Reihenfolge gekürzt, nach jedem Schritt gemessen: (1) Satzteil zu `quick-fix`, (2) Nebensatz zu F7 nach `_rating.md`, (3) keine Marken je Stage, (4) Einsparung E aus 1b zulasten von Etappe 7, (5) Nutzer entscheidet über einen Pin. Matrix, Lesepflicht, Format, Standard und Untergrenze bleiben immer. Für `harness-roster` und `always-loaded` gilt OE-21 (entschieden: B, höherer Pin).
-- [ ] Step 7: Reißt der gemessene `harness-roster`- oder `always-loaded`-Wert einen Pin in `tests/test_context_budgets.py`, den betroffenen Pin auf den in Step 6 gemessenen Ist-Wert anheben (OE-21, entschieden: B, höherer Pin). Die Anhebung im PR-Text mit Messwert und Verweis auf OE-21 nennen.
-- [ ] Step 8: AC-66: `git diff -- .claude/agents` enthält keine geänderte Zeile `model:`.
-- [ ] Step 9: Gepinnte Texte nachziehen: Golden von §4 neu erzeugen und lesen; `tests/test_active_set_dangling.py:315-320` prüft die Matrixzeile statt der alten Tabellenzeilen; `tests/test_model_range_render.py:432-449` und `tests/test_opencode_dispatch_form_1344.py:847-868` verlieren nur den Satz „Tier still in doubt …“; `tests/test_local_model_routing_threshold_templates.py:57` erwartet den neuen Verweis. Weitere Treffer: `git grep -l "Developer tier" -- tests`.
-- [ ] Step 10: Tests grün, commit
+- [x] Step 5: `_rating.md` neben `_selections.md` in `extra_files` übergeben, an denselben drei Stellen wie in 6a. Über 8.500 Bytes meldet der Sync `routing.budget` (WARNING).
+- [x] Step 6: `python3 scripts/sync.py`, dann messen wie in Task 1. Über 150 Bytes wird in dieser Reihenfolge gekürzt, nach jedem Schritt gemessen: (1) Satzteil zu `quick-fix`, (2) Nebensatz zu F7 nach `_rating.md`, (3) keine Marken je Stage, (4) Einsparung E aus 1b zulasten von Etappe 7, (5) Nutzer entscheidet über einen Pin. Matrix, Lesepflicht, Format, Standard und Untergrenze bleiben immer. Für `harness-roster` und `always-loaded` gilt OE-21 (entschieden: B, höherer Pin).
+- [x] Step 7: Reißt der gemessene `harness-roster`- oder `always-loaded`-Wert einen Pin in `tests/test_context_budgets.py`, den betroffenen Pin auf den in Step 6 gemessenen Ist-Wert anheben (OE-21, entschieden: B, höherer Pin). Die Anhebung im PR-Text mit Messwert und Verweis auf OE-21 nennen.
+- [x] Step 8: AC-66: `git diff -- .claude/agents` enthält keine geänderte Zeile `model:`.
+- [x] Step 9: Gepinnte Texte nachziehen: Golden von §4 neu erzeugen und lesen; `tests/test_active_set_dangling.py:315-320` prüft die Matrixzeile statt der alten Tabellenzeilen; `tests/test_model_range_render.py:432-449` und `tests/test_opencode_dispatch_form_1344.py:847-868` verlieren nur den Satz „Tier still in doubt …“; `tests/test_local_model_routing_threshold_templates.py:57` erwartet den neuen Verweis. Weitere Treffer: `git grep -l "Developer tier" -- tests`.
+- [x] Step 10: Tests grün, commit
+
+```
+verified: python3 -m pytest -p no:homeassistant tests/test_developer_tiers_gate.py tests/test_active_set_dangling.py tests/test_model_range_render.py tests/test_opencode_dispatch_form_1344.py tests/test_local_model_routing_threshold_templates.py tests/test_no_role_routes_in_templates.py tests/test_escalate_card_contract.py tests/test_context_budgets.py --basetemp=/var/tmp/pytest-6b-task6 -q → 221 passed, 1 skipped, 1 warning(s), Exit 0
+verified: python3 scripts/sync.py --validate → Exit 0
+verified: python3 scripts/sync.py --dry-run → Exit 0, 0 action(s), 512 unchanged, 67 skipped, 11 warning(s)
+verified: git grep --no-index -n "^model:" -- .claude/agents (vorher/nachher) → diff leer, 116 Zeilen identisch (AC-66)
+```
 
 ### Task 7: `rating`- und `implement`-Fälle
 
@@ -1408,7 +1448,7 @@ Der Satz zum Principal enthält „ESCALATE-Card“, weil `tests/test_no_role_ro
 **Review-Findings:** —
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_routing_scenarios.py tests/test_role_routing_eval_catalog.py` und `python3 scripts/run_role_routing_eval.py --check` → vorher rot, danach grün und Exit 0
 
-- [ ] Step 1: Tests schreiben (rot)
+- [x] Step 1: Tests schreiben (rot)
 
 ```python
 # tests/test_routing_scenarios.py
@@ -1483,7 +1523,7 @@ def test_every_grid_criterion_is_expected_at_least_once(manual_cases):
 
 `REPO_ROOT` und der Import über `scripts` stehen in dieser Testdatei schon bereit; weicht der Importweg ab, den vorhandenen übernehmen.
 
-- [ ] Step 2: Prüfung
+- [x] Step 2: Prüfung
 
 ```python
 _RATING_KEYS = {"size", "complexity", "criterion", "accept_complexity"}
@@ -1542,7 +1582,7 @@ def rating_coverage_gaps(cases, model) -> list[str]:
 
 `check_scenarios` ruft `_rating_problem` auf und lässt `rating` aus der Trigger-Lage heraus. `--check` ohne `--project` meldet Lücken aus `rating_coverage_gaps` als Fehler. In Projekten zählen die Klassen der wirksamen Skala. Der Runner nimmt `rating` wie `selection` in keine Schätzung und keinen Modelllauf; der vorhandene Test aus 6a dafür bekommt einen zweiten Parameter. Etappe 9 öffnet das.
 
-- [ ] Step 3: Kernfälle eintragen. Jede Zeile ergibt zwei Fälle `g-<group>-de` und `g-<group>-en` mit gleichen Dateien und gleichem `expected`; `accept_complexity` ist leer, `reason` nennt die Grenze. „Dateien“ leer heißt: kein Feld `files`. Erstes Beispiel vollständig:
+- [x] Step 3: Kernfälle eintragen. Jede Zeile ergibt zwei Fälle `g-<group>-de` und `g-<group>-en` mit gleichen Dateien und gleichem `expected`; `accept_complexity` ist leer, `reason` nennt die Grenze. „Dateien“ leer heißt: kein Feld `files`. Erstes Beispiel vollständig:
 
 ```yaml
   - id: g-mail-lost-de
@@ -1585,7 +1625,7 @@ def rating_coverage_gaps(cases, model) -> list[str]:
 | — | maintenance-window | Wartungsfenster im Kalender anlegen können, aber nur als Teamleitung. | Allow creating maintenance windows in the calendar, but only for team leads. | `src/calendar/windows.py` | S, C4, access |
 | — | webhook-key | Für Webhooks je Kunde einen Signaturschlüssel erzeugen und speichern. | Generate and store a signing key per customer for webhooks. | `src/webhooks/sign.py` | S, C4, secrets |
 
-- [ ] Step 4: Zurückgehaltene Fälle, `heldout: true`, ID `g-held-<group>`; `files` und `expected` wie in der Gruppe:
+- [x] Step 4: Zurückgehaltene Fälle, `heldout: true`, ID `g-held-<group>`; `files` und `expected` wie in der Gruppe:
 
 | group | lang | Auftrag |
 |---|---|---|
@@ -1598,7 +1638,7 @@ def rating_coverage_gaps(cases, model) -> list[str]:
 | tidy-quotes | de | Einheitlich doppelte Anführungszeichen in diesen fünf Dateien, sonst nichts. |
 | help-contact | en | The contact section reads badly, write it nicer. |
 
-- [ ] Step 5: Auswahl-Fälle für `implement`:
+- [x] Step 5: Auswahl-Fälle für `implement`:
 
 | ID | Dateien | Größe, Klasse | Erwartet |
 |---|---|---|---|
@@ -1613,9 +1653,19 @@ def rating_coverage_gaps(cases, model) -> list[str]:
 | s-impl-no-junior | `src/core/m01.py`, `active_roles: [developer, senior-developer]` | S, C2 | developer |
 | s-impl-unclear | `src/import/reader.py` | S, C3 | senior-developer |
 
-- [ ] Step 6: Präfix `g-` erlauben; Obergrenze gepflegter Fälle von 170 auf 240. Das Sprachgleichgewicht in `test_ac62_language_pairs_share_target_and_are_balanced` zählt nur `m-` und bleibt unberührt.
-- [ ] Step 7: Review-Auftrag notieren: Ein Mensch oder Reviewer liest die 26 Gruppen gegen Raster und Gegenprobe aus IC-17. Das Skript findet nur wörtliche Übernahmen.
-- [ ] Step 8: Tests grün, commit
+- [x] Step 6: Präfix `g-` erlauben; Obergrenze gepflegter Fälle von 170 auf 240. Das Sprachgleichgewicht in `test_ac62_language_pairs_share_target_and_are_balanced` zählt nur `m-` und bleibt unberührt.
+- [x] Step 7: Review-Auftrag notieren: Ein Mensch oder Reviewer liest die 26 Gruppen gegen Raster und Gegenprobe aus IC-17. Das Skript findet nur wörtliche Übernahmen.
+  - Review-Auftrag (offen, nicht durch Skript ersetzbar): Mensch oder Reviewer liest die 26 Gruppen gegen Raster und Gegenprobe aus IC-17; `--check` findet nur wörtliche Übernahmen.
+- [x] Step 8: Tests grün, commit
+
+```
+verified (vorher rot): python3 -m pytest -p no:homeassistant tests/test_routing_scenarios.py tests/test_role_routing_eval_catalog.py --basetemp=/var/tmp/pytest-6b-task7-pre -q → 16 failed, 66 passed, Exit 1
+verified: python3 -m pytest -p no:homeassistant tests/test_routing_scenarios.py tests/test_role_routing_eval_catalog.py --basetemp=/var/tmp/pytest-6b-task7 -q → 82 passed, Exit 0
+verified: python3 scripts/run_role_routing_eval.py --check → 486 eindeutig, 122 mehrdeutig, 32 irreführend, 119 kein Treffer, übersprungen 0, Exit 0
+verified: python3 scripts/sync.py --validate → Exit 0 (4 WARN)
+verified: python3 scripts/sync.py --dry-run → Exit 0, 0 action(s), 512 unchanged, 67 skipped, 11 warning(s)
+verified: python3 -m pytest -p no:homeassistant tests/test_routing_complexity.py -k code_and_schema_do_not_know_class_names --basetemp=/var/tmp/pytest-6b-task7-classnames -q → 1 passed, 32 deselected, Exit 0
+```
 
 ### Task 8: Doku
 
@@ -1637,9 +1687,17 @@ def rating_coverage_gaps(cases, model) -> list[str]:
 **Review-Findings:** —
 **Verification:** `git grep -n "≤3 files" -- agents config rules docs/guides` → kein Treffer; `python3 scripts/consistency-check.py` → 0 ERROR; `python3 scripts/sync.py --validate` → Exit 0
 
-- [ ] Step 1: Die Tabelle in DECISION 9 der Spec nennt je Fundort den alten und neuen Wortlaut; wörtlich übernehmen. Beide Dokumente bekommen einen Verweis auf diese Spec, ihr Status bleibt.
-- [ ] Step 2: Im CHANGELOG steht ausdrücklich: `bugfix` und `refactor` nutzen ab jetzt nicht mehr immer `developer`; bei kleinen Aufgaben wird es billiger, bei C3, C4 und ab L teurer.
-- [ ] Step 3: Befehle ausführen, Ergebnisse notieren, commit
+- [x] Step 1: Die Tabelle in DECISION 9 der Spec nennt je Fundort den alten und neuen Wortlaut; wörtlich übernehmen. Beide Dokumente bekommen einen Verweis auf diese Spec, ihr Status bleibt.
+- [x] Step 2: Im CHANGELOG steht ausdrücklich: `bugfix` und `refactor` nutzen ab jetzt nicht mehr immer `developer`; bei kleinen Aufgaben wird es billiger, bei C3, C4 und ab L teurer.
+- Hinweis: Der Review-Auftrag aus Task 7 Step 7 (ein Mensch oder Reviewer liest die 26 Gruppen gegen Raster und Gegenprobe aus IC-17) ist weiterhin offen.
+- [x] Step 3: Befehle ausführen, Ergebnisse notieren, commit
+
+```
+verified: git grep -n "≤3 files" -- agents config rules docs/guides → kein Treffer (Exit 1); git grep -n "≤2 Dateien\|1-2 files" -- agents config rules docs/guides → nur der neue junior-developer-Trigger in config/routing/manifest.yaml:57 (Task 2), keine veraltete Zuordnung
+verified: python3 scripts/consistency-check.py → Exit 0, 0 ERROR, 43 + 4 WARN (vorbestehend)
+verified: python3 scripts/sync.py --validate → Exit 0, 0 ERROR, 4 WARN (vorbestehend)
+verified: python3 -m pytest -p no:homeassistant tests/test_docs_reference_freshness.py -q → 9 passed
+```
 
 ### Task 9: Push und PR
 
@@ -1655,11 +1713,86 @@ def rating_coverage_gaps(cases, model) -> list[str]:
 **Review-Findings:** —
 **Verification:** `gh pr checks` → alle Pflichtprüfungen grün
 
-- [ ] Step 1: Branch aktualisieren, nach dem Rebase `sync.py` und Messung wiederholen, pushen, PR mit Budgettabelle und Vergleich der Modellzeilen öffnen; kein Merge ohne Freigabe
+- [x] Step 1: Branch aktualisieren, nach dem Rebase `sync.py` und Messung wiederholen, pushen, PR mit Budgettabelle und Vergleich der Modellzeilen öffnen; kein Merge ohne Freigabe
+  - Abweichung: kein Rebase und kein neuer Branch; Arbeit auf dem bestehenden Branch `feat/intent-routing-manifest` (PR #1892) fortgesetzt und gepusht.
+  - Push-Commits: `50b638bf` gepusht (Rating-Fälle, Standalone-Fallbacks), PR-Beschreibung um den 6b-Abschnitt erweitert, CI-Fix `835bf535` (übersehene 6b-Erwartungen), Merge-Verbot ohne Nutzerfreigabe notiert.
+
+```
+verified: gh pr checks 1892 → alle Pflichtprüfungen grün (refresh-durations skipped)
+verified: PR #1892 → state OPEN, mergeable MERGEABLE, mergeStateStatus CLEAN, headRefOid 835bf53507bfcc30c55b29b30fe0d634ee653c0b; kein Merge
+```
 
 ## Messung
 
 Trägt Task 1, 4 und 6 ein. Beim Schreiben des Plans wurde nichts gemessen. Die Rechnung aus IC-10 (+745, −720) stammt aus der Spec und ist nicht nachgerechnet.
+
+### Task 4 (`render_rating`, `_rating.md`)
+
+```
+gemessen: _rating.md ist=6737 Bytes, Grenze=8500 Bytes (Framework-Modell, framework_routing_model(ROOT))
+gemessen: _selections.md ist=5010 Bytes, Grenze=6000 Bytes (nach Task 4, Framework-Modell)
+```
+
+### Task 6 (Templates, Variablen, Ausgabe)
+
+Vorher = Branch HEAD `95ece484` (Task 5), Nachher = Task 6, jeweils `python3 scripts/measure_context_repin.py --profile full`. Task-1-Baseline ist der Wert aus dem Abschnitt darunter.
+
+```
+Provider   Orchestrator vor -> nach (Δ HEAD)   Δ Task-1-Baseline   harness-roster vor -> nach   always-loaded vor -> nach
+Claude     64520 -> 64293 (-227)               -177                669065 -> 669001 (-64)       699032 -> 698968 (-64)
+Codex      63147 -> 62920 (-227)               -177                660486 -> 660422 (-64)       692067 -> 692003 (-64)
+Continue   69410 -> 69183 (-227)               -177                —                            31070 -> 31070 (0)
+Copilot    69302 -> 69075 (-227)               -177                —                            41335 -> 41335 (0)
+Gemini     71225 -> 70998 (-227)               -177                —                            40390 -> 40390 (0)
+Hermes     70211 -> 69984 (-227)               -177                —                            33551 -> 33551 (0)
+KimiCode   63800 -> 63573 (-227)               -177                667982 -> 667918 (-64)       699582 -> 699518 (-64)
+Mammouth   62146 -> 61919 (-227)               -177                662114 -> 662050 (-64)       693709 -> 693645 (-64)
+Opencode   66654 -> 66427 (-227)               -177                683334 -> 683270 (-64)       715718 -> 715654 (-64)
+ZCode      62404 -> 62177 (-227)               -177                664887 -> 664823 (-64)       697378 -> 697314 (-64)
+```
+
+Delta am Orchestrator: -227 Bytes je Provider gegen HEAD, -177 gegen die Task-1-Baseline; Limit +150, keine Kürzung nötig. `_rating.md` 6737 Bytes (Grenze 8500). OE-21: kein Pin in `tests/test_context_budgets.py` angehoben (Pin-Anhebungen: keine); harness-roster und always-loaded sinken um 64 Bytes bzw. bleiben gleich, alle Pins grün. `verified: python3 scripts/measure_context_repin.py --profile full → Exit 1 (Re-pin-Block gedruckt), Werte oben; tests/test_context_budgets.py 18 passed`.
+
+### Task 1 (Startstand `feat/intent-routing-manifest` @ 92656a1620bb09d11e159270a88bbcf9da3ac442, 2027-01-02)
+
+Grenze = `_ceiling(_IST_FULL[provider][artefakt])` (Toleranz `min(4096, max(256, 2%))`); `ist` aus `measure_context_repin.py --profile full`. Provider ohne `harness-roster`/`always-loaded`-Pin: kein Eintrag (`harness-roster` gibt es nur bei Claude, Codex, KimiCode, Mammouth, Opencode, ZCode).
+
+```
+gemessen: Claude orchestrator ist=64470 grenze=65276 frei=806
+gemessen: Claude harness-roster ist=669015 grenze=688805 frei=19790
+gemessen: Claude always-loaded ist=698982 grenze=717623 frei=18641
+gemessen: Codex orchestrator ist=63097 grenze=64148 frei=1051
+gemessen: Codex harness-roster ist=660436 grenze=682193 frei=21757
+gemessen: Codex always-loaded ist=692017 grenze=714112 frei=22095
+gemessen: Continue orchestrator ist=69360 grenze=70065 frei=705
+gemessen: Continue always-loaded ist=31070 grenze=32678 frei=1608
+gemessen: Copilot orchestrator ist=69252 grenze=70425 frei=1173
+gemessen: Copilot always-loaded ist=41335 grenze=43149 frei=1814
+gemessen: Gemini orchestrator ist=71175 grenze=73141 frei=1966
+gemessen: Gemini always-loaded ist=40390 grenze=42151 frei=1761
+gemessen: Hermes orchestrator ist=70161 grenze=71353 frei=1192
+gemessen: Hermes always-loaded ist=33551 grenze=35270 frei=1719
+gemessen: KimiCode orchestrator ist=63750 grenze=64810 frei=1060
+gemessen: KimiCode harness-roster ist=667932 grenze=689657 frei=21725
+gemessen: KimiCode always-loaded ist=699532 grenze=721592 frei=22060
+gemessen: Mammouth orchestrator ist=62096 grenze=63124 frei=1028
+gemessen: Mammouth harness-roster ist=662064 grenze=683792 frei=21728
+gemessen: Mammouth always-loaded ist=693659 grenze=715723 frei=22064
+gemessen: Opencode orchestrator ist=66604 grenze=67292 frei=688
+gemessen: Opencode harness-roster ist=683284 grenze=688451 frei=5167
+gemessen: Opencode always-loaded ist=715668 grenze=721332 frei=5664
+gemessen: ZCode orchestrator ist=62354 grenze=63390 frei=1036
+gemessen: ZCode harness-roster ist=664837 grenze=686574 frei=21737
+gemessen: ZCode always-loaded ist=697328 grenze=719404 frei=22076
+```
+
+Engster Provider am Orchestrator: Opencode mit 688 Bytes frei (>= 150). Entscheidung Step 3: weiter. Hinweis: Die Modellzeilen wurden mit `git grep --no-index -n "^model:" -- .claude/agents` gesichert (58 Dateien), weil `/.claude/*` in `.gitignore` steht und `git grep` ohne `--no-index` mit Exit 1 und ohne Treffer endet.
+
+```
+verified: python3 scripts/measure_context_repin.py --profile full → Exit 1, Re-pin-Block mit Deltas für alle Provider gedruckt (Messwerte oben); engster Orchestrator Opencode 688 B frei
+verified: python3 -m pytest -p no:homeassistant tests/test_context_budgets.py --basetemp=/var/tmp/pytest-6b-task1 → 18 passed, Exit 0
+verified: git grep --no-index -n "^model:" -- .claude/agents → 58 Modellzeilen (plain `git grep` Exit 1, da .claude/ ignoriert)
+```
 
 ## Review Focus
 
@@ -1669,6 +1802,30 @@ Trägt Task 1, 4 und 6 ein. Beim Schreiben des Plans wurde nichts gemessen. Die 
 4. **Ohne Entwickler-Stufen:** Ausgabe nennt weder Matrix noch Rollennamen der Stufen.
 5. **Junior wird lockerer:** Routine-Updates und rein ergänzende Änderungen an Schnittstellen sind gewollt (IC-12).
 6. **Themen der `rating`-Fälle:** keine Wiederholung des Rasters.
+
+Review-Findings (code-reviewer, Stand `11eede54`) eingearbeitet:
+- F1: `standalone.py` ohne Klassennamen-Fallbacks; `test_code_and_schema_do_not_know_class_names` prüft `standalone.py` mit; `standalone/agents/*.md` per `--render-standalone` neu erzeugt.
+- F2: `routing-extensions.selections.*.pick` im Schema auf `all` und `one`; Paritätstest in `tests/test_routing_manifest.py`.
+- F3: `rating`-Fallprüfung prüft Feldtypen; `rating_coverage_gaps` überspringt unbrauchbare Fälle.
+- F5: nutzbare Standalone-Fallback-Sätze ohne Klassennamen.
+- F6: `docs/guides/framework-reference.md` nennt die Rückfallkette mit erlaubten Kreisen.
+- F7: Test für einen Rückfall-Kreis in `tests/test_routing_selection.py`.
+- F8: `levels.get`-Guard in `routing_complexity.py`, `matrix`/`fallback`-Guard in `_plan_problem`.
+- F4 bewusst nicht umgesetzt: Die 600-Zeilen-Regel gilt laut `.meta-config/project.yaml` nur für neue Module; `routing_selection.py` ist ein bestehendes Modul.
+
+Re-Review (APPROVED, Stand `ca501d45`) — MINOR-Befunde nachgezogen:
+- S7-1: `g-calendar-token-de`/`-en` thematisch vom Raster gelöst (`secrets`-Beispiel): Schlüsselvergleich und -ablage geändert, Datei unverändert.
+- S7-2: `g-leave-comment-de`/`-en` vom Raster-No (`data-model`-Beispiel) gelöst: Bestätigungsmail beim Genehmigen.
+- S7-3: `g-logger-everywhere-de`/`-en` vom Raster-No (`restructure`-Beispiel) gelöst: Konfigurationsdatei umbenennen, `action: look` bleibt.
+- S7-4: `g-tidy-split-de`/`-en` vom Raster-Yes (`restructure`-Beispiel) gelöst: drei Funktionen zusammenführen, vier Dateien (M).
+- S7-5: `g-notify-protocol-de`/`-en` vom Raster-Yes (`coupled-behaviour`-Beispiel) gelöst: Nachrichtenformat JSON statt CSV, beide Seiten.
+- F5-Lesbarkeit: Standalone-Fallbacks als deutsche Nominalphrasen/Sätze ohne Klassennamen; `standalone/agents/*.md` neu gerendert.
+
+CI-Fix `835bf535` (nach dem Review, 2027-01-02):
+- `tests/test_orchestrator_name_dispatch.py`: Step-4-Test umbenannt und auf „nennt `effort-estimator` nie“ umgestellt (6b strich den Tie-Breaker).
+- `tests/fixtures/compact-golden/agents-managed.md`: Junior-Zeile ohne „≤2 Dateien“ (OE-20) neu erzeugt.
+- `tests/test_opencode_v2_surface.py`: Digest-Pin `compact-golden` von `6c4c1c26…` auf `004341e1…` neu gepinnt; `ac01-baseline` und `slimming-golden` unverändert.
+- `tests/test_gate_card_compact.py`: Rebaseline-Log um den 6b-Grund ergänzt.
 
 ## Live-Verifikation
 

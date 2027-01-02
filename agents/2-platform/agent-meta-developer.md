@@ -1,7 +1,7 @@
 ---
 name: agent-meta-developer
-version: "2.0.6"
-based-on: "1-generic/developer.md@4.11.0"
+version: "2.0.7"
+based-on: "1-generic/developer.md@4.12.0"
 description: "agent-meta-Developer: Schichten-Architektur, Platzhalter-Lifecycle, Python-Module, Rollen-Anlegen."
 hint: "Feature-Implementierung und Bugfixes im agent-meta Framework (Python, Markdown, YAML)"
 prompt_mode: modern

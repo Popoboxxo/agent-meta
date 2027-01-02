@@ -972,7 +972,19 @@ def test_all_prose_matches_golden(tmp_path):
 # Issue #1696 audit template version stabilization: seven goldens
 # (0.x -> 1.0.0 version/generated-from pins only), the in-corpus reason log and
 # the README diff-manifest entry move the corpus; reviewed pin advance.
-_GOLDEN_CORPUS_SHA256 = "8b0af3d2bf607c2190d3cce44e157416070701bfb4986887bd91ea3b8fb9f7b7"
+# Intent-routing stage 3 (IC-5/AC-18, 2027-01-01): the plugin fragments add
+# Playwright/Graphify, moving the slimming orchestrator golden, its README diff
+# manifest and the equivalence-test reason log; reviewed pin advance.
+# Intent-routing stage 6a (IC-12/IC-13, 2027-01-02): the orchestrator golden
+# gains the five selection marks and the `_selections.md` pointer line, the
+# code-reviewer golden moves the specialists before the pass; the README diff
+# manifest and the equivalence-test reason log record the same scope; reviewed
+# pin advance.
+# Intent-routing stage 6b Task 6 (IC-10/IC-12/IC-13/IC-17, 2027-01-02): five
+# goldens move (orchestrator, junior-developer, senior-developer, developer,
+# bug-feature-analyzer), the corpus README diff manifest and the equivalence
+# reason log record the same scope; reviewed pin advance.
+_GOLDEN_CORPUS_SHA256 = "c3ea9b4ddfd0f1ebb75bd2cc6aec301b3c631453ffcf0737a429702cd48d902b"
 
 
 def _golden_corpus_paths():

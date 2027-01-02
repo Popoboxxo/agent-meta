@@ -6,6 +6,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from .roles import load_roles_config, resolve_active_roles
+from .routing_source import load_routed_roles
+from .routing_text import not_for_path
 
 
 def _table_cell(value: object) -> str:
@@ -79,10 +81,13 @@ def _active_role_names(
 
 
 def _has_routing_patterns(role_info: dict) -> bool:
-    """Keyword-addressable per SPEC §3.4: non-empty keywords or examples."""
-    patterns = role_info.get("routing_patterns")
-    patterns = patterns if isinstance(patterns, dict) else {}
-    return bool(patterns.get("keywords") or patterns.get("examples"))
+    """Keyword-addressable per SPEC §3.4: non-empty triggers or examples."""
+    routing = role_info.get("routing")
+    routing = routing if isinstance(routing, dict) else {}
+    legacy = role_info.get("routing_patterns")  # old form of project roles
+    legacy = legacy if isinstance(legacy, dict) else {}
+    return bool(routing.get("triggers") or routing.get("examples")
+                or legacy.get("keywords") or legacy.get("examples"))
 
 
 def _derive_addressability(role_info: dict) -> tuple[str, bool]:
@@ -244,6 +249,22 @@ def _note_examples_fallback(role: str, language: str, info_sink: list[str] | Non
     SyncLog().note("routing.examples-language-fallback", message)
 
 
+def _note_not_for_dropped(
+    role: str, targets: list[str], source: str, info_sink: list[str] | None
+) -> None:
+    """Record one INFO line per rule whose inactive ``delegate_to`` was dropped."""
+    if info_sink is None:
+        return
+    path = not_for_path(source, role)
+    message = (
+        f"routing.not-for-target-inactive: {source}: {path}: delegate_to "
+        f"{', '.join(sorted(set(targets)))} is not an active keyword role or enabled "
+        "pipeline; target dropped"
+    )
+    if message not in info_sink:
+        info_sink.append(message)
+
+
 def _select_examples(
     examples: object,
     language: str,
@@ -320,10 +341,11 @@ def get_routing_rules(
     """Build structured routing rules for the native intent-routing tool (issue #264).
 
     Data layer of the #264 generation pipeline: resolves each active role's
-    ``routing_patterns`` (``config/role-defaults.yaml`` → ``roles.<role>.routing_patterns``
-    with ``keywords``/``examples``) into provider-neutral rule dicts. The
-    emission layer (``agents.build_routing_tool_definition``) turns these into
-    a tool definition; this function is deliberately format-agnostic.
+    ``routing.triggers``/``routing.examples`` (``config/routing/manifest.yaml``
+    → ``roles.<role>``, merged by ``routing_source``) into provider-neutral
+    rule dicts. The emission layer
+    (``agents.build_routing_tool_definition``) turns these into a tool
+    definition; this function is deliberately format-agnostic.
 
     Resolution rules:
 
@@ -358,7 +380,7 @@ def get_routing_rules(
         addressability/name_only_reason`` for every target role (sorted by
         ``agent``, including ``name_only`` roles).
     """
-    roles = load_roles_config(agent_meta_root).get("roles", {}) if model is None else model.roles
+    roles = load_routed_roles(agent_meta_root) if model is None else model.roles
     active_names = _active_role_names(
         agent_meta_root,
         config,
@@ -368,7 +390,9 @@ def get_routing_rules(
         warn_sink=warn_sink,
         active_set=active_set,
     )
-    target_agents = [name for name in active_names if name != "orchestrator"]
+    target_agents = sorted(
+        {name for name in active_names if name != "orchestrator"}
+        | set(model.skill_targets if model is not None else ()))
     # IC-18 no. 4: an input contract stays only if an active role (the
     # orchestrator included) produces it as its output_contract.
     produced = (
@@ -378,16 +402,31 @@ def get_routing_rules(
     )
 
     rules = []
+    active_keyword = {
+        name for name in target_agents
+        if _derive_addressability(roles.get(name) or {})[0] == "keyword"
+    }
+    pipeline_targets = {
+        f"pipeline:{name}" for name, info in (
+            pipelines if isinstance(pipelines, Mapping) else {}
+        ).items()
+        if isinstance(info, dict) and isinstance(info.get("signal_keywords"), list)
+        and info["signal_keywords"]
+    }
+    allowed_delegates = active_keyword | pipeline_targets
     for role_name in target_agents:
         role_info = roles.get(role_name) or {}
-        patterns = role_info.get("routing_patterns")
-        patterns = patterns if isinstance(patterns, dict) else {}
         routing = role_info.get("routing")
         routing = routing if isinstance(routing, dict) else {}
-        keywords = patterns.get("keywords")
+        legacy = role_info.get("routing_patterns")  # old form of project roles
+        legacy = legacy if isinstance(legacy, dict) else {}
+        keywords = routing.get("triggers")
+        if keywords is None:
+            keywords = legacy.get("keywords")
         keywords = [str(k) for k in keywords] if isinstance(keywords, list) else []
+        raw_examples = routing.get("examples") if "examples" in routing else legacy.get("examples")
         examples = _select_examples(
-            patterns.get("examples"), language, role=role_name, info_sink=info_sink
+            raw_examples, language, role=role_name, info_sink=info_sink
         )
         if not keywords and not examples:
             continue
@@ -410,6 +449,23 @@ def get_routing_rules(
         prio = routing.get("priority")
         if isinstance(prio, int) and not isinstance(prio, bool):
             rule["priority"] = prio
+        not_for = routing.get("not_for")
+        if isinstance(not_for, list) and not_for:
+            kept, dropped = [], []
+            for case in not_for:
+                if not isinstance(case, dict):
+                    continue
+                item = dict(case)
+                target = item.get("delegate_to")
+                if target is not None and target not in allowed_delegates:
+                    item.pop("delegate_to")
+                    dropped.append(str(target))
+                kept.append(item)
+            if dropped:
+                source = model.sources.get(f"{role_name}.not_for", "framework") if model else "framework"
+                _note_not_for_dropped(role_name, dropped, source, info_sink)
+            if kept:
+                rule["not_for"] = kept
         rules.append(rule)
 
     name_index = []

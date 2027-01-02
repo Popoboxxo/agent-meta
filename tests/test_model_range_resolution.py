@@ -182,9 +182,13 @@ def test_invalid_size_class_override_keeps_the_framework_clamp(invalid: object) 
     assert _resolve("git", override) == _resolve("git", base)
 
 
-def test_size_class_override_of_a_non_framework_role_has_no_effect() -> None:
+def test_size_class_override_of_a_non_framework_role_applies() -> None:
+    """Stage 3 Task 3 Step 4: project roles take the override too."""
     config = _size_config("billing-expert", "S", model_range=MODEL_RANGE_DEFAULT)
-    assert _model_range_bracket("billing-expert", config, REPO_ROOT) is None
+    assert _model_range_bracket("billing-expert", config, REPO_ROOT) == (
+        "nano",
+        "balanced",
+    )
 
 
 def test_model_range_bracket_unknown_size_returns_none() -> None:

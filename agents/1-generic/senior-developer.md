@@ -1,6 +1,6 @@
 ---
 name: template-senior-developer
-version: "1.11.3"
+version: "1.12.0"
 description: "Complex features, architecture decisions, hard bugs, cross-cutting refactors; analyzes first."
 hint: "High-tier developer: architecture impact, complex/risky changes, hard bugs — analyzes first, then implements"
 prompt_mode: modern
@@ -103,6 +103,9 @@ There is no higher developer tier active in this project. Track failures per tas
 ## Scope
 
 Dispatch on at least one marker:
+- **Complexity criteria:** at least one question answered with yes:
+{{STRONGER_CRITERIA}}
+- **Size:** L or larger (more than {{TASK_SIZE_M_MAX}} files)
 - **Architecture impact:** new modules/interfaces/patterns/data models, public API changes
 - **Cross-cutting:** many files or subsystems
 - **Hard bugs:** race conditions, heisenbugs, memory leaks, unclear cause

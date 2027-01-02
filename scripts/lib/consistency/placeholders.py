@@ -211,6 +211,13 @@ _BUILTIN_VARS: frozenset[str] = frozenset({
     # is provider data (agents_dir sibling), resolved in agent_sync; no provider
     # literal lives in the template.
     "ROUTING_DETAILS_PATH", "ROUTING_DETAILS_ENABLED",
+    # Intent-routing stage 6a: provider-relative selection file pointer and
+    # the two provider gates (availability, subagent shell grant).
+    "SELECTIONS_PATH", "SELECTIONS_ENABLED", "SUBAGENT_SHELL_ENABLED",
+    # Intent-routing stage 6b: developer tier matrix, complexity shortcuts and
+    # the provider-relative rating file pointer (IC-17).
+    "DEVELOPER_MATRIX", "COMPLEXITY_DEFAULT", "COMPLEXITY_FLOOR",
+    "COMPLEXITY_SHORT", "STRONGER_CRITERIA", "RATING_PATH",
     # Git-sentinel scope (issue #1307/#1335): injected per provider by
     # agent_sync._build_provider_vars from the hook-* capabilities.
     # GIT_PAYLOAD_ATTRIBUTION is a pure render flag (variant C gate), not a

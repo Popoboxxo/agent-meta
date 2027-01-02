@@ -74,6 +74,37 @@ Exit codes of `sync.py`:
 | `--labels --check` | Read-only CI drift gate: exit 1 when the diff has actionable drift, 0 when clean. It never emits a `delete` (`prune` is ignored) and is mutually exclusive with `--labels --apply` — combining them is a usage error (exit 2, no tracker request). |
 | `--explain` (with `--labels`) | Prints the resolved value and its source per axis/value (`<key> <- <source>`) ahead of the diff. Without `--apply`/`--check` no tracker request is made. |
 
+### Trigger collisions in `--validate` (intent routing stage 4)
+
+Since stage 4 of `SPEC-intent-routing-manifest` (IC-9), `--validate` includes the project's trigger collision findings
+of the `validate` surface (`project_collision_findings(..., surface="validate")` in
+`scripts/lib/consistency/routing_collisions.py`, wired in `_handle_validate` in `scripts/lib/cli_commands.py`). Scope:
+the effective model restricted to active target roles (`model.targets`) plus the signals of active pipelines
+(`effective_signal_pipelines`); pairs whose both triggers are framework stock (by text: framework roles and pipeline
+signals) stay silent. Comparison rules and pair text: `exact` (same text), `token` (whole word run), `substring` (word
+of 4+ characters inside a word), strongest rule only; the pair is `<owner>:<trigger> ~ <owner>:<trigger>`, sorted.
+Each rule is documented in `docs/guides/framework-reference.md`, section 7 "Kollisionen lesen und lösen".
+
+| Finding | Code | Severity in `--validate` |
+|---|---|---|
+| own `exact` collision without entry | `routing.collision` | **ERROR** (new in stage 4; exit 1) |
+| own `token` collision without entry | `routing.collision` | WARNING |
+| own `substring` collision without entry | `routing.collision` | INFO |
+| project entry without `resolved_by`, or `resolved_by` not backed by the routing data | `routing.collision-baseline` | ERROR |
+| stale or duplicate project entry | `routing.collision-baseline` | WARNING |
+
+**Migration warning.** An own exact collision now fails `--validate` (exit 1) and can break a project's CI. The sync
+itself never aborts on a collision (`sync` surface: exact WARNING, token INFO, substring none). Two remedies:
+
+1. Add a resolution entry to `routing-overrides.resolved-collisions` (`{pair, resolved_by: accepted|not_for|priority,
+   reason}`; `reason` is required for `accepted`, 1–250 characters; the key is new and has no grace period).
+2. Change or sharpen one of the two triggers, or waive the new trigger (Trigger-Verzicht).
+
+A malformed `resolved-collisions` entry is the immediate error `routing.invalid-entry` (HTTP 400 on save, sync abort).
+In the framework repository `--validate` stays at exit 0; `consistency-check.py` shows only one INFO sum line for the
+known baseline pairs (`config/routing/collision-baseline.yaml`, 629 pairs measured 2027-01-01: exact 4, token 78,
+substring 547; open 1/78/547; regenerate/shrink with `python3 scripts/lib/consistency/routing_collisions.py --write`).
+
 ### PR Templates (Issue #957)
 
 The PR template family is opt-in through the `pr-templates` block in
@@ -612,3 +643,64 @@ treating it as "all".
 | `--source PATH` | The source path within the skill repository. |
 | `--role ROLE` | The agent role name to which the skill is assigned. |
 | `--entry FILE` | The entry file for the skill. |
+
+## Routing Scenario Check (`scripts/run_role_routing_eval.py`)
+
+`scripts/run_role_routing_eval.py --check` is the free rule-level routing check of
+`SPEC-intent-routing-manifest` IC-15. It compares the routing scenarios with the
+trigger rules (`exact`/`token`) and the effective routing model. It performs **no
+provider call, no network access, no model-class resolution, no cost estimate and no
+price file read** and is safe in CI, CLI and tests. It is not `sync.py --check`.
+
+| Flag | Description |
+|------|-------------|
+| `--check` | Run the rule-level check and exit. Without `--project` it loads the one routing catalog `tests/routing-llm-eval/roles/catalog.generated.yaml` + `roles/catalog.manual.yaml`, the framework routing model, all pipelines with signals, the framework collision baseline and `tests/routing-llm-eval/roles/trigger-baseline.yaml`. Prints one line per situation (`eindeutig`, `mehrdeutig`, `irreführend`, `kein Treffer`), then `heldout`, `ASK`, `aufgelöst`, `übersprungen` (count plus skipped case ids) and errors; ends with “Die Prüfung belegt eindeutige Daten, nicht das Verhalten eines LLM.” |
+| `--project PATH` | With `--check`: check `PATH/.meta-config/routing-scenarios.yaml` against the project's effective routing model (`PATH/.meta-config/project.yaml`), effective pipelines and project collision entries. Cases whose target is inactive in the project (or a pipeline without signals) are skipped and counted. There is no trigger baseline in a project, so every non-heldout, non-`ASK` `irreführend` case is an error. A missing scenario file prints `keine Szenarien: <path> fehlt` and exits 0. Project ids must start with `x-`; `--project` without `--check` has no effect. |
+
+Exit codes for `--check`:
+
+| Exit | Meaning |
+|------|---------|
+| 0 | Check passed (including a missing project scenario file: `keine Szenarien`). |
+| 1 | Check findings: unknown target, model violation, or `irreführend` above the baseline (in the framework run) / any non-heldout, non-`ASK` `irreführend` in a project run. |
+| 2 | Unreadable or invalid scenario/catalog file (`schema` != 1, invalid YAML, duplicate id, missing `x-` prefix, task starting with `-`, malformed `expected`) or unloadable project/model configuration. |
+
+**Trigger baseline.** `tests/routing-llm-eval/roles/trigger-baseline.yaml` stores the
+measured framework counts: `schema: 1`, `measured: <date>` and `counts` for the four
+situations (`eindeutig`, `mehrdeutig`, `irreführend`, `kein Treffer`); measured
+2027-01-02: 486 / 122 / 32 / 119. Only `irreführend` is locked (it must not grow); the
+other counts are informational. Re-measure with
+`python3 scripts/run_role_routing_eval.py --check` after any trigger or pipeline change.
+`heldout` and `ASK` cases count in their own lines, not in the baseline. Older
+`roles/baseline/` measurements remain history but are not comparable with the merged
+catalog (different corpus hash). See `tests/routing-llm-eval/README.md` and
+`docs/guides/framework-reference.md` (section 7, project scenarios).
+
+## Review Selection Check (`scripts/select_specialists.py`)
+
+`scripts/select_specialists.py` is the read-only control script of
+`SPEC-intent-routing-manifest` IC-12/IC-13 (user decision 11: it checks the
+specialist selection against changed files only, never against request text).
+`code-reviewer` calls it when its provider exposes the `subagent-shell`
+capability; in projects it lives in the agent-meta submodule
+(`{{AGENT_META_REL_PATH}}scripts/select_specialists.py`).
+
+```bash
+python3 scripts/select_specialists.py --base HEAD
+```
+
+| Argument | Meaning |
+|---|---|
+| `--base REF` | Required. Resolves `REF` to a commit with `git rev-parse --verify --quiet --end-of-options <ref>^{commit}`. The changed files are `git diff --name-only -z <commit>` plus untracked files from `git ls-files --others --exclude-standard -z` (deduplicated, in that order). |
+
+- Accepts **only** `--base` (`argparse` with `allow_abbrev=False`); any other
+  argument or a missing/invalid ref exits 2 with a message on stderr.
+- Resolves the effective routing model for the current project directory
+  (`.meta-config/project.yaml` is loaded when present) and evaluates only the
+  `review` selection with `select_specialists`.
+- Output: one line per selected role as `<role> [<rule-id>]: <matching files>`
+  (framework rules keep their ID, fragment rules appear as `<source>:<id>`),
+  then one `(inactive)` line per matched inactive role, then
+  `open rules: <id>, ...` when rules with a `when` condition matched. Exit 0
+  on success, 2 on input errors.
+- Writes nothing; it never takes a task or request text.

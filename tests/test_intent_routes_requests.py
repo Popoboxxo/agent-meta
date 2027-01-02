@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from scripts.lib.pipelines import load_quality_pipelines
-from scripts.lib.roles import load_roles_config
+from scripts.lib.routing_source import load_routed_roles
 from scripts.lib.routing_text import _contains_run, _words
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -26,8 +26,8 @@ EXPECTED = {
 
 
 def hits(request: str) -> set:
-    owners = {name: (info.get("routing_patterns") or {}).get("keywords") or []
-              for name, info in load_roles_config(ROOT)["roles"].items()}
+    owners = {name: (info.get("routing") or {}).get("triggers") or []
+              for name, info in load_routed_roles(ROOT).items()}
     owners.update({f"pipeline:{name}": pipeline.get("signal_keywords") or []
                    for name, pipeline in load_quality_pipelines(str(ROOT)).items()})
     words = _words(request)

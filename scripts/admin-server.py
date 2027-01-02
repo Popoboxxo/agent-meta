@@ -328,8 +328,11 @@ PROJECT_WRITABLE_SECTIONS: frozenset[str] = frozenset({
     "repo_containment",
     # Roadmap PR 5.4 / P27 (E-27): framework-default routing overrides. Written
     # through the existing PUT /api/config/project/section route and guarded by
-    # _guard_routing_overrides_write (resolver + IC-29 overlap, fail-closed).
+    # _guard_routing_overrides_write (resolver + IC-9 collisions, fail-closed).
     "routing-overrides",
+    # SPEC-intent-routing-manifest IC-4/IC-11 (stage 3): project routing
+    # fragment. Same write path and guard as routing-overrides.
+    "routing-extensions",
     # Test environments (issue #1089): validated by
     # _guard_test_environments_write so a bad payload never reaches disk.
     "test-environments",
@@ -765,44 +768,6 @@ def _validate_schema_node(
     if errors:
         return errors
     return _validate_schema_extra(value, resolved, root_schema, path)
-
-
-# --------------------------------------------------------------------------- #
-# Routing overlap helpers (PR 5.4 / P27, decision 3)                          #
-# --------------------------------------------------------------------------- #
-
-# check_keyword_overlap resolves ``lib.roles.load_roles_config`` at call time;
-# admin requests are threaded, so serialize the injection of the effective
-# (framework + override) roles view. No new lint module / RL-* codes: the
-# existing IC-29 validator is the single source of overlap semantics.
-_ROUTING_OVERLAP_LOCK = threading.Lock()
-
-
-def _routing_overlap_findings(roles: dict, routable: frozenset, root: Path) -> list:
-    """Run the existing IC-29 overlap validator against an injected roles view."""
-    from types import SimpleNamespace
-    from unittest.mock import patch
-
-    from lib import roles as roles_lib
-    from lib.consistency import active_set_refs
-
-    injected = {"roles": roles}
-    with _ROUTING_OVERLAP_LOCK, patch.object(
-        roles_lib, "load_roles_config", lambda _root: injected
-    ):
-        return active_set_refs.check_keyword_overlap(
-            root, [], {}, SimpleNamespace(routable=routable))
-
-
-def _routing_overlap_tokens(roles: dict, routable: frozenset, root: Path) -> set:
-    """Normalized overlap tokens reported by the existing IC-29 validator."""
-    tokens = set()
-    for finding in _routing_overlap_findings(roles, routable, root):
-        # Validator messages may change wording; never index blindly.
-        parts = finding.message.split("'")
-        if len(parts) > 1:
-            tokens.add(parts[1])
-    return tokens
 
 
 def _ensure_scripts_on_path(root: Path) -> None:
@@ -3108,7 +3073,7 @@ class ServiceContext:
     def role_defaults_path(self) -> Path:
         """Resolve ``config/role-defaults.yaml`` for either layout — shared by
         the template, pipeline and reflection services."""
-        return resolve_asset(self.root, "config", "role-defaults.yaml")
+        return resolve_asset(self.agent_meta_root(), "config", "role-defaults.yaml")
 
 
 class AuditService:
@@ -3336,6 +3301,36 @@ class _NullDeactivationLog:
     def note(self, *a: Any) -> None: ...
 
 
+def _admin_collision_errors(root: Path, config: dict, model, active_set,
+                            stock=None) -> list[str]:
+    """ERROR findings of the ``admin`` collision surface (IC-9, AC-26)."""
+    from lib.consistency import routing_collisions
+    from lib.consistency.report import Severity
+
+    return [finding.message for finding in routing_collisions.project_collision_findings(
+        root, config, model, active_set, surface="admin", stock=stock)
+        if finding.severity == Severity.ERROR]
+
+
+def _project_collision_hints(root: Path, config: dict, model, active_set,
+                             stock=None) -> list[dict]:
+    """Collision hints of the project for model and preview (IC-9, IC-11).
+
+    Scope, stock filter and severity come from ``routing_collisions`` — the
+    same evaluation as the lint and the write guard.
+    """
+    from lib.consistency import routing_collisions as rc
+    from lib.pipelines import effective_signal_pipelines
+
+    return rc.collision_hints(
+        model,
+        effective_signal_pipelines(root, config, active_set),
+        rc.project_collision_entries(config),
+        stock=rc.framework_stock(root) if stock is None else stock,
+        surface="admin",
+    )
+
+
 class RoutingService:
     """Read-only routing model + server-side preview (PR 5.4 / P27, E-27).
 
@@ -3346,7 +3341,7 @@ class RoutingService:
     ``if provider ==`` branch (provider-agnostic policy).
     """
 
-    DRAFT_SECTIONS = ("routing-overrides", "quality-pipelines")
+    DRAFT_SECTIONS = ("routing-overrides", "routing-extensions", "quality-pipelines")
     _TOP_FIELDS = ("format", "detail-file")
     _ROLE_FIELDS = (
         "addressability", "intents", "triggers", "size_class", "priority",
@@ -3404,13 +3399,17 @@ class RoutingService:
 
     def get_model(self) -> dict:
         """Effective routing model with a per-field ``default``/``override`` map."""
+        from lib.io import SyncError
         from lib.pipelines import apply_overrides, load_quality_pipelines
-        from lib.roles import load_roles_config
+        from lib.routing_source import load_routed_roles
 
         config, problems = self._effective_config({})
-        _active, model = self._resolve(config)
+        active, model = self._resolve(config)
         root = self._ctx.agent_meta_root()
-        framework = load_roles_config(root).get("roles", {})
+        try:
+            framework = load_routed_roles(root)
+        except SyncError as exc:
+            raise SaveRejectedError(400, "bad_request", str(exc)) from exc
         overrides = config.get("routing-overrides")
         overrides = overrides if isinstance(overrides, dict) else {}
         source = {field: "override" if field in overrides else "default"
@@ -3419,30 +3418,26 @@ class RoutingService:
         roles: dict = {}
         for name, info in model.roles.items():
             routing = info.get("routing") or {}
-            patterns = info.get("routing_patterns") or {}
             base = framework.get(name, {}).get("routing") or {}
-            base_patterns = framework.get(name, {}).get("routing_patterns") or {}
-            base_examples = base_patterns.get("examples") or base.get("examples")
+            base_examples = base.get("examples")
             if isinstance(base_examples, dict):
                 base_examples = any(base_examples.values())
             roles[name] = {
                 "addressability": routing.get("addressability") or (
-                    "keyword" if patterns.get("keywords") else "name_only"),
+                    "keyword" if routing.get("triggers") else "name_only"),
                 "intents": list(routing.get("intents") or []),
-                "triggers": list(patterns.get("keywords") or routing.get("triggers") or []),
+                "triggers": list(routing.get("triggers") or []),
                 "size_class": routing.get("size_class") or "M",
                 "priority": routing.get("priority"),
                 "direct_dispatch": bool(routing.get("direct_dispatch", False)),
                 "orchestrator_only": bool(routing.get("orchestrator_only", False)),
                 "parallel": bool(routing.get("parallel", False)),
                 # A list, or a mapping de/en of lists.
-                "examples": copy.deepcopy(
-                    patterns.get("examples") or routing.get("examples") or []),
+                "examples": copy.deepcopy(routing.get("examples") or []),
                 "description": str(info.get("description") or ""),
                 # The effective lists are empty for name_only roles; the UI
                 # still has to offer the way back to "keyword".
-                "framework_patterns": bool(base_patterns.get("keywords")
-                                           or base.get("triggers") or base_examples),
+                "framework_patterns": bool(base.get("triggers") or base_examples),
                 "direct_dispatch_available": bool(
                     base.get("direct_dispatch_operation")
                     and base.get("direct_dispatch_condition")),
@@ -3452,11 +3447,13 @@ class RoutingService:
                     "override" if model.sources.get(f"{name}.{field}") == "override"
                     else "default")
 
-        pipelines = load_quality_pipelines(str(root))
+        framework_pipelines = load_quality_pipelines(str(root))
+        pipelines = framework_pipelines
         project_pipelines = config.get("quality-pipelines") or {}
         try:
             pipelines = apply_overrides(
-                copy.deepcopy(pipelines), copy.deepcopy(project_pipelines))
+                copy.deepcopy(pipelines), copy.deepcopy(project_pipelines),
+                reflection_pairs=_config_effective_pairs(root, config))
             for key in ("overrides", "custom-pipelines"):
                 for pname, pipeline in (project_pipelines.get(key) or {}).items():
                     if not isinstance(pipeline, dict):
@@ -3466,6 +3463,11 @@ class RoutingService:
                         source[f"pipelines.{pname}.signal_keywords"] = "override"
         except (AttributeError, KeyError, TypeError):
             problems.append("quality-pipelines: invalid structure, showing framework pipelines")
+
+        from lib.routing_selection import selection_users
+        selection_user_map = {
+            str(name): selection_users(name, framework_pipelines, config)
+            for name in sorted(model.selections, key=str)}
 
         return {
             "format": overrides.get("format", "auto"),
@@ -3478,6 +3480,52 @@ class RoutingService:
             "violations": problems + list(model.violations),
             "warnings": list(model.warnings),
             "notes": list(model.notes),
+            "collisions": _project_collision_hints(root, config, model, active),
+            "selections": copy.deepcopy(dict(model.selections)),
+            "path_groups": {str(name): list(patterns)
+                            for name, patterns in model.path_groups.items()},
+            "selection_users": selection_user_map,
+            "active_roles": sorted(model.targets),
+        }
+
+    SELECT_INPUT_KEYS = frozenset({"selection", "files", "size", "complexity"})
+
+    def select(self, body: object) -> dict:
+        """Evaluate a specialist selection over file paths; reads only (IC-11/12)."""
+        from lib.io import SyncError
+        from lib.routing_selection import select_specialists
+
+        if not isinstance(body, Mapping):
+            raise ValueError("expected a JSON object with 'selection' and 'files'")
+        unknown = sorted(str(key) for key in body if key not in self.SELECT_INPUT_KEYS)
+        if unknown:
+            raise ValueError("unknown field(s): " + ", ".join(unknown)
+                             + "; allowed: " + ", ".join(sorted(self.SELECT_INPUT_KEYS)))
+        selection = body.get("selection")
+        if not isinstance(selection, str) or not selection:
+            raise ValueError("'selection' must be a non-empty string")
+        files = body.get("files", [])
+        if not isinstance(files, list) or not all(isinstance(item, str) for item in files):
+            raise ValueError("'files' must be a list of file paths")
+        size, complexity = body.get("size"), body.get("complexity")
+        for label, value in (("size", size), ("complexity", complexity)):
+            if value is not None and not isinstance(value, str):
+                raise ValueError(f"'{label}' must be a string")
+        try:
+            config, _problems = self._effective_config({})
+            _active, model = self._resolve(config)
+            result = select_specialists(
+                model, selection, files=files, size=size, complexity=complexity)
+        except SyncError as exc:
+            raise ValueError(str(exc)) from exc
+        except SystemExit as exc:
+            raise ValueError("config: project configuration is invalid") from exc
+        return {
+            "roles": list(result.roles),
+            "inactive": list(result.inactive),
+            "undecided": list(result.undecided),
+            "reasons": dict(result.reasons),
+            "complexity": result.complexity,
         }
 
     def get_preview(self, provider: str, sections: dict | None = None) -> dict:
@@ -3492,7 +3540,7 @@ class RoutingService:
             raise ValueError("routing preview requires a 'provider' query parameter")
         root = self._ctx.agent_meta_root()
         config, violations = self._effective_config(sections or {})
-        fmt, block, warnings, lint = "", "", [], []
+        fmt, block, warnings, lint, collisions = "", "", [], [], []
         try:
             active, model = self._resolve(config)
             violations += model.violations
@@ -3505,10 +3553,13 @@ class RoutingService:
                     route_intent_tool=DelegationSyntaxEngine().has_route_intent_tool(provider))
                 # Same lookup as agent_sync; unknown or disabled provider -> "".
                 block = variables["_INTENT_ROUTING_TOOL_DEFS"].get(provider, "")
-                # Lint = the existing IC-29 validator over the effective roles view.
-                roles = dict(model.roles)
+                from lib.consistency import routing_collisions
+                stock = routing_collisions.framework_stock(root)
                 lint = [{"severity": f.severity.value, "check": f.check, "message": f.message}
-                        for f in _routing_overlap_findings(roles, frozenset(roles), root)]
+                        for f in routing_collisions.project_collision_findings(
+                            root, config, model, active, surface="admin", stock=stock)]
+                collisions = _project_collision_hints(
+                    root, config, model, active, stock=stock)
         except (SystemExit, SyncError) as exc:
             violations.append(str(exc) if isinstance(exc, SyncError) else
                               "config: project configuration is invalid, see the server log")
@@ -3524,6 +3575,7 @@ class RoutingService:
             "tokens_est": stats["tokens_est"],
             "token_basis": "bytes/4 (proxy)",
             "lint": lint,
+            "collisions": collisions,
         }
 
 
@@ -3852,7 +3904,9 @@ def _parses_to(text: str, key: str, expected: dict) -> bool:
     invisible in the parsed document.
     """
     try:
-        if yaml_safe_load(text) != expected:
+        loaded = yaml_safe_load(text)
+        # != alone misses True == 1 and a changed key order.
+        if loaded != expected or repr(loaded.get(key)) != repr(expected.get(key)):
             return False
         root = yaml.compose(text, Loader=yaml.SafeLoader)
     except yaml.YAMLError:
@@ -4137,6 +4191,8 @@ class RoleDefaultsEditor:
             return yaml.dump(v, default_flow_style=True, allow_unicode=True).strip()
 
         def _build_dict_child(k: str, v: Any, child: dict | None) -> list[str]:
+            if not isinstance(k, str):  # YAML keys such as null or 123
+                return self._indent_yaml_dump({k: v}, base_indent) + ["\n"]
             if child:
                 trailing = self._trailing_blank_lines(
                     body_lines[child["start"] : child["end"]]
@@ -4180,6 +4236,14 @@ class RoleDefaultsEditor:
                 indices.update(range(child["start"], child["end"]))
             return indices
 
+        def _with_comment(child: dict) -> range:
+            start = child["start"]
+            indent = len(body_lines[start]) - len(body_lines[start].lstrip())
+            while (start and body_lines[start - 1].lstrip().startswith("#")
+                   and len(body_lines[start - 1]) - len(body_lines[start - 1].lstrip()) == indent):
+                start -= 1
+            return range(start, child["end"])
+
         if isinstance(value, dict):
             children = self._split_dict_children(body_lines, base_indent)
             old_by_key = {c["key"]: c for c in children if c["type"] == "dict"}
@@ -4188,7 +4252,7 @@ class RoleDefaultsEditor:
             deleted_indices: set[int] = set()
             for old_key, old_child in old_by_key.items():
                 if old_key not in value:
-                    deleted_indices.update(range(old_child["start"], old_child["end"]))
+                    deleted_indices.update(_with_comment(old_child))
             new_lines: list[str] = []
             pos = 0
             appended_new: list[str] = []
@@ -4207,7 +4271,7 @@ class RoleDefaultsEditor:
                         old_value = parsed.get(k) if isinstance(parsed, dict) else None
                     except Exception:  # noqa: BLE001
                         old_value = None
-                    if old_value == v:
+                    if repr(old_value) == repr(v):
                         new_lines.extend(old_block)
                     else:
                         new_lines.extend(_build_dict_child(k, v, child))
@@ -4245,7 +4309,7 @@ class RoleDefaultsEditor:
             deleted_indices: set[int] = set()
             for old_id, old_child in old_by_id.items():
                 if old_id not in new_ids:
-                    deleted_indices.update(range(old_child["start"], old_child["end"]))
+                    deleted_indices.update(_with_comment(old_child))
 
             new_lines: list[str] = []
             pos = 0
@@ -4268,7 +4332,7 @@ class RoleDefaultsEditor:
                         old_value = parsed[0] if isinstance(parsed, list) and parsed else None
                     except Exception:  # noqa: BLE001
                         old_value = None
-                    if old_value == item:
+                    if repr(old_value) == repr(item):
                         new_lines.extend(old_block)
                     else:
                         new_lines.extend(_build_list_child(item, child))
@@ -4309,7 +4373,7 @@ class RoleDefaultsEditor:
             parsed_original = yaml_safe_load(original_text) or {}
         except Exception:  # noqa: BLE001
             parsed_original = {}
-        if isinstance(parsed_original, dict) and parsed_original.get(key) == value:
+        if isinstance(parsed_original, dict) and repr(parsed_original.get(key)) == repr(value):
             return text, text
 
         match = _section_header_re(key).search(text)
@@ -4344,7 +4408,8 @@ class RoleDefaultsEditor:
             old = self.load()
             new = {**old, key: change(copy.deepcopy(old.get(key)))}
             errors = _framework_save_errors(
-                old, new, self._ctx.config_manager.read("project"))
+                old, new, self._ctx.config_manager.read("project"),
+                self._ctx.agent_meta_root())
             before, after = self.render_section(key, new[key])
             return _finish_checked_save(
                 path, before, after, errors, [],
@@ -4481,9 +4546,45 @@ def _entry_users(framework: dict, project: Any, field: str, value: str, section:
     return users
 
 
-def pipeline_users(framework: dict, project: Any, name: str) -> list[str]:
+def delegate_users(roles: Any, prefix: str, pipeline: str) -> list[str]:
+    """Routing entries whose ``not_for`` hands over to ``pipeline``."""
+    target = f"pipeline:{pipeline}"
+    users = []
+    for role, entry in _as_dict(roles).items():
+        cases = _as_dict(entry).get("not_for")
+        if isinstance(cases, list) and any(
+                isinstance(case, dict) and case.get("delegate_to") == target for case in cases):
+            users.append(f"{prefix}.{role}.not_for")
+    return users
+
+
+def _delegation_sources(project: Any, root: Path) -> list[tuple[Any, str]]:
+    """Role mappings that may delegate to a pipeline (IC-16).
+
+    The project's ``routing-overrides.roles`` and the framework manifest's
+    ``roles``. An unreadable manifest rejects the save with HTTP 400 carrying
+    the loader's message.
+    """
+    from lib.io import SyncError
+    from lib.routing_source import load_routing_manifest
+
+    try:
+        manifest = load_routing_manifest(Path(root))
+    except SyncError as error:
+        raise SaveRejectedError(400, "bad_request", str(error)) from error
+    overrides = _as_dict(_as_dict(project).get("routing-overrides")).get("roles")
+    return [(overrides, "routing-overrides.roles"), (manifest.get("roles"), "roles")]
+
+
+def _delegated_users(sources: list[tuple[Any, str]], name: str) -> list[str]:
+    """Delegation users of pipeline ``name`` over all ``sources``."""
+    return [user for roles, prefix in sources for user in delegate_users(roles, prefix, name)]
+
+
+def pipeline_users(framework: dict, project: Any, name: str, root: Path) -> list[str]:
     """Everything that refers to framework pipeline ``name``."""
-    return _entry_users(framework, project, "run_pipeline", name, "quality-pipelines")
+    return (_entry_users(framework, project, "run_pipeline", name, "quality-pipelines")
+            + _delegated_users(_delegation_sources(project, root), name))
 
 
 def pair_users(framework: dict, project: Any, pair_id: str) -> list[str]:
@@ -4510,16 +4611,18 @@ def _changed_entries(prefix: str, old: Any, new: Any) -> set[str]:
             if path not in old or repr(old[path]) != repr(entry)}
 
 
-def _new_findings(old: list, new: list, changed: set[str]) -> list[str]:
+def _new_findings(old: list, new: list, changed: set[str], entries: set[str]) -> list[str]:
     """Findings of ``new`` that block a save.
 
-    A finding that is already stored blocks only when its pipeline is changed,
+    A finding that is already stored blocks only when its entry is changed,
     so one grace-period value does not lock every other pipeline.
     """
     def _touched(finding: str) -> bool:
         # "<path>: <text>"; no split of the path, a pipeline name may contain ": ".
         rest = finding.split(": ", 2)[2]
-        return any(rest.startswith((entry + ":", entry + ".")) for entry in changed)
+        owners = [e for e in entries if rest.startswith((e + ":", e + "."))]
+        # "a" also prefixes "a.b" and "a: b": the longest name owns the finding.
+        return max(owners, key=len, default=None) in changed
 
     return [finding for finding in new if finding not in old or _touched(finding)]
 
@@ -4529,7 +4632,42 @@ def _pair_list(framework: dict) -> list[dict]:
     return [p for p in pairs if isinstance(p, dict)] if isinstance(pairs, list) else []
 
 
-def _framework_save_errors(old: dict, new: dict, project: Any) -> list[str]:
+def _pair_paths(framework: dict) -> list[tuple[str, Any]]:
+    """``(path, entry)`` of every stored reflection pair, by id where it has one."""
+    pairs = framework.get("reflection_pairs")
+    result = []
+    for index, pair in enumerate(pairs if isinstance(pairs, list) else []):
+        pair_id = _as_dict(pair).get("id")
+        named = isinstance(pair_id, str) and pair_id
+        result.append((f"reflection_pairs.{pair_id}" if named else f"reflection_pairs[{index}]",
+                       pair))
+    return result
+
+
+def _pair_findings(framework: dict) -> list[str]:
+    """Same lower bound and type rule as for an inline ``loop``, plus unique ids."""
+    pairs = framework.get("reflection_pairs")
+    if pairs is not None and not isinstance(pairs, list):
+        return ["reflection.invalid-type: framework: reflection_pairs: expected a list"]
+    findings, seen = [], set()
+    for path, pair in _pair_paths(framework):
+        if not isinstance(pair, dict):
+            findings.append(f"reflection.invalid-type: framework: {path}: expected a mapping")
+            continue
+        if path in seen:
+            findings.append(f"reflection.duplicate-id: framework: {path}.id: "
+                            "the pair id is used more than once")
+        seen.add(path)
+        rounds = pair.get("max_iterations", 1)
+        where = f"framework: {path}.max_iterations"
+        if type(rounds) is not int:  # bool is a subclass of int
+            findings.append(f"reflection.invalid-type: {where}: expected a whole number")
+        elif rounds < 1:
+            findings.append(f"reflection.out-of-range: {where}: must be at least 1, got {rounds}")
+    return findings
+
+
+def _framework_save_errors(old: dict, new: dict, project: Any, root: Path) -> list[str]:
     """Check pipelines and pairs of a new ``role-defaults.yaml`` document.
 
     Returns the findings that block the save; raises ``SaveRejectedError`` when
@@ -4541,18 +4679,31 @@ def _framework_save_errors(old: dict, new: dict, project: Any) -> list[str]:
     old_ids, ids = ({pair["id"] for pair in _pair_list(doc) if isinstance(pair.get("id"), str)}
                     for doc in (old, new))
     _assert_unused({
-        **{f"pipeline '{name}'": pipeline_users(new, project, name)
+        **{f"pipeline '{name}'": pipeline_users(new, project, name, root)
            # A YAML key like ``null:`` would match every stage without the field.
            for name in old_pipelines if isinstance(name, str) and name not in pipelines},
         **{f"reflection pair '{pair_id}'": pair_users(new, project, pair_id)
            for pair_id in old_ids - ids}})
+    selections = _pipeline_selection_names(root)
     before, after = (
         check_pipeline_config(_as_dict(doc.get("quality_pipelines")), {},
                               known_roles={str(role) for role in _as_dict(doc.get("roles"))},
-                              reflection_pairs=_pair_list(doc))
+                              reflection_pairs=_pair_list(doc),
+                              selections=selections)
         for doc in (old, new))
-    return _new_findings(
-        before, after, _changed_entries("quality_pipelines", old_pipelines, pipelines))
+    entries = {"reflection_pairs",
+               *_by_path("quality_pipelines", old_pipelines),
+               *_by_path("quality_pipelines", pipelines),
+               *(path for doc in (old, new) for path, _ in _pair_paths(doc))}
+    stored: dict = {}
+    for path, pair in _pair_paths(old):
+        stored.setdefault(path, []).append(repr(pair))
+    changed = _changed_entries("quality_pipelines", old_pipelines, pipelines) | {
+        path for path, pair in _pair_paths(new) if repr(pair) not in stored.get(path, [])}
+    if repr(old.get("reflection_pairs")) != repr(new.get("reflection_pairs")):
+        changed.add("reflection_pairs")
+    return _new_findings(before + _pair_findings(old), after + _pair_findings(new),
+                         changed, entries)
 
 
 def _effective_pairs(framework: dict, project_doc: dict) -> list[dict]:
@@ -4566,7 +4717,36 @@ def _effective_pairs(framework: dict, project_doc: dict) -> list[dict]:
         {pair_id: entry for pair_id, entry in pair_overrides.items() if isinstance(entry, dict)})
 
 
-def _project_save_errors(framework: dict, old: dict, new: dict) -> list[str]:
+def _config_effective_pairs(root: Path, config: Any) -> list[dict]:
+    """Effective reflection pairs for a config document (no role-defaults doc at hand)."""
+    from lib.reflection import apply_project_overrides, load_reflection_pairs
+
+    try:
+        pairs = load_reflection_pairs(str(Path(root) / "config"))
+    except Exception:  # noqa: BLE001 - unreadable framework pairs degrade to none
+        return []
+    overrides = _as_dict(_as_dict(_as_dict(config).get("reflection-pairs")).get("overrides"))
+    return apply_project_overrides(
+        [pair for pair in pairs if isinstance(pair, dict) and isinstance(pair.get("id"), str)],
+        {key: value for key, value in overrides.items() if isinstance(value, dict)})
+
+
+def _pipeline_selection_names(root: Path, project_doc: Any = None) -> set | None:
+    """Known selection names for check_pipeline_config(), or None if unreadable."""
+    try:
+        from lib.routing_source import load_routing_manifest
+        manifest = load_routing_manifest(Path(root))
+    except Exception:  # noqa: BLE001 - manifest errors are reported elsewhere
+        return None
+    raw = manifest.get("selections")
+    names = set(raw) if isinstance(raw, dict) else set()
+    extensions = _as_dict(_as_dict(project_doc).get("routing-extensions")).get("selections")
+    if isinstance(extensions, dict):
+        names.update(str(name) for name in extensions)
+    return names
+
+
+def _project_save_errors(framework: dict, old: dict, new: dict, root: Path) -> list[str]:
     """Same check for ``quality-pipelines`` of a new ``project.yaml`` document."""
     from lib.pipelines import _pipeline_location, apply_overrides, check_pipeline_config
     from lib.project_roles import PROJECT_ROLES_KEY
@@ -4578,19 +4758,30 @@ def _project_save_errors(framework: dict, old: dict, new: dict) -> list[str]:
     old_section, section = old.get("quality-pipelines"), new.get("quality-pipelines")
 
     # Effective state: a disabled framework pipeline no longer uses anything.
-    effective = apply_overrides(base, section)
+    effective = apply_overrides(base, section, reflection_pairs=pairs)
     by_path = {_pipeline_location(name, section)[1]: pipeline
                for name, pipeline in effective.items()}
+    removed = [name for name in apply_overrides(base, old_section, reflection_pairs=pairs)
+               if isinstance(name, str) and name not in effective]
+    # Only a real removal reads the manifest; other saves stay independent of it.
+    sources = _delegation_sources(new, root) if removed else []
     _assert_unused({f"pipeline '{name}'": _stage_users(by_path, "run_pipeline", name)
-                    for name in apply_overrides(base, old_section)
-                    if isinstance(name, str) and name not in effective})
+                                  + _delegated_users(sources, name)
+                    for name in removed})
 
+    selections = _pipeline_selection_names(root, new)
     before, after = (
-        check_pipeline_config(base, state, known_roles=known_roles, reflection_pairs=pairs)
+        check_pipeline_config(base, state, known_roles=known_roles, reflection_pairs=pairs,
+                              selections=selections)
         for state in (old_section, section))
-    changed = {entry for part in ("overrides", "custom-pipelines") for entry in _changed_entries(
-        f"quality-pipelines.{part}", _as_dict(old_section).get(part), _as_dict(section).get(part))}
-    return _new_findings(before, after, changed)
+    changed: set[str] = set()
+    entries: set[str] = set()
+    for part in ("overrides", "custom-pipelines"):
+        prefix = f"quality-pipelines.{part}"
+        old_part, new_part = _as_dict(old_section).get(part), _as_dict(section).get(part)
+        changed |= _changed_entries(prefix, old_part, new_part)
+        entries |= {*_by_path(prefix, old_part), *_by_path(prefix, new_part)}
+    return _new_findings(before, after, changed, entries)
 
 
 class PipelineService:
@@ -4627,12 +4818,13 @@ class PipelineService:
         framework = self.read_pipelines()["pipelines"]
         project_doc = _as_dict(manager.read("project"))
         project = project_doc.get("quality-pipelines") or {}
-        effective = apply_overrides(framework, project)
+        pairs = _effective_pairs(self._editor.load(), project_doc)
+        effective = apply_overrides(framework, project, reflection_pairs=pairs)
         return {
             "pipelines": framework,
             "effective": effective,
             # Reflection pairs as the project sees them (disabled ones are absent).
-            "effective_pairs": _effective_pairs(self._editor.load(), project_doc),
+            "effective_pairs": pairs,
             # Includes framework pipelines the project disables ("override").
             "origins": {name: _pipeline_location(name, project)[0]
                         for name in {**framework, **effective}},
@@ -4642,7 +4834,8 @@ class PipelineService:
 
     def project_save_errors(self, existing: dict, candidate: dict) -> list[str]:
         """Blocking findings for ``quality-pipelines`` in ``candidate`` (IC-16)."""
-        return _project_save_errors(self._editor.load(), existing, candidate)
+        return _project_save_errors(self._editor.load(), existing, candidate,
+                                    self._ctx.agent_meta_root())
 
     def write_project_pipelines(self, section: Any, *, base_hash: str | None = None,
                                 dry_run: bool = False, allow_lossy: bool = False) -> dict:
@@ -6389,6 +6582,7 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
 
     _POST_EXACT_ROUTES: ClassVar[dict[str, str]] = {
         "/api/routing/preview": "_route_post_routing_preview",
+        "/api/routing/select": "_route_post_routing_select",
         "/api/sync/dry-run": "_route_post_sync_dry_run",
         "/api/sync/run": "_route_post_sync_run",
         "/api/setup/config": "_route_post_setup_config",
@@ -6574,6 +6768,8 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         from lib.io import SyncError  # type: ignore[import]
         try:
             model = self._routing_service().get_model()
+        except SaveRejectedError as exc:
+            return self._send_json(exc.payload, status=exc.status)
         except SyncError as exc:
             return self._send_json({"error": "bad_request", "detail": str(exc)}, status=400)
         return self._send_json(model)
@@ -6598,14 +6794,21 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         foreign = sorted(set(sections) - set(RoutingService.DRAFT_SECTIONS))
         if foreign:
             raise ValueError("section not allowed in a preview draft: " + ", ".join(foreign))
-        overrides = sections.get("routing-overrides")
-        if overrides is not None and not isinstance(overrides, dict):
-            raise ValueError("'routing-overrides' must be an object")
+        for name in ("routing-overrides", "routing-extensions"):
+            draft = sections.get(name)
+            if draft is not None and not isinstance(draft, dict):
+                raise ValueError(f"'{name}' must be an object")
         if "quality-pipelines" in sections:
-            self._validate_project_section_schema(
-                "quality-pipelines", sections["quality-pipelines"])
+            existing = _as_dict(self.__class__.config_manager.read("project"))
+            _assert_no_findings(self._pipeline_service().project_save_errors(
+                existing, {**existing, "quality-pipelines": sections["quality-pipelines"]}))
         return self._send_json(
             self._routing_service().get_preview(provider.strip(), sections))
+
+    def _route_post_routing_select(self) -> None:
+        """Evaluate a selection over file paths; reads only (IC-11)."""
+        body = self._read_body()
+        return self._send_json(self._routing_service().select(body))
 
     def _route_get_status_artifacts(self) -> None:
         """Artifact status report (same payload as ``sync.py --status-artifacts --json``)."""
@@ -6742,7 +6945,8 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
                 ("/api/pipelines", "/api/reflection-pairs")):
             return
         # Outside super_admin the write is refused anyway: keep that HTTP 403.
-        if (path == "/api/config/role-defaults"
+        key = path.removeprefix("/api/config/")
+        if (key != path and key in SUPER_ADMIN_FILES and key not in PROJECT_FILES
                 and self.__class__.config_manager.mode != "super_admin"):
             return
         self._reject_dry_run()
@@ -6849,7 +7053,8 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
                     _assert_fresh(manager.resolve_path(key), base_hash)
                 if manager.mode == "super_admin" and isinstance(body, dict):
                     _assert_no_findings(_framework_save_errors(
-                        _as_dict(manager.read(key)), body, manager.read("project")))
+                        _as_dict(manager.read(key)), body, manager.read("project"),
+                        self._agent_meta_root()))
                 result = manager.write(key, body, allow_lossy=allow_lossy)
         else:
             result = self.__class__.config_manager.write(
@@ -6898,25 +7103,21 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
 
     def _dispatch_post(self) -> None:
         path = urlparse(self.path).path.rstrip("/") or "/"
-        self._guard_dry_run(path)
         handler = self._resolve_route(path, self._POST_EXACT_ROUTES, ())
-        if handler is not None:
-            return handler()
-
-        # Individual subserver control: /api/subserver/{name}/{action}
-        # name in {viz, mcp}, action in {start, stop, restart}. This is a
-        # parametric route with its own whitelist validation, kept as an
-        # explicit matcher rather than a table entry.
-        subserver = self._match_subserver_route(path)
-        if subserver is not None:
-            name, action = subserver
-            return self._handle_subserver_action(name, action)
-
-        plugin_id = self._match_plugin_test_route(path)
-        if plugin_id is not None:
-            return self._send_json(self._audit_service().test_plugin(plugin_id))
-
-        raise FileNotFoundError(path)
+        if handler is None:
+            # /api/subserver/{name}/{action}: parametric, with its own whitelist.
+            subserver = self._match_subserver_route(path)
+            plugin_id = self._match_plugin_test_route(path) if subserver is None else None
+            if subserver is not None:
+                def handler():
+                    return self._handle_subserver_action(*subserver)
+            elif plugin_id is not None:
+                def handler():
+                    return self._send_json(self._audit_service().test_plugin(plugin_id))
+            else:
+                raise FileNotFoundError(path)
+        self._guard_dry_run(path)
+        return handler()
 
     # ------------------------------------------------------------------ #
     # Setup mode (first-time project.yaml creation)                       #
@@ -8731,12 +8932,20 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
                 merged = self._deep_merge(existing, body)
                 self._guard_orchestrator_model_routing_write(
                     "orchestrator", merged.get("orchestrator"), merged)
+            # Routing write check runs before the schema check so invalid
+            # values keep the resolver's routing.* error codes (IC-4).
+            if any(section in body for section in self._ROUTING_WRITE_SECTIONS):
+                self._guard_routing_overrides_write(
+                    existing, self._deep_merge(existing, body))
+            merged = self._deep_merge(existing, body)
+            self._guard_routing_selection_removal(existing, merged)
+            for section in self._PLUGIN_ROUTING_SECTIONS:
+                if section in body:
+                    self._guard_plugin_routing_write(
+                        section, merged.get(section), existing)
             # Issue #1681: validate changed writable sections against the
             # project-config schema before any write.
             self._validate_project_document_schema(body, existing)
-            if "routing-overrides" in body:
-                self._guard_routing_overrides_write(
-                    existing, self._deep_merge(existing, body))
             if "quality-pipelines" in body:
                 _assert_no_findings(self._pipeline_service().project_save_errors(
                     existing, self._deep_merge(existing, body)))
@@ -8867,11 +9076,12 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             self._guard_test_environments_write(section, data, existing)
             data = self._guard_release_checklist_write(section, data)
             self._guard_commit_write({section: data})
-            if section == "routing-overrides":
-                if not isinstance(data, dict):
-                    raise ValueError("routing-overrides: expected a mapping")
+            if section in ("routing-overrides", "routing-extensions", "project-roles"):
+                if data is not None and not isinstance(data, dict):
+                    raise ValueError(f"{section}: expected a mapping")
                 self._guard_routing_overrides_write(
                     existing, {**existing, section: data})
+            self._guard_plugin_routing_write(section, data, existing)
             # Issue #1523 P0a: plugin activation/profile writes from the
             # partial-section route get the same loader contract.
             self._guard_plugin_overlay_write(section, data)
@@ -8886,9 +9096,23 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             # Issue #1681: schema-validate the final candidate section before
             # any backup or disk write (runs after guards that normalize data).
             self._validate_project_section_schema(section, data)
+            self._guard_routing_selection_removal(existing, {**existing, section: data})
             existing[section] = data
             result = manager.write("project", existing, allow_lossy=allow_lossy)
         return self._send_json(result)
+
+    def _framework_plugin_ids(self) -> frozenset:
+        """Plugin ids of the framework catalog, before any project overlay.
+
+        SPEC-intent-routing-manifest IC-3: an overlay may give ``routing`` to its
+        own plugins, never to a framework plugin. The id set must therefore come
+        from the framework catalogue alone — never from a merged view.
+        """
+        root = self.__class__.root
+        _ensure_scripts_on_path(root)
+        from lib.plugins import load_plugin_catalog  # type: ignore[import]
+
+        return frozenset(load_plugin_catalog(self._agent_meta_root()))
 
     def _guard_plugin_overlay_write(self, section: str, data: Any) -> None:
         """Reject an invalid ``plugins``/``plugins-profile`` section (HTTP 400)."""
@@ -8910,7 +9134,8 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
                 validate_plugins_profile({section: data})
             elif isinstance(data, dict):
                 validate_catalog_overrides(
-                    data.get("plugins", data), source="project.yaml: plugin-catalog")
+                    data.get("plugins", data), source="project.yaml: plugin-catalog",
+                    framework_ids=self._framework_plugin_ids())
         except SyncError as exc:
             raise ValueError(str(exc)) from exc
 
@@ -8973,23 +9198,63 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         if errors:
             raise ValueError("invalid 'git': " + "; ".join(errors))
 
-    def _guard_routing_overrides_write(self, existing: dict, candidate: dict) -> None:
-        """Write check for ``routing-overrides``, shared by both project writers.
+    _ROUTING_WRITE_SECTIONS = (
+        "routing-overrides", "routing-extensions", "project-roles",
+    )
+    _PLUGIN_ROUTING_SECTIONS = ("plugins", "plugin-catalog")
 
-        Runs only when the section changes. A resolver error rejects the save
-        unless the stored state already has it and the value at its path is
-        unchanged; then the IC-29 check rejects every overlap that the overrides
-        add to the framework baseline, including one already stored (the
-        baseline is the framework only). Raises ``ValueError`` (HTTP 400)
+    def _guard_routing_selection_removal(self, existing: dict, candidate: dict) -> None:
+        """Reject removing a used project selection (HTTP 409, AC-61/62).
+
+        Only selections that exist solely in the project's ``routing-extensions``
+        count as removed; dropping an extension block of a framework selection
+        keeps that selection. Runs inside the project write lock before writing.
+        """
+        old_ext = _as_dict(existing.get("routing-extensions"))
+        new_ext = _as_dict(candidate.get("routing-extensions"))
+        old_names = {str(name) for name in _as_dict(old_ext.get("selections"))}
+        new_names = {str(name) for name in _as_dict(new_ext.get("selections"))}
+        gone = old_names - new_names
+        if not gone:
+            return
+        _ensure_scripts_on_path(self.__class__.root)
+        from lib.pipelines import load_quality_pipelines
+        from lib.routing_selection import selection_users
+        from lib.routing_source import load_routing_manifest
+
+        try:
+            manifest = load_routing_manifest(self._agent_meta_root())
+        except Exception:  # noqa: BLE001 - reported by the routing resolver
+            manifest = {}
+        framework_names = set(_as_dict(manifest.get("selections")))
+        removed = sorted(name for name in gone if name not in framework_names)
+        if not removed:
+            return
+        framework = load_quality_pipelines(str(self._agent_meta_root()))
+        _assert_unused({
+            f"selection '{name}'": selection_users(name, framework, candidate)
+            for name in removed})
+
+    def _guard_routing_overrides_write(self, existing: dict, candidate: dict) -> None:
+        """Write check for the project routing sections, shared by both writers.
+
+        Runs only when ``routing-overrides``, ``routing-extensions`` or
+        ``project-roles`` changes. A resolver error rejects the save unless the
+        stored state already has it and the value at its path is unchanged;
+        then every ERROR of the ``admin`` collision surface (IC-9) that the new
+        effective model adds is rejected. Raises ``ValueError`` (HTTP 400)
         before any disk write.
         """
         # repr(), not ==: True == 1 would hide a type change.
-        if repr(existing.get("routing-overrides")) == repr(candidate.get("routing-overrides")):
+        changed = next(
+            (section for section in self._ROUTING_WRITE_SECTIONS
+             if repr(existing.get(section)) != repr(candidate.get(section))),
+            None)
+        if changed is None:
             return
         _ensure_scripts_on_path(self.__class__.root)
         from lib.config import _normalize_null_blocks, _normalize_routing_format
         from lib.io import SyncError  # type: ignore[import]
-        from lib.roles import load_roles_config
         from lib.routing_manifest import routing_write_errors
 
         states = []
@@ -8998,12 +9263,13 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
                 config = copy.deepcopy(state)
                 _normalize_null_blocks(config)
                 _normalize_routing_format(config)
-                _active, model = self._routing_service()._resolve(config)
-                states.append((config, routing_write_errors(model)))
+                active, model = self._routing_service()._resolve(config)
+                states.append((config, routing_write_errors(model), model, active))
         except SyncError as exc:
             # A hand-edited value (e.g. orchestrator mode) fails the active set.
             raise ValueError(str(exc)) from exc
-        (old, old_errors), (new, new_errors) = states
+        (old, old_errors, old_model, old_active), (
+            new, new_errors, new_model, new_active) = states
 
         def _value(config: Any, path: str) -> str:
             for key in path.split("."):
@@ -9016,25 +9282,21 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             if error not in old_errors or _value(old, path) != _value(new, path):
                 rejected.append(error)
         if rejected:
-            raise ValueError("invalid 'routing-overrides': " + "; ".join(rejected))
+            raise ValueError(f"invalid '{changed}': " + "; ".join(rejected))
 
+        from lib.consistency import routing_collisions
         root = self._service_context().agent_meta_root()
-        framework = load_roles_config(root).get("roles", {})
-        role_overrides = (new.get("routing-overrides") or {}).get("roles")
-        effective = copy.deepcopy(framework)
-        for name, changes in (role_overrides if isinstance(role_overrides, dict) else {}).items():
-            triggers = changes.get("triggers") if isinstance(changes, dict) else None
-            # Unknown roles and non-lists can only be stored grace values here.
-            if name in effective and isinstance(triggers, list):
-                effective[name].setdefault("routing_patterns", {})["keywords"] = [
-                    t for t in triggers if isinstance(t, str)]
-        baseline = _routing_overlap_tokens(framework, frozenset(framework), root)
-        after = _routing_overlap_tokens(effective, frozenset(effective), root)
-        introduced = after - baseline
+        stock = routing_collisions.framework_stock(root)
+        known = set(_admin_collision_errors(root, old, old_model, old_active, stock))
+        introduced = [message for message in _admin_collision_errors(
+            root, new, new_model, new_active, stock) if message not in known]
         if introduced:
-            raise ValueError(
-                "routing-overrides: keyword overlap introduced by routing.triggers: "
-                + ", ".join(sorted(introduced)))
+            pairs = sorted({hint["pair"] for hint in _project_collision_hints(
+                root, new, new_model, new_active, stock) if hint["severity"] == "ERROR"})
+            detail = "; ".join(introduced)
+            if pairs:
+                detail += " (" + ", ".join(pairs) + ")"
+            raise ValueError(f"invalid '{changed}': {detail}")
 
     def _guard_artifact_locations_write(self, section: str, data: Any) -> None:
         """Reject an ``artifact-locations`` write that would break sync (HTTP 400).
@@ -9504,9 +9766,58 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         from lib.plugin_lifecycle import validate_catalog_overrides  # type: ignore[import]
 
         try:
-            validate_catalog_overrides(overrides, source="project-plugin-catalog")
+            validate_catalog_overrides(
+                overrides, source="project-plugin-catalog",
+                framework_ids=self._framework_plugin_ids())
         except SyncError as exc:
             raise ValueError(str(exc)) from exc
+        self._guard_plugin_routing_overlay(overrides)
+
+    def _guard_plugin_routing_overlay(self, overrides: dict) -> None:
+        """Reject a project plugin-catalog file write with invalid routing (IC-6)."""
+        stored = self.__class__.config_manager.read("project")
+        stored = stored if isinstance(stored, dict) else {}
+        self._reject_new_routing_errors(
+            "plugin-catalog", stored,
+            {**stored, "plugin-catalog": {"plugins": overrides}})
+
+    def _guard_plugin_routing_write(self, section: str, data: Any, existing: dict) -> None:
+        """Validate plugin routing fragments on a plugins/plugin-catalog write."""
+        if section not in self._PLUGIN_ROUTING_SECTIONS:
+            return
+        stored = existing if isinstance(existing, dict) else {}
+        self._reject_new_routing_errors(section, stored, {**stored, section: data})
+
+    def _reject_new_routing_errors(self, section: str, stored: dict, candidate: dict) -> None:
+        """Reject a plugin overlay write that introduces resolver errors (IC-6).
+
+        Without a framework role registry there is nothing to resolve against
+        (the missing framework data is reported by the resolver elsewhere).
+        """
+        meta_root = self._agent_meta_root()
+        if not (Path(meta_root) / "config" / "routing" / "manifest.yaml").is_file():
+            return
+        _ensure_scripts_on_path(self.__class__.root)
+        from lib.io import SyncError  # type: ignore[import]
+        from lib.role_config import load_roles_config  # type: ignore[import]
+        from lib.routing_manifest import routing_write_errors  # type: ignore[import]
+
+        try:
+            roles = load_roles_config(meta_root).get("roles") or {}
+        except Exception:  # noqa: BLE001 - no framework data to validate against
+            return
+        if not isinstance(roles, dict) or not roles:
+            return
+        service = self._routing_service()
+        try:
+            _active, baseline = service._resolve(stored)
+            _active, model = service._resolve(candidate)
+        except SyncError as exc:
+            raise ValueError(str(exc)) from exc
+        known = set(routing_write_errors(baseline))
+        introduced = [error for error in routing_write_errors(model) if error not in known]
+        if introduced:
+            raise ValueError(f"invalid '{section}': " + "; ".join(introduced))
 
     def _validate_plugin_overlay_guards(self, body: dict) -> None:
         """Reject a project.yaml write with an invalid plugin profile/overlay.
@@ -9531,6 +9842,7 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
                 validate_catalog_overrides(
                     inline.get("plugins", inline),
                     source="project.yaml: plugin-catalog",
+                    framework_ids=self._framework_plugin_ids(),
                 )
         except SyncError as exc:
             raise ValueError(str(exc)) from exc

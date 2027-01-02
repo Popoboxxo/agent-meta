@@ -35,7 +35,7 @@ import subprocess
 import sys
 from datetime import date
 from pathlib import Path
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Collection, Dict, List, Mapping, Optional, Sequence, Tuple
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 # Scripts run with ``scripts/`` on sys.path (the ``lib.*`` imports below); the
@@ -52,16 +52,27 @@ except ImportError:  # pragma: no cover - exercised by the CLI, not the tests
     sys.exit(1)
 
 from scripts import gen_role_routing_eval_catalog as gen
-from scripts.lib import eval_gate
+from scripts.lib import eval_gate, routing_scenarios
+from scripts.lib.active_set import compute_active_set
 from scripts.lib.config import load_config
+from scripts.lib.consistency.routing_collisions import (
+    load_collision_baseline,
+    project_collision_entries,
+)
 from scripts.lib.context_report import measure_artifacts, merge_provider_mappings
 from scripts.lib.io import yaml_safe_load
+from scripts.lib.pipelines import effective_signal_pipelines, pipeline_delegate_targets
 from scripts.lib.providers import (
     load_provider_capabilities,
     load_providers_config,
     resolve_providers,
 )
 from scripts.lib.repo_containment import TmpSinkError
+from scripts.lib.routing_manifest import (
+    framework_active_set,
+    framework_routing_model,
+    resolve_routing_model,
+)
 from scripts.lib.tmp_paths import resolve_tmp_paths, tmp_env
 
 EVAL_DIR = _REPO_ROOT / "tests" / "routing-llm-eval"
@@ -143,6 +154,19 @@ def load_catalog(out_dir: Path = ROLES_DIR) -> Tuple[list, str]:
     return cases, gen.corpus_hash(out_dir)
 
 
+def model_run_cases(cases: Sequence[dict]) -> List[dict]:
+    """Cases sent to a model or counted in a cost estimate (IC-15).
+
+    Selection and rating cases stay on the rule level; ``--check`` evaluates
+    them without a model call.
+    """
+    return [
+        case for case in cases
+        if not routing_scenarios.is_selection_case(case)
+        and not routing_scenarios.is_rating_case(case)
+    ]
+
+
 def normalize_target(value: Any) -> Optional[str]:
     """Normalize a role/pipeline target; ``ASK`` is case-insensitive."""
     if not isinstance(value, str):
@@ -213,6 +237,18 @@ def _rate(flags: Sequence[bool]) -> float:
     return round(100.0 * sum(1 for flag in flags if flag) / len(flags), 4)
 
 
+def _normalized_targets(values: Any) -> set:
+    """Normalized target names from a scenario ``accept``/``not`` list."""
+    if not isinstance(values, (list, tuple)):
+        return set()
+    result = set()
+    for value in values:
+        normalized = normalize_target(value)
+        if normalized is not None:
+            result.add(normalized)
+    return result
+
+
 def compute_case_outcomes(
     cases: Sequence[dict], predictions: Mapping[str, Optional[dict]]
 ) -> Dict[str, dict]:
@@ -220,6 +256,8 @@ def compute_case_outcomes(
     the paired per-case baseline data (IC-36). Keyed by case id; the five
     McNemar-relevant flags (``correct``, ``collision``,
     ``ambiguous_expected``, ``wrong_pipeline``, ``clarified``) are guaranteed.
+    ``expected.accept`` counts as correct; ``forbidden`` marks a prediction in
+    ``expected.not`` (IC-15).
     """
     outcomes: Dict[str, dict] = {}
     _validate_case_ids(cases)
@@ -227,6 +265,9 @@ def compute_case_outcomes(
         expected = case.get("expected") or {}
         expected_target = normalize_target(expected.get("target")) or ""
         expected_tier = bool(expected.get("tier_escalation"))
+        accepted_targets = _normalized_targets(expected.get("accept"))
+        forbidden_targets = _normalized_targets(expected.get("not"))
+        allowed_targets = ({expected_target} | accepted_targets) - {""}
         prediction = predictions.get(case.get("id"))
         if prediction is None:
             target = None
@@ -235,24 +276,30 @@ def compute_case_outcomes(
             target = normalize_target(prediction.get("target"))
             tier = bool(prediction.get("tier_escalation", False))
         outcomes[case.get("id")] = {
-            "correct": target == expected_target,
+            "correct": target in allowed_targets,
             "target": target,
             "expected_target": expected_target,
             "tier_escalation": tier,
             "expected_tier": expected_tier,
             "collision": "overlap_token" in case,
             "ambiguous_expected": expected_target == "ASK",
+            "forbidden": target in forbidden_targets,
             "wrong_pipeline": bool(
                 target
                 and target.startswith("pipeline:")
-                and target != expected_target
+                and target not in allowed_targets
             ),
             "clarified": target == "ASK",
         }
     return outcomes
 
 
-def compute_metrics(cases: Sequence[dict], predictions: Mapping[str, Optional[dict]]) -> dict:
+def compute_metrics(
+    cases: Sequence[dict],
+    predictions: Mapping[str, Optional[dict]],
+    *,
+    active_targets: Optional[Collection[str]] = None,
+) -> dict:
     """Aggregate one run into the IC-36/AC-62 metric set (values in percent)."""
     by_case = compute_case_outcomes(cases, predictions)
     grades: List[dict] = [
@@ -272,13 +319,21 @@ def compute_metrics(cases: Sequence[dict], predictions: Mapping[str, Optional[di
             continue
         deltas.append((1 if de_grade["correct"] else 0) - (1 if en_grade["correct"] else 0))
 
-    active_roles = {
-        g["expected_target"]
-        for g in grades
-        if g["expected_target"]
-        and g["expected_target"] != "ASK"
-        and not g["expected_target"].startswith("pipeline:")
-    }
+    if active_targets is not None:
+        active_roles = set()
+        for value in active_targets:
+            normalized = normalize_target(value)
+            if (normalized and normalized != "ASK"
+                    and not normalized.startswith("pipeline:")):
+                active_roles.add(normalized)
+    else:
+        active_roles = {
+            g["expected_target"]
+            for g in grades
+            if g["expected_target"]
+            and g["expected_target"] != "ASK"
+            and not g["expected_target"].startswith("pipeline:")
+        }
     inactive_dispatches = [
         bool(
             g["target"]
@@ -704,6 +759,7 @@ def estimate_for(
     price_source: Optional[str],
     today: str,
 ) -> dict:
+    cases = model_run_cases(cases)
     models = [str(item["model_id"]) for item in model_classes]
     pricing = pricing_for(price_file, models, price_date, price_source)
     priced_report = dict(report)
@@ -896,10 +952,16 @@ def run_class(
     timeout: float,
     eval_dir: Path = EVAL_DIR,
     root: Path | None = None,
+    active_targets: Optional[Collection[str]] = None,
 ) -> dict:
     runs: List[dict] = []
+    cases = model_run_cases(cases)
     # Resolve the pin once, before any paid call (#1189): a broken pin aborts.
     pinned_env = _tmp_sink_env(os.environ.copy(), root=root)
+    if active_targets is None:
+        active_targets = framework_routing_model(
+            Path(root) if root is not None else _REPO_ROOT
+        ).targets
     for index in range(1, repeat + 1):
         predictions: Dict[str, Optional[dict]] = {}
         errors: List[dict] = []
@@ -928,7 +990,7 @@ def run_class(
                         "error": "{}: {}".format(type(exc).__name__, str(exc)[:300]),
                     }
                 )
-        metrics = compute_metrics(cases, predictions)
+        metrics = compute_metrics(cases, predictions, active_targets=active_targets)
         case_outcomes = compute_case_outcomes(cases, predictions)
         runs.append(
             {
@@ -1013,6 +1075,17 @@ def build_parser() -> argparse.ArgumentParser:
         help="show the cost estimate and exit without calling a provider",
     )
     parser.add_argument(
+        "--check",
+        action="store_true",
+        help="check routing scenarios against the rules without a model call",
+    )
+    parser.add_argument(
+        "--project",
+        default=None,
+        metavar="PATH",
+        help="with --check: check PATH/.meta-config/routing-scenarios.yaml",
+    )
+    parser.add_argument(
         "--contract",
         default=str(DEFAULT_CONTRACT),
         help="output-contract file appended to the provider system prompt",
@@ -1041,6 +1114,90 @@ def build_parser() -> argparse.ArgumentParser:
         help="catalog directory; baseline/ and runs/ are written below it",
     )
     return parser
+
+
+def _trigger_baseline(out_dir: Path = ROLES_DIR) -> Optional[Mapping[str, Any]]:
+    path = Path(out_dir) / "trigger-baseline.yaml"
+    if not path.exists():
+        return None
+    data = yaml_safe_load(path.read_text(encoding="utf-8")) or {}
+    counts = data.get("counts")
+    return counts if isinstance(counts, Mapping) else None
+
+
+def _format_situations(counts: Mapping[str, int]) -> str:
+    return ", ".join(
+        "{}={}".format(situation, counts.get(situation, 0))
+        for situation in routing_scenarios.SITUATIONS
+    )
+
+
+def _print_check_report(report, model_errors: Sequence[str]) -> int:
+    for situation in routing_scenarios.SITUATIONS:
+        print("{}: {}".format(situation, report.counts.get(situation, 0)))
+    print("heldout: {}".format(_format_situations(report.heldout)))
+    print("ASK: {}".format(_format_situations(report.clarify)))
+    print("aufgelöst: {}".format(report.resolved))
+    skipped = ", ".join(report.skipped)
+    print("übersprungen: {}{}".format(
+        len(report.skipped), " ({})".format(skipped) if skipped else ""))
+    errors = [*model_errors, *report.errors]
+    for error in errors:
+        print("error: {}".format(error), file=sys.stderr)
+    print("Die Prüfung belegt eindeutige Daten, nicht das Verhalten eines LLM.")
+    return 1 if errors else 0
+
+
+def _check_scenarios_cli(*, root: Path, out_dir: Path,
+                         project: Optional[str]) -> int:
+    if project is None:
+        try:
+            cases, _corpus_hash = load_catalog(out_dir)
+        except ValueError as exc:
+            print("error: {}".format(exc), file=sys.stderr)
+            return 2
+        try:
+            model = framework_routing_model(root)
+            active = framework_active_set(root)
+            pipelines = effective_signal_pipelines(root, {}, active)
+            entries = load_collision_baseline(root)
+        except Exception as exc:  # noqa: BLE001 - report as a check error
+            print("error: {}".format(exc), file=sys.stderr)
+            return 1
+        known = (set(model.targets) | set(model.roles)
+                 | set(pipeline_delegate_targets(root, {})))
+        report = routing_scenarios.check_scenarios(
+            cases, model, pipelines, known=known, entries=entries,
+            baseline=_trigger_baseline(out_dir))
+        gaps = routing_scenarios.rating_coverage_gaps(cases, model)
+        coverage = [f"rating coverage: no case expects criterion {gap}" for gap in gaps]
+        return _print_check_report(report, [*model.violations, *coverage])
+
+    project_path = Path(project)
+    config_path = project_path / ".meta-config" / "project.yaml"
+    try:
+        config = load_config(config_path) if config_path.exists() else {}
+        active = compute_active_set(config, root, project_path, warn_sink=[])
+        model = resolve_routing_model(root, project_path, config, active)
+        pipelines = effective_signal_pipelines(root, config, active)
+    except (Exception, SystemExit) as exc:  # noqa: BLE001 - report as a check error
+        print("error: {}".format(exc), file=sys.stderr)
+        return 2
+    scenario_path = project_path / routing_scenarios.PROJECT_FILE
+    if not scenario_path.exists():
+        print("keine Szenarien: {} fehlt".format(scenario_path))
+        return 0
+    try:
+        cases = routing_scenarios.load_scenarios(scenario_path, project=True)
+    except ValueError as exc:
+        print("error: {}".format(exc), file=sys.stderr)
+        return 2
+    known = (set(model.targets) | set(model.roles)
+             | set(pipeline_delegate_targets(root, config)))
+    report = routing_scenarios.check_scenarios(
+        cases, model, pipelines, known=known,
+        entries=project_collision_entries(config))
+    return _print_check_report(report, model.violations)
 
 
 def _print_evidence_preview(model_classes: Sequence[Mapping], repeat: int) -> None:
@@ -1074,6 +1231,9 @@ def main(
     parser = build_parser()
     args = parser.parse_args(argv)
     out_dir = Path(args.out_dir)
+    if args.check:
+        return _check_scenarios_cli(
+            root=root, out_dir=out_dir, project=args.project)
     try:
         run_date = date.fromisoformat(str(args.date))
     except ValueError:
@@ -1096,6 +1256,7 @@ def main(
         print("error: {}".format(exc), file=sys.stderr)
         return 2
 
+    model_cases = model_run_cases(cases)
     price_file = Path(args.price_file)
     config_path = Path(root) / ".meta-config" / "project.yaml"
     try:
@@ -1104,7 +1265,7 @@ def main(
         print("error: context measurement failed: {}".format(exc), file=sys.stderr)
         return 1
     estimate = estimate_for(
-        cases=cases,
+        cases=model_cases,
         model_classes=model_classes,
         repeat=args.repeat,
         report=report,
@@ -1147,7 +1308,7 @@ def main(
         def _runner() -> dict:
             return run_class(
                 model_class=model_class,
-                cases=cases,
+                cases=model_cases,
                 repeat=args.repeat,
                 contract=contract,
                 timeout=args.timeout,
@@ -1214,13 +1375,13 @@ def main(
         "price_date": args.price_date,
         "estimate_hash": eval_gate.estimate_hash(estimate),
         "estimate_unverified": estimate.get("unverified"),
-        "case_count": len(cases),
+        "case_count": len(model_cases),
         "calls": estimate["calls"],
         "contract": str(contract),
         "models": estimate["models"],
     }
     baseline = build_baseline(
-        cases=cases,
+        cases=model_cases,
         class_runs=class_runs,
         model_ids={item["name"]: item["model_id"] for item in model_classes},
         providers={item["name"]: item["provider"] for item in model_classes},

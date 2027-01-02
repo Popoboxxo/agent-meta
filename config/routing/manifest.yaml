@@ -1,0 +1,1012 @@
+# Intent routing manifest for framework roles (DECISION 1).
+#
+# This file owns what a role is responsible for:
+#   intents             - intent vocabulary with its purpose
+#   roles.<r>.triggers  - keyword triggers
+#   roles.<r>.examples  - example requests (list, or mapping de/en)
+#   roles.<r>.priority  - precedence (optional)
+#   roles.<r>.intents   - informative intent names (optional)
+#   selections.<name>   - named rule lists for specialist roles (IC-12)
+#   path-groups.<name>  - shared path patterns (IC-12)
+#
+# Long review reports: the read-only reviewer quartet writes no files and
+# returns a compact summary, splitting oversized output into chunks (k/n) on
+# the return channel; writable roles write the full report to the
+# matrix-backed reviews directory (`{{ARTIFACT_REVIEWS_DIR}}/`) and return
+# only the path. Raw evidence (logs, long tool output) stays on the
+# configured scratch sink (issues #514, #1186).
+#
+# config/role-defaults.yaml owns the rights and model fields under
+# roles.<r>.routing: addressability, name_only_reason, orchestrator_only,
+# size_class, direct_dispatch*, parallel. It must not carry triggers,
+# examples, not_for, priority or intents.
+schema: 1
+intents:
+  implement: Feature-Implementierung
+  fix: Bugfix
+  review: Review-Auftrag
+  test: Test-Auftrag
+  spec: Spec schreiben
+  plan: Umsetzungsplanung
+  design: Konzept / Systemdesign
+  docs: Dokumentation
+  git: Git-Operationen
+  meta: agent-meta-Selbstverwaltung
+  ops: Betrieb / Infrastruktur
+  security: Sicherheitsprüfung
+  data: Daten / ETL
+  knowledge: Knowledge-Engine
+  estimate: Aufwandsschätzung
+  triage: Issue-Triage
+roles:
+  developer:
+    triggers:
+    - Bugfix
+    - Implementierung
+    - Code schreiben
+    - small refactor
+    examples:
+      de:
+      - Implementiere das Feature X.
+      en:
+      - Implement feature X.
+  junior-developer:
+    triggers:
+    - Trivialer Fix
+    - kleiner Fix
+    - ≤2 Dateien
+    - trivial fix
+    examples:
+    - Kleiner Fix in maximal zwei Dateien.
+    - Korrigiere den Tippfehler im README.
+  senior-developer:
+    triggers:
+    - Komplex
+    - Architekturentscheidung
+    - Architektur-Entscheidung
+    - schwieriger Bug
+    - Cross-Cutting
+    examples:
+    - Triff die Architektur-Entscheidung für das Auth-Modul.
+    - Analysiere den schwierigen Race-Condition-Bug.
+  requirements:
+    triggers:
+    - Anforderungen
+    - REQ-ID
+    - Requirements
+    examples:
+    - Nimm diese Anforderung auf und vergib eine REQ-ID.
+  ideation:
+    triggers:
+    - Idee
+    - Konzept
+    - product vision
+    - product idea
+    examples:
+    - Erkunde Ideen für das Plugin-System.
+  planner:
+    triggers:
+    - Plan
+    - Planung
+    - Schritte
+    - Umsetzungsplan
+    - wie setzen wir das um
+    - plane
+    - Plan erstellen
+    - Umsetzungsplan erstellen
+    - Implementierungsplan
+    examples:
+    - Plane die Umsetzung in konkrete Schritte.
+    - Erstelle den Umsetzungsplan für das Feature.
+  tester:
+    triggers:
+    - Tests
+    - TDD
+    - Testabdeckung
+    examples:
+      de:
+      - Schreibe Tests für das Modul (TDD).
+      - Sichere die Testabdeckung für dieses Modul.
+      en:
+      - Write tests for the module (TDD).
+      - Ensure test coverage for this module.
+  e2e-tester:
+    triggers:
+    - E2E
+    - End-to-End
+    - Browser-Test
+    - visuelle Regression
+    - browser accessibility
+    - browser a11y check
+    - Browser-Barrierefreiheit
+    examples:
+      de:
+      - Prüfe die Barrierefreiheit der Login-Seite im Browser.
+      en:
+      - Check the accessibility of the login page in a real browser.
+  test-executor:
+    triggers:
+    - Tests ausführen
+    - Test-Suite
+    - Re-Run
+    - Fix-Verify
+    - CI-Verify
+    - run tests
+    - vorhandene Tests
+    examples:
+      de:
+      - Führe nur die vorhandenen Tests aus.
+      en:
+      - Just run the existing tests.
+  validator:
+    triggers:
+    - Validierung
+    - DoD
+    - Traceability
+    examples:
+    - Prüfe den Code gegen die REQs und die DoD-Checkliste.
+  documenter:
+    triggers:
+    - Dokumentation
+    - README
+    - Docs
+    - Doku
+    examples:
+      de:
+      - Aktualisiere CODEBASE_OVERVIEW und ARCHITECTURE.
+      en:
+      - Update CODEBASE_OVERVIEW and ARCHITECTURE.
+    intents:
+    - docs
+  security-auditor:
+    triggers:
+    - Security
+    - Audit
+    - OWASP
+    examples:
+    - Prüfe das Projekt auf OWASP-Schwachstellen und Secrets.
+  dependency-auditor:
+    triggers:
+    - dependency
+    - license
+    - SBOM
+    - package audit
+    - vulnerability
+    - outdated
+    - supply chain
+    examples:
+    - Prüfe die Dependencies auf veraltete und verwundbare Pakete.
+  ai-security-guardian:
+    triggers:
+    - AI code security
+    - vibe coding security
+    - halluzinierte Dependencies
+    - fake packages
+    - fabricated IAM
+    - insecure defaults
+    - brittle logic
+    - phantom endpoints
+    examples:
+    - Prüfe den KI-Code auf halluzinierte Dependencies.
+  agent-meta-scout:
+    triggers:
+    - Scout
+    - neue Skills
+    - Ökosystem
+    examples:
+    - Scoute neue Skills und Rollen für Claude Code.
+  prompt-engineer:
+    triggers:
+    - Prompt
+    - Prompt Engineering
+    - Agenten-Definition
+    examples:
+    - Optimiere die Agenten-Definition für weniger Token.
+  prompt-governor:
+    triggers:
+    - Prompt Governance
+    - Prompt Audit
+    - PromptBOM
+    - Prompt Provenance
+    - banned prompt pattern
+    - Prompt Safety
+    examples:
+    - Prüfe die Prompts auf verbotene Unsafe-Patterns.
+  agent-meta-manager:
+    triggers:
+    - Meta-Fragen
+    - agent-meta
+    - Agenten verwalten
+    examples:
+    - Upgrade agent-meta im Projekt und sync neu.
+    intents:
+    - meta
+  release:
+    triggers:
+    - Release
+    - version bump
+    - neue Version
+    - Changelog
+    - release notes
+    examples:
+      de:
+      - Schreibe die Release Notes und erstelle den Release.
+      en:
+      - Write the release notes and cut the release.
+  git:
+    triggers:
+    - Git
+    - Commit
+    - Branch
+    - Push
+    - git pull
+    - open PR
+    - create PR
+    - PR erstellen
+    examples:
+    - Committe die Änderungen auf einem Feature-Branch.
+    - Push den Branch und erstelle den PR.
+    intents:
+    - git
+  meta-feedback:
+    triggers:
+    - Meta-Feedback
+    - Framework-Verbesserung
+    - Framework-Feedback
+    examples:
+    - Reiche den Verbesserungsvorschlag als Issue ein.
+  docker:
+    triggers:
+    - Docker
+    - Dev-Stack
+    - Container
+    examples:
+    - Starte den Dev-Stack.
+  log-analyzer:
+    triggers:
+    - Log
+    - Logs
+    - Fehleranalyse
+    examples:
+    - Analysiere die Fehler-Logs der letzten Session.
+  incident-responder:
+    triggers:
+    - incident
+    - outage
+    - RCA
+    - root cause
+    - post-mortem
+    - P0
+    - P1
+    examples:
+    - 'P0-Incident: Produktion down — koordiniere das RCA.'
+  feedback:
+    triggers:
+    - Feedback
+    - Bug melden
+    - report a bug
+    - create issue
+    - Issue anlegen
+    - Issue erstellen
+    - GitHub-Issue
+    - Feature-Request
+    examples:
+      de:
+      - Melde diesen Bug als GitHub-Issue.
+      en:
+      - Report this bug as a GitHub issue.
+    intents:
+    - meta
+    - triage
+  bug-feature-analyzer:
+    triggers:
+    - Triage
+    - Bug/Feature
+    - klassifizieren
+    - Issue triagieren
+    examples:
+      de:
+      - 'Triagiere das Issue: Bug oder Feature?'
+      en:
+      - 'Triage this issue: bug or feature request?'
+  openscad-developer:
+    triggers:
+    - OpenSCAD
+    - 3D-Modell
+    - CAD-Modell
+    - parametrisches Modell
+    - STL-Export
+    examples:
+    - Erstelle ein parametrisches OpenSCAD-Modell für ein Zahnrad.
+    - Optimiere das Gehäuse für den 3D-Druck und exportiere es als STL.
+  se-requirements:
+    triggers:
+    - SE Requirements
+    - Stakeholder Needs
+    examples:
+    - Erfasse das Stakeholder-Bedürfnis als L1-Requirement.
+  se-architect:
+    triggers:
+    - SE Architektur
+    - Decomposition
+    examples:
+    - Zerlege die Blackbox in Whiteboxes.
+  se-critic:
+    triggers:
+    - SE Critic
+    examples:
+    - Reviewe die Architektur-Entscheidung auf Konsistenz.
+  se-interface-mgr:
+    triggers:
+    - SE Interface
+    - SE Schnittstellen
+    examples:
+    - Validiere die Schnittstellenverträge.
+  se-termination:
+    triggers:
+    - SE Termination
+    examples:
+    - Prüfe die Termination-Bedingung der Zelle.
+  se-component-requirements:
+    triggers:
+    - SE Component Requirements
+    - Komponenten-Anforderungen
+    examples:
+    - Erstelle die L3-Component-Requirements aus der COMP-Tabelle der L2-Architektur.
+  se-junior-developer:
+    triggers:
+    - SE trivial
+    - SE Leaf
+    examples:
+    - Implementiere das triviale SE-Leaf mit einem Interface.
+  se-developer:
+    triggers:
+    - SE Implementierung
+    - SE Leaf
+    examples:
+    - Implementiere das SE-Leaf mit 2-4 Interfaces.
+  se-senior-developer:
+    triggers:
+    - SE komplex
+    - SE Boundary
+    examples:
+    - Implementiere das komplexe SE-Leaf mit Boundary-Interfaces.
+  se-test-engineer:
+    triggers:
+    - SE Test
+    - MBSE Tests
+    examples:
+    - Entwirf die Integrationstests für den rechten V-Modell-Flügel.
+  se-testreviewer:
+    triggers:
+    - SE Test Review
+    examples:
+    - Auditiere die Teststrategie auf Edge-Cases.
+  se-verifier:
+    triggers:
+    - SE Verification
+    examples:
+    - Verifiziere das integrierte System gegen die Spezifikation.
+  se-validator:
+    triggers:
+    - SE Validation
+    examples:
+    - Validiere die User Journey gegen die Stakeholder-Bedürfnisse.
+  se-integration-and-test-manager:
+    triggers:
+    - SE Integration
+    - V&V
+    examples:
+    - Bestimme die Integrationsstrategie und koordiniere die Test-Ebenen.
+  code-reviewer:
+    triggers:
+    - Code Review
+    - Code-Qualität
+    - Audit
+    examples:
+    - Reviewe den Merge-Request auf Code-Qualität.
+  concept-reviewer:
+    triggers:
+    - Konzept Review
+    - Design Review
+    - concept review
+    - Design-Dokument
+    examples:
+      de:
+      - Prüfe das Design-Dokument auf Lücken und Risiken.
+      en:
+      - Review the design document for gaps and risks.
+  concept-specifier:
+    triggers:
+    - Spezifikation
+    - Konzept-Spezifikation
+    - Interface-Contracts
+    examples:
+    - Schreibe die technische Spezifikation aus dem Konzept.
+    - Spezifiziere Interface-Contracts und Akzeptanzkriterien für die Änderung.
+  concept-architect:
+    triggers:
+    - Systemdesign
+    - Systemarchitektur
+    - Komponenten-Design
+    - Trade-off
+    - Trade-offs
+    examples:
+      de:
+      - Entwirf die Systemarchitektur für das Event-System.
+      en:
+      - Design the system architecture for the event system.
+  ui-ux-designer:
+    triggers:
+    - UI
+    - UX
+    - Mockup
+    - Design
+    examples:
+    - Erstelle das UI-Mockup für den Screen.
+  design-system-architect:
+    triggers:
+    - Design-System
+    - Design-Token
+    - Design-Tokens
+    - Farbschema
+    - Variant-Contract
+    examples:
+    - Übersetze das Design-System-Schema in Token-Artefakte.
+  frontend-component-engineer:
+    triggers:
+    - UI-Komponente
+    - React-Komponente
+    - Frontend-Komponente
+    - Komponente bauen
+    examples:
+    - Baue die React-Komponente nach der Screen-Spec.
+  api-specialist:
+    triggers:
+    - REST endpoint
+    - API design
+    - API contract
+    - OpenAPI
+    - Contract-First
+    examples:
+    - Entwirf die OpenAPI-Spec für den Endpoint.
+  database-engineer:
+    triggers:
+    - database
+    - schema
+    - migration
+    - query optimization
+    - index
+    - SQL
+    - db-design
+    examples:
+    - Entwirf das Schema für die Migration.
+  devops-engineer:
+    triggers:
+    - CI/CD
+    - Kubernetes
+    - Infrastruktur
+    examples:
+    - Richte die CI/CD-Pipeline ein.
+  sre-engineer:
+    triggers:
+    - SLO
+    - SLI
+    - error budget
+    - reliability
+    - runbook
+    - capacity planning
+    - toil
+    - post-mortem
+    examples:
+    - Definiere SLIs und SLOs für den Service.
+  app-lifecycle-governor:
+    triggers:
+    - App Ownership
+    - orphan app
+    - Lifecycle Management
+    - Deprecation Plan
+    - SLA Validation
+    - Data Classification
+    - App Inventory
+    examples:
+    - Prüfe Ownership und Deprecation-Plan der App.
+  technical-writer:
+    triggers:
+    - API reference
+    - getting started
+    - tutorial
+    - SDK docs
+    - quickstart
+    - user guide
+    - microcopy
+    - externe Leser
+    - external documentation
+    examples:
+      de:
+      - Schreibe die Anleitung für externe Nutzer.
+      en:
+      - Write the getting-started guide for external users.
+  proofreader:
+    triggers:
+    - Korrektorat
+    - Rechtschreibung
+    - Grammatik prüfen
+    - Zeichensetzung
+    - proofreading
+    - Tippfehler
+    examples:
+    - Korrigiere Rechtschreibung und Grammatik.
+  copyeditor:
+    triggers:
+    - Lektorat
+    - Stil verbessern
+    - Satzbau
+    - Wortwiederholungen
+    - roter Faden
+    - copyediting
+    examples:
+    - Verbessere Stil und Satzbau des Texts.
+  data-engineer:
+    triggers:
+    - ETL
+    - ELT
+    - data pipeline
+    - data quality
+    - lineage
+    - streaming
+    - batch
+    - schema registry
+    examples:
+    - Baue die ETL-Pipeline.
+  accessibility-specialist:
+    triggers:
+    - accessibility
+    - a11y
+    - WCAG
+    - ARIA
+    - screen reader
+    - keyboard navigation
+    - color contrast
+    - focus management
+    examples:
+    - Audite die Komponente auf WCAG-Konformität.
+  refactoring-specialist:
+    triggers:
+    - refactoring
+    - strangler fig
+    - legacy modernization
+    - code smell
+    - systematic transformation
+    - framework upgrade
+    examples:
+    - Modernisiere das Legacy-Modul mit Strangler-Fig.
+  product-manager:
+    triggers:
+    - backlog
+    - user story
+    - sprint planning
+    - prioritization
+    - RICE
+    - MoSCoW
+    - roadmap
+    - KPI
+    - sprint planen
+    examples:
+      de:
+      - Plane den Sprint und priorisiere das Backlog.
+      en:
+      - Plan the sprint and prioritise the backlog.
+  performance-optimizer:
+    triggers:
+    - Performance
+    - Bottleneck
+    - Optimierung
+    examples:
+    - Optimiere die Performance der langsamen Query.
+  export-manager:
+    triggers:
+    - Export
+    - Confluence
+    - Jira XRay
+    examples:
+    - Exportiere den Bericht nach Confluence.
+  effort-estimator:
+    triggers:
+    - Aufwand
+    - Schätzung
+    - Kosten
+    examples:
+    - Schätze den Aufwand für dieses Feature.
+  explorer:
+    triggers:
+    - Codebase
+    - Dependencies
+    - Impact
+    - Recherche
+    examples:
+    - Recherchiere die Codebase-Abhängigkeiten (read-only).
+  claude-expert:
+    triggers:
+    - Claude Code
+    examples:
+    - Wie konfiguriere ich Hooks in Claude Code?
+  gemini-expert:
+    triggers:
+    - Gemini
+    - Antigravity
+    examples:
+    - Wie registriere ich Agenten in Gemini/Antigravity?
+  opencode-expert:
+    triggers:
+    - Opencode
+    examples:
+    - Wie konfiguriere ich das Opencode-Modell?
+  continue-expert:
+    triggers:
+    - Continue.dev
+    - Continue-Agents
+    examples:
+    - Wie konfiguriere ich Continue-Agents?
+  copilot-expert:
+    triggers:
+    - Copilot
+    - GitHub Copilot
+    examples:
+    - Wie richte ich Copilot-Agenten ein?
+  mammouth-expert:
+    triggers:
+    - Mammouth
+    - Mammouth Code
+    examples:
+    - Wie nutze ich die Mammouth-Plan/Build-Modes?
+  knowledge-curator:
+    triggers:
+    - Wiki-Schema
+    - Knowledge-Schema
+    - Wiki-Strategie
+    - Wiki-Struktur
+    - Knowledge-Engine
+    - OKF
+    examples:
+    - Evolviere das Wiki-Schema.
+  knowledge-ingestor:
+    triggers:
+    - Ingest
+    - Source verarbeiten
+    - einlesen
+    examples:
+    - Ingestiere die neue Source ins Wiki.
+  knowledge-querier:
+    triggers:
+    - Wiki-Frage
+    - Was wissen wir
+    - Knowledge Query
+    - Recherche im Wiki
+    examples:
+    - Was wissen wir über das A2A-Protokoll?
+  knowledge-linter:
+    triggers:
+    - Wiki-Lint
+    - Wiki-Check
+    - Knowledge Lint
+    - Wiki-Gesundheit
+    examples:
+    - Prüfe das Wiki auf Orphans und veraltete Claims.
+  knowledge-indexer:
+    triggers:
+    - Index aktualisieren
+    - Index pflegen
+    - log pflegen
+    examples:
+    - Aktualisiere den Wiki-Index.
+  knowledge-gardener:
+    triggers:
+    - Wiki-Pflege
+    - Links reparieren
+    - Tags aufräumen
+    - Wiki aufräumen
+    examples:
+      de:
+      - Räum die Wiki-Seiten auf.
+      en:
+      - Tidy up the wiki pages.
+  knowledge-migrator:
+    triggers:
+    - Migrieren
+    - Wiki-Migration
+    - Docs migrieren
+    - Vorhandene Docs ins Wiki
+    examples:
+    - Migriere die vorhandenen Docs ins Knowledge-Wiki.
+  frontend-reviewer:
+    triggers:
+    - Frontend Review
+    - Komponenten prüfen
+    - React/Vue prüfen
+    examples:
+    - Reviewe die Frontend-Komponenten auf SSR-Probleme.
+  backend-reviewer:
+    triggers:
+    - Backend Review
+    - API prüfen
+    - Silent Failures
+    examples:
+    - Reviewe die API auf Silent Failures.
+  database-reviewer:
+    triggers:
+    - Datenbank Review
+    - Migration prüfen
+    - SQL Review
+    examples:
+    - Reviewe die Migration auf N+1 und Injection-Risiken.
+  ui-reviewer:
+    triggers:
+    - UI Review
+    - Design-Token prüfen
+    - UI-Konsistenz
+    examples:
+    - Reviewe das UI auf Design-Token-Konformität.
+  llm-evaluator:
+    triggers:
+    - LLM Evaluation
+    - Eval-Suite
+    - Golden Dataset
+    - LLM-as-judge
+    - Rubrik
+    - Regressions-Gate
+    - Prompt-Änderung bewerten
+    examples:
+    - Miss die Antwortqualität dieser Prompt-Änderung gegen unser Golden Dataset.
+    - Baue eine Eval-Suite mit Rubriken und prüfe, ob der Prompt-Wechsel eine Regression bringt.
+  rag-engineer:
+    triggers:
+    - RAG
+    - Retrieval
+    - Chunking
+    - Embedding
+    - Vektordatenbank
+    - Reranking
+    - Hybrid Search
+    - recall@k
+    examples:
+    - Unser RAG findet die relevanten Dokumente nicht — wo liegt der Verlust?
+    - Wähle die Chunking-Strategie und miss recall@k auf unserem Retrieval-Eval-Set.
+  ai-governance-engineer:
+    triggers:
+    - Modellrisiko
+    - Model Card
+    - EU AI Act
+    - NIST AI RMF
+    - Risikoklassifikation KI
+    - Bias-Bewertung
+    - Decision Record
+    - KI-Governance
+    examples:
+    - Klassifiziere das Modellrisiko unseres Bewertungs-Agenten und erstelle die Model Card.
+    - Mappe das KI-System auf EU AI Act und NIST AI RMF und benenne das Restrisiko mit Owner.
+  ai-observability-engineer:
+    triggers:
+    - Task Success Rate
+    - Reasoning Quality
+    - Approval Request Rate
+    - Agenten-Telemetrie
+    - Token-Kosten pro Task
+    - Drift-Erkennung
+    - Agenten-Observability
+    examples:
+    - Der Agent läuft, macht aber die falschen Entscheidungen — welche SLI zeigt das?
+    - Baue Reasoning-Quality-Sampling über 5–10 % der Agenten-Operationen und alarmiere auf die Leading Indicators.
+  fraud-risk-assessor:
+    triggers:
+    - Betrugsrisiko bewerten
+    - fraud risk assessment
+    - Betrugsdreieck
+    - Fraud Triangle
+    - Red Flags bewerten
+    - Anti-Fraud-Programm
+    - Hinweisgeber-Hotline
+    - Betrugspraevention
+    - occupational fraud
+    - Fraud Hexagon
+    examples:
+    - Bewerte das Betrugsrisiko unserer Zahlungsprozesse inklusive Szenarien und Red Flags.
+    - Pruefe, ob unser Anti-Fraud-Programm ueber Abschreckung, Praevention, Aufdeckung und Untersuchung tragfaehig ist.
+    - Bewerte die Wirksamkeit unserer Hinweisgeber-Hotline und der Meldeprozesse.
+  risk-based-audit-planner:
+    triggers:
+    - risikobasierte Pruefungsplanung
+    - Pruefungsuniversum
+    - audit universe
+    - Auditable Area
+    - Pruefungsumfang festlegen
+    - Kontrollmatrix
+    - Pruefungsprogramm erstellen
+    - Fraud-Brainstorming
+    - Inhaerentes und Restrisiko
+    - risikobasierter Pruefungsplan
+    examples:
+    - Plane eine risikobasierte Pruefung unseres Release-Prozesses und lege Umfang, Timing und Ressourcen fest.
+    - Baue aus dem Pruefungsuniversum die Kandidaten fuer dieses Quartal und begruende die Priorisierung.
+    - Erstelle die Risiko-Kontroll-Matrix fuer den Deployment-Pfad inklusive Betrugs-Brainstorming.
+  control-framework-assessor:
+    triggers:
+    - Kontrollrahmen pruefen
+    - COSO
+    - COBIT
+    - ITGC
+    - Kontrollaktivitaeten bewerten
+    - Wirksamkeit der Kontrollen
+    - Kontrollumfeld
+    - Pruefungsfeststellung
+    - Restrisiko bewerten
+    - Three Lines
+    examples:
+    - Bewerte unsere Governance- und Kontrollprozesse gegen das COSO-Rahmenwerk und liefere belegte Feststellungen.
+    - Pruefe die IT general controls des Deployment-Pfads und bewerte das Restrisiko je Feststellung.
+    - Verifiziere im Follow-up, ob die vereinbarten Korrekturmassnahmen tatsaechlich wirksam sind.
+# selections: specialists chosen by changed files (IC-12). Long reports go
+# to `{{ARTIFACT_REVIEWS_DIR}}/`; read-only reviewers return a compact summary.
+selections:
+  review:                     # Prüfer für geänderte Dateien
+    pick: all                 # alle passenden Regeln
+    rules:
+      - id: ui
+        paths: ["**/*.{tsx,jsx,vue,svelte,css,scss,html}"]
+        roles: [frontend-reviewer, ui-reviewer]
+      - id: database
+        paths: ["**/migrations/**", "**/migrate/**", "**/alembic/versions/**", "**/*.sql"]
+        roles: [database-reviewer]
+      - id: backend
+        paths: ["**/{api,server,controllers,services}/**"]
+        roles: [backend-reviewer]
+      - id: security          # Nutzerentscheidungen 13 und 17
+        path-groups: [sensitive, delivery]
+        roles: [security-auditor]
+  implement:                  # wer umsetzt
+    pick: one                 # erste passende Regel, sonst die Matrix
+    rules:
+      - id: frontend
+        paths: ["**/*.{tsx,jsx,vue,svelte,css,scss}"]
+        sizes: [S, M]
+        complexity: [C1, C2]
+        roles: [frontend-component-engineer]
+      - id: refactoring
+        when: Umbau ohne Verhaltensänderung
+        sizes: [L, XL]
+        complexity: [C2]          # C1 ist gleichförmig und geht an developer
+        roles: [refactoring-specialist]
+    matrix:                   # Größe x Klassen aus complexity, jede Zelle Pflicht
+      S:  {C1: junior-developer, C2: junior-developer, C3: senior-developer, C4: senior-developer}
+      M:  {C1: developer, C2: developer, C3: senior-developer, C4: senior-developer}
+      L:  {C1: developer, C2: senior-developer, C3: senior-developer, C4: senior-developer}
+      XL: {C1: developer, C2: senior-developer, C3: principal-developer, C4: principal-developer}
+    fallback:                 # wenn die Rolle einer Zelle inaktiv oder nicht erlaubt ist
+      junior-developer: developer
+      developer: senior-developer
+      senior-developer: developer
+      principal-developer: senior-developer
+
+path-groups:                  # eine Quelle für Security-Review und Komplexität
+  sensitive:                  # Zugriffsrechte, Geheimnisse, Kryptografie, Migrationen
+    # Verzeichnisse
+    - "**/{auth,oauth,oauth2,authn,authz,authentication,authorization,login,session,sessions,security,crypto,cryptography,encryption}/**"
+    - "**/{secret,secrets,password,passwords,token,tokens,jwt,permission,permissions,rbac,acl,api_keys,apiKeys}/**"
+    - "**/{auth,oauth,authentication,authorization,login,session,security,crypto,encryption,secrets,token}{_,-}*/**"
+    - "**/*{_,-}{auth,oauth,authentication,authorization,login,session,security,crypto,encryption,secrets,tokens}/**"
+    # Dateinamen: auth.py, permissions.py, user_auth_service.py, api_keys.py
+    - "**/{auth,oauth,oauth2,authn,authz,authenticate,authenticator,authentication,authorize,authorization,login,session,sessions}{.,_,-}*"
+    - "**/{security,crypto,cryptography,encrypt,encryption}{.,_,-}*"
+    - "**/{secret,secrets,password,passwords,token,tokens,jwt,permission,permissions,rbac,acl,api_key,api_keys,api-key,api-keys}{.,_,-}*"
+    - "**/*{.,_,-}{auth,oauth,oauth2,authn,authz,authenticate,authenticator,authentication,authorize,authorization,login,session,sessions}{.,_,-}*"
+    - "**/*{.,_,-}{security,crypto,cryptography,encrypt,encryption}{.,_,-}*"
+    - "**/*{.,_,-}{secret,secrets,password,passwords,token,tokens,jwt,permission,permissions,rbac,acl,api_key,api_keys,api-key,api-keys}{.,_,-}*"
+    # Binnenmajuskeln: authService.ts, oauth2Client.ts, permissionsService.ts, apiKeys.ts, useAuth.ts
+    - "**/{auth,oauth,oauth2,authn,authz,authenticate,authenticator,authentication,authorize,authorization,login,session,sessions}[A-Z.]*"
+    - "**/{security,crypto,cryptography,encrypt,encryption,secret,secrets,password,passwords,token,tokens,jwt,permission,permissions,rbac,acl,apiKey,apiKeys}[A-Z.]*"
+    - "**/*{Auth,OAuth,OAuth2,Authn,Authz,Authenticate,Authenticator,Authentication,Authorize,Authorization,Login,Session,Sessions}[A-Z.]*"
+    - "**/*{Security,Crypto,Cryptography,Encrypt,Encryption,Secret,Secrets,Password,Passwords,Token,Tokens,Jwt,JWT,Permission,Permissions,Rbac,Acl,ApiKey,ApiKeys}[A-Z.]*"
+    # Migrationen
+    - "**/{migrations,migrate}/**"
+    - "**/alembic/versions/**"
+    - "**/{migration,migrations,migrate}.*"
+    - "**/*{rls,policies}*.sql"
+    - "**/.env*"
+    - "**/*.{pem,key,p12,pfx}"
+    - "**/*credential*.*"
+    - "**/{tls,ssl,certs}/**"
+  delivery:                   # Lieferkette: nur Security-Review, hebt C4 nicht an
+    - "**/.github/{workflows,actions}/**"
+    - "**/.gitlab-ci.yml"
+    - "**/.circleci/**"
+    - "**/{Dockerfile,Containerfile,Jenkinsfile}*"
+    - "**/*.{Dockerfile,dockerfile}"            # api.Dockerfile
+    - "**/{docker-compose,compose}*.{yml,yaml}"
+    - "**/{.gitmodules,.agent-meta}"
+    - "**/{package.json,package-lock.json,pnpm-lock.yaml,yarn.lock,.npmrc}"
+    - "**/bun.lock*"
+    - "**/{pyproject.toml,setup.py,requirements*.txt,poetry.lock,uv.lock}"
+    - "**/requirements/*.txt"
+    - "**/Pipfile*"
+    - "**/{go.mod,go.sum,Cargo.toml,Cargo.lock,Gemfile,Gemfile.lock,composer.json,composer.lock,pom.xml}"
+    - "**/build.gradle*"
+  contract:                   # öffentliche Schnittstellen und Datenformate
+    - "**/*.schema.json"
+    - "**/{openapi,swagger}*.{yaml,yml,json}"
+    - "**/*.{proto,graphql}"
+    - "**/{contract,contracts}/**"
+    - "**/contract*.*"
+
+# complexity: scale for rating tasks (IC-17, stage 6b). Levels are data;
+# `default` and the single `floor-for` level are the only special anchors.
+complexity:
+  default: C2
+  order: [C1, C2, C3, C4]          # von niedrig nach hoch
+  levels:
+    C4:
+      short: "Rechte, Geheimnisse, Daten, Schnittstelle nach außen"
+      floor-for: [sensitive, contract]   # Pfaduntergrenze; ergibt das Kriterium path-floor
+      criteria:
+        - id: access
+          ask: "Verlangt der Auftrag eine neue oder geänderte Regel, wer etwas sehen oder tun darf?"
+          yes: "Nutzer sollen nur noch eigene Rechnungen sehen."
+          no: {task: "Auf der Auftragsseite einen Knopf zum Kopieren ergänzen.", level: C2, why: "Neue Funktion, aber keine Regel, wer sie nutzen darf."}
+        - id: secrets
+          ask: "Ändert sich, wie Passwörter, Schlüssel oder Tokens gespeichert, übertragen, erzeugt oder verglichen werden, oder wie verschlüsselt wird?"
+          yes: "API-Schlüssel verschlüsselt statt im Klartext ablegen."
+          no: {task: "Im Passwortfeld auch Sonderzeichen verlangen.", level: C2, why: "Nur die Eingaberegel ändert sich."}
+        - id: data-model
+          ask: "Werden vorhandene Daten umgeschrieben, gelöscht oder anders gedeutet, oder ändert sich, was Einträge eindeutig macht oder wann sie gelöscht werden?"
+          yes: "Spalte email aufteilen und den Bestand umschreiben."
+          no: {task: "Kunden ein freiwilliges Feld Notiz geben.", level: C2, why: "Vorhandene Daten bleiben, wie sie sind."}
+        - id: public-contract
+          ask: "Müssen Nutzer außerhalb dieses Repos etwas anpassen, weil sich API, CLI, Config oder Dateiformat ändert?"
+          yes: "Config-Schlüssel timeout in timeout_ms umbenennen."
+          no: {task: "Such-API um einen freiwilligen Parameter page_size ergänzen.", level: C2, why: "Vorhandene Aufrufe laufen unverändert weiter."}
+    C3:
+      short: "Ursache unklar, Absprache zwischen Teilsystemen, neue Struktur, Leistung"
+      criteria:
+        - id: unclear-cause
+          ask: "Ist die Ursache eines Fehlers auch nach dem Nachsehen unbekannt?"
+          yes: "Der Import bricht manchmal ab, auch die Analyse fand keine Ursache."
+          no: {task: "Der Import bricht ab, weil rows None ist. Prüfung ergänzen.", level: C2, why: "Die Ursache ist benannt."}
+        - id: coupled-behaviour
+          ask: "Ändert sich eine vorhandene Absprache zwischen zwei Teilsystemen, sodass beide zugleich umgestellt werden müssen?"
+          yes: "Der Server schickt dem Worker Aufträge gebündelt statt einzeln."
+          no: {task: "Telefonnummer in API und Formular ergänzen.", level: C2, why: "Es kommt etwas hinzu, Vorhandenes läuft ohne Umstellung weiter."}
+        - id: new-structure
+          ask: "Entsteht ein neuer Dienst, ein neues Teilsystem oder eine Schnittstelle, die mehrere Teile selbst umsetzen sollen?"
+          yes: "Eine Plugin-Schnittstelle für Exportformate einführen."
+          no: {task: "Doppelte Prüfung aus drei Dateien in eine Hilfsfunktion ziehen.", level: C2, why: "Eine Hilfsfunktion oder Hilfsdatei zählt nicht, egal wer sie nutzt."}
+        - id: new-dependency
+          ask: "Kommt eine Abhängigkeit hinzu, oder wechselt eine ihre Hauptversion?"
+          yes: "requests durch httpx ersetzen."
+          no: {task: "requests von 2.31 auf 2.32 heben.", level: C2, why: "Die Hauptversion bleibt."}
+        - id: runtime
+          ask: "Ist Nebenläufigkeit, Speicherverbrauch oder Geschwindigkeit das Problem, das gelöst werden soll?"
+          yes: "Der Bericht braucht 40 Sekunden und soll unter 5 bleiben."
+          no: {task: "Einen Abruf fünfmal statt dreimal wiederholen.", level: C2, why: "Nur ein Wert ändert sich."}
+    C2:
+      short: "Verhalten oder Aufbau ändert sich an bekannter Stelle"
+      criteria:
+        - id: behaviour
+          ask: "Ändert sich Logik, ein Wert oder ein Verhalten, mehr als nur der Wortlaut eines Textes?"
+          yes: "In der Auftragsliste nach Datum filtern."
+          no: {task: "Eine Fehlermeldung freundlicher formulieren.", level: C1, why: "Nur der Wortlaut ändert sich."}
+        - id: restructure
+          ask: "Wird Code umgebaut, ohne dass jede Stelle derselben Regel folgt?"
+          yes: "Die Klasse Report in Laden und Darstellung trennen."
+          no: {task: "Funktion load_cfg überall in load_config umbenennen.", level: C1, why: "Jede Stelle folgt derselben Regel."}
+        - id: routine-update
+          ask: "Wird eine vorhandene Abhängigkeit innerhalb derselben Hauptversion aktualisiert?"
+          yes: "pyyaml von 6.0.1 auf 6.0.2 heben."
+    C1:
+      short: "gleichförmig oder nur Text"
+      criteria:
+        - id: same-pattern
+          ask: "Folgt jede Änderung einer Regel, die sich vorab in einem Satz nennen lässt, ohne Verhalten zu ändern?"
+          yes: "Nicht mehr benutzte Importe entfernen."
+          no: {task: "Funktion umbenennen und dabei ihren Standardwert ändern.", level: C2, why: "Der neue Standardwert ändert Verhalten."}
+        - id: text-only
+          ask: "Ändern sich nur Meldungstexte, Kommentare oder Doku?"
+          yes: "Drei Tippfehler in Fehlermeldungen beheben."

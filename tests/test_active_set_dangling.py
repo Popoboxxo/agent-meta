@@ -313,11 +313,14 @@ def test_1071_inactive_principal_and_feedback_not_dispatched(matrix):
 
 
 def test_1071_active_principal_row_still_rendered(tmp_path_factory):
-    # Positive control: the gate must not hide the row when the role IS active.
+    # Positive control: the gate must not hide the matrix when the roles ARE active.
+    from lib.routing_manifest import framework_routing_model
+    from lib.routing_selection import render_matrix
+
     project = synced_project(tmp_path_factory, tiers_on_config(), providers=["Claude"])
     text = (project / ".claude" / "agents" / "orchestrator.md").read_text(encoding="utf-8")
-    assert "| `principal-developer` |" in text
-    assert "| `developer` | Standard, clear scope, ≤3 files |" in text
+    assert render_matrix(framework_routing_model(_ROOT)) in text
+    assert "| `principal-developer` |" not in text
 
 
 def test_1071_active_feedback_row_still_rendered(tmp_path_factory):
@@ -516,6 +519,31 @@ def test_ac49_no_dangling_mention_in_orchestrator_pipelines_commands(matrix, nam
     found = [f for f in asr.check_dangling_mention(project, _MATRIX_PROVIDERS, {}, active)
              if any(part in f.file for part in _MENTION_ZERO_PARTS)]
     assert found == [], "\n".join(f"{f.file}: {f.message}" for f in found)
+
+
+def test_selections_table_is_exempt_from_mention_scan_only(synced, tmp_path):
+    """IC-12/AC-36: ``_selections.md`` lists inactive roles by design (INFO).
+
+    The mention exemption is scoped to that exact generated file name and to
+    the mention scan; a sibling pipeline-detail file still reports, and a
+    dispatch-shaped line in ``_selections.md`` still raises ERROR.
+    """
+    _, active = synced("p10")
+    details = tmp_path / ".claude" / "pipeline-details"
+    details.mkdir(parents=True)
+    (details / "_selections.md").write_text(
+        "Hier nicht aktiv: validator, senior-developer\n", encoding="utf-8")
+    (details / "other.md").write_text("see `validator`\n", encoding="utf-8")
+
+    found = asr.check_dangling_mention(tmp_path, _PROVIDERS, {}, active)
+    assert [(f.file, f.check) for f in found] == [
+        (".claude/pipeline-details/other.md", "active-set.dangling-mention")]
+
+    (details / "_selections.md").write_text("Delegiere an `validator`.\n",
+                                            encoding="utf-8")
+    dispatched = asr.check_dangling_dispatch(tmp_path, _PROVIDERS, {}, active)
+    assert [(f.file, f.check) for f in dispatched] == [
+        (".claude/pipeline-details/_selections.md", "active-set.dangling-dispatch")]
 
 
 def test_unmanaged_user_command_is_not_scanned(synced, tmp_path):

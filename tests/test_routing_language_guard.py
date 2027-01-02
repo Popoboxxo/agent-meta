@@ -23,7 +23,7 @@ from pathlib import Path
 import yaml
 
 from scripts.lib.delegation_table import _select_examples
-from scripts.lib.roles import load_roles_config
+from scripts.lib.routing_source import load_routed_roles
 from tests.test_routing_keywords_language_neutral import (
     PHASE0_ALLOW_MAX,
     _STOPLIST,
@@ -49,9 +49,9 @@ def _allow() -> set:
 
 
 def _keywords_by_role() -> dict:
-    roles = load_roles_config(_AGENT_META_ROOT)["roles"]
+    roles = load_routed_roles(_AGENT_META_ROOT)
     return {
-        name: (info.get("routing_patterns") or {}).get("keywords") or []
+        name: (info.get("routing") or {}).get("triggers") or []
         for name, info in roles.items()
     }
 
@@ -85,9 +85,9 @@ def test_keywords_are_canonical() -> None:
 
 def test_examples_language_variants_resolve() -> None:
     """Every role with tagged examples resolves both languages non-empty."""
-    roles = load_roles_config(_AGENT_META_ROOT)["roles"]
+    roles = load_routed_roles(_AGENT_META_ROOT)
     tagged = {
-        name: (info.get("routing_patterns") or {}).get("examples")
+        name: (info.get("routing") or {}).get("examples")
         for name, info in roles.items()
     }
     tagged = {

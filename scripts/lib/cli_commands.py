@@ -67,6 +67,7 @@ from lib.opencode_v2_config import (
 )
 from lib.pipelines import (
     PIPELINES_EFFECTIVE_KEY,
+    _safe_load_reflection_pairs,
     apply_overrides,
     load_quality_pipelines,
     resolve_pipeline_details_dir,
@@ -369,12 +370,24 @@ def validate_test_repo(test_repo_path: Path, agent_meta_root: Path, config: dict
         pipelines_for_details = test_variables.get(PIPELINES_EFFECTIVE_KEY)
         if not isinstance(pipelines_for_details, dict):
             pipelines_for_details = apply_overrides(
-                load_quality_pipelines(str(agent_meta_root)), config.get("quality-pipelines", {})
+                load_quality_pipelines(str(agent_meta_root)), config.get("quality-pipelines", {}),
+                reflection_pairs=_safe_load_reflection_pairs(agent_meta_root, config=config),
             )
+        selection_files = {}
+        routing_model = test_variables.get(ROUTING_MODEL_KEY)
+        if routing_model is not None:
+            from lib.routing_complexity import render_rating
+            from lib.routing_selection import _DEFAULT_REVIEWS_DIR, render_selections
+
+            selection_files["_selections.md"] = render_selections(
+                routing_model, pipelines_for_details,
+                reviews_dir=test_variables.get("ARTIFACT_REVIEWS_DIR", _DEFAULT_REVIEWS_DIR))
+            selection_files["_rating.md"] = render_rating(routing_model)
         if pipelines_for_details or PIPELINES_EFFECTIVE_KEY in test_variables:
             sync_pipeline_detail_files(
                 pipelines_for_details, provider, test_repo_path / pipeline_details_dir,
                 test_repo_path, resolve_dod(config, agent_meta_root), log, dry_run,
+                extra_files=selection_files,
             )
 
         sync_agents_for_provider(agent_meta_root, test_repo_path, sync_config, test_variables,
@@ -2780,6 +2793,19 @@ def _handle_validate(ctx: _SyncContext, *, source_checks: bool = True) -> None:
     _strict_findings += _collect_extension_drift_findings(
         project_root, bool(args.strict), log,
     )
+    # Stage 4 (IC-9, AC-26): project trigger collisions. An own exact collision
+    # is an ERROR unless routing-overrides.resolved-collisions resolves it.
+    _routing_model = (ctx.variables or {}).get(ROUTING_MODEL_KEY)
+    if _routing_model is not None and ctx.active_set is not None:
+        from lib.consistency.routing_collisions import project_collision_findings
+
+        _collision_findings = project_collision_findings(
+            agent_meta_root, config, _routing_model, ctx.active_set,
+            surface="validate")
+        _strict_findings += _collision_findings
+        consistency_errors += sum(
+            1 for finding in _collision_findings
+            if finding.severity == Severity.ERROR)
     _strict_exit_code = 0
     if _strict_findings:
         _strict_exit_code = print_report(_strict_findings, project_root, changed_only=False)
@@ -3081,7 +3107,9 @@ def _handle_sync(ctx: _SyncContext) -> None:
     _sync_stage_context_checks(
         ctx.agent_meta_root, ctx.project_root, config, ctx.active_set, ctx.log,
         info_messages=(ctx.variables or {}).get("_ROUTING_INFO"),
-        profile_info_messages=(ctx.variables or {}).get("_CONTEXT_PROFILE_INFO"))
+        profile_info_messages=(ctx.variables or {}).get("_CONTEXT_PROFILE_INFO"),
+        model=(None if ctx.args.dry_run
+               else (ctx.variables or {})[ROUTING_MODEL_KEY]))
     # Stage 14c (Issue #1186, T15): resolved artifact-locations matrix -- the
     # shared data file for the path-guard hook and the legacy-write baseline.
     # Kept isolated directly after Stage 14b so a later #1181 rebase on Stage

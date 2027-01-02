@@ -110,7 +110,7 @@ Gilt für jede neue Rolle (geprüft bei `meta-doctor`, Spec IC-28). Je Rolle vol
    Domänen-Rolle: Datei unter `agents/1-generic/<domain>/<role>.md`, Domäne vorher in
    `config/domains.yaml` deklarieren; der Rollen-Stem bleibt über alle Domänen global eindeutig
    (`discovery.duplicate-role-stem`, ERROR).
-2. `config/role-defaults.yaml`-Eintrag: `routing.addressability: name_only` mit `name_only_reason`, `orchestrator_only: true`, kein `routing_patterns`; `target_roles` nur mit Consumer-Contract in `agent-meta-manager`. Prüfung: `crossrefs.*`, `handoff.*` grün; Test `test_name_only_roles_have_no_routing_patterns`.
+2. `config/role-defaults.yaml`-Eintrag: `routing.addressability: name_only` mit `name_only_reason`, `orchestrator_only: true`, kein Eintrag in `config/routing/manifest.yaml` (keine Trigger); `target_roles` nur mit Consumer-Contract in `agent-meta-manager`. Prüfung: `crossrefs.*`, `handoff.*` grün; Test `test_name_only_roles_have_no_triggers`.
 3. Schema-Rollen-Enum in `config/project-config.schema.json` per `sync.py` regenerieren (`update_roles_enum`) und committen.
 4. Gepinnte Tests: `_EXPECTED_TOTAL` und Verteilung (`_EXPECTED_DISTRIBUTION`: keyword/name_only/excluded) in `tests/test_role_addressability_coverage.py`, sortierte Liste in `test_name_only_roles_have_reason`; `_GOLDEN_ROLE_COUNT` (zählt das eingefrorene Golden-Verzeichnis) bleibt unverändert; `_EXPECTED_GROUPS` nur bei neuer Aktivierungsgruppe.
 5. Standalone-Export regenerieren (`python3 scripts/sync.py --render-standalone`); `standalone/agents/<role>.md` und `standalone/README.md` committen. Prüfung: `tests/test_standalone_export_in_sync.py`.

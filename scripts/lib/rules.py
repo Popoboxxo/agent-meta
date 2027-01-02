@@ -1337,7 +1337,9 @@ def provider_detail_path_vars(
     ``ROUTING_DETAILS_ENABLED`` switch as ``agent_sync._build_provider_vars``.
     """
     from .intent_routing import resolve_routing_detail_path
-    from .pipelines import resolve_pipeline_details_dir
+    from .pipelines import (
+        resolve_pipeline_details_dir, resolve_rating_path, resolve_selections_path,
+    )
 
     routing_enabled = (
         str((variables or {}).get("ROUTING_DETAILS_ENABLED", "true")).lower()
@@ -1348,6 +1350,8 @@ def provider_detail_path_vars(
         "ROUTING_DETAILS_PATH": (
             resolve_routing_detail_path(pc, provider) if routing_enabled else ""
         ),
+        "SELECTIONS_PATH": resolve_selections_path(pc, provider),
+        "RATING_PATH": resolve_rating_path(pc, provider),
     }
 
 

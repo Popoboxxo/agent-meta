@@ -215,7 +215,8 @@ def test_project_catalog_file_may_not_set_lifecycle(tmp_path):
 def test_inline_catalog_override_may_not_set_installer_keys(key):
     with pytest.raises(SyncError) as exc:
         validate_catalog_overrides(
-            {"serena": {key: {"adapter": "uv-tool"}}}, source="inline")
+            {"serena": {key: {"adapter": "uv-tool"}}}, source="inline",
+            framework_ids=frozenset())
     assert str(exc.value).startswith("PLUGIN_OVERRIDE_FORBIDDEN:")
     assert key in str(exc.value)
 
@@ -246,6 +247,27 @@ def test_valid_overlay_still_merges_with_precedence(tmp_path):
 
     assert catalog["graphify"]["description"] == "project-file"
     assert catalog["graphify"]["enabled-by-default"] is True
+
+
+def test_overlay_routing_only_for_project_plugins():
+    routing = {"schema": 1, "roles": {"tester": {"triggers": ["X1"]}}}
+    with pytest.raises(SyncError, match="PLUGIN_OVERRIDE_FORBIDDEN.*playwright.*routing-overrides"):
+        validate_catalog_overrides(
+            {"playwright": {"routing": routing}}, source="x", framework_ids={"playwright"})
+    validate_catalog_overrides(
+        {"my-tool": {"routing": routing}}, source="x", framework_ids={"playwright"})
+
+
+def test_file_layer_cannot_open_the_inline_layer(tmp_path):
+    """framework_ids is taken before any merge: a project plugin stays a project plugin."""
+    (tmp_path / ".meta-config").mkdir()
+    (tmp_path / ".meta-config" / "plugin-catalog.yaml").write_text(
+        "my-tool: {kind: cli-tool}\n", encoding="utf-8")
+    routing = {"schema": 1, "roles": {"tester": {"triggers": ["X1"]}}}
+    for inline in ({"my-tool": {"routing": routing}}, {"plugins": {"my-tool": {"routing": routing}}}):
+        catalog = load_plugin_catalog(REPO_ROOT, {"plugin-catalog": inline}, tmp_path)
+        assert catalog["my-tool"]["routing"] == routing
+        assert "plugins" not in catalog
 
 
 def test_missing_profile_keeps_legacy_activation(tmp_path):

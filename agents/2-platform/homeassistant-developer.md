@@ -1,7 +1,7 @@
 ---
 name: developer
-version: "2.1.5"
-based-on: "1-generic/developer.md@4.11.0"
+version: "2.1.6"
+based-on: "1-generic/developer.md@4.12.0"
 description: "Home Assistant Developer — YAML-Konfigurationen, Automatisierungen, Templates, Energy-Layer und Package-Struktur."
 hint: "Feature-Implementierung und Bugfixes für Home Assistant (YAML, Jinja2, Packages)"
 prompt_mode: modern

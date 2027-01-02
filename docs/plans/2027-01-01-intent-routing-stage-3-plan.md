@@ -129,7 +129,7 @@ flowchart TD
 
 | Phase | PR | Tasks | Gate |
 |---|---|---|---|
-| P3 | PR-S3, Branch `feat/intent-routing-fragments` | task-1 bis task-9 | alle `Verification:` grün beobachtet; Zuwachs gemessen und höchstens 100 Bytes; Issue zu R5 existiert; offene Befunde: keine |
+| P3 | PR-S3, Branch `feat/intent-routing-fragments` (Hinweis: Etappe 3 wird laut Nutzerauftrag auf dem bestehenden Branch `feat/intent-routing-manifest` umgesetzt, PR #1892, wie Etappe 2) | task-1 bis task-9 | alle `Verification:` grün beobachtet; Zuwachs gemessen und höchstens 100 Bytes; Issue zu R5 existiert; offene Befunde: keine |
 
 ## Task-Übersicht
 
@@ -159,7 +159,9 @@ flowchart TD
 **Review-Findings:** —
 **Verification:** `gh issue list --search "AGENT_ALLOWLIST project roles"` → genau ein offenes Issue
 
-- [ ] Step 1: Bestehendes Issue suchen; sonst anlegen: Projektrollen fehlen in `_plugin_agent_allowlist` (`scripts/lib/runtime_gate.py`), ihnen sind im Opencode-Plugin laut Vorlage `edit` und `shell` verwehrt; Lösungsvorschlag nennt beide Wege (Projektrollen mit eigenem Rechtefeld oder dokumentierte Grenze).
+- [x] Step 1: Bestehendes Issue suchen; sonst anlegen: Projektrollen fehlen in `_plugin_agent_allowlist` (`scripts/lib/runtime_gate.py`), ihnen sind im Opencode-Plugin laut Vorlage `edit` und `shell` verwehrt; Lösungsvorschlag nennt beide Wege (Projektrollen mit eigenem Rechtefeld oder dokumentierte Grenze).
+
+**Beleg (Task 1):** verified: `gh issue list --search "AGENT_ALLOWLIST project roles" --state open` → genau ein offenes Issue, [#1893](https://github.com/Popoboxxo/agent-meta/issues/1893).
 
 ### Task 2: Quellen sammeln und prüfen
 
@@ -177,7 +179,7 @@ flowchart TD
 **Review-Findings:** —
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_routing_fragments.py tests/test_import_acyclicity.py` → vorher `ModuleNotFoundError`, danach grün
 
-- [ ] Step 1: Tests schreiben (rot). Skill- und Plugin-Daten kommen über Monkeypatch, damit der Test nicht an echten Fragmenten hängt.
+- [x] Step 1: Tests schreiben (rot). Skill- und Plugin-Daten kommen über Monkeypatch, damit der Test nicht an echten Fragmenten hängt.
 
 ```python
 # tests/test_routing_fragments.py
@@ -318,7 +320,7 @@ def test_project_sources_may_take_protected_triggers_visibly(collect, config):
     assert _codes(found.warnings) == ["routing.protected-trigger"]
 ```
 
-- [ ] Step 2: Eintragsarten in `routing_manifest.py`
+- [x] Step 2: Eintragsarten in `routing_manifest.py`
 
 ```python
 _FIELDS = {
@@ -333,7 +335,7 @@ _FIELDS = {
 
 Zusatzregeln in `_entry_findings`: `skill` verlangt `triggers` und mindestens ein Beispiel und begrenzt `priority` auf 50; `contribution` verlangt `triggers`. `excluded` bleibt nur bei `framework` erlaubt. `schema` wird vor der Prüfung geprüft und entfernt (auch in `project-roles.<r>.routing`, dort optional).
 
-- [ ] Step 3: Modul. Kernstück ist eine gemeinsame Hüllenprüfung:
+- [x] Step 3: Modul. Kernstück ist eine gemeinsame Hüllenprüfung:
 
 ```python
 _ENVELOPE = frozenset({"schema", "roles"})   # selections, path-groups: stage 6a; complexity: 6c
@@ -375,7 +377,9 @@ Regeln beim Sammeln:
 
 `routing_manifest.py` importiert `routing_fragments`; umgekehrt importiert `routing_fragments` `validate_routing_entry` erst in der Funktion. Alternativ wandern `_FIELDS` und die Eintragsprüfung nach `routing_fragments.py`. Die zweite Form ist vorzuziehen, sobald `routing_manifest.py` sonst 600 Zeilen überschreitet; `validate_routing_entry` bleibt dann als Re-Export am Ort der Spec.
 
-- [ ] Step 4: Tests grün, commit
+- [x] Step 4: Tests grün, commit
+
+**Beleg (Task 2):** verified: `python3 -m pytest -p no:homeassistant tests/test_routing_fragments.py tests/test_import_acyclicity.py` → 35 passed (vorher `ModuleNotFoundError`); Commit 3c3ea6c0. `_FIELDS` und die Eintragsprüfung sind nach `scripts/lib/routing_fragments.py` verschoben (596 Zeilen bei Task 2; nach Rework 598 Zeilen), `validate_routing_entry` bleibt als Re-Export in `scripts/lib/routing_manifest.py`; `tests/test_routing_source.py` hat `routing_fragments.py` in der Allowlist ergänzt.
 
 ### Task 3: Mischung und Ausgabe
 
@@ -396,7 +400,7 @@ Regeln beim Sammeln:
 **Review-Findings:** —
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_routing_manifest.py tests/test_project_role_render_matrix.py tests/test_project_role_active_set.py tests/test_routing_detail_file.py tests/test_active_role_call_sites.py tests/test_context_budgets.py` → vorher fehlen die Zeilen, danach grün
 
-- [ ] Step 1: Tests schreiben (rot)
+- [x] Step 1: Tests schreiben (rot)
 
 ```python
 def test_extension_appends_and_framework_growth_stays_visible(monkeypatch):
@@ -451,7 +455,7 @@ def test_skill_role_can_be_overridden_and_is_a_target():
 
 `test_plugin_trigger_…` und `test_skill_role_…` brauchen die Daten aus Task 5. Bis dahin laufen sie mit denselben Monkeypatches wie in `tests/test_routing_fragments.py`; Task 5 entfernt sie. `test_project_role_render_matrix.py` bekommt zu AC-16 einen Fall: Der vorhandene Probe-Sync enthält bei Claude, Opencode und Gemini je eine Zeile `<projektrolle>|…|` im Orchestrator; die Agent-Tabelle der Entry-Dateien bleibt gleich (AC-9).
 
-- [ ] Step 2: Reihenfolge im Resolver: Eigentümer, Plugins, Erweiterung, Override, dann Zyklusprüfung und Prüfung „Keyword-Rolle ohne Trigger und Beispiel“ auf dem Endstand.
+- [x] Step 2: Reihenfolge im Resolver: Eigentümer, Plugins, Erweiterung, Override, dann Zyklusprüfung und Prüfung „Keyword-Rolle ohne Trigger und Beispiel“ auf dem Endstand.
 
 ```python
 def _append_triggers(self, source: RoutingSource) -> None:
@@ -470,11 +474,13 @@ def _append_triggers(self, source: RoutingSource) -> None:
 
 Hat eine Keyword-Rolle nur Beispiele und keinen Trigger, beginnt die Quelle mit dem Namen des Beitrags. `_apply_role_override` nimmt `base = self.roles[role]` statt `self.framework[role]`; `_report_foreign_role` behandelt nur noch wirklich unbekannte Namen und inaktive Skill-Rollen (WARNING `routing.inactive-role`).
 
-- [ ] Step 3: `get_routing_rules`: `target_agents` ist die Vereinigung aus den heutigen aktiven Namen und `model.skill_targets`, sortiert. `short_desc` und `workflow_tier` stammen bei Projekt- und Skill-Rollen aus `RoutingSource.info`.
-- [ ] Step 4: `_role_size_class` liest in dieser Reihenfolge: `routing-overrides.roles`, `routing.roles`, `project-roles.<r>.routing.size_class`, Framework. Der Override gilt jetzt auch für Projektrollen. Ein Test je Stufe in `tests/test_project_role_active_set.py`.
-- [ ] Step 5: `routing-details.md` zeigt je Rolle `not_for`, `orchestrator_only` und `sources`. Die Vergleichswerte in `tests/fixtures/ac01-baseline/hashes.json` ändern sich nur für die Detaildatei je Provider und die davon abhängigen `generated-file-hashes.json`; der Grund kommt ins „Rebaseline log“ von `tests/test_ac01_render_identity.py`. Die Regel dieser Datei (Schreiben nur auf sauberem `main`-Stand) vorher lesen und einhalten.
-- [ ] Step 6: AC-8 erneut: `_plugin_agent_allowlist` und die Dispatcher-Liste sind mit und ohne Fragmente gleich (`tests/test_routing_detail_file.py:139` um eine Projektrolle und einen Skill erweitern). AC-10 erneut: jede Zeichenklasse aus IC-7 in jedem Textfeld eines Fragments (Parametrisierung `_FORBIDDEN` wiederverwenden). AC-6: zwei Modelle mit umgekehrter Plugin-Reihenfolge in der Config liefern gleiche Regeln.
-- [ ] Step 7: Tests grün, commit
+- [x] Step 3: `get_routing_rules`: `target_agents` ist die Vereinigung aus den heutigen aktiven Namen und `model.skill_targets`, sortiert. `short_desc` und `workflow_tier` stammen bei Projekt- und Skill-Rollen aus `RoutingSource.info`.
+- [x] Step 4: `_role_size_class` liest in dieser Reihenfolge: `routing-overrides.roles`, `routing.roles`, `project-roles.<r>.routing.size_class`, Framework. Der Override gilt jetzt auch für Projektrollen. Ein Test je Stufe in `tests/test_project_role_active_set.py`.
+- [x] Step 5: `routing-details.md` zeigt je Rolle `not_for`, `orchestrator_only` und `sources`. Die Vergleichswerte in `tests/fixtures/ac01-baseline/hashes.json` ändern sich nur für die Detaildatei je Provider und die davon abhängigen `generated-file-hashes.json`; der Grund kommt ins „Rebaseline log“ von `tests/test_ac01_render_identity.py`. Die Regel dieser Datei (Schreiben nur auf sauberem `main`-Stand) vorher lesen und einhalten.
+- [x] Step 6: AC-8 erneut: `_plugin_agent_allowlist` und die Dispatcher-Liste sind mit und ohne Fragmente gleich (`tests/test_routing_detail_file.py:139` um eine Projektrolle und einen Skill erweitern). AC-10 erneut: jede Zeichenklasse aus IC-7 in jedem Textfeld eines Fragments (Parametrisierung `_FORBIDDEN` wiederverwenden). AC-6: zwei Modelle mit umgekehrter Plugin-Reihenfolge in der Config liefern gleiche Regeln.
+- [x] Step 7: Tests grün, commit
+
+**Beleg (Task 3):** verified: `python3 -m pytest -p no:homeassistant tests/test_routing_manifest.py tests/test_project_role_render_matrix.py tests/test_project_role_active_set.py tests/test_routing_detail_file.py tests/test_active_role_call_sites.py tests/test_context_budgets.py` → 339 passed; zusätzlich 87 passed (`python3 -m pytest -p no:homeassistant tests/test_routing_fragments.py tests/test_import_acyclicity.py tests/test_routing_source.py tests/test_routing_lines_compact.py` → 87 passed). `tests/fixtures/ac01-baseline/hashes.json`: 10 Einträge für `routing-details.md` 2c07f4e4 → 689851b3, `generated-file-hashes.json` unverändert; Rebaseline-Log in `tests/test_ac01_render_identity.py`. Commit a1eeb1f1.
 
 ### Task 4: Overlay-Regel
 
@@ -493,7 +499,7 @@ Hat eine Keyword-Rolle nur Beispiele und keinen Trigger, beginnt die Quelle mit 
 **Review-Findings:** —
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_plugin_lifecycle_1523.py` → vorher `TypeError: unexpected keyword argument 'framework_ids'`, danach grün
 
-- [ ] Step 1: Tests schreiben (rot)
+- [x] Step 1: Tests schreiben (rot)
 
 ```python
 def test_overlay_routing_only_for_project_plugins():
@@ -517,7 +523,7 @@ def test_file_layer_cannot_open_the_inline_layer(tmp_path):
         assert "plugins" not in catalog
 ```
 
-- [ ] Step 2: Umsetzen. In `load_plugin_catalog`: `framework_ids = frozenset(catalog)` direkt nach dem Laden des Framework-Katalogs; `_deep_merge(catalog, inline_plugins)` statt `inline`. Im Validator:
+- [x] Step 2: Umsetzen. In `load_plugin_catalog`: `framework_ids = frozenset(catalog)` direkt nach dem Laden des Framework-Katalogs; `_deep_merge(catalog, inline_plugins)` statt `inline`. Im Validator:
 
 ```python
         if "routing" in override and plugin_id in framework_ids:
@@ -526,8 +532,10 @@ def test_file_layer_cannot_open_the_inline_layer(tmp_path):
                   "change the routing of a framework plugin")
 ```
 
-- [ ] Step 3: Die drei Admin-Aufrufer übergeben `framework_ids` aus `load_plugin_catalog(agent_meta_root)` ohne Projekt. `REPO_ROOT` in der Testdatei nachsehen und den dortigen Namen verwenden.
-- [ ] Step 4: Tests grün, commit
+- [x] Step 3: Die drei Admin-Aufrufer übergeben `framework_ids` aus `load_plugin_catalog(agent_meta_root)` ohne Projekt. `REPO_ROOT` in der Testdatei nachsehen und den dortigen Namen verwenden.
+- [x] Step 4: Tests grün, commit
+
+**Beleg (Task 4):** verified: `python3 -m pytest -p no:homeassistant tests/test_plugin_lifecycle_1523.py` → 58 passed (vorher 7 failed / 51 passed); Commit 816dcecc. Der Befund zur `plugins:`-Hülle in `load_plugin_catalog` ist bestätigt und behoben.
 
 ### Task 5: Erste Fragmente und Prüfungen
 
@@ -549,7 +557,7 @@ def test_file_layer_cannot_open_the_inline_layer(tmp_path):
 **Review-Findings:** —
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_routing_fragments.py tests/test_sync_end_checks.py tests/test_routing_keywords_language_neutral.py` und `python3 scripts/consistency-check.py` → vorher fehlt das Modul, danach grün und 0 ERROR
 
-- [ ] Step 1: Tests schreiben (rot)
+- [x] Step 1: Tests schreiben (rot)
 
 ```python
 def test_every_shipped_fragment_is_valid():
@@ -575,7 +583,7 @@ def test_missing_wrapper_of_an_active_skill_is_reported(tmp_path):
 
 Die Schlüssel `agents_dir` und `agent_ext` vor dem Schreiben gegen `merge_provider_mappings` prüfen.
 
-- [ ] Step 2: Daten. Trigger sind sprachneutral oder Fachbegriffe, damit `config/routing-language.yaml` keine neue Ausnahme braucht. Keiner enthält `Audit`, `Security`, `OWASP`, `Code Review` oder `Code-Qualität`.
+- [x] Step 2: Daten. Trigger sind sprachneutral oder Fachbegriffe, damit `config/routing-language.yaml` keine neue Ausnahme braucht. Keiner enthält `Audit`, `Security`, `OWASP`, `Code Review` oder `Code-Qualität`.
 
 | Quelle | Rolle | Trigger | Beispiel de | Beispiel en | Weiteres |
 |---|---|---|---|---|---|
@@ -591,10 +599,12 @@ Die Schlüssel `agents_dir` und `agent_ext` vor dem Schreiben gegen `merge_provi
 
 Die Inhalte der sieben Skills liegen in externen Repos und wurden nicht gelesen. Die Trigger folgen Name und Beschreibung im Register. Die Trigger sind mit OE-6 (entschieden: A) bestätigt.
 
-- [ ] Step 3: `check_routing_fragments(root)` ruft `collect_sources(…, everything=True)` auf und macht aus jedem Fehler einen ERROR, dazu aus Verletzungen von `framework_routing_model`. Aufruf in `_model_and_template_checks` mit `_AGENT_META_ROOT`.
-- [ ] Step 4: `check_routing_targets` bekommt in `sync_pipeline.py` das Modell über das vorhandene Feld `extra` der Prüfliste; die Funktion, die die Liste baut, bekommt dafür den Parameter `model`. Übergeben wird `ctx.variables[ROUTING_MODEL_KEY]` in `scripts/lib/cli_commands.py` beim Aufruf um Zeile 3083; damit gehört `scripts/lib/cli_commands.py` zu den Dateien dieses Tasks. Im Probelauf ohne Schreiben entfällt die Prüfung, weil die Wrapper dort noch fehlen können.
-- [ ] Step 5: Zuwachs messen: `_measure` aus `tests/test_context_budgets.py` vor und nach dem Commit für den engsten Provider; Ergebnis in den PR-Text. Grenze 100 Bytes.
-- [ ] Step 6: Tests grün, commit
+- [x] Step 3: `check_routing_fragments(root)` ruft `collect_sources(…, everything=True)` auf und macht aus jedem Fehler einen ERROR, dazu aus Verletzungen von `framework_routing_model`. Aufruf in `_model_and_template_checks` mit `_AGENT_META_ROOT`.
+- [x] Step 4: `check_routing_targets` bekommt in `sync_pipeline.py` das Modell über das vorhandene Feld `extra` der Prüfliste; die Funktion, die die Liste baut, bekommt dafür den Parameter `model`. Übergeben wird `ctx.variables[ROUTING_MODEL_KEY]` in `scripts/lib/cli_commands.py` beim Aufruf um Zeile 3083; damit gehört `scripts/lib/cli_commands.py` zu den Dateien dieses Tasks. Im Probelauf ohne Schreiben entfällt die Prüfung, weil die Wrapper dort noch fehlen können.
+- [x] Step 5: Zuwachs messen: `_measure` aus `tests/test_context_budgets.py` vor und nach dem Commit für den engsten Provider; Ergebnis in den PR-Text. Grenze 100 Bytes.
+- [x] Step 6: Tests grün, commit
+
+**Beleg (Task 5):** verified: `python3 -m pytest -p no:homeassistant tests/test_routing_fragments.py tests/test_sync_end_checks.py tests/test_routing_keywords_language_neutral.py` → 59 passed; `python3 scripts/consistency-check.py` → Exit 0 (verified am HEAD nach Rework: 43 WARN, 0 ERROR; zum Task-Commit-Stand 44 WARN); `python3 scripts/sync.py --validate` → Exit 0 (verified am HEAD nach Rework: 43 WARN + 4 WARN (`project.yaml`), 0 ERROR; zum Task-Commit-Stand 44 WARN + 4 WARN). Zuwachs mit `_measure` (Continue) vorher 443/30627/69204/31070 Bytes und nachher gleich → 0 Bytes (Grenze 100). Commit 5a38779a; die Monkeypatches der zwei Tests in `tests/test_routing_manifest.py` sind entfernt.
 
 ### Task 6: Schema und Admin-API
 
@@ -612,7 +622,7 @@ Die Inhalte der sieben Skills liegen in externen Repos und wurden nicht gelesen.
 **Review-Findings:** —
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_admin_routing_api.py tests/test_admin_server.py` → vorher HTTP 400 „section not writable“, danach grün
 
-- [ ] Step 1: Tests schreiben (rot)
+- [x] Step 1: Tests schreiben (rot)
 
 ```python
 def _put(handler, section, data):
@@ -644,10 +654,12 @@ def test_invalid_extension_is_rejected_and_nothing_is_written(tmp_path, data):
     assert _project_file(tmp_path).read_bytes() == before
 ```
 
-- [ ] Step 2: Der Guard läuft, sobald sich einer der Abschnitte `routing-overrides`, `routing-extensions` oder `project-roles` ändert. Der Name `_guard_routing_overrides_write` bleibt, damit Tests und Aufrufer gleich bleiben. Die exakte Überschneidungsprüfung nimmt bis Etappe 4 die wirksamen Trigger des neuen Modells statt nur der Overrides.
-- [ ] Step 3: `DRAFT_SECTIONS` um `routing-extensions` erweitern (Vorschau). `get_model` setzt `source["roles.<r>.<feld>"]` weiter auf `default` oder `override`; die genaue Herkunft steht in `sources`.
-- [ ] Step 4: Schema: `routing-extensions` mit `schema`, `roles.<r>.triggers` (1–12); `projectRole.routing` mit denselben Schlüsseln wie die Eintragsart `project-role` plus `schema`, `additionalProperties: false`. Der vorhandene Gleichheitstest Schema gegen Validator (AC-5) wird über beide Blöcke parametrisiert.
-- [ ] Step 5: Tests grün, commit
+- [x] Step 2: Der Guard läuft, sobald sich einer der Abschnitte `routing-overrides`, `routing-extensions` oder `project-roles` ändert. Der Name `_guard_routing_overrides_write` bleibt, damit Tests und Aufrufer gleich bleiben. Die exakte Überschneidungsprüfung nimmt bis Etappe 4 die wirksamen Trigger des neuen Modells statt nur der Overrides.
+- [x] Step 3: `DRAFT_SECTIONS` um `routing-extensions` erweitern (Vorschau). `get_model` setzt `source["roles.<r>.<feld>"]` weiter auf `default` oder `override`; die genaue Herkunft steht in `sources`.
+- [x] Step 4: Schema: `routing-extensions` mit `schema`, `roles.<r>.triggers` (1–12); `projectRole.routing` mit denselben Schlüsseln wie die Eintragsart `project-role` plus `schema`, `additionalProperties: false`. Der vorhandene Gleichheitstest Schema gegen Validator (AC-5) wird über beide Blöcke parametrisiert.
+- [x] Step 5: Tests grün, commit
+
+**Beleg (Task 6):** verified: `python3 -m pytest -p no:homeassistant tests/test_admin_routing_api.py tests/test_admin_server.py` → 345 passed, 28 subtests; Regression: `python3 -m pytest -p no:homeassistant tests/test_routing_manifest.py tests/test_plugin_lifecycle_1523.py tests/test_import_acyclicity.py tests/test_orchestrator_topology_docs.py::test_schema_has_no_new_properties tests/test_admin_issue_1681_1685.py::test_all_writable_sections_reject_wrong_type_unchanged -q` → 391 passed; Commit 65ab3310. Die AC-5-Parametrisierung Schema gegen Validator für `routing-extensions` und `projectRole.routing` liegt in `tests/test_admin_routing_api.py`; `tests/fixtures/topology-golden/schema-property-paths.json` ist um `routing-extensions`, `routing-extensions.roles`, `routing-extensions.schema` ergänzt (über `_schema_property_paths()`).
 
 ### Task 7: UI: Herkunft je Feld
 
@@ -664,8 +676,8 @@ def test_invalid_extension_is_rejected_and_nothing_is_written(tmp_path, data):
 **Review-Findings:** —
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_admin_routing_api.py -k view` → vorher fehlt `sourceLabel`, danach grün; Browserprüfung bei 375, 1280 und 1440 px ohne verdeckte Bedienelemente
 
-- [ ] Step 1: Statischen Test schreiben (rot): Die Ansicht enthält `sourceLabel(`, liest `model.sources` und setzt kein `innerHTML`.
-- [ ] Step 2: Umsetzen
+- [x] Step 1: Statischen Test schreiben (rot): Die Ansicht enthält `sourceLabel(`, liest `model.sources` und setzt kein `innerHTML`.
+- [x] Step 2: Umsetzen
 
 ```javascript
   // "framework, plugin:playwright" -> "Framework + plugin playwright"
@@ -681,8 +693,10 @@ def test_invalid_extension_is_rejected_and_nothing_is_written(tmp_path, data):
 
 `sourceBadge` bekommt Rolle und Feld und zeigt `sourceLabel`; bei `override` bleibt der Text „Override“. Projekt- und Skill-Rollen stehen in derselben Tabelle, weil sie in `model.roles` liegen. Ihre Overrides und der Reset-Knopf funktionieren ohne Sonderweg. Eine eigene Eingabemaske für `routing-extensions` kommt erst in 8b.
 
-- [ ] Step 3: Test grün. Browserprüfung mit Playwright durch `e2e-tester`, Tastaturweg durch die Zeile einer Projektrolle.
-- [ ] Step 4: commit
+- [x] Step 3: Test grün. Browserprüfung mit Playwright durch `e2e-tester`, Tastaturweg durch die Zeile einer Projektrolle.
+- [x] Step 4: commit
+
+**Beleg (Task 7):** verified: `python3 -m pytest -p no:homeassistant tests/test_admin_routing_api.py -k view` → 16 passed (vorher 1 failed); ganze Datei 92 passed; CSP-Test 54 passed (CSP-Hash erneuert). Browserprüfung durch `e2e-tester`: 375/1280/1440/1920 px je 0 überlappende interaktive Paare, Tastaturweg zu „Reset developer to default“ mit Enter bestanden, Konsole 0 Fehler; Commit 4f28ba03. Der V1-Fix #1878 kam als eigener Commit c67261df (`docs/ui/admin-ui.html`, `tests/test_ui_responsive_1593.py`; 7 passed, CSP 54 passed), weil die V1-Voraussetzung fehlte.
 
 ### Task 8: Doku
 
@@ -701,9 +715,13 @@ def test_invalid_extension_is_rejected_and_nothing_is_written(tmp_path, data):
 **Review-Findings:** —
 **Verification:** `python3 scripts/consistency-check.py` → 0 ERROR; `python3 scripts/sync.py --validate` → Exit 0
 
-- [ ] Step 1: Anleitung mit je einem vollständigen Beispiel für Skill, Plugin, Projektrolle und `routing-extensions`, Grenzwerten, geschützten Triggern und dem Satz, dass Extension-Dateien kein Routing tragen
-- [ ] Step 2: CHANGELOG: aktive Skills bekommen Zeilen; `routing_patterns` in `project-roles` ist veraltet; ungültige Inhalte in `project-roles.<r>.routing` brechen den Sync ab
-- [ ] Step 3: Befehle ausführen, Ergebnis hier notieren, commit
+- [x] Step 1: Anleitung mit je einem vollständigen Beispiel für Skill, Plugin, Projektrolle und `routing-extensions`, Grenzwerten, geschützten Triggern und dem Satz, dass Extension-Dateien kein Routing tragen
+- [x] Step 2: CHANGELOG: aktive Skills bekommen Zeilen; `routing_patterns` in `project-roles` ist veraltet; ungültige Inhalte in `project-roles.<r>.routing` brechen den Sync ab
+- [x] Step 3: Befehle ausführen, Ergebnis hier notieren, commit
+
+**Beleg (Task 8):** verified: `python3 scripts/consistency-check.py` → Exit 0 (verified am HEAD nach Rework: 43 WARN, 0 ERROR; zum Task-Commit-Stand 44 WARN); `python3 scripts/sync.py --validate` → Exit 0 (verified am HEAD nach Rework: 43 WARN + 4 WARN (`project.yaml`), 0 ERROR; zum Task-Commit-Stand 44 WARN + 4 WARN); `python3 -m pytest -p no:homeassistant --basetemp=/var/tmp/opencode/pytest-task8 tests/test_docs_reference_freshness.py` → 9 passed. Die Doku-Änderungen stehen (`docs/guides/framework-reference.md` Abschnitt 7 „Routing-Fragment schreiben“, `docs/api/admin-ui-reference.md` Routing, `CHANGELOG.md`). Commit e3dbc835.
+
+**Beleg (Review-Rework, 2027-01-01):** verified: `python3 -m pytest -p no:homeassistant --basetemp=/var/tmp/opencode/pytest-rework1 tests/test_orchestrator_topology_docs.py tests/test_orchestrator_compact_sections.py tests/test_template_slimming_equivalence.py tests/test_orchestrator_model_routing_render.py tests/test_model_range_render.py -q` → 70 passed; `python3 -m pytest -p no:homeassistant --basetemp=/var/tmp/opencode/pytest-rework2b tests/test_routing_fragments.py tests/test_import_acyclicity.py tests/test_routing_manifest.py tests/test_project_role_render_matrix.py tests/test_project_role_active_set.py tests/test_routing_detail_file.py tests/test_active_role_call_sites.py tests/test_context_budgets.py tests/test_admin_routing_api.py tests/test_admin_server.py tests/test_sync_end_checks.py tests/test_routing_keywords_language_neutral.py tests/test_plugin_lifecycle_1523.py -q` → 831 passed, 28 subtests; `python3 scripts/consistency-check.py` → Exit 0 (verified am HEAD nach Rework: 43 WARN, 0 ERROR); `python3 scripts/sync.py --validate` → Exit 0 (verified am HEAD nach Rework: 43 WARN + 4 WARN (`project.yaml`), 0 ERROR); `python3 scripts/sync.py --dry-run` → Exit 0. B-01 (Goldens neu gerendert, Grund `Playwright/Graphify plugin contribution, stage 3 IC-5/AC-18`), M-01 bis M-04, m-01 bis m-05 behoben. Re-Pin der Fixture-Digests über `python3 scripts/rebaseline.py --steps digests --reason ...` (Log-Eintrag); Commit 2eea6b77.
 
 ### Task 9: Push und PR
 
@@ -719,7 +737,8 @@ def test_invalid_extension_is_rejected_and_nothing_is_written(tmp_path, data):
 **Review-Findings:** —
 **Verification:** `gh pr checks` → alle Pflichtprüfungen grün
 
-- [ ] Step 1: Branch aktualisieren, pushen, PR mit Byte-Zuwachs und Issue-Nummer aus Task 1 öffnen; kein Merge ohne Freigabe
+- [x] Step 1: Branch aktualisieren, pushen, PR mit Byte-Zuwachs und Issue-Nummer aus Task 1 öffnen; kein Merge ohne Freigabe
+  **Beleg (Task 9):** verified: git push origin feat/intent-routing-manifest → d22abfc5; gh pr checks 1892 → test (3.9, 1), test (3.12, 1-3), subprocess-shard (3.9, 1-3), subprocess-shard (3.12, 1-3), scenarios (1-4), validate, validate-gate, changes (2x), issue-hygiene, orchestration-gate, Repowise review grün (refresh-durations skipping); PR #1892 aktualisiert (Stage-3-Abschnitt, Issue #1893, Byte-Zuwachs 0), kein Merge.
 
 ## Review Focus
 

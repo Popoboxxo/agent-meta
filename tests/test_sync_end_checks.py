@@ -3,6 +3,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import yaml
@@ -110,15 +111,17 @@ def test_check_mode_exits_one_on_logged_error(tmp_path, monkeypatch):
 
 
 def test_info_findings_are_logged_as_info_not_warn(p10_synced, monkeypatch):
+    from lib.consistency import routing_collisions
     from lib.consistency.report import Finding, Severity
 
     project, _ = p10_synced
-    monkeypatch.setattr(active_set_refs, "check_keyword_overlap", lambda *a, **k: [
-        Finding(Severity.INFO, "routing.keyword-overlap", "config/role-defaults.yaml", "kw 'x'")])
+    monkeypatch.setattr(routing_collisions, "check_project_collisions", lambda *a, **k: [
+        Finding(Severity.INFO, "routing.collision", "config/routing/collision-baseline.yaml",
+                "known routing collisions: exact 0, token 0, substring 0")])
     log = SyncLog()
     _stage(project, log)
-    assert any("routing.keyword-overlap" in i for i in log.infos)
-    assert not any("routing.keyword-overlap" in w for w in log.warnings)
+    assert any("routing.collision" in i for i in log.infos)
+    assert not any("routing.collision" in w for w in log.warnings)
 
 
 def _stage(project: Path, log: SyncLog, **kwargs) -> None:
@@ -159,21 +162,30 @@ def test_stage_drains_info_messages():
     assert any("routing.examples-language-fallback" in i for i in log.infos)  # even if setup fails soft
 
 
+def test_stage_uses_the_routing_code_of_each_info_message():
+    log = SyncLog()
+    _sync_stage_context_checks(
+        _ROOT, Path("/nonexistent-project"), {}, None, log,
+        info_messages=["routing.not-for-target-inactive: project: roles.x.not_for: target gone"])
+    assert any("routing.not-for-target-inactive" in i for i in log.infos)
+    assert not any("routing.examples-language-fallback" in i for i in log.infos)
+
+
 def test_fallback_line_reaches_real_sync_log(tmp_path, monkeypatch):
     import lib.routing_manifest as rm
 
-    real = rm.load_roles_config
+    real = rm.load_routed_roles
 
     def fake(root):
-        cfg = dict(real(root))
-        roles = dict(cfg["roles"])
+        roles = real(root)
         dev = dict(roles["developer"])
-        dev["routing_patterns"] = {"keywords": ["kw"], "examples": {"English": ["a"]}}
+        routing = dict(dev["routing"])
+        routing["examples"] = {"en": ["a"]}
+        dev["routing"] = routing
         roles["developer"] = dev
-        cfg["roles"] = roles
-        return cfg
+        return roles
 
-    monkeypatch.setattr(rm, "load_roles_config", fake)
+    monkeypatch.setattr(rm, "load_routed_roles", fake)
     project = _project(tmp_path)
     code = _sync_in_process(project, monkeypatch)
     assert code == 0
@@ -244,3 +256,40 @@ def test_context_profile_line_reports_explicit_mode_source(tmp_path, monkeypatch
     assert len(hits) == 1, hits
     assert "profile=compact mode=full" in hits[0]
     assert "context_file_mode=explicit" in hits[0]
+
+
+# --- Stage 3 Task 5: routing targets at sync end ---------------------------
+
+
+def test_stage_reports_missing_wrapper_of_a_skill_target(tmp_path):
+    log = SyncLog()
+    project = tmp_path / "proj"
+    project.mkdir()
+    _sync_stage_context_checks(
+        _ROOT, project, {"ai-providers": ["Claude"]}, None, log,
+        model=SimpleNamespace(skill_targets=("grid",)))
+    assert any("routing.target-missing" in w and "grid" in w for w in log.warnings)
+
+
+def test_stage_skips_routing_target_check_without_model(tmp_path):
+    log = SyncLog()
+    project = tmp_path / "proj"
+    project.mkdir()
+    _sync_stage_context_checks(
+        _ROOT, project, {"ai-providers": ["Claude"]}, None, log, model=None)
+    assert not any("routing.target-missing" in w for w in log.warnings)
+
+
+def test_stage_routing_target_check_is_skipped_in_dry_run(tmp_path, monkeypatch):
+    from lib.consistency import routing_fragments_check
+    from lib.consistency.report import Finding, Severity
+
+    monkeypatch.setattr(routing_fragments_check, "check_routing_targets", lambda *a, **k: [
+        Finding(Severity.WARNING, "routing.target-missing", "x", "probe")])
+    project = _project(tmp_path)
+    assert _sync_in_process(project, monkeypatch, "--init", "--dry-run") == 0
+    dry = (project / "sync.log")
+    if dry.exists():
+        assert "routing.target-missing" not in dry.read_text(encoding="utf-8")
+    assert _sync_in_process(project, monkeypatch) == 0
+    assert "routing.target-missing" in (project / "sync.log").read_text(encoding="utf-8")

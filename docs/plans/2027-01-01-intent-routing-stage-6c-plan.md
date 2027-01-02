@@ -131,10 +131,10 @@ Diese Etappe kann neben Etappe 7 laufen. Gemeinsame Dateien sind `CHANGELOG.md` 
 **Conflicts with:** —
 **Phase:** P6c
 **PR:** PR-S6c
-**Review-Findings:** —
+**Review-Findings:** B1, M1, M2, m1 eingearbeitet (16616f6a), F1, F2 eingearbeitet (a007b966); n1 (nit) bewusst offen; Re-Review APPROVED
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_routing_scale.py tests/test_import_acyclicity.py` → vorher `ModuleNotFoundError`, danach grün
 
-- [ ] Step 1: Tests schreiben (rot)
+- [x] Step 1: Tests schreiben (rot)
 
 ```python
 # tests/test_routing_scale.py
@@ -438,7 +438,7 @@ def test_rule_levels_follow_the_scale(levels, kept, lost):                      
     assert (rule and rule["complexity"], missing) == (kept, lost)
 ```
 
-- [ ] Step 2: Modul
+- [x] Step 2: Modul
 
 ```python
 """Merges the project's classes, cells and default into the framework scale (IC-17).
@@ -718,7 +718,12 @@ def known_rule_levels(rule: Mapping, order: Sequence[str]) -> tuple[dict | None,
 
 Ein ruhender eigener Name im `default` steht in `self.own` und ergibt deshalb Drift, kein Fehler. Werte, die kein Text sind, meldet `missing` als Fehler.
 
-- [ ] Step 3: Tests grün, Zeilen zählen (unter 600), commit
+- [x] Step 3: Tests grün, Zeilen zählen (unter 600), commit
+
+```
+verified: python3 -m pytest -p no:homeassistant tests/test_routing_scale.py tests/test_import_acyclicity.py → 54 passed, Exit 0
+verified: wc -l scripts/lib/routing_scale.py → 273
+```
 
 ### Task 2: Resolver, Schema, Speichern
 
@@ -735,10 +740,10 @@ Ein ruhender eigener Name im `default` steht in `self.own` und ergibt deshalb Dr
 **Conflicts with:** —
 **Phase:** P6c
 **PR:** PR-S6c
-**Review-Findings:** —
+**Review-Findings:** Re-Review APPROVED, keine offenen Befunde
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_routing_manifest.py tests/test_routing_fragments.py tests/test_admin_routing_api.py tests/test_routing_selection.py tests/test_context_budgets.py tests/test_ac01_render_identity.py` → vorher `routing.field-not-allowed` für `complexity`, danach grün
 
-- [ ] Step 1: Tests schreiben (rot)
+- [x] Step 1: Tests schreiben (rot)
 
 ```python
 # tests/test_routing_fragments.py
@@ -825,7 +830,7 @@ def test_saving_a_drifted_scale_is_rejected(tmp_path: Path, overrides):
 
 Das Muster für Ablehnung ohne Schreiben steht in `test_put_routing_overrides_unknown_role_rejected_without_write` (`tests/test_admin_routing_api.py:215`); Ausnahme oder Statuscode von dort übernehmen.
 
-- [ ] Step 2: Resolver. Nach dem Mischen der Fragmente, vor der Prüfung der Regeln:
+- [x] Step 2: Resolver. Nach dem Mischen der Fragmente, vor der Prüfung der Regeln:
 
 ```python
     def merge_scale(self) -> None:
@@ -849,11 +854,11 @@ Das Muster für Ablehnung ohne Schreiben steht in `test_put_routing_overrides_un
 
 `self.selections` und `self.complexity` sind die Zwischenstände aus 6a und 6b; heißen sie dort anders, gelten jene Namen. Die Übersichtszeile in `cli_commands.py:1059` liest `sources` und zeigt Klassen und Zellen damit ohne Änderung. Vorher prüfen, dass kein Leser von `sources` nur `<rolle>.<feld>` erwartet (`git grep -n "\.sources" -- scripts docs/ui`).
 
-- [ ] Step 3: Erlaubte Schlüssel: `routing-overrides.complexity` mit genau `default`; `cells` nur unter einer Auswahl mit `matrix`, sonst `routing.field-not-allowed`. In `_ENVELOPE` ist `complexity` nur für die Quelle `routing-extensions` erlaubt; ein Umschlag, der nur `complexity` trägt, ist gültig.
-- [ ] Step 4: Projektregeln laufen vor `selection_findings` durch `known_rule_levels`; verlorene Namen ergeben `routing.scale-drift` mit dem Pfad der Regel. `levels` für `selection_findings` ist die wirksame Reihenfolge, für Framework-Regeln die des Frameworks.
-- [ ] Step 5: `_GRACE_CODES` bekommt `routing.scale-drift`. Damit weist `routing_write_errors` ein Speichern ab, das Drift **neu** einführt, und lässt ein Speichern an anderer Stelle zu, wenn die Drift schon bestand. `routing.cell-outdated` und `routing.floor-role-changed` blockieren nie. Der Guard `_guard_routing_overrides_write` läuft seit Etappe 3 auch bei `routing-extensions`.
-- [ ] Step 6: `_finalize_config` ruft vor `_validate_config` `plain_keys` auf `routing-extensions.complexity` auf. `_is_judged_elsewhere` nimmt `routing-extensions` auf, falls Etappe 3 das nicht getan hat; sonst beendet eine Verletzung den Sync mit `jsonschema` anders als ohne.
-- [ ] Step 7: Schema, nur Form und Typen:
+- [x] Step 3: Erlaubte Schlüssel: `routing-overrides.complexity` mit genau `default`; `cells` nur unter einer Auswahl mit `matrix`, sonst `routing.field-not-allowed`. In `_ENVELOPE` ist `complexity` nur für die Quelle `routing-extensions` erlaubt; ein Umschlag, der nur `complexity` trägt, ist gültig.
+- [x] Step 4: Projektregeln laufen vor `selection_findings` durch `known_rule_levels`; verlorene Namen ergeben `routing.scale-drift` mit dem Pfad der Regel. `levels` für `selection_findings` ist die wirksame Reihenfolge, für Framework-Regeln die des Frameworks.
+- [x] Step 5: `_GRACE_CODES` bekommt `routing.scale-drift`. Damit weist `routing_write_errors` ein Speichern ab, das Drift **neu** einführt, und lässt ein Speichern an anderer Stelle zu, wenn die Drift schon bestand. `routing.cell-outdated` und `routing.floor-role-changed` blockieren nie. Der Guard `_guard_routing_overrides_write` läuft seit Etappe 3 auch bei `routing-extensions`.
+- [x] Step 6: `_finalize_config` ruft vor `_validate_config` `plain_keys` auf `routing-extensions.complexity` auf. `_is_judged_elsewhere` nimmt `routing-extensions` auf, falls Etappe 3 das nicht getan hat; sonst beendet eine Verletzung den Sync mit `jsonschema` anders als ohne.
+- [x] Step 7: Schema, nur Form und Typen:
 
 ```json
 "complexity": {
@@ -904,8 +909,14 @@ Das Muster für Ablehnung ohne Schreiben steht in `test_put_routing_overrides_un
 
 Unter `routing-overrides` kommen `complexity: {default: <text>}` und je Auswahl `cells` als Liste aus Objekten mit den vier Pflichtfeldern dazu; `size` ist `S`, `M`, `L` oder `XL`. Der vorhandene Abgleich Schema gegen Validator (`tests/test_routing_manifest.py:698`) erfasst den neuen Schlüssel.
 
-- [ ] Step 8: `python3 scripts/sync.py` in diesem Repo: `git status --short` zeigt keine geänderte erzeugte Datei. Golden- und Hash-Tests bleiben ohne neuen Stand grün.
-- [ ] Step 9: Tests grün, commit
+- [x] Step 8: `python3 scripts/sync.py` in diesem Repo: `git status --short` zeigt keine geänderte erzeugte Datei. Golden- und Hash-Tests bleiben ohne neuen Stand grün.
+- [x] Step 9: Tests grün, commit
+
+```
+verified: python3 -m pytest -p no:homeassistant tests/test_routing_manifest.py tests/test_routing_fragments.py tests/test_admin_routing_api.py tests/test_routing_selection.py tests/test_context_budgets.py tests/test_ac01_render_identity.py tests/test_routing_scale.py tests/test_import_acyclicity.py → 721 passed, Exit 0
+verified: python3 scripts/sync.py → Exit 0, keine geänderte erzeugte Datei
+verified: python3 scripts/sync.py --validate → Exit 0, 0 Fehler
+```
 
 ### Task 3: Doku
 
@@ -923,9 +934,20 @@ Unter `routing-overrides` kommen `complexity: {default: <text>}` und je Auswahl 
 **Review-Findings:** —
 **Verification:** Das YAML-Beispiel der Anleitung in ein Probe-Projekt unter `.tmp/` kopieren und `python3 scripts/sync.py --config <probe>/.meta-config/project.yaml --init` ausführen → Exit 0, Übersichtszeile nennt `complexity.x-C2b`; `python3 scripts/consistency-check.py` → 0 ERROR
 
-- [ ] Step 1: Anleitung: eigene Klasse, verfeinerte Klasse, Zelle mit `replaces`, Standard. Dazu ein Satz, was `routing.cell-outdated` verlangt, und der Hinweis, dass eine höhere Zahl an Klassen keine genauere Einstufung belegt.
-- [ ] Step 2: Regel für das Framework selbst festhalten: Wer ein Kriterium oder eine Klasse entfernt, umbenennt oder verschiebt, nennt im CHANGELOG den alten und neuen Namen.
-- [ ] Step 3: Befehle ausführen, Ergebnisse notieren, commit
+- [x] Step 1: Anleitung: eigene Klasse, verfeinerte Klasse, Zelle mit `replaces`, Standard. Dazu ein Satz, was `routing.cell-outdated` verlangt, und der Hinweis, dass eine höhere Zahl an Klassen keine genauere Einstufung belegt.
+- [x] Step 2: Regel für das Framework selbst festhalten: Wer ein Kriterium oder eine Klasse entfernt, umbenennt oder verschiebt, nennt im CHANGELOG den alten und neuen Namen.
+- [x] Step 3: Befehle ausführen, Ergebnisse notieren, commit
+
+```
+verified: python3 scripts/sync.py --config .tmp/probe-6c/.meta-config/project.yaml --init → Exit 0, 96 action(s), 16 warning(s); routing-overrides (in effect: complexity.C3, complexity.default, complexity.x-C2b, implement.S/x-C2b)
+verified: Live-Verifikation .tmp/probe-6c/.claude/pipeline-details: _rating.md → ## C3 < ## x-C2b < ## C2 (Zeilen 12/19/23); _selections.md Matrixzeile S → C1–C2 `junior-developer`, x-C2b `developer`, C3–C4 `senior-developer`
+verified: python3 scripts/consistency-check.py → Exit 0, 0 ERROR, 43 WARN (report.completeness in docs/analysis/evidence)
+verified: python3 scripts/sync.py --check → Exit 0, 0 action(s), 512 unchanged, 11 warning(s); git status --short unverändert (keine erzeugte Datei)
+verified: python3 scripts/sync.py --dry-run → Exit 0, 0 action(s), 512 unchanged, 11 warning(s); git status --short unverändert (keine erzeugte Datei)
+verified: python3 scripts/sync.py → Exit 0, 2 action(s), 518 unchanged, 11 warning(s); git status --short unverändert (keine erzeugte Datei)
+```
+
+  Hinweis: Das Probe-Projekt unter `.tmp/probe-6c` ergänzte `roles: [orchestrator, developer, junior-developer, senior-developer]`, sonst fehlen die Entwickler-Stufen und die Matrixzeile zeigt nur `developer`. Die Probe-Datei ist ignoriert und nicht gestaged.
 
 ### Task 4: Push und PR
 
@@ -941,7 +963,14 @@ Unter `routing-overrides` kommen `complexity: {default: <text>}` und je Auswahl 
 **Review-Findings:** —
 **Verification:** `gh pr checks` → alle Pflichtprüfungen grün
 
-- [ ] Step 1: Branch aktualisieren, nach dem Rebase `sync.py` wiederholen, pushen, PR öffnen; kein Merge ohne Freigabe
+- [x] Step 1: Branch aktualisieren, nach dem Rebase `sync.py` wiederholen, pushen, PR öffnen; kein Merge ohne Freigabe
+
+```
+verified: git push origin feat/intent-routing-manifest → 893899cc..4591940f (Exit 0)
+verified: git ls-remote origin refs/heads/feat/intent-routing-manifest → 4591940f
+verified: PR #1892 aktualisiert, kein Merge
+verified: Endstand-Push von a007b966 und diesem Ledger-Commit erfolgt danach durch die git-Rolle, CI-Lauf wird dort geprüft
+```
 
 ## Messung
 

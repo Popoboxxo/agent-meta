@@ -209,12 +209,20 @@ _ALLOWED_KEYS = frozenset({
 #:   literal is gated on SUBAGENT_BACKGROUND_DISPATCH so the foreground render
 #:   contract holds); the v1 render moves with the pin; the v2-strip-map
 #:   independence guard stays green (no map leakage).
+#: - 8.27.0 (stage 6a, no version bump): the gated
+#:   ``Direkte Reviews und Stages mit `Auswahl:` …`` pointer line in §3 moves
+#:   the v1 render with the template; the v2-strip-map independence guard
+#:   stays green (the v1 strip fields are identical with and without the v2
+#:   map).
+#: - 8.28.0 (stage 6b Task 6): the §4 manifest matrix/rating line replaces the
+#:   tier table and task-size developer column; the v1 render moves with the
+#:   template pins; the v2-strip-map independence guard stays green.
 #:
 #: The leak question is answered separately and mechanically by
 #: `test_ac1464_6_v1_render_is_independent_of_the_v2_strip_map` — that test is
 #: the AC-6/R3 guard, so a red digest here is not evidence of a leak.
 _V1_ORCHESTRATOR_SHA256 = (
-    "da84c5a66a4253a6bbd28a28f4f2ca2c54960263620198a7cd5b40be9c7aa484"
+    "bcd47f03d9405ee9dcecb063ae0287cd86473487f62bca6dc6d739f7d93f5f9e"
 )
 
 
@@ -372,7 +380,7 @@ def test_ac1464_5_prompt_mode_appears_exactly_where_the_template_has_it(tmp_path
 
 
 def test_ac1464_6_v1_render_is_byte_frozen(tmp_path):
-    """AC-6: the v1 render is pinned for the CURRENT template state (8.27.0).
+    """AC-6: the v1 render is pinned for the CURRENT template state (8.28.0).
 
     Read the failure message as two questions, in this order:
 

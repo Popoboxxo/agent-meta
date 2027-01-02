@@ -43,7 +43,7 @@ No index file → built-in defaults:
 
 | Pass | Goal |
 |------|------|
-| 1 — Recall | Scope = changed paths matching migrations/schema/ORM files (see routing matrix), else Glob; collect ALL candidates |
+| 1 — Recall | Scope = changed paths matching migrations/schema/ORM files (see `{{SELECTIONS_PATH}}`), else Glob; collect ALL candidates |
 | 2 — Adversary | Confirm each candidate against real code; drop unproven or <80% confidence (P5) |
 
 ## Finding schema (P4)

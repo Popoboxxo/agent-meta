@@ -237,7 +237,7 @@ Nicht-Kern-Regeln liegen als `<name>/SKILL.md` in .gemini/skills bzw. .opencode/
 | `git` | Commits, Branches, Tags |
 | `ideation` | Neue Ideen explorieren, Vision schärfen, Übergabe an requirements |
 | `incident-responder` | Live-Incident-Koordination: korreliert Logs, Metriken, führt Runbook-Schri |
-| `junior-developer` | Triviale Code-Änderungen (≤2 Dateien, kein Architektur-Impact) |
+| `junior-developer` | Triviale Code-Änderungen (kein Architektur-Impact) |
 | `knowledge-curator` | Strategische Knowledge-Engine-Steuerung: Schema-Evolution, Wiki-Strukturierun |
 | `knowledge-gardener` | Kleinteilige Wiki-Pflege: Links reparieren, Tags harmonisieren, Frontmatter e |
 | `knowledge-indexer` | Pflegt index.md (Content-Katalog, OKF §6), log.md (Chronologisches Event-L |

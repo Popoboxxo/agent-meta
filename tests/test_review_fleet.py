@@ -12,7 +12,7 @@ import yaml
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 AGENTS = _REPO_ROOT / "agents" / "1-generic"
 RULES_DIR = _REPO_ROOT / "config" / "review-rules"
-ROUTING_FILE = _REPO_ROOT / "config" / "routing" / "reviewers.yaml"
+ROUTING_FILE = _REPO_ROOT / "config" / "routing" / "manifest.yaml"
 
 FLEET_ROLES = {
     "frontend-reviewer": "balanced",
@@ -139,11 +139,14 @@ def test_p6_explicit_tiers_in_role_defaults():
 
 
 def test_routing_matrix_file_structure():
-    content = ROUTING_FILE.read_text(encoding="utf-8")
-    assert "routes:" in content
-    assert "synthesis:" in content
+    data = yaml.safe_load(ROUTING_FILE.read_text(encoding="utf-8"))
+    review = data["selections"]["review"]
+    assert review["pick"] == "all"
+    assert review["rules"]
+    assert "path-groups" in data
+    roles = {role for rule in review["rules"] for role in rule["roles"]}
     for role in ("frontend-reviewer", "backend-reviewer", "database-reviewer", "ui-reviewer"):
-        assert role in content, f"{role} not referenced in routing matrix"
+        assert role in roles, f"{role} not referenced in review selection"
 
 
 # --- issue #514: silent return-channel truncation mitigation ------------

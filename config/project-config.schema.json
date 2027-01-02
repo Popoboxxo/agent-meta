@@ -3600,6 +3600,148 @@
       },
       "additionalProperties": false
     },
+    "routing-extensions": {
+      "type": "object",
+      "description": "SPEC-intent-routing-manifest IC-4/IC-12: project routing fragment. Adds triggers to framework, project and skill roles, appends selection rules, creates selections and appends path-group patterns. Keys and field rules match the resolver validator.",
+      "additionalProperties": false,
+      "required": ["schema"],
+      "anyOf": [
+        { "required": ["roles"], "properties": { "roles": { "minProperties": 1 } } },
+        { "required": ["selections"], "properties": { "selections": { "minProperties": 1 } } },
+        { "required": ["path-groups"], "properties": { "path-groups": { "minProperties": 1 } } },
+        { "required": ["complexity"], "properties": { "complexity": { "minProperties": 1 } } }
+      ],
+      "properties": {
+        "schema": {
+          "type": "integer",
+          "enum": [1],
+          "description": "Version of the routing fragment format."
+        },
+        "complexity": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["levels"],
+          "description": "SPEC-intent-routing-manifest IC-17: project complexity classes and refined framework classes.",
+          "properties": {
+            "levels": {
+              "type": "object",
+              "description": "Own classes start with x- and need after and base; any other name adds criteria to a framework class.",
+              "additionalProperties": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "after": { "type": "string" },
+                  "base": { "type": "string" },
+                  "short": { "type": "string", "minLength": 2, "maxLength": 80 },
+                  "takes": { "type": "array", "items": { "type": "string" } },
+                  "criteria": {
+                    "type": "array", "minItems": 1, "maxItems": 8,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["id", "ask", "yes"],
+                      "properties": {
+                        "id": { "type": "string", "pattern": "^x-[a-z][a-z0-9-]*$" },
+                        "ask": { "type": "string", "minLength": 2, "maxLength": 160 },
+                        "yes": { "type": "string", "minLength": 2, "maxLength": 100 },
+                        "no": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": ["task", "level", "why"],
+                          "properties": {
+                            "task": { "type": "string", "minLength": 2, "maxLength": 100 },
+                            "level": { "type": "string" },
+                            "why": { "type": "string", "minLength": 2, "maxLength": 100 }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "roles": {
+          "type": "object",
+          "description": "Contribution per role; keys must be framework, project or skill role names.",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["triggers"],
+            "properties": {
+              "triggers": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 12,
+                "items": { "type": "string", "minLength": 2, "maxLength": 60 }
+              }
+            }
+          }
+        },
+        "selections": {
+          "type": "object",
+          "description": "SPEC-intent-routing-manifest IC-12: rules appended to an existing selection (entry carries rules only) or a new selection with pick (all or one) and rules.",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["rules"],
+            "properties": {
+              "pick": { "enum": ["all", "one"] },
+              "rules": {
+                "type": "array",
+                "maxItems": 20,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["id", "roles"],
+                  "anyOf": [
+                    { "required": ["paths"] },
+                    { "required": ["path-groups"] },
+                    { "required": ["sizes"] },
+                    { "required": ["when"] }
+                  ],
+                  "properties": {
+                    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" },
+                    "paths": {
+                      "type": "array", "minItems": 1, "maxItems": 10,
+                      "items": { "type": "string", "minLength": 1 }
+                    },
+                    "path-groups": {
+                      "type": "array", "minItems": 1,
+                      "items": { "type": "string", "minLength": 1 }
+                    },
+                    "sizes": {
+                      "type": "array", "minItems": 1,
+                      "items": { "enum": ["S", "M", "L", "XL"] }
+                    },
+                    "complexity": {
+                      "type": "array", "minItems": 1,
+                      "items": { "type": "string", "minLength": 1 }
+                    },
+                    "when": { "type": "string", "minLength": 2, "maxLength": 60 },
+                    "roles": {
+                      "type": "array", "minItems": 1, "maxItems": 5,
+                      "items": { "type": "string", "minLength": 1 }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "path-groups": {
+          "type": "object",
+          "description": "SPEC-intent-routing-manifest IC-12: patterns appended to existing framework path groups, at most 10 per group. New groups and removal are rejected.",
+          "additionalProperties": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 10,
+            "items": { "type": "string", "minLength": 1 }
+          }
+        }
+      }
+    },
     "routing-overrides": {
       "type": "object",
       "description": "PR 4.1 / P26 (E-23): framework-default routing overrides. Format 'auto' (default) renders the compact line block for providers without a callable route_intent tool; 'json' restores the legacy render. Fields merge field-wise into the framework defaults; lists replace (no append). Unknown roles or keys abort the sync; an invalid value in a role field is ignored with a warning for now.",
@@ -3650,8 +3792,80 @@
               "size_class": { "enum": ["S", "M", "L", "XL"] },
               "direct_dispatch": { "type": "boolean" },
               "priority": { "type": "integer", "minimum": 1, "maximum": 100 },
-              "orchestrator_only": { "type": "boolean" }
+              "orchestrator_only": { "type": "boolean" },
+              "not_for": {
+                "type": "array",
+                "maxItems": 3,
+                "items": {
+                  "type": "object",
+                  "required": ["when"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "when": { "type": "string", "minLength": 2, "maxLength": 60 },
+                    "delegate_to": { "type": "string", "minLength": 1 }
+                  }
+                }
+              }
             }
+          }
+        },
+        "complexity": {
+          "type": "object",
+          "description": "SPEC-intent-routing-manifest IC-17: project default complexity class; only 'default' is allowed here.",
+          "additionalProperties": false,
+          "properties": {
+            "default": { "type": "string" }
+          }
+        },
+        "selections": {
+          "type": "object",
+          "description": "SPEC-intent-routing-manifest IC-12/IC-17: per-selection project overrides; disable-rules everywhere, cells only for a selection with a matrix. Framework rule ids are plain, fragment rule ids use '<source>:<id>'.",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "anyOf": [
+              { "required": ["disable-rules"] },
+              { "required": ["cells"] }
+            ],
+            "properties": {
+              "disable-rules": {
+                "type": "array",
+                "items": { "type": "string", "minLength": 1 }
+              },
+              "cells": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["size", "level", "role", "replaces"],
+                  "properties": {
+                    "size": { "enum": ["S", "M", "L", "XL"] },
+                    "level": { "type": "string", "minLength": 1 },
+                    "role": { "type": "string", "minLength": 1 },
+                    "replaces": { "type": "string", "minLength": 1 }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "resolved-collisions": {
+          "type": "array",
+          "description": "SPEC-intent-routing-manifest IC-9: project entries that resolve trigger collisions of this project. Each entry names a sorted pair; resolved_by is mandatory in a project and must be backed by the routing data (reason for accepted).",
+          "items": {
+            "type": "object",
+            "required": ["pair", "resolved_by"],
+            "additionalProperties": false,
+            "properties": {
+              "pair": { "type": "string", "minLength": 1 },
+              "resolved_by": { "enum": ["accepted", "not_for", "priority"] },
+              "reason": { "type": "string", "minLength": 1, "maxLength": 250 }
+            },
+            "if": {
+              "properties": { "resolved_by": { "const": "accepted" } },
+              "required": ["resolved_by"]
+            },
+            "then": { "required": ["reason"] }
           }
         },
         "pipelines": {
@@ -5266,6 +5480,12 @@
         "run_pipeline": {
           "type": "string"
         },
+        "select": {
+          "type": "string"
+        },
+        "rework_from": {
+          "type": "string"
+        },
         "plan-driven": {
           "type": "object",
           "properties": {
@@ -5367,6 +5587,8 @@
         "loop": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/stageItem/properties/loop"}]},
         "loop_ref": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/stageItem/properties/loop_ref"}]},
         "run_pipeline": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/stageItem/properties/run_pipeline"}]},
+        "select": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/stageItem/properties/select"}]},
+        "rework_from": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/stageItem/properties/rework_from"}]},
         "plan-driven": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/stageItem/properties/plan-driven"}]},
         "parallel_group": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/stageItem/properties/parallel_group"}]},
         "fanout_items": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/stageItem/properties/fanout_items"}]},
@@ -5683,7 +5905,54 @@
           "description": "Project-relative .md path; default .meta-config/agents/<role>.md.",
           "pattern": "^(?!/)(?!.*//)(?!.*\\\\)(?!.*(?:^|/)\\.{1,2}/).+\\.md$"
         },
-        "routing": { "type": "object" },
+        "routing": {
+          "type": "object",
+          "description": "Routing entry of this project role (SPEC-intent-routing-manifest IC-4, kind project-role). Optional; 'schema' is optional for legacy files. Keys, types and enums match validate_routing_entry.",
+          "additionalProperties": false,
+          "properties": {
+            "schema": { "type": "integer", "enum": [1] },
+            "addressability": { "enum": ["keyword", "name_only"] },
+            "name_only_reason": { "type": "string", "minLength": 1, "maxLength": 250 },
+            "intents": { "type": "array", "items": { "type": "string" } },
+            "triggers": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 12,
+              "items": { "type": "string", "minLength": 2, "maxLength": 60 }
+            },
+            "examples": {
+              "type": ["array", "object"],
+              "maxItems": 3,
+              "items": { "type": "string", "minLength": 1, "maxLength": 160 },
+              "additionalProperties": {
+                "type": "array",
+                "maxItems": 3,
+                "items": { "type": "string", "minLength": 1, "maxLength": 160 }
+              }
+            },
+            "size_class": { "enum": ["S", "M", "L", "XL"] },
+            "direct_dispatch": { "type": "boolean" },
+            "direct_dispatch_order": { "type": "integer" },
+            "direct_dispatch_operation": { "type": "string", "minLength": 1, "maxLength": 250 },
+            "direct_dispatch_condition": { "type": "string", "minLength": 1, "maxLength": 250 },
+            "priority": { "type": "integer", "minimum": 1, "maximum": 100 },
+            "orchestrator_only": { "type": "boolean" },
+            "parallel": { "type": "boolean" },
+            "not_for": {
+              "type": "array",
+              "maxItems": 3,
+              "items": {
+                "type": "object",
+                "required": ["when"],
+                "additionalProperties": false,
+                "properties": {
+                  "when": { "type": "string", "minLength": 2, "maxLength": 60 },
+                  "delegate_to": { "type": "string", "minLength": 1 }
+                }
+              }
+            }
+          }
+        },
         "routing_patterns": { "type": "object" },
         "handoff": { "type": "object" }
       }

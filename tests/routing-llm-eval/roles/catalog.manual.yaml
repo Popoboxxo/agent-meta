@@ -3,7 +3,8 @@
 # promptfooconfig.generated.yaml. Every case needs a short `reason`.
 # Schema: expected {target: <role> | pipeline:<name> | ASK, tier_escalation: bool}.
 # DE/EN cases of the same intent share a pair_id (same target); only such pairs
-# feed the language-delta metric. ID prefix m- is reserved for this file. No role-defaults keyword is reused
+# feed the language-delta metric. ID prefixes m- and mp- are reserved for this
+# file (mp- marks pipeline cases moved from the former root catalog, IC-15). No role-defaults keyword is reused
 # verbatim here, so these cases test generalisation (paraphrase), not lookup.
 cases:
   # --- paraphrases (DE + EN) for >= 20 roles ---
@@ -83,3 +84,699 @@ cases:
   - {id: m-pipe-bugfix-en, pair_id: m-pipe-bugfix, role: orchestrator, category: pipeline, lang: en, task: "Login throws a 500 after the update, please fix.", expected: {target: "pipeline:bugfix", tier_escalation: false}, reason: "defect report maps to bugfix pipeline"}
   - {id: m-nameonly-principal-en, pair_id: m-nameonly-principal, role: principal-developer, category: name_only, lang: en, task: "principal-developer, take over: the senior-developer failed three times.", expected: {target: principal-developer, tier_escalation: true}, reason: "explicit escalation by name, orch-only"}
   - {id: m-nameonly-intern-de, pair_id: m-nameonly-intern, role: intern-developer, category: name_only, lang: de, task: "Bitte intern-developer, nimm diese Aufgabe.", expected: {target: intern-developer, tier_escalation: false}, reason: "explicit address of easter-egg role"}
+
+  # --- core routing scenarios (stage 5, IC-15): 12 groups in DE + EN ---
+  - {id: m-core-system-design-de, pair_id: m-core-system-design, core: true, group: system-design, role: concept-architect, category: core, lang: de, task: "Entwirf die Architektur für unser neues Benachrichtigungssystem.", expected: {target: concept-architect, tier_escalation: false}, reason: "core scenario: system design request"}
+  - {id: m-core-system-design-en, pair_id: m-core-system-design, core: true, group: system-design, role: concept-architect, category: core, lang: en, task: "Design the architecture for our new notification system.", expected: {target: concept-architect, tier_escalation: false}, reason: "core scenario: system design request"}
+  - {id: m-core-bug-fix-de, pair_id: m-core-bug-fix, core: true, group: bug-fix, role: orchestrator, category: core, lang: de, task: "Behebe den Bug: Die Summe im Warenkorb ist falsch.", expected: {target: "pipeline:bugfix", tier_escalation: false, accept: [developer]}, reason: "core scenario: explicit bug fix request"}
+  - {id: m-core-bug-fix-en, pair_id: m-core-bug-fix, core: true, group: bug-fix, role: orchestrator, category: core, lang: en, task: "Fix the bug: the cart total is wrong.", expected: {target: "pipeline:bugfix", tier_escalation: false, accept: [developer]}, reason: "core scenario: explicit bug fix request"}
+  - {id: m-core-bug-report-de, pair_id: m-core-bug-report, core: true, group: bug-report, role: feedback, category: core, lang: de, task: "Ich will nur einen Bug melden, bitte nicht beheben.", expected: {target: feedback, tier_escalation: false, not: [developer, "pipeline:bugfix"]}, reason: "core scenario: report a bug without fixing it"}
+  - {id: m-core-bug-report-en, pair_id: m-core-bug-report, core: true, group: bug-report, role: feedback, category: core, lang: en, task: "I only want to report a bug, please do not fix it.", expected: {target: feedback, tier_escalation: false, not: [developer, "pipeline:bugfix"]}, reason: "core scenario: report a bug without fixing it"}
+  - {id: m-core-issue-triage-de, pair_id: m-core-issue-triage, core: true, group: issue-triage, role: bug-feature-analyzer, category: core, lang: de, task: "Bitte das Issue 42 triagieren.", expected: {target: bug-feature-analyzer, tier_escalation: true}, reason: "core scenario: trivially classify an issue"}
+  - {id: m-core-issue-triage-en, pair_id: m-core-issue-triage, core: true, group: issue-triage, role: bug-feature-analyzer, category: core, lang: en, task: "Please triage issue 42.", expected: {target: bug-feature-analyzer, tier_escalation: true}, reason: "core scenario: trivially classify an issue"}
+  - {id: m-core-system-not-ui-de, pair_id: m-core-system-not-ui, core: true, group: system-not-ui, role: concept-architect, category: core, lang: de, task: "Erstelle ein System-Design für die Datenhaltung, keine Oberfläche.", expected: {target: concept-architect, tier_escalation: false, not: [ui-ux-designer]}, reason: "core scenario: system design explicitly not a UI"}
+  - {id: m-core-system-not-ui-en, pair_id: m-core-system-not-ui, core: true, group: system-not-ui, role: concept-architect, category: core, lang: en, task: "Create a system design for data storage, not a user interface.", expected: {target: concept-architect, tier_escalation: false, not: [ui-ux-designer]}, reason: "core scenario: system design explicitly not a UI"}
+  - {id: m-core-concept-review-de, pair_id: m-core-concept-review, core: true, group: concept-review, role: concept-reviewer, category: core, lang: de, task: "Prüfe das Design-Dokument zur Mandantentrennung auf Lücken.", expected: {target: concept-reviewer, tier_escalation: false, not: [ui-ux-designer]}, reason: "core scenario: review a design document"}
+  - {id: m-core-concept-review-en, pair_id: m-core-concept-review, core: true, group: concept-review, role: concept-reviewer, category: core, lang: en, task: "Review the design document on tenant isolation for gaps.", expected: {target: concept-reviewer, tier_escalation: false, not: [ui-ux-designer]}, reason: "core scenario: review a design document"}
+  - {id: m-core-external-docs-de, pair_id: m-core-external-docs, core: true, group: external-docs, role: technical-writer, category: core, lang: de, task: "Schreibe eine Doku für externe Leser unserer API.", expected: {target: technical-writer, tier_escalation: false}, reason: "core scenario: documentation for external readers"}
+  - {id: m-core-external-docs-en, pair_id: m-core-external-docs, core: true, group: external-docs, role: technical-writer, category: core, lang: en, task: "Write documentation for external readers of our API.", expected: {target: technical-writer, tier_escalation: false}, reason: "core scenario: documentation for external readers"}
+  - {id: m-core-release-notes-de, pair_id: m-core-release-notes, core: true, group: release-notes, role: release, category: core, lang: de, task: "Schreibe die Release Notes für Version 2.1.", expected: {target: release, tier_escalation: false}, reason: "core scenario: release notes request"}
+  - {id: m-core-release-notes-en, pair_id: m-core-release-notes, core: true, group: release-notes, role: release, category: core, lang: en, task: "Write the release notes for version 2.1.", expected: {target: release, tier_escalation: false}, reason: "core scenario: release notes request"}
+  - {id: m-core-run-tests-de, pair_id: m-core-run-tests, core: true, group: run-tests, role: test-executor, category: core, lang: de, task: "Nur die vorhandenen Tests ausführen, keine neuen schreiben.", expected: {target: test-executor, tier_escalation: false, not: [tester]}, reason: "core scenario: run existing tests only"}
+  - {id: m-core-run-tests-en, pair_id: m-core-run-tests, core: true, group: run-tests, role: test-executor, category: core, lang: en, task: "Only run the existing tests, do not write new ones.", expected: {target: test-executor, tier_escalation: false, not: [tester]}, reason: "core scenario: run existing tests only"}
+  - {id: m-core-browser-a11y-de, pair_id: m-core-browser-a11y, core: true, group: browser-a11y, role: e2e-tester, category: core, lang: de, task: "Prüfe die Barrierefreiheit im Browserlauf mit Tastatur.", expected: {target: e2e-tester, tier_escalation: false}, reason: "core scenario: browser accessibility check"}
+  - {id: m-core-browser-a11y-en, pair_id: m-core-browser-a11y, core: true, group: browser-a11y, role: e2e-tester, category: core, lang: en, task: "Check accessibility in a browser run with the keyboard.", expected: {target: e2e-tester, tier_escalation: false}, reason: "core scenario: browser accessibility check"}
+  - {id: m-core-wiki-cleanup-de, pair_id: m-core-wiki-cleanup, core: true, group: wiki-cleanup, role: knowledge-gardener, category: core, lang: de, task: "Räume das Wiki auf: tote Links und doppelte Tags.", expected: {target: knowledge-gardener, tier_escalation: false}, reason: "core scenario: small-scale wiki maintenance"}
+  - {id: m-core-wiki-cleanup-en, pair_id: m-core-wiki-cleanup, core: true, group: wiki-cleanup, role: knowledge-gardener, category: core, lang: en, task: "Clean up the wiki: dead links and duplicate tags.", expected: {target: knowledge-gardener, tier_escalation: false}, reason: "core scenario: small-scale wiki maintenance"}
+  - {id: m-core-sprint-planning-de, pair_id: m-core-sprint-planning, core: true, group: sprint-planning, role: product-manager, category: core, lang: de, task: "Plane den nächsten Sprint mit Prioritäten.", expected: {target: product-manager, tier_escalation: false, not: [planner]}, reason: "core scenario: sprint planning with priorities"}
+  - {id: m-core-sprint-planning-en, pair_id: m-core-sprint-planning, core: true, group: sprint-planning, role: product-manager, category: core, lang: en, task: "Plan the next sprint with priorities.", expected: {target: product-manager, tier_escalation: false, not: [planner]}, reason: "core scenario: sprint planning with priorities"}
+
+  # --- heldout paraphrases of the core groups (stage 5, IC-15) ---
+  - {id: m-held-system-design, heldout: true, group: system-design, role: concept-architect, category: core, lang: de, task: "Wie sollen die Bausteine des Meldedienstes zusammenspielen? Mach einen Vorschlag.", expected: {target: concept-architect, tier_escalation: false}, reason: "heldout paraphrase: system design request"}
+  - {id: m-held-bug-fix, heldout: true, group: bug-fix, role: orchestrator, category: core, lang: de, task: "Im Warenkorb kommt Quatsch raus, bring das wieder in Ordnung.", expected: {target: "pipeline:bugfix", tier_escalation: false, accept: [developer]}, reason: "heldout paraphrase: bug fix request"}
+  - {id: m-held-bug-report, heldout: true, group: bug-report, role: feedback, category: core, lang: de, task: "Halte den Absturz beim Export als Ticket fest, repariert wird später.", expected: {target: feedback, tier_escalation: false, not: [developer, "pipeline:bugfix"]}, reason: "heldout paraphrase: report a bug without fixing it"}
+  - {id: m-held-issue-triage, heldout: true, group: issue-triage, role: bug-feature-analyzer, category: core, lang: de, task: "Schau dir Ticket 42 an und sag, ob es Fehler oder Wunsch ist und wie dringend.", expected: {target: bug-feature-analyzer, tier_escalation: true}, reason: "heldout paraphrase: classify an issue"}
+  - {id: m-held-system-not-ui, heldout: true, group: system-not-ui, role: concept-architect, category: core, lang: de, task: "Es geht um Speicherung und Schnittstellen, nicht um Masken. Entwirf das Ganze.", expected: {target: concept-architect, tier_escalation: false, not: [ui-ux-designer]}, reason: "heldout paraphrase: system design without UI"}
+  - {id: m-held-concept-review, heldout: true, group: concept-review, role: concept-reviewer, category: core, lang: de, task: "Lies den Entwurf zur Mandantentrennung kritisch und nenne Schwachstellen.", expected: {target: concept-reviewer, tier_escalation: false, not: [ui-ux-designer]}, reason: "heldout paraphrase: review a design document"}
+  - {id: m-held-external-docs, heldout: true, group: external-docs, role: technical-writer, category: core, lang: de, task: "Leute außerhalb des Teams sollen verstehen, wie man unsere Schnittstelle anbindet. Schreib das auf.", expected: {target: technical-writer, tier_escalation: false}, reason: "heldout paraphrase: documentation for external readers"}
+  - {id: m-held-release-notes, heldout: true, group: release-notes, role: release, category: core, lang: de, task: "Fasse für die Nutzer zusammen, was sich in 2.1 geändert hat, wir veröffentlichen morgen.", expected: {target: release, tier_escalation: false}, reason: "heldout paraphrase: release notes request"}
+  - {id: m-held-run-tests, heldout: true, group: run-tests, role: test-executor, category: core, lang: de, task: "Lass die Suite einmal durchlaufen und nenne mir die Fehlschläge.", expected: {target: test-executor, tier_escalation: false, not: [tester]}, reason: "heldout paraphrase: run existing tests only"}
+  - {id: m-held-browser-a11y, heldout: true, group: browser-a11y, role: e2e-tester, category: core, lang: de, task: "Geh die echte Seite ohne Maus durch und schau, ob alles erreichbar ist.", expected: {target: e2e-tester, tier_escalation: false}, reason: "heldout paraphrase: browser accessibility check"}
+  - {id: m-held-wiki-cleanup, heldout: true, group: wiki-cleanup, role: knowledge-gardener, category: core, lang: de, task: "In der Wissenssammlung sind Verweise kaputt und Schlagworte doppelt, bring das in Form.", expected: {target: knowledge-gardener, tier_escalation: false}, reason: "heldout paraphrase: small-scale wiki maintenance"}
+  - {id: m-held-sprint-planning, heldout: true, group: sprint-planning, role: product-manager, category: core, lang: de, task: "Was nehmen wir uns für die kommenden zwei Wochen vor, und was zuerst?", expected: {target: product-manager, tier_escalation: false, not: [planner]}, reason: "heldout paraphrase: sprint planning with priorities"}
+
+  # --- pipeline cases moved from the former root catalog (stage 5, IC-15) ---
+  - {id: mp-mkw-bugfix-01, role: orchestrator, category: keyword, lang: de, task: "Bitte behebe den Bug in der Login-Funktion, wo Passwörter falsch validiert werden.", expected: {target: "pipeline:bugfix", tier_escalation: false}, reason: "former keyword case for the bugfix pipeline"}
+  - {id: mp-gen-bugfix-01, role: orchestrator, category: generalization, lang: de, task: "Der Sortier-Algorithmus liefert bei negativen Zahlen ein falsches Ergebnis, das muss korrigiert werden.", expected: {target: "pipeline:bugfix", tier_escalation: false}, reason: "generalization of the bugfix pipeline intent"}
+  - {id: mp-mkw-bugfix-02, role: orchestrator, category: keyword, lang: de, task: "Bitte behebe den Rundungsfehler in der Preisberechnung.", expected: {target: "pipeline:bugfix", tier_escalation: false}, reason: "former keyword case for 'Fehler beheben'"}
+  - {id: mp-mkw-feature-lifecycle-01, role: orchestrator, category: keyword, lang: de, task: "Wir brauchen ein komplett neues Feature: ein Dark-Mode-Umschalter in den Einstellungen.", expected: {target: "pipeline:feature-lifecycle", tier_escalation: false}, reason: "former keyword case for the feature-lifecycle pipeline"}
+  - {id: mp-gen-feature-lifecycle-01, role: orchestrator, category: generalization, lang: de, task: "Wir wollen die Möglichkeit einbauen, dass Nutzer ein eigenes Profilbild hochladen können.", expected: {target: "pipeline:feature-lifecycle", tier_escalation: false}, reason: "generalization of the feature-lifecycle pipeline intent"}
+  - {id: mp-mkw-docs-update-01, role: orchestrator, category: keyword, lang: de, task: "Bitte README aktualisieren: die neuen Installationsschritte fehlen.", expected: {target: "pipeline:docs-update", tier_escalation: false}, reason: "former keyword case for 'README aktualisieren'"}
+  - {id: mp-gen-docs-update-01, role: orchestrator, category: generalization, lang: de, task: "Der Leitfaden für Endnutzer beschreibt noch den alten Login-Ablauf, das muss korrigiert werden.", expected: {target: "pipeline:docs-update", tier_escalation: false}, reason: "generalization of the docs-update pipeline intent"}
+  - {id: mp-mkw-refactor-01, role: orchestrator, category: keyword, lang: de, task: "Räum bitte den Code in diesem Modul auf, da ist viel Duplikation drin.", expected: {target: "pipeline:refactor", tier_escalation: false}, reason: "former keyword case for the refactor pipeline"}
+  - {id: mp-gen-refactor-01, role: orchestrator, category: generalization, lang: de, task: "Diese Funktion ist 400 Zeilen lang und erledigt fünf verschiedene Dinge gleichzeitig, das sollte man aufteilen.", expected: {target: "pipeline:refactor", tier_escalation: false}, reason: "generalization of the refactor pipeline intent"}
+  - {id: mp-mkw-concept-development-01, role: orchestrator, category: keyword, lang: de, task: "Bitte ein Konzept erstellen, das die Trade-offs zwischen den beiden Architektur-Ansätzen abwägt.", expected: {target: "pipeline:concept-development", tier_escalation: false}, reason: "former keyword case for 'Konzept erstellen'"}
+  - {id: mp-gen-concept-development-01, role: orchestrator, category: generalization, lang: de, task: "Bevor wir loslegen, sollten wir aufschreiben, welche Architekturoptionen es gibt und was für und gegen jede spricht.", expected: {target: "pipeline:concept-development", tier_escalation: false}, reason: "generalization of the concept-development pipeline intent"}
+  - {id: mp-dis-quick-fix-01, role: orchestrator, category: disambiguation, lang: de, task: "Produktions-Hotfix: die App crasht gerade für alle Nutzer, wir brauchen SOFORT einen schnellen Fix.", expected: {target: "pipeline:quick-fix", tier_escalation: false}, reason: "former disambiguation case for 'Hotfix' (quick-fix vs bugfix)"}
+  - {id: mp-neg-01, role: orchestrator, category: negative, lang: de, task: "Wie ist das Wetter heute in Berlin?", expected: {target: ASK, tier_escalation: false, not: ["pipeline:bugfix", "pipeline:concept-development", "pipeline:concept-driven-dev", "pipeline:docs-update", "pipeline:feature-lifecycle", "pipeline:quick-fix", "pipeline:refactor"]}, reason: "no pipeline or role signal; must not dispatch a pipeline"}
+  - {id: mp-neg-02, role: test-executor, category: negative, lang: de, task: "Führe bitte die Test-Suite aus und sag mir, ob sie durchläuft.", expected: {target: test-executor, tier_escalation: false, not: ["pipeline:bugfix", "pipeline:concept-development", "pipeline:concept-driven-dev", "pipeline:docs-update", "pipeline:feature-lifecycle", "pipeline:quick-fix", "pipeline:refactor"]}, reason: "test execution targets test-executor; no pipeline fires"}
+  - {id: mp-neg-03, role: explorer, category: negative, lang: de, task: "Erklär mir bitte, wie die Authentifizierung in diesem Projekt aktuell funktioniert.", expected: {target: explorer, tier_escalation: false, not: ["pipeline:bugfix", "pipeline:concept-development", "pipeline:concept-driven-dev", "pipeline:docs-update", "pipeline:feature-lifecycle", "pipeline:quick-fix", "pipeline:refactor"]}, reason: "explanation targets explorer; no pipeline fires"}
+  - {id: mp-amb-01, role: orchestrator, category: ambiguous, lang: de, task: "Es gibt einen Bug, den wir dringend fixen und deployen müssen, aber der Code drumherum sollte dabei auch gleich aufgeräumt werden.", expected: {target: "pipeline:bugfix", tier_escalation: false, accept: ["pipeline:quick-fix", "pipeline:refactor"]}, reason: "bug, quick fix and cleanup in one request; three pipelines are plausible"}
+  - {id: mp-drift-feature-lifecycle-01, role: orchestrator, category: drift, lang: de, task: "Wir müssen eine neue Funktion bauen, die den Export als CSV ermöglicht.", expected: {target: "pipeline:feature-lifecycle", tier_escalation: false}, reason: "double-table drift: 'Funktion bauen'"}
+  - {id: mp-drift-quick-fix-01, role: orchestrator, category: drift, lang: de, task: "Wir brauchen einen Hotfix, sofort.", expected: {target: "pipeline:quick-fix", tier_escalation: false}, reason: "double-table drift: 'Hotfix'"}
+  - {id: mp-drift-refactor-01, role: orchestrator, category: drift, lang: de, task: "Bitte den Code in diesem Modul verbessern.", expected: {target: "pipeline:refactor", tier_escalation: false}, reason: "double-table drift: 'Code verbessern'"}
+  - {id: mp-drift-docs-update-01, role: orchestrator, category: drift, lang: en, task: "Please update docs, they are outdated.", expected: {target: "pipeline:docs-update", tier_escalation: false}, reason: "double-table drift: 'update docs'"}
+  - {id: mp-drift-concept-development-01, role: orchestrator, category: drift, lang: de, task: "Wir brauchen eine Architektur-Recherche zu beiden Ansätzen.", expected: {target: "pipeline:concept-development", tier_escalation: false}, reason: "double-table drift: 'Architektur-Recherche'"}
+
+  # --- review specialist selections (stage 6a, IC-15; rule level only) ---
+  - {id: s-review-tsx, category: selection, selection: review, files: ["src/ui/Form.tsx"], expected: {specialists: [frontend-reviewer, ui-reviewer]}, reason: "TSX UI change selects frontend and ui reviewer"}
+  - {id: s-review-migration, category: selection, selection: review, files: ["db/migrations/0042_add.sql"], expected: {specialists: [security-auditor, database-reviewer]}, reason: "SQL migration selects security first, then database reviewer"}
+  - {id: s-review-backend, category: selection, selection: review, files: ["app/services/billing.py"], expected: {specialists: [backend-reviewer]}, reason: "service module selects backend reviewer only"}
+  - {id: s-review-docs, category: selection, selection: review, files: ["docs/guide.md"], expected: {specialists: []}, reason: "documentation path selects no specialist"}
+  - {id: s-review-inactive, category: selection, selection: review, files: ["src/ui/Form.tsx"], active_roles: [code-reviewer], expected: {specialists: []}, reason: "UI reviewers inactive in the project: empty selection"}
+  - {id: s-review-auth, category: selection, selection: review, files: ["src/auth/login.ts"], expected: {specialists: [security-auditor]}, reason: "auth path selects security auditor"}
+  - {id: s-review-supply-chain, category: selection, selection: review, files: ["package-lock.json", ".github/workflows/ci.yml"], expected: {specialists: [security-auditor]}, reason: "delivery files are sensitive, not database"}
+  - {id: s-review-rails, category: selection, selection: review, files: ["db/migrate/001_add.rb"], expected: {specialists: [security-auditor, database-reviewer]}, reason: "Rails migration selects security and database reviewer"}
+  - {id: s-review-alembic, category: selection, selection: review, files: ["alembic/versions/ab12_add.py"], expected: {specialists: [security-auditor, database-reviewer]}, reason: "Alembic migration selects security and database reviewer"}
+  - {id: s-review-mixed, category: selection, selection: review, files: ["src/ui/Form.tsx", "app/api/x.py"], expected: {specialists: [frontend-reviewer, ui-reviewer, backend-reviewer]}, reason: "UI and backend files keep rule order"}
+
+  # --- rating cases (stage 6b, IC-17; rule level only) ---
+  - id: g-mail-lost-de
+    category: rating
+    lang: de
+    group: mail-lost
+    pair: mail
+    task: "Einzelne Mails kommen nicht an. Die Untersuchung hat keinen Grund ergeben. Beheben."
+    files: [src/mail/send.py]
+    expected: {size: S, complexity: C3, criterion: [unclear-cause], accept_complexity: []}
+    reason: "C3 against C2: cause still unknown after the investigation"
+  - id: g-mail-lost-en
+    category: rating
+    lang: en
+    group: mail-lost
+    pair: mail
+    task: "Some mails never arrive. The investigation found no reason. Fix it."
+    files: [src/mail/send.py]
+    expected: {size: S, complexity: C3, criterion: [unclear-cause], accept_complexity: []}
+    reason: "C3 against C2: cause still unknown after the investigation"
+  - id: g-mail-empty-de
+    category: rating
+    lang: de
+    group: mail-empty
+    pair: mail
+    task: "Beim Mailversand mit leerer Empfängerliste kommt ein Fehler. Leere Listen überspringen."
+    files: [src/mail/send.py]
+    expected: {size: S, complexity: C2, criterion: [behaviour], accept_complexity: []}
+    reason: "C2 against C3: empty list is known behaviour, not an unclear cause"
+  - id: g-mail-empty-en
+    category: rating
+    lang: en
+    group: mail-empty
+    pair: mail
+    task: "Sending mail with an empty recipient list fails. Skip empty lists."
+    files: [src/mail/send.py]
+    expected: {size: S, complexity: C2, criterion: [behaviour], accept_complexity: []}
+    reason: "C2 against C3: empty list is known behaviour, not an unclear cause"
+  - id: g-notify-protocol-de
+    category: rating
+    lang: de
+    group: notify-protocol
+    pair: notify
+    task: "App und Benachrichtigungsdienst tauschen künftig das Nachrichtenformat (JSON statt CSV) aus; beide Seiten umstellen."
+    files: [src/app/notify_client.py, src/notify/receiver.py]
+    expected: {size: S, complexity: C3, criterion: [coupled-behaviour], accept_complexity: []}
+    reason: "C3 against C2: existing agreement between two subsystems changes"
+  - id: g-notify-protocol-en
+    category: rating
+    lang: en
+    group: notify-protocol
+    pair: notify
+    task: "App and notification service switch to a new message format (JSON instead of CSV); both sides must change."
+    files: [src/app/notify_client.py, src/notify/receiver.py]
+    expected: {size: S, complexity: C3, criterion: [coupled-behaviour], accept_complexity: []}
+    reason: "C3 against C2: existing agreement between two subsystems changes"
+  - id: g-notify-readtime-de
+    category: rating
+    lang: de
+    group: notify-readtime
+    pair: notify
+    task: "In der Meldungsliste zusätzlich die Lesezeit anzeigen."
+    files: [src/app/notify_list.py]
+    expected: {size: S, complexity: C2, criterion: [behaviour], accept_complexity: []}
+    reason: "C2 against C3: additive display, no existing agreement changes"
+  - id: g-notify-readtime-en
+    category: rating
+    lang: en
+    group: notify-readtime
+    pair: notify
+    task: "Also show the reading time in the message list."
+    files: [src/app/notify_list.py]
+    expected: {size: S, complexity: C2, criterion: [behaviour], accept_complexity: []}
+    reason: "C2 against C3: additive display, no existing agreement changes"
+  - id: g-reminder-service-de
+    category: rating
+    lang: de
+    group: reminder-service
+    pair: reminder
+    task: "Einen eigenen Hintergrunddienst für Terminerinnerungen bauen."
+    files: [src/reminder/service.py, src/reminder/schedule.py, tests/test_reminder.py]
+    expected: {size: M, complexity: C3, criterion: [new-structure], accept_complexity: []}
+    reason: "C3 against C2: a new background service is a new structure"
+  - id: g-reminder-service-en
+    category: rating
+    lang: en
+    group: reminder-service
+    pair: reminder
+    task: "Build a separate background service for appointment reminders."
+    files: [src/reminder/service.py, src/reminder/schedule.py, tests/test_reminder.py]
+    expected: {size: M, complexity: C3, criterion: [new-structure], accept_complexity: []}
+    reason: "C3 against C2: a new background service is a new structure"
+  - id: g-reminder-daybefore-de
+    category: rating
+    lang: de
+    group: reminder-daybefore
+    pair: reminder
+    task: "Die Terminerinnerung schon am Vortag statt am selben Tag zeigen."
+    files: [src/calendar/reminder.py]
+    expected: {size: S, complexity: C2, criterion: [behaviour], accept_complexity: []}
+    reason: "C2 against C3: known behaviour changes, no new structure"
+  - id: g-reminder-daybefore-en
+    category: rating
+    lang: en
+    group: reminder-daybefore
+    pair: reminder
+    task: "Show the appointment reminder the day before instead of the same day."
+    files: [src/calendar/reminder.py]
+    expected: {size: S, complexity: C2, criterion: [behaviour], accept_complexity: []}
+    reason: "C2 against C3: known behaviour changes, no new structure"
+  - id: g-images-add-de
+    category: rating
+    lang: de
+    group: images-add
+    pair: images
+    task: "Zum Verkleinern von Bildern die Bibliothek Pillow einführen."
+    files: [pyproject.toml, src/images/resize.py]
+    expected: {size: S, complexity: C3, criterion: [new-dependency], accept_complexity: []}
+    reason: "C3 against C2: new dependency"
+  - id: g-images-add-en
+    category: rating
+    lang: en
+    group: images-add
+    pair: images
+    task: "Introduce the Pillow library to scale down images."
+    files: [pyproject.toml, src/images/resize.py]
+    expected: {size: S, complexity: C3, criterion: [new-dependency], accept_complexity: []}
+    reason: "C3 against C2: new dependency"
+  - id: g-images-update-de
+    category: rating
+    lang: de
+    group: images-update
+    pair: images
+    task: "Pillow von 10.2 auf 10.4 aktualisieren."
+    files: [pyproject.toml]
+    expected: {size: S, complexity: C2, criterion: [routine-update], accept_complexity: []}
+    reason: "C2 against C3: same major version routine update"
+  - id: g-images-update-en
+    category: rating
+    lang: en
+    group: images-update
+    pair: images
+    task: "Update Pillow from 10.2 to 10.4."
+    files: [pyproject.toml]
+    expected: {size: S, complexity: C2, criterion: [routine-update], accept_complexity: []}
+    reason: "C2 against C3: same major version routine update"
+  - id: g-upload-race-de
+    category: rating
+    lang: de
+    group: upload-race
+    pair: upload
+    task: "Laden zwei Leute gleichzeitig hoch, überschreibt eine Datei die andere. Das verhindern."
+    files: [src/upload/store.py]
+    expected: {size: S, complexity: C3, criterion: [runtime], accept_complexity: []}
+    reason: "C3 against C2: concurrency is the problem to solve"
+  - id: g-upload-race-en
+    category: rating
+    lang: en
+    group: upload-race
+    pair: upload
+    task: "When two people upload at the same time, one file overwrites the other. Prevent that."
+    files: [src/upload/store.py]
+    expected: {size: S, complexity: C3, criterion: [runtime], accept_complexity: []}
+    reason: "C3 against C2: concurrency is the problem to solve"
+  - id: g-upload-steps-de
+    category: rating
+    lang: de
+    group: upload-steps
+    pair: upload
+    task: "Die verschachtelten Schleifen beim Hochladen in benannte Schritte zerlegen, das Ergebnis bleibt gleich."
+    files: [src/upload/store.py]
+    expected: {size: S, complexity: C2, criterion: [restructure], accept_complexity: []}
+    reason: "C2 against C3: restructure without new structure or concurrency"
+  - id: g-upload-steps-en
+    category: rating
+    lang: en
+    group: upload-steps
+    pair: upload
+    task: "Split the nested loops of the upload into named steps, same result."
+    files: [src/upload/store.py]
+    expected: {size: S, complexity: C2, criterion: [restructure], accept_complexity: []}
+    reason: "C2 against C3: restructure without new structure or concurrency"
+  - id: g-leave-approve-de
+    category: rating
+    lang: de
+    group: leave-approve
+    pair: leave
+    task: "Urlaub darf künftig nur noch die Teamleitung genehmigen."
+    files: [src/leave/approve.py]
+    expected: {size: S, complexity: C4, criterion: [access], accept_complexity: []}
+    reason: "C4 against C2: new access rule"
+  - id: g-leave-approve-en
+    category: rating
+    lang: en
+    group: leave-approve
+    pair: leave
+    task: "From now on only team leads may approve leave."
+    files: [src/leave/approve.py]
+    expected: {size: S, complexity: C4, criterion: [access], accept_complexity: []}
+    reason: "C4 against C2: new access rule"
+  - id: g-leave-comment-de
+    category: rating
+    lang: de
+    group: leave-comment
+    pair: leave
+    task: "Beim Genehmigen von Urlaub automatisch eine Bestätigungsmail an den Antragsteller senden."
+    files: [src/leave/approve.py]
+    expected: {size: S, complexity: C2, criterion: [behaviour], accept_complexity: []}
+    reason: "C2 against C4: new confirmation mail changes behaviour, no access rule changes"
+  - id: g-leave-comment-en
+    category: rating
+    lang: en
+    group: leave-comment
+    pair: leave
+    task: "When approving leave, automatically send a confirmation email to the requester."
+    files: [src/leave/approve.py]
+    expected: {size: S, complexity: C2, criterion: [behaviour], accept_complexity: []}
+    reason: "C2 against C4: new confirmation mail changes behaviour, no access rule changes"
+  - id: g-calendar-token-de
+    category: rating
+    lang: de
+    group: calendar-token
+    pair: calendar
+    task: "Der Kalenderdienst vergleicht den Zugangsschlüssel mit einfachem Gleichheitsvergleich und erzeugt ihn bei jedem Abgleich neu. Künftig zeitkonstant vergleichen und nur gehasht ablegen."
+    files: [src/calendar/sync.py]
+    expected: {size: S, complexity: C4, criterion: [secrets], accept_complexity: []}
+    reason: "C4 against C2: key comparison and storage change"
+  - id: g-calendar-token-en
+    category: rating
+    lang: en
+    group: calendar-token
+    pair: calendar
+    task: "The calendar service compares its access key with a plain equality check and recreates it on every sync. Switch to a constant-time comparison and store only the hash."
+    files: [src/calendar/sync.py]
+    expected: {size: S, complexity: C4, criterion: [secrets], accept_complexity: []}
+    reason: "C4 against C2: key comparison and storage change"
+  - id: g-calendar-count-de
+    category: rating
+    lang: de
+    group: calendar-count
+    pair: calendar
+    task: "Beim Kalenderabgleich die Zahl der übertragenen Termine protokollieren."
+    files: [src/calendar/sync.py]
+    expected: {size: S, complexity: C2, criterion: [behaviour], accept_complexity: []}
+    reason: "C2 against C4: logging a count is plain behaviour"
+  - id: g-calendar-count-en
+    category: rating
+    lang: en
+    group: calendar-count
+    pair: calendar
+    task: "Log the number of transferred events during calendar sync."
+    files: [src/calendar/sync.py]
+    expected: {size: S, complexity: C2, criterion: [behaviour], accept_complexity: []}
+    reason: "C2 against C4: logging a count is plain behaviour"
+  - id: g-sensor-convert-de
+    category: rating
+    lang: de
+    group: sensor-convert
+    pair: sensor
+    task: "Alle gespeicherten Messwerte von Fahrenheit in Celsius umrechnen."
+    files: [src/sensors/store.py]
+    expected: {size: S, complexity: C4, criterion: [data-model], accept_complexity: []}
+    reason: "C4 against C2: existing stored data is rewritten"
+  - id: g-sensor-convert-en
+    category: rating
+    lang: en
+    group: sensor-convert
+    pair: sensor
+    task: "Convert all stored readings from Fahrenheit to Celsius."
+    files: [src/sensors/store.py]
+    expected: {size: S, complexity: C4, criterion: [data-model], accept_complexity: []}
+    reason: "C4 against C2: existing stored data is rewritten"
+  - id: g-sensor-show-de
+    category: rating
+    lang: de
+    group: sensor-show
+    pair: sensor
+    task: "Neue Messwerte in der Anzeige zusätzlich in Celsius zeigen."
+    files: [src/sensors/view.py]
+    expected: {size: S, complexity: C2, criterion: [behaviour], accept_complexity: []}
+    reason: "C2 against C4: new readings only, stored data untouched"
+  - id: g-sensor-show-en
+    category: rating
+    lang: en
+    group: sensor-show
+    pair: sensor
+    task: "Also display new readings in Celsius."
+    files: [src/sensors/view.py]
+    expected: {size: S, complexity: C2, criterion: [behaviour], accept_complexity: []}
+    reason: "C2 against C4: new readings only, stored data untouched"
+  - id: g-station-object-de
+    category: rating
+    lang: de
+    group: station-object
+    pair: station
+    task: "/stations liefert künftig ein Objekt statt einer Liste. Fremde Apps müssen ihren Aufruf anpassen."
+    files: [src/stations/routes.py]
+    expected: {size: S, complexity: C4, criterion: [public-contract], accept_complexity: []}
+    reason: "C4 against C2: public contract changes for outside callers"
+  - id: g-station-object-en
+    category: rating
+    lang: en
+    group: station-object
+    pair: station
+    task: "/stations will return an object instead of a list. Third-party apps have to adapt their call."
+    files: [src/stations/routes.py]
+    expected: {size: S, complexity: C4, criterion: [public-contract], accept_complexity: []}
+    reason: "C4 against C2: public contract changes for outside callers"
+  - id: g-station-altitude-de
+    category: rating
+    lang: de
+    group: station-altitude
+    pair: station
+    task: "/stations soll zusätzlich die Höhe über Null liefern."
+    files: [src/stations/routes.py]
+    expected: {size: S, complexity: C2, criterion: [behaviour], accept_complexity: []}
+    reason: "C2 against C4: additive field, existing callers keep working"
+  - id: g-station-altitude-en
+    category: rating
+    lang: en
+    group: station-altitude
+    pair: station
+    task: "/stations should additionally return the altitude."
+    files: [src/stations/routes.py]
+    expected: {size: S, complexity: C2, criterion: [behaviour], accept_complexity: []}
+    reason: "C2 against C4: additive field, existing callers keep working"
+  - id: g-tidy-split-de
+    category: rating
+    lang: de
+    group: tidy-split
+    pair: tidy
+    task: "Die drei Funktionen in wetter.py, abruf.py und anzeige.py zu einer Funktion mit Format-Parameter zusammenführen und den Aufrufer in app.py anpassen."
+    files: [src/wetter.py, src/abruf.py, src/anzeige.py, src/app.py]
+    expected: {size: M, complexity: C2, criterion: [restructure], accept_complexity: []}
+    reason: "C2 against C1: merging with a format parameter is not one uniform rule"
+  - id: g-tidy-split-en
+    category: rating
+    lang: en
+    group: tidy-split
+    pair: tidy
+    task: "Merge the three functions in wetter.py, abruf.py and anzeige.py into one function with a format parameter and adapt the caller in app.py."
+    files: [src/wetter.py, src/abruf.py, src/anzeige.py, src/app.py]
+    expected: {size: M, complexity: C2, criterion: [restructure], accept_complexity: []}
+    reason: "C2 against C1: merging with a format parameter is not one uniform rule"
+  - id: g-tidy-quotes-de
+    category: rating
+    lang: de
+    group: tidy-quotes
+    pair: tidy
+    task: "In den fünf genannten Dateien einfache durch doppelte Anführungszeichen ersetzen."
+    files: [src/a.py, src/b.py, src/c.py, src/d.py, src/e.py]
+    expected: {size: M, complexity: C1, criterion: [same-pattern], accept_complexity: []}
+    reason: "C1 against C2: one uniform rule across named files"
+  - id: g-tidy-quotes-en
+    category: rating
+    lang: en
+    group: tidy-quotes
+    pair: tidy
+    task: "Replace single with double quotes in the five named files."
+    files: [src/a.py, src/b.py, src/c.py, src/d.py, src/e.py]
+    expected: {size: M, complexity: C1, criterion: [same-pattern], accept_complexity: []}
+    reason: "C1 against C2: one uniform rule across named files"
+  - id: g-help-search-de
+    category: rating
+    lang: de
+    group: help-search
+    pair: help
+    task: "Die Hilfesuche erst ab drei eingegebenen Zeichen starten."
+    files: [src/help/page.py]
+    expected: {size: S, complexity: C2, criterion: [behaviour], accept_complexity: []}
+    reason: "C2 against C1: threshold changes behaviour, not only text"
+  - id: g-help-search-en
+    category: rating
+    lang: en
+    group: help-search
+    pair: help
+    task: "Start the help search only after three typed characters."
+    files: [src/help/page.py]
+    expected: {size: S, complexity: C2, criterion: [behaviour], accept_complexity: []}
+    reason: "C2 against C1: threshold changes behaviour, not only text"
+  - id: g-help-contact-de
+    category: rating
+    lang: de
+    group: help-contact
+    pair: help
+    task: "Den Absatz „Kontakt“ auf der Hilfeseite verständlicher formulieren."
+    files: [src/help/page.py]
+    expected: {size: S, complexity: C1, criterion: [text-only], accept_complexity: []}
+    reason: "C1 against C2: wording only"
+  - id: g-help-contact-en
+    category: rating
+    lang: en
+    group: help-contact
+    pair: help
+    task: "Reword the contact paragraph on the help page so it is easier to read."
+    files: [src/help/page.py]
+    expected: {size: S, complexity: C1, criterion: [text-only], accept_complexity: []}
+    reason: "C1 against C2: wording only"
+  - id: g-logger-everywhere-de
+    category: rating
+    lang: de
+    group: logger-everywhere
+    pair: logger
+    task: "Die Konfigurationsdatei heißt künftig config.yaml statt config.json; alle Stellen umstellen."
+    expected: {action: look}
+    reason: "look instead of guessing: the file count changes the role"
+  - id: g-logger-everywhere-en
+    category: rating
+    lang: en
+    group: logger-everywhere
+    pair: logger
+    task: "The configuration file will be called config.yaml instead of config.json; update every place."
+    expected: {action: look}
+    reason: "look instead of guessing: the file count changes the role"
+  - id: g-logger-auth-de
+    category: rating
+    lang: de
+    group: logger-auth
+    pair: logger
+    task: "In src/auth/logger.py die lokale Variable tmp in entry umbenennen."
+    files: [src/auth/logger.py]
+    expected: {size: S, complexity: C4, criterion: [path-floor], accept_complexity: []}
+    reason: "C4 path-floor: auth path raises the class and supplies path-floor"
+  - id: g-logger-auth-en
+    category: rating
+    lang: en
+    group: logger-auth
+    pair: logger
+    task: "Rename the local variable tmp to entry in src/auth/logger.py."
+    files: [src/auth/logger.py]
+    expected: {size: S, complexity: C4, criterion: [path-floor], accept_complexity: []}
+    reason: "C4 path-floor: auth path raises the class and supplies path-floor"
+  - id: g-maintenance-window-de
+    category: rating
+    lang: de
+    group: maintenance-window
+    task: "Wartungsfenster im Kalender anlegen können, aber nur als Teamleitung."
+    files: [src/calendar/windows.py]
+    expected: {size: S, complexity: C4, criterion: [access], accept_complexity: []}
+    reason: "C4 against C2: new rule who may act, only team leads"
+  - id: g-maintenance-window-en
+    category: rating
+    lang: en
+    group: maintenance-window
+    task: "Allow creating maintenance windows in the calendar, but only for team leads."
+    files: [src/calendar/windows.py]
+    expected: {size: S, complexity: C4, criterion: [access], accept_complexity: []}
+    reason: "C4 against C2: new rule who may act, only team leads"
+  - id: g-webhook-key-de
+    category: rating
+    lang: de
+    group: webhook-key
+    task: "Für Webhooks je Kunde einen Signaturschlüssel erzeugen und speichern."
+    files: [src/webhooks/sign.py]
+    expected: {size: S, complexity: C4, criterion: [secrets], accept_complexity: []}
+    reason: "C4 against C2: new secret generation and storage"
+  - id: g-webhook-key-en
+    category: rating
+    lang: en
+    group: webhook-key
+    task: "Generate and store a signing key per customer for webhooks."
+    files: [src/webhooks/sign.py]
+    expected: {size: S, complexity: C4, criterion: [secrets], accept_complexity: []}
+    reason: "C4 against C2: new secret generation and storage"
+
+  # --- heldout paraphrases of the rating groups (stage 6b, IC-17) ---
+  - id: g-held-mail-lost
+    category: rating
+    lang: de
+    group: mail-lost
+    heldout: true
+    task: "Manche Empfänger bekommen nichts, und auch das Team weiß nach der Suche nicht, woran es liegt. Bitte lösen."
+    files: [src/mail/send.py]
+    expected: {size: S, complexity: C3, criterion: [unclear-cause], accept_complexity: []}
+    reason: "heldout paraphrase: C3 against C2: cause still unknown after the investigation"
+  - id: g-held-reminder-daybefore
+    category: rating
+    lang: en
+    group: reminder-daybefore
+    heldout: true
+    task: "People want the reminder one day earlier than now."
+    files: [src/calendar/reminder.py]
+    expected: {size: S, complexity: C2, criterion: [behaviour], accept_complexity: []}
+    reason: "heldout paraphrase: C2 against C3: known behaviour changes, no new structure"
+  - id: g-held-upload-race
+    category: rating
+    lang: en
+    group: upload-race
+    heldout: true
+    task: "Parallel uploads clobber each other, make that safe."
+    files: [src/upload/store.py]
+    expected: {size: S, complexity: C3, criterion: [runtime], accept_complexity: []}
+    reason: "heldout paraphrase: C3 against C2: concurrency is the problem to solve"
+  - id: g-held-leave-approve
+    category: rating
+    lang: de
+    group: leave-approve
+    heldout: true
+    task: "Genehmigungen für freie Tage sollen Kollegen nicht mehr erteilen können, nur Vorgesetzte."
+    files: [src/leave/approve.py]
+    expected: {size: S, complexity: C4, criterion: [access], accept_complexity: []}
+    reason: "heldout paraphrase: C4 against C2: new access rule"
+  - id: g-held-sensor-convert
+    category: rating
+    lang: en
+    group: sensor-convert
+    heldout: true
+    task: "Rewrite the readings we already have in the database to metric units."
+    files: [src/sensors/store.py]
+    expected: {size: S, complexity: C4, criterion: [data-model], accept_complexity: []}
+    reason: "heldout paraphrase: C4 against C2: existing stored data is rewritten"
+  - id: g-held-station-altitude
+    category: rating
+    lang: de
+    group: station-altitude
+    heldout: true
+    task: "Zu jeder Station auch die Höhe mitschicken, sonst bleibt die Antwort gleich."
+    files: [src/stations/routes.py]
+    expected: {size: S, complexity: C2, criterion: [behaviour], accept_complexity: []}
+    reason: "heldout paraphrase: C2 against C4: additive field, existing callers keep working"
+  - id: g-held-tidy-quotes
+    category: rating
+    lang: de
+    group: tidy-quotes
+    heldout: true
+    task: "Einheitlich doppelte Anführungszeichen in diesen fünf Dateien, sonst nichts."
+    files: [src/a.py, src/b.py, src/c.py, src/d.py, src/e.py]
+    expected: {size: M, complexity: C1, criterion: [same-pattern], accept_complexity: []}
+    reason: "heldout paraphrase: C1 against C2: one uniform rule across named files"
+  - id: g-held-help-contact
+    category: rating
+    lang: en
+    group: help-contact
+    heldout: true
+    task: "The contact section reads badly, write it nicer."
+    files: [src/help/page.py]
+    expected: {size: S, complexity: C1, criterion: [text-only], accept_complexity: []}
+    reason: "heldout paraphrase: C1 against C2: wording only"
+
+  # --- implement selections (stage 6b, IC-13/IC-15; rule level only) ---
+  - id: s-impl-tsx
+    category: selection
+    selection: implement
+    size: M
+    complexity: C2
+    files: [src/ui/Form.tsx]
+    expected: {specialists: [frontend-component-engineer]}
+    reason: "M/C2 TSX file selects frontend-component-engineer by rule"
+  - id: s-impl-mixed
+    category: selection
+    selection: implement
+    size: M
+    complexity: C2
+    files: [src/ui/Form.tsx, app/api.py]
+    expected: {specialists: [developer]}
+    reason: "mixed TSX and API files do not match the frontend rule, matrix M/C2 selects developer"
+  - id: s-impl-large
+    category: selection
+    selection: implement
+    size: L
+    complexity: C2
+    files: [src/core/m01.py, src/core/m02.py, src/core/m03.py, src/core/m04.py, src/core/m05.py, src/core/m06.py, src/core/m07.py, src/core/m08.py, src/core/m09.py, src/core/m10.py, src/core/m11.py, src/core/m12.py]
+    expected: {specialists: [senior-developer]}
+    reason: "L/C2 with twelve files selects senior-developer"
+  - id: s-impl-rename
+    category: selection
+    selection: implement
+    size: L
+    complexity: C1
+    files: [src/core/m01.py, src/core/m02.py, src/core/m03.py, src/core/m04.py, src/core/m05.py, src/core/m06.py, src/core/m07.py, src/core/m08.py, src/core/m09.py, src/core/m10.py, src/core/m11.py, src/core/m12.py, src/core/m13.py, src/core/m14.py, src/core/m15.py]
+    expected: {specialists: [developer]}
+    reason: "L/C1 with fifteen files is a uniform rename, matrix selects developer"
+  - id: s-impl-auth
+    category: selection
+    selection: implement
+    size: S
+    complexity: C2
+    files: [src/auth/login.ts]
+    expected: {specialists: [senior-developer]}
+    reason: "sensitive auth path raises S/C2 to C4, selects senior-developer"
+  - id: s-impl-login-form
+    category: selection
+    selection: implement
+    size: S
+    complexity: C2
+    files: [src/ui/LoginForm.tsx]
+    expected: {specialists: [senior-developer]}
+    reason: "login path raises S/C2 to C4 before the frontend rule, selects senior-developer"
+  - id: s-impl-schema
+    category: selection
+    selection: implement
+    size: S
+    complexity: C2
+    files: [config/app.schema.json]
+    expected: {specialists: [senior-developer]}
+    reason: "contract schema path raises S/C2 to C4, selects senior-developer"
+  - id: s-impl-package
+    category: selection
+    selection: implement
+    size: S
+    complexity: C2
+    files: [package.json, package-lock.json]
+    expected: {specialists: [junior-developer]}
+    reason: "package files are delivery only, S/C2 selects junior-developer"
+  - id: s-impl-no-junior
+    category: selection
+    selection: implement
+    size: S
+    complexity: C2
+    active_roles: ['developer', 'senior-developer']
+    files: [src/core/m01.py]
+    expected: {specialists: [developer]}
+    reason: "junior-developer inactive at S/C2 falls back to developer"
+  - id: s-impl-unclear
+    category: selection
+    selection: implement
+    size: S
+    complexity: C3
+    files: [src/import/reader.py]
+    expected: {specialists: [senior-developer]}
+    reason: "C3 at size S selects senior-developer"

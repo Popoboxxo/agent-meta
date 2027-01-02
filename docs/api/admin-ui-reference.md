@@ -120,11 +120,11 @@ The Orchestrator is the apex agent (`orchestrator.md`) responsible for interpret
 
 ### Routing
 <!-- help-id: project_instance-routing -->
-<!-- last-updated: 2026-12-31 -->
+<!-- last-updated: 2027-01-01 -->
 <!-- author: Agent Meta Admin -->
 The Routing view edits `routing-overrides` in `project.yaml` (Roadmap PR 5.4 / P27). It lists every active role with its effective intents, triggers, addressability, size class, priority, examples and direct-dispatch flag, and marks each field as **Default** (framework value from `config/role-defaults.yaml`) or **Override** (set in the project). Edits stay in the browser until **Save**; the framework defaults are never written to `project.yaml`. **Save** sends `PUT /api/config/project/section`; the server runs the same resolver as `sync.py` and answers HTTP 400 without writing when a value is rejected. A saved change reaches generated files only after a sync (see "Sync required"). Rules and limits are defined in `scripts/lib/routing_manifest.py`; the HTTP routes are defined in `scripts/admin-server.py` (`RoutingService`).
 
-**Source of each statement:** the field limits, codes and grace period below come from `scripts/lib/routing_manifest.py` and `scripts/lib/routing_text.py`; the routes and status codes come from `scripts/admin-server.py`; the controls and messages come from `docs/ui/admin-ui.html` (`viewProjectRouting`, `renderSyncHint`).
+**Source of each statement:** the field limits, codes and grace period below come from `scripts/lib/routing_manifest.py`, `scripts/lib/routing_fragments.py` (fragments and entry kinds) and `scripts/lib/routing_text.py`; the routes and status codes come from `scripts/admin-server.py`; the controls and messages come from `docs/ui/admin-ui.html` (`viewProjectRouting`, `renderSyncHint`, `sourceBadge`, `sourceLabel`).
 
 #### Keys of `routing-overrides`
 
@@ -134,6 +134,8 @@ The Routing view edits `routing-overrides` in `project.yaml` (Roadmap PR 5.4 / P
 | `detail-file` | `true` (default), `false` | boolean | A non-boolean is ignored with a WARNING and the save is rejected (HTTP 400). |
 | `schema` | `1` | integer, must be `1` | Any other value is the immediate error `routing.unsupported-schema`. |
 | `roles.<role>` | mapping of framework role ids | role must exist in `config/role-defaults.yaml` | Unknown role: immediate error `routing.unknown-role` with a "did you mean" hint. Project or skill role: WARNING `routing.no-effect`, the entry is ignored. |
+| `resolved-collisions` | list of collision entries `{pair, resolved_by, reason?}` | `resolved_by` one of `accepted`, `not_for`, `priority`; `reason` required for `accepted`, 1–250 characters | Stage 4 (IC-9). A project resolves an own trigger collision pair through this list; `resolved_by` is mandatory in a project (no open entries). Unknown fields, a missing/empty `pair` or an invalid `resolved_by` are the immediate error `routing.invalid-entry` (HTTP 400). The key is new and has **no grace period**. Fields below. |
+| `selections.<name>.disable-rules` | list of rule IDs | framework rule id, or `<source>:<id>` for a fragment rule (`extension:<id>`, `skill:<skill-id>:<id>`, `plugin:<plugin-id>:<id>`) | Stage 6a (IC-12/IC-13). Disables rules of a selection; only `disable-rules` is allowed here, every other field is `routing.field-not-allowed`. Unknown selection or unknown rule ID is the immediate error `routing.invalid-entry` (HTTP 400). Disabling a rule that names a role from `security-critical-roles` warns `routing.security-rule-disabled` on every sync (still allowed). See "Fields of `routing-overrides.selections.<name>`". |
 
 #### Fields of `routing-overrides.roles.<role>`
 
@@ -141,21 +143,42 @@ The Routing view edits `routing-overrides` in `project.yaml` (Roadmap PR 5.4 / P
 |---|---|---|---|
 | `triggers` | list of keyword strings | 1–12 entries, each 2–60 characters | No leading or trailing whitespace. Forbidden: `\|`, `` ` ``, `<`, `>`, `{`, `}`, `;`, control and format characters, U+2028, U+2029. Ignored for `name_only` roles (NOTE `routing.no-effect`). |
 | `examples` | list, or mapping with keys `de` and `en` that each hold a list | at most 3 per language, each 1–160 characters | Same character rules as `triggers`. Any other mapping key is invalid. |
+| `not_for` | list of at most 3 cases; each case is a mapping `{when: <text>, delegate_to?: <role or pipeline:<name>>}` | `when` 2–60 characters; `delegate_to` optional | `when` follows the same character rules as `triggers`. Unknown, self or `orchestrator` target: immediate error `routing.unknown-delegate` with a "did you mean" hint. Malformed entry: WARNING `routing.invalid-entry`. A chain that returns to its start for the same case: immediate error `routing.not-for-cycle`. |
 | `priority` | whole number | 1–100 | Rendered as `prio:<N>` in the role's routing line. |
 | `addressability` | `keyword`, `name_only` | one of these two | `excluded` is valid only for framework roles and is not accepted here. A `keyword` role needs at least one trigger or example. |
 | `name_only_reason` | text | 1–250 characters; `;` allowed | Checked for framework entries only: a `name_only` framework role must have it. Overrides are not checked for it. |
 | `size_class` | `S`, `M`, `L`, `XL` | one of these four | Read by the model bracket (`model_range`). For `orchestrator` this is the only field with effect. |
 | `orchestrator_only` | boolean | `true` or `false` | |
-| `intents` | list of intent names | each name must exist in `config/routing/intents.yaml` | Unknown name: WARNING `routing.unknown-intent`. |
+| `intents` | list of intent names | each name must exist in `intents` of `config/routing/manifest.yaml` | Unknown name: WARNING `routing.unknown-intent`. |
 | `direct_dispatch` | boolean | `true` only if the framework role defines both operation and condition text | Otherwise WARNING `routing.invalid-entry`; the field is ignored. |
 
 Fields that exist only in `config/role-defaults.yaml` (`parallel`, `direct_dispatch_order`, `direct_dispatch_operation`, `direct_dispatch_condition`) are rejected in overrides with the immediate error `routing.field-not-allowed`. For `orchestrator`, every field except `size_class` is ignored with a WARNING.
+
+#### Fields of `routing-overrides.resolved-collisions[]` (stage 4)
+
+| Field | Required | Value | Notes |
+|---|---|---|---|
+| `pair` | yes | sorted pair text `<owner>:<trigger> ~ <owner>:<trigger>` (pipeline owner `pipeline:<name>`) | Resolves exactly this one pair. `~` and `:` are key separators only and are never split; an empty or non-string value is `routing.invalid-entry`. |
+| `resolved_by` | yes in a project | `accepted`, `not_for`, `priority` | `accepted` needs a non-empty `reason`; `not_for` needs a `not_for` case between the two owners; `priority` needs different priorities of the two roles (pipelines have no priority). Routing data that does not back the named reason reports `routing.collision-baseline`. |
+| `reason` | required for `accepted` | text, 1–250 characters | IC-7 text rules as for `triggers`; `;` is allowed here. Any other field is rejected with `routing.invalid-entry`. |
+
+Unknown field, missing `resolved_by`, malformed mapping or non-list value are the immediate error `routing.invalid-entry` (validation code, HTTP 400 on save). A stale entry (no matching collision any more) or a duplicate entry is a WARNING in a project and must be removed. The entry shape is pinned in `config/project-config.schema.json` and validated by `_check_resolved_collisions` in `scripts/lib/routing_manifest.py`; the collision semantics live in `scripts/lib/consistency/routing_collisions.py`.
+
+#### Fields of `routing-overrides.selections.<name>` (stage 6a)
+
+| Field | Required | Value | Notes |
+|---|---|---|---|
+| `disable-rules` | yes (the only allowed key) | list of rule IDs | A framework rule keeps its manifest ID (`ui`, `database`, `backend`, `security`). A rule contributed by a fragment carries `<source>:<id>` after merging: `extension:billing`, `skill:home-organization:home-org`, `plugin:playwright:e2e`. Unknown selection, unknown ID or a non-list value is the immediate error `routing.invalid-entry` (HTTP 400, sync abort). Rules cannot be added, changed or replaced through this key; fragments and `routing-extensions` add rules, this key only removes them. |
+| any other key | — | — | Immediate error `routing.field-not-allowed`. An empty mapping is `routing.invalid-entry` (`expected disable-rules`). |
+
+Disabling a rule that names a security-critical role (`tier-override-policy.security-critical-roles`, currently `security-auditor` and `code-reviewer`) is allowed and reports WARNING `routing.security-rule-disabled` on every sync. The same warning appears when a framework stage loses a `select` whose selection names such a role in the effective, enabled pipeline of the same name (`select: null`, another stage role, a list-form override, or a custom pipeline that replaces the framework pipeline). If the security role is inactive, only `routing.security-role-inactive` is reported instead.
 
 #### Immediate errors and grace period
 
 Each finding is one line `<code>: <source>: <path>: <text>`.
 
-- **Immediate errors** (`violations`): the sync aborts and the save fails with HTTP 400, nothing is written. Codes: `routing.unknown-role`, `routing.field-not-allowed`, `routing.unsupported-schema`, `routing.invalid-entry` for an invalid `format` (also under `provider-overrides.<P>.routing-overrides`), for a non-mapping `routing-overrides` or `roles` value, and for forbidden characters in `quality-pipelines.*.signal_keywords`; `routing.missing-entry` when the framework role or intent file cannot be read. Keyword overlaps that an override introduces are also refused with HTTP 400 (`routing-overrides: keyword overlap introduced by routing.triggers: ...`).
+- **Immediate errors** (`violations`): the sync aborts and the save fails with HTTP 400, nothing is written. Codes: `routing.unknown-role`, `routing.field-not-allowed`, `routing.unsupported-schema`, `routing.invalid-entry` for an invalid `format` (also under `provider-overrides.<P>.routing-overrides`), for a non-mapping `routing-overrides` or `roles` value, and for forbidden characters in `quality-pipelines.*.signal_keywords`; `routing.missing-entry` when the framework role or intent file cannot be read. `resolved-collisions` entries are checked by the same resolver (`routing.invalid-entry`). A new collision ERROR of the `admin` surface is refused with HTTP 400 (IC-9, see "Collisions in the Routing view"); token and substring collisions are hints only.
+- **Fragment errors (stage 3):** the same codes apply to fragments — `routing.invalid-entry`, `routing.field-not-allowed`, `routing.unsupported-schema`, `routing.unknown-role`. Two more abort a sync and a save: `routing.protected-trigger` in a skill or plugin fragment and `routing.owner-conflict` (two owners for one role). A deprecated `project-roles.<r>.routing_patterns` forms only a WARNING `config.deprecated-key`; both routing forms at once are `routing.invalid-entry`.
 - **Grace period** (WARNING, value ignored for now): codes `routing.invalid-entry` (role field values), `routing.unknown-intent`, `routing.deprecated-key`, `routing.no-effect`. A save is rejected with HTTP 400 when it introduces such a finding or changes its value; a stored, unchanged value does not block a save. The message ends with "will become an error".
 - **Not blocking:** other WARNINGs (`routing.inactive-role`, `routing.no-surface`, `routing.protected-trigger`, `config.deprecated-key`) and NOTEs (`routing.no-effect` for pattern fields of `name_only` roles).
 
@@ -166,7 +189,8 @@ Each finding is one line `<code>: <source>: <path>: <text>`.
 | `routing-overrides.pipelines.<name>.signal_keywords` | WARNING `routing.deprecated-key`, no effect | `quality-pipelines.overrides.<name>.signal_keywords`; the warning prints the exact list to copy. |
 | `routing-overrides.table-in-orchestrator` | WARNING `routing.deprecated-key`, no effect | Remove the key. |
 | `admin-ui.auto-sync-on-save` | WARNING `config.deprecated-key`, no effect; does not block saves | Remove the key. The **Remove** button in the Routing view deletes it. |
-| `routing-overrides.roles.<role>.size_class` for a project or skill role | WARNING `routing.no-effect`, no effect | `routing.roles.<role>.size_class` (top-level key, read by `_role_size_class` in `scripts/lib/model_resolution.py`). |
+| `routing-overrides.roles.<role>.size_class` for a project or skill role | WARNING `routing.no-effect`, no effect | Remove the entry; a project or skill role cannot be overridden yet. |
+| `routing.roles.<role>.size_class` | WARNING `config.deprecated-key`, deprecated; the override wins over it | `routing-overrides.roles.<role>.size_class` (read by `_role_size_class` in `scripts/lib/model_resolution.py`). |
 
 #### Sync required hint
 
@@ -181,15 +205,194 @@ After a successful **Save**, after **Remove** of `admin-ui.auto-sync-on-save`, a
 
 #### Preview
 
-The preview panel renders the routing block of one provider, selected in the **Provider** field. It shows the bytes, lines and `tokens_est` (`bytes/4 (proxy)`), the violations and warnings, and the lint findings of the IC-29 overlap check.
+The preview panel renders the routing block of one provider, selected in the **Provider** field. It shows the bytes, lines and `tokens_est` (`bytes/4 (proxy)`), the violations and warnings, and the collision findings of the stage-4 check (IC-9, surface `admin`).
 
-- **Draft preview** (what the view uses while editing): `POST /api/routing/preview` with `{"provider": "<name>", "sections": {"routing-overrides": {...}}}`. Only `routing-overrides` and `quality-pipelines` are accepted in `sections`; any other section, a non-object `sections` or a non-object `routing-overrides` answers HTTP 400. Nothing is written. The view refreshes it 400 ms after each edit.
+- **Draft preview** (what the view uses while editing): `POST /api/routing/preview` with `{"provider": "<name>", "sections": {"routing-overrides": {...}}}`. Only `routing-overrides`, `routing-extensions` and `quality-pipelines` (`RoutingService.DRAFT_SECTIONS`) are accepted in `sections`; any other section, a non-object `sections`, a non-object `routing-overrides` or a non-object `routing-extensions` answers HTTP 400. Nothing is written. The view refreshes it 400 ms after each edit.
 - **Stored preview**: `GET /api/routing/preview?provider=<name>` renders the saved config. A missing `provider` answers HTTP 400.
-- Response (both): `provider`, `format`, `block`, `violations`, `warnings`, `bytes`, `lines`, `tokens_est`, `token_basis`, `lint[]` (`severity`, `check`, `message`). When `violations` is not empty the view shows no block.
+- Response (both): `provider`, `format`, `block`, `violations`, `warnings`, `bytes`, `lines`, `tokens_est`, `token_basis`, `lint[]` (`severity`, `check`, `message`), `collisions[]` (`pair`, `rule`, `left`, `right`, `severity`, `resolvable_by`). `lint` carries the collision findings of `project_collision_findings(..., surface="admin")` (`routing.collision`, `routing.collision-baseline`); `collisions` carries the hints described under Model. When `violations` is not empty the view shows no block.
 
 #### Model
 
-`GET /api/routing/model` returns the effective model (HTTP 400 `bad_request` on a `SyncError`): `format`, `detail-file`, `roles` (per role: `addressability`, `intents`, `triggers`, `size_class`, `priority`, `direct_dispatch`, `orchestrator_only`, `parallel`, `examples`, `description`, `framework_patterns`, `direct_dispatch_available`), `pipelines`, `source` (per field `default` or `override`, keys `format`, `detail-file`, `roles.<role>.<field>`, `pipelines.<name>.signal_keywords`), `sources` (resolver origin, `framework` or `override`), `overrides`, `violations`, `warnings`, `notes`. `framework_patterns` is true when the framework role has its own triggers or examples; `direct_dispatch_available` is true when the framework defines operation and condition text.
+`GET /api/routing/model` returns the effective model (HTTP 400 `bad_request` on a `SyncError`): `format`, `detail-file`, `roles` (per role: `addressability`, `intents`, `triggers`, `size_class`, `priority`, `direct_dispatch`, `orchestrator_only`, `parallel`, `examples`, `description`, `framework_patterns`, `direct_dispatch_available`), `pipelines`, `source` (per field `default` or `override`, keys `format`, `detail-file`, `roles.<role>.<field>`, `pipelines.<name>.signal_keywords`), `sources` (resolver origin per field, keys `<role>.<field>`), `overrides`, `violations`, `warnings`, `notes`, `collisions`, `selections` (effective selections with merged rules, each rule carrying `source`; fragment rules carry the prefixed `id`), `path_groups` (group name → list of patterns), `selection_users` (selection name → list of pipeline stage paths using it, framework and project stages alike), `active_roles` (sorted active targets). `framework_patterns` is true when the framework role has its own triggers or examples; `direct_dispatch_available` is true when the framework defines operation and condition text. `source` stays the coarse switch (`default`/`override`); the exact origin of a role field sits in `sources`.
+
+`collisions[]` (stage 4, IC-9/IC-11) lists every collision hint of the project scope (`collision_hints` in `scripts/lib/consistency/routing_collisions.py`, scoped to active targets, pairs of pure framework stock omitted, same evaluation as lint and write guard), sorted by severity then pair:
+
+| Field | Value |
+|---|---|
+| `pair` | sorted pair text `<owner>:<trigger> ~ <owner>:<trigger>` (pipeline as `pipeline:<name>`) |
+| `rule` | `exact`, `token` or `substring` |
+| `left`, `right` | two-item lists `[owner, trigger]` |
+| `severity` | highest finding of the same check on the `admin` surface: `ERROR` for an unbacked entry or an unbaselined `exact` pair, `WARNING` for token/substring pairs, `INFO` when an entry resolves the pair (stale or duplicate entries are reported only in `lint`, not in `collisions[]`, because collision hints come from pairs) |
+| `resolvable_by` | first data-backed resolution kind of `not_for`, `priority`, else `accepted` |
+
+A pair without an entry has `severity` `ERROR` for `exact` and `WARNING` for `token`/`substring` (IC-9 admin column).
+
+#### Selection check (`POST /api/routing/select`) and Selections panel (stage 6a)
+
+`POST /api/routing/select` evaluates one selection over file paths without writing anything (`RoutingService.select`,
+`scripts/admin-server.py` `_route_post_routing_select`; stage 8a replaces the route with `POST /api/routing/explain`).
+Request body: a JSON object with only these keys (`SELECT_INPUT_KEYS`):
+
+| Key | Type | Meaning |
+|---|---|---|
+| `selection` | non-empty string | Name of an existing selection (e.g. `review`). |
+| `files` | list of strings | Changed paths; defaults to `[]`. An empty list matches no rule with `paths`/`path-groups`. |
+| `size` | optional string | Task size; default `M` in the evaluator. |
+| `complexity` | optional string | Complexity class; default `C2` in the evaluator. |
+
+Unknown keys (including `task`), wrong types, an unknown selection or an invalid project configuration answer HTTP 400
+and never write. Response (HTTP 200) is the exact `select_specialists` result: `{"roles": [...], "inactive": [...],
+"undecided": [...], "reasons": {role: rule-id}, "complexity": null}` — active roles with security roles first,
+matched-but-inactive roles, rule IDs with a `when` condition for the LLM, the selecting rule per role, and the effective
+complexity (`null` while only `pick: all` exists).
+
+The Routing view renders a **Selections** panel below the role table (`viewProjectRouting` in `docs/ui/admin-ui.html`):
+per selection a table with the columns **Rule**, **Source**, **Condition**, **Roles** (inactive roles marked
+`<role> (inactive)`) and **Users** (from `model.selection_users`), then a textarea labelled **Files, one per line** and
+the button **Check selection**. The button posts `{selection, files}` to `/api/routing/select` and writes the answer
+(`Roles`, `Inactive`, `Undecided`, `Reasons`, `Complexity`) into a `role="status"` area. Labels are linked with
+`for`, the panel uses no `innerHTML`.
+
+#### Origin per field (`model.sources`)
+
+Since stage 3 the routing data is merged from owners, plugins, the project extension and overrides (see
+`scripts/lib/routing_fragments.py`, `scripts/lib/routing_manifest.py`). `sources["<role>.<field>"]` names the contributors:
+`framework`, `project`, `skill:<id>`, `plugin:<id>`, `extension` and `override`; several contributors to `triggers` are joined
+with `, ` in merge order (owner, plugins by id, extension, override).
+
+The Routing view renders that as a text badge per role field (`sourceBadge(name, key)` / `sourceLabel(name, key)` in
+`docs/ui/admin-ui.html`, no `innerHTML`):
+
+| `model.sources` value | Badge |
+|---|---|
+| entry missing | `Default` |
+| `override` | `Override` |
+| `framework` | `Framework` |
+| `framework, plugin:playwright` | `Framework + plugin playwright` |
+| `skill:home-organization` | `skill home-organization` |
+| `project` | `Project` |
+| `framework, extension` | `Framework + extension` |
+
+Each `part` is split at the first `:`; a part without an id only gets its first letter capitalised. Global fields
+(`format`, `detail-file`) keep the plain `Default` / `Override` label. The coarse `source` map (`default` / `override`) is
+unchanged.
+
+#### Section `routing-extensions`
+
+`routing-extensions` is a project-writable section of `project.yaml` (`PROJECT_WRITABLE_SECTIONS`): a project routing
+fragment with `schema: 1` and at least one of `roles`, `selections` or `path-groups` (`complexity` stays rejected until
+stage 6c). `roles` holds 1–12 triggers of 2–60 characters per role; the role may be a framework, project or skill role.
+`selections` adds rules to an existing selection (only `rules` allowed there) or defines a new selection (`pick: all`
+required; `pick: one` is rejected until stage 6b). `path-groups` appends patterns to an existing framework group
+(`sensitive`, `delivery`, `contract`): 1–10 patterns per group and fragment, at most 25 per group in total; new group
+names are rejected in this stage (`routing.invalid-entry`). Every rule follows the selection limits (ID
+`[a-z0-9][a-z0-9-]*`, 1–10 `paths`, 1–5 roles excluding `orchestrator`, at least one condition; at most 20 rules per
+selection and source). A rule contributed by this section is stored in the model with the prefixed ID
+`extension:<id>` (so `disable-rules` uses that ID). `PUT /api/config/project/section` with
+`section: "routing-extensions"` writes it through `_locked_project_config()`. Before any write it is validated twice:
+the routing guard (`_guard_routing_overrides_write`, resolver codes `routing.*`) and the project-config schema
+(`config/project-config.schema.json`, `additionalProperties: false`). An invalid extension answers HTTP 400 and leaves
+`project.yaml` byte-unchanged.
+
+```yaml
+# .meta-config/project.yaml
+routing-extensions:
+  schema: 1
+  roles:
+    tester:
+      triggers: [Regressionslauf]
+  selections:
+    review:
+      rules:
+        - id: billing
+          paths: ["src/billing/**"]
+          roles: [billing-expert]
+    papers:
+      pick: all
+      rules:
+        - id: x-docs
+          paths: ["docs/**"]
+          roles: [documenter]
+  path-groups:
+    sensitive:
+      - "**/billing/keys/**"
+```
+
+- **Removing a used project selection (HTTP 409 `in_use`, AC-61/62):** if a save removes a selection that exists only
+  in `routing-extensions` and a pipeline still uses it, the write is refused with HTTP 409, `error: "in_use"` and a
+  `used_by` list naming every user, e.g.
+  `["quality-pipelines.custom-pipelines.own.stages.s", "quality-pipelines.overrides.bugfix.stages.review"]`.
+  Framework pipelines appear as `quality_pipelines.<name>.stages.<id>`. The check runs inside the project write lock
+  before writing (`_guard_routing_selection_removal`, `selection_users` in `scripts/lib/routing_selection.py`) and
+  leaves the file unchanged. Dropping an extension block of a framework selection is not a removal because the framework
+  selection still exists.
+- Accepted in the draft preview (`POST /api/routing/preview`, `sections.routing-extensions`): `RoutingService.DRAFT_SECTIONS`
+  is `("routing-overrides", "routing-extensions", "quality-pipelines")`.
+- Protected triggers in `routing-extensions` are allowed and reported as WARNING `routing.protected-trigger`.
+- The Routing view has no dedicated input form for `routing-extensions` yet (planned for stage 8b); the section is
+  written in YAML until then, and a role that receives triggers from it names `extension` in its badge.
+- Selection warnings on sync: `routing.selection-size` (WARNING) when a `pick: all` selection names more than eight
+  different active roles after merging; `routing.security-rule-disabled` (WARNING) when a security rule is disabled or a
+  stage loses its selection; `routing.security-role-inactive` (WARNING) when an active pipeline uses a selection that
+  names an inactive security role (the stage role takes over; other inactive roles are INFO `routing.inactive-role`);
+  `routing.budget` (WARNING) when the generated `_selections.md` exceeds 6,000 bytes. The old
+  `config/routing/reviewers.yaml` is gone: the manifest's `selections` and `path-groups` replaced it, and the sync
+  generates `_selections.md` next to the pipeline detail files (variable `SELECTIONS_PATH`).
+
+#### Write guard `_guard_routing_overrides_write`
+
+`_guard_routing_overrides_write(existing, candidate)` runs whenever one of `routing-overrides`, `routing-extensions` or
+`project-roles` changes — on the partial-section route (`_write_project_section`) and on the full-document save
+(`PUT /api/config/project`) — and never for an unchanged section (`repr()` comparison, so a type change counts).
+
+1. It resolves the old and the new config to a routing model (`RoutingService._resolve`).
+2. Every resolver error that is new, or whose value at its path changed, rejects the save with HTTP 400
+   (`invalid '<section>': <code>: ...`). Stored errors that already existed at an unchanged path do not block a save.
+3. Every ERROR of the IC-9 collision check on the `admin` surface that the new effective model introduces rejects the
+   save with HTTP 400 (`invalid '<section>': <message>`; a detail line names the offending pairs). The check runs
+   `project_collision_findings(..., surface="admin")` on the effective model scoped to active targets, with framework
+   stock by text, and covers framework, owners, plugins, extension and overrides. Unbaselined `exact` collisions are
+   ERROR (HTTP 400), `token` and `substring` are WARNING hints (save succeeds); stale/duplicate project entries are
+   WARNING; a missing `resolved_by` or an unbacked `resolved_by` in a project entry is ERROR. ERRORs that already
+   existed in the stored state do not block a save. The pre-stage-4 exact-overlap shortcut
+   (`_routing_overlap_findings`) is gone.
+
+4. If the candidate removes a selection that exists only in `routing-extensions` while a pipeline stage still selects it,
+   the save is refused with HTTP 409 `error: "in_use"` and a `used_by` list of the stage paths (see Section
+   `routing-extensions`).
+
+The plugin overlay write path has its own guard (`_guard_plugin_overlay_write`): a project catalog overlay
+(`.meta-config/plugin-catalog.yaml` or inline `plugin-catalog:`) may set `routing` only for its own plugins — for a
+framework plugin id the save answers HTTP 400 `PLUGIN_OVERRIDE_FORBIDDEN` and points to `routing-overrides`.
+
+#### Collisions in the Routing view (stage 4)
+
+The Routing view renders a collision box per role row (`collisionBox(name)` in `docs/ui/admin-ui.html`). It lists every
+`model.collisions` hint whose `left[0]` or `right[0]` is that role (a pair is shown at both owners) as
+`<rule>: overlaps <other-owner> ("<other-trigger>")`:
+
+- **Accept overlap** opens the reason dialog `Accept overlap — <pair>` with a required **Reason** field (label linked,
+  empty text keeps the dialog open) and adds `{pair, resolved_by: "accepted", reason}` to the draft
+  `routing-overrides.resolved-collisions`.
+- **Withdraw** (shown when an entry for the pair exists in the draft) removes that entry from the draft; when the list
+  empties the key is deleted. A withdrawal is only savable together with a trigger change: while the trigger conflict
+  itself still exists, removing the entry reopens the ERROR collision and **Save** answers HTTP 400
+  (`invalid 'routing-overrides': exact collision …`) — the write guard refuses a newly open ERROR instead of storing it.
+  For an exact pair (`rule: exact`) the button is therefore semantically disabled (`aria-disabled="true"`, still
+  focusable) and carries a visible and assistive hint (`Change a trigger first to withdraw.`, linked via
+  `aria-describedby` and `title`); a click or Enter does nothing (no `setResolved`, no dialog, no save) — IC-9, F3,
+  AC-32: no control that creates a value the save guard inevitably rejects. For other rules (`token`/`substring`)
+  Withdraw stays operable.
+- Both buttons carry an accessible name (`Accept overlap — <pair>` / `Withdraw acceptance — <pair>`), are reachable by
+  keyboard (Accept is operable; Withdraw for exact pairs is `aria-disabled`), and focus returns to the button of the
+  same owner and collision after the dialog and after a withdrawal (`focusControl`); the DOM id carries the owner,
+  so the same pair has one distinct id per owner box.
+- Edits stay in the browser draft until **Save**; the server's write guard then accepts or rejects with HTTP 400 (see
+  above). Only pairs with a project trigger appear — pure framework-stock pairs stay silent in the project scope.
+- There is no `innerHTML` in this view; the box is built with `el(...)`.
+
+Rules, severities and the framework baseline are documented in `docs/guides/framework-reference.md`, section 7
+"Kollisionen lesen und lösen".
 
 #### Reset and Remove
 
@@ -762,7 +965,7 @@ Errors (nothing is written in any of them):
 
 | Status | Body | Cause |
 |--------|------|-------|
-| 400 | `error: bad_request`, `errors: [...]` | Validation findings, each `<code>: <framework\|override\|custom>: <path>: <text>`. Codes such as `pipeline.invalid-type`, `pipeline.unknown-mode`, `pipeline.missing-field`, `pipeline.incomplete-stage`, `pipeline.stale-override`, `pipeline.invalid`, `pipeline.invalid-name`, `pipeline.invalid-signal`, `pipeline.id-mismatch`, `pipeline.duplicate-id`. |
+| 400 | `error: bad_request`, `errors: [...]` | Validation findings, each `<code>: <framework\|override\|custom>: <path>: <text>`. Codes such as `pipeline.invalid-type`, `pipeline.unknown-mode`, `pipeline.missing-field`, `pipeline.incomplete-stage`, `pipeline.stale-override`, `pipeline.invalid`, `pipeline.invalid-name`, `pipeline.invalid-signal`, `pipeline.id-mismatch`, `pipeline.duplicate-id`, `pipeline.invalid-selection` (`select` in a disallowed mode or an unknown selection; `rework_from` outside `loop`, pointing to the stage itself or to a missing stage). |
 | 400 | `error: bad_request` | `dry_run=1` on a route that does not support it (#1853): every write route except the pipeline, reflection-pair and `quality-pipelines` section routes. The message is `dry_run is not supported on this route; nothing was written`. Exception: `/api/config/role-defaults` in `project_admin` returns 403 instead. |
 | 403 | `error: forbidden` | `project_admin` writes framework pipelines or reflection pairs. |
 | 409 | `error: stale` | `base_hash` differs from the file on disk. Reload and retry. |
@@ -773,6 +976,7 @@ Notes:
 
 - `PUT /api/pipelines` replaces the whole block. An entry that is missing from the body counts as a deletion and goes through the same `in_use` check.
 - Reset of a project override: remove the entry from `quality-pipelines.overrides` and save the section. The Admin UI's "Reset" does the same.
+- Stage fields `select`/`rework_from` (stage 6a): the stage editor offers **Selection** as a choice of all effective selections plus `none` for modes `sequential`, `loop`, `plan-driven` and `conditional`; `rework_from` (**Rework from**) lists earlier stage IDs plus `none` for `loop` only. Choosing `none` writes `null` into a project override (`{stages: {<id>: {select: null}}}` or `{rework_from: null}`). The editor mirrors the merge rules of `_merge_stage`: a changed stage role drops the inherited `select`, a changed loop generator drops `rework_from`, and a mode switch removes fields that become invalid; the JS/Python parity test covers the nine cases from the plan. Missing or unknown selections in an effective pipeline abort the sync without grace period (`pipeline.invalid-selection`). The framework pipeline `feature-lifecycle` keeps no review stage; the stage marks ``Auswahl: `<name>` `` and ``Nachbesserung: Rolle aus `<stage>` `` render only for providers that receive `_selections.md`.
 - Findings that already exist in the stored file block a save only when their pipeline is changed. Sync reports findings as WARNING during the transition period; `pipeline.invalid` findings use a different message format there.
 
 Concurrent saves and `base_hash` on all write routes (`scripts/admin-server.py`, `_BASE_HASH_PATHS`):

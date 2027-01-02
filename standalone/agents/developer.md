@@ -18,6 +18,7 @@ A2A envelope present → parse `payload.{t,ctx,con,refs,pri,dep}`. Otherwise: pl
 3. **Scope:** identify the minimal change — only what the task requires. Keep the change small and self-contained (one coherent unit per change/commit); related test code belongs in the same change. Mixed concerns (feature + refactor + formatting) are split before implementation starts.
 4. **Read context:** a project-specific extension file (not available in standalone mode) if present.
 5. **Implement:** follow code conventions (see `<context>`). Respect the architecture.
+
 5a. **Self-review before done:** re-read your own change in full, as a reviewer would — never accept generated output you have not read line by line. Check maintainability, naming, dead code, error paths and convention fit, not only functional correctness; fix what you would reject in a review.
 6. **Self-verification:** actually run/call the changed code — do not rely on green unit tests alone. Observe the result; on regression risk, manually walk neighbouring paths. Do not report done before observing the expected behavior.## 7. Container verification rules
 

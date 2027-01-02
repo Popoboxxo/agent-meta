@@ -27,7 +27,9 @@ sys.path.insert(0, str(REPO_ROOT / "tests"))
 from lib.pipelines import (  # noqa: E402
     PIPELINE_MODES, _PIPELINE_SHAPE, _REQUIRED_STAGE_FIELDS, _STAGE_SHAPE, apply_overrides,
     is_valid_pipeline_name)
-from test_ui_batch_4_1593_1594 import _html, _run_editor, _run_node, _slice  # noqa: E402
+from test_ui_batch_4_1593_1594 import (  # noqa: E402
+    _JS_ROUTING_DOM, _ROUTING_STUBS, _html, _routing_js, _run_editor, _run_node, _slice,
+)
 
 
 def _load_admin_server():
@@ -69,7 +71,7 @@ class Api:
     def snapshot(self) -> dict:
         """Name and bytes of every file next to both configs (also backups)."""
         return {str(p): p.read_bytes() for parent in (self.framework.parent, self.project.parent)
-                for p in parent.iterdir()}
+                for p in parent.rglob("*") if p.is_file()}
 
     def write_project(self, text: str) -> None:
         self.project.write_text(text, encoding="utf-8")
@@ -94,6 +96,9 @@ def api(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Api:
     (tmp_path / ".meta-config").mkdir()
     for name in ("role-defaults.yaml", "project-config.schema.json"):
         shutil.copyfile(REPO_ROOT / "config" / name, tmp_path / "config" / name)
+    (tmp_path / "config" / "routing").mkdir()
+    shutil.copyfile(REPO_ROOT / "config" / "routing" / "manifest.yaml",
+                    tmp_path / "config" / "routing" / "manifest.yaml")
     _set_mode(monkeypatch, tmp_path, "super_admin")
     client = Api(tmp_path)
     client.write_project("project:\n  name: demo\n")
@@ -211,6 +216,99 @@ def test_removing_used_custom_pipeline_from_project_is_409(api: Api):        # A
     assert reply["used_by"] == ["quality-pipelines.custom-pipelines.caller.stages.sub"]
     assert api.snapshot() == before
     assert api.save_section({"custom-pipelines": {}})[0] == 200  # both at once is fine
+
+
+def test_delegate_users_names_every_entry():
+    roles = {"planner": {"not_for": [{"when": "Bug beheben", "delegate_to": "pipeline:bugfix"}]},
+             "broken": {"not_for": "x"}, "other": None}
+    assert admin_server.delegate_users(roles, "routing-overrides.roles", "bugfix") == [
+        "routing-overrides.roles.planner.not_for"]
+    assert admin_server.delegate_users(None, "x", "bugfix") == []
+
+
+def test_removing_a_used_project_selection_is_409_with_users(api: Api):
+    """AC-61; names stages of overrides and own pipelines too (AC-62)."""
+    rule = {"id": "x-docs", "paths": ["docs/**"], "roles": ["documenter"]}
+    api.write_project(yaml.safe_dump({
+        "project": {"name": "demo"},
+        "routing-extensions": {"schema": 1, "selections": {
+            "papers": {"pick": "all", "rules": [rule]}}},
+        "quality-pipelines": {
+            "overrides": {"bugfix": {"stages": {"review": {"select": "papers"}}}},
+            "custom-pipelines": {"own": {"stages": [
+                {**STAGE, "mode": "sequential", "select": "papers"}]}}}}, sort_keys=False))
+    before = api.project.read_bytes()
+    status, reply = api.save_section(
+        {"schema": 1, "roles": {"tester": {"triggers": ["X1"]}}},
+        section="routing-extensions")
+    assert (status, reply["error"]) == (409, "in_use")
+    assert reply["used_by"] == [
+        "quality-pipelines.custom-pipelines.own.stages.s",
+        "quality-pipelines.overrides.bugfix.stages.review"]
+    assert api.project.read_bytes() == before
+
+
+def test_dropping_a_framework_selection_extension_is_not_a_removal(api: Api):
+    api.write_project(yaml.safe_dump({
+        "project": {"name": "demo"},
+        "routing-extensions": {"schema": 1, "selections": {
+            "review": {"rules": [
+                {"id": "x-docs", "paths": ["docs/**"], "roles": ["documenter"]}]}}}},
+        sort_keys=False))
+    status, reply = api.save_section(
+        {"schema": 1, "roles": {"tester": {"triggers": ["X1"]}}},
+        section="routing-extensions")
+    assert status == 200, reply
+
+
+def test_select_endpoint_answers_like_the_function(api: Api):
+    status, body = api("POST", "/api/routing/select",
+                       {"selection": "review", "files": ["src/auth/login.ts"]})
+    assert status == 200 and "security-auditor" in body["roles"] + body["inactive"]
+    assert api("POST", "/api/routing/select", {"task": "Prüfe das"})[0] == 400
+
+
+def test_select_endpoint_rejects_bad_input_and_accepts_optional_fields(api: Api):
+    for body in ({"selection": "review", "files": "x"},
+                 {"selection": "review", "files": [1]},
+                 {"selection": "", "files": []},
+                 {"selection": "nope", "files": []},
+                 {"selection": "review", "files": [], "size": 1}):
+        assert api("POST", "/api/routing/select", body)[0] == 400, body
+    status, body = api("POST", "/api/routing/select",
+                       {"selection": "review", "files": [], "size": "S", "complexity": "C2"})
+    assert status == 200 and set(body) == {
+        "roles", "inactive", "undecided", "reasons", "complexity"}
+
+
+def test_pipeline_uses_a_project_selection_and_rejects_a_missing_one(api: Api):
+    rule = {"id": "x-docs", "paths": ["docs/**"], "roles": ["documenter"]}
+    api.write_project(yaml.safe_dump({
+        "project": {"name": "demo"},
+        "routing-extensions": {"schema": 1, "selections": {
+            "papers": {"pick": "all", "rules": [rule]}}}}, sort_keys=False))
+    status, reply = api.save_section({"custom-pipelines": {"own": {"stages": [
+        {**STAGE, "mode": "sequential", "select": "papers"}]}}})
+    assert status == 200, reply
+    status, reply = api.save_section({"custom-pipelines": {"own": {"stages": [
+        {**STAGE, "mode": "sequential", "select": "gone"}]}}})
+    assert (status, reply["error"]) == (400, "bad_request")
+    assert any("unknown selection" in error and "gone" in error
+               for error in reply["errors"]), reply
+
+
+def test_delegated_custom_pipeline_cannot_be_removed(api: Api):
+    """Project: removing a custom pipeline that not_for points at answers 409."""
+    api.write_project(yaml.safe_dump({
+        "project": {"name": "demo"},
+        "quality-pipelines": {"custom-pipelines": {"mine": {"stages": [STAGE]}}},
+        "routing-overrides": {"roles": {"planner": {"not_for": [
+            {"when": "Eigener Ablauf", "delegate_to": "pipeline:mine"}]}}}}, sort_keys=False))
+    before = api.snapshot()
+    status, reply = api.save_section({})
+    assert status == 409
+    assert reply["used_by"] == ["routing-overrides.roles.planner.not_for"]
+    assert api.snapshot() == before
 
 
 # --------------------------------------------------------------------------- #
@@ -673,6 +771,46 @@ def _edit(**changes) -> dict:
     return edited
 
 
+_LOOP = {"generator": "developer", "critic": "code-reviewer", "max_iterations": 2}
+_MERGE_BASE = {"stages": [
+    {"id": "fix", "agent": "developer", "task": "t", "mode": "sequential",
+     "select": "review"},
+    {"id": "review", "agent": "developer", "task": "t", "mode": "loop",
+     "select": "review", "rework_from": "fix", "loop": _LOOP}]}
+_MERGE_PAIRS = [{"id": "own", "generator": "my-dev", "critic": "code-reviewer"}]
+
+
+def _js_effective(framework: dict, override: dict, pairs: list) -> dict:
+    call = (f"applyPipelineOverride({json.dumps(framework)}, {json.dumps(override)}, "
+            f"{json.dumps(pairs)})")
+    return _override_js(call)
+
+
+@pytest.mark.parametrize("stage,override,select,rework", [
+    ("fix", {"agent": "my-dev"}, None, None),
+    ("fix", {"agent": "developer"}, "review", None),
+    ("fix", {"agent": "my-dev", "select": "review"}, "review", None),
+    ("review", {"agent": "code-reviewer"}, "review", "fix"),               # only the critic counts
+    ("review", {"loop": {**_LOOP, "max_iterations": 5}}, "review", "fix"),
+    ("review", {"loop": {**_LOOP, "critic": "validator"}}, None, "fix"),
+    ("review", {"loop": {**_LOOP, "generator": "my-dev"}}, "review", None),
+    ("review", {"loop_ref": "own"}, "review", None),
+    ("review", {"select": None}, None, "fix"),
+])
+def test_js_merge_matches_python_for_select_and_rework_from(
+        stage, override, select, rework):
+    """The nine Task 6 merge cases hold in the shipped JS and in Python (IC-13)."""
+    js = _js_effective(_MERGE_BASE, {"stages": {stage: override}}, _MERGE_PAIRS)
+    py = apply_overrides(
+        {"p": copy.deepcopy(_MERGE_BASE)},
+        {"overrides": {"p": {"stages": {stage: override}}}},
+        reflection_pairs=_MERGE_PAIRS)["p"]
+    merged_js = next(s for s in js["stages"] if s["id"] == stage)
+    merged_py = next(s for s in py["stages"] if s["id"] == stage)
+    assert (merged_js.get("select"), merged_js.get("rework_from")) == (select, rework)
+    assert merged_js == merged_py
+
+
 def test_only_changed_stage_field_lands_in_override():
     edited = _edit()
     edited["stages"][0]["task"] = "new"
@@ -781,6 +919,121 @@ def test_reset_restores_framework_state():
     assert (out["before"], out["after"], out["origin"]) == ("own", "d", "framework")
     assert out["sent"] == {"extra": 1}
     assert apply_overrides({"p": _FRAMEWORK}, out["sent"]) == {"p": _FRAMEWORK}
+
+
+_SELECT_MODEL_SETUP = """
+const baseGet = api.get;
+api.get = async (p) => p === "/api/routing/model"
+  ? { selections: { review: { pick: "all", rules: [] } } } : baseGet(p);
+"""
+
+_TWO_STAGES = {"p": {"description": "d", "stages": [
+    {"id": "fix", "agent": "developer", "task": "t", "mode": "sequential",
+     "select": "review"},
+    {"id": "review", "agent": "developer", "task": "t", "mode": "loop",
+     "select": "review", "rework_from": "fix",
+     "loop": {"generator": "developer", "critic": "code-reviewer", "max_iterations": 2}},
+]}}
+
+
+def test_selection_fields_are_offered_only_for_their_modes():
+    pipelines = {"p": {"description": "d", "stages": [
+        {"id": "s", "agent": "developer", "task": "t", "mode": "sequential"},
+        {"id": "f", "agent": "developer", "task": "t", "mode": "fanout",
+         "fanout_items": [{"agent": "developer", "task": "t"}], "select": "review"},
+    ]}}
+    out = _run_editor("""
+    out.select0 = !!$("pl-0-0-select");
+    out.rework0 = !!$("pl-0-0-rework_from");
+    out.select1 = !!$("pl-0-1-select");
+    out.hint1 = $("pl-0-1-json-only").textContent;
+    out.options = $("pl-0-0-select").children.map(o => o.attrs.value);
+    """, pipelines, setup=_SELECT_MODEL_SETUP)
+    assert out["select0"] is True and out["rework0"] is False
+    assert out["select1"] is False and "select" in out["hint1"]
+    assert out["options"] == ["", "review"]
+
+
+def test_rework_from_offers_earlier_stages_only_for_loops():
+    out = _run_editor("""
+    out.rework0 = !!$("pl-0-0-rework_from");
+    out.options = $("pl-0-1-rework_from").children.map(o => o.attrs.value);
+    """, _TWO_STAGES, setup=_SELECT_MODEL_SETUP)
+    assert out["rework0"] is False
+    assert out["options"] == ["", "fix"]
+
+
+def test_none_writes_null_in_the_project_override():
+    out = _run_editor("""
+    await pick($("pl-0-0-select"), "");
+    await pick($("pl-0-1-rework_from"), "");
+    out.jsonFix = JSON.parse($("pl-0-json").value).stages[0];
+    await save(); out.sent = puts.at(-1).body.data;
+    """, _TWO_STAGES, setup=_SELECT_MODEL_SETUP, target=None)
+    assert "select" not in out["jsonFix"]
+    assert out["sent"]["overrides"]["p"]["stages"] == {
+        "fix": {"select": None}, "review": {"rework_from": None}}
+
+
+def test_mode_switch_drops_selection_fields_that_become_invalid():
+    out = _run_editor("""
+    await pick($("pl-0-0-mode"), "fanout");
+    await pick($("pl-0-1-mode"), "sequential");
+    out.stages = JSON.parse($("pl-0-json").value).stages;
+    """, _TWO_STAGES, setup=_SELECT_MODEL_SETUP)
+    assert "select" not in out["stages"][0]
+    assert out["stages"][1]["select"] == "review"
+    assert "rework_from" not in out["stages"][1]
+
+
+def test_routing_view_lists_selections_and_checks_files():
+    setup = """
+    MODEL.roles = { developer: role({}), "ui-reviewer": role({}),
+                    "security-auditor": role({}) };
+    MODEL.active_roles = ["developer", "ui-reviewer"];
+    MODEL.selections = { review: { pick: "all", rules: [
+      { id: "ui", source: "framework", paths: ["**/*.tsx"], roles: ["ui-reviewer"] },
+      { id: "sec", source: "project", "path-groups": ["sensitive"],
+        roles: ["security-auditor"] } ] } };
+    MODEL.path_groups = { sensitive: ["**/*secret*"] };
+    MODEL.selection_users = { review: ["quality_pipelines.bugfix.stages.review"] };
+    const posted = [];
+    api.post = async (p, body) => {
+      posted.push([p, clone(body)]);
+      return { roles: ["ui-reviewer"], inactive: ["security-auditor"], undecided: ["x-law"],
+               reasons: { "ui-reviewer": "ui" }, complexity: null };
+    };
+    """
+    script = "\n".join([
+        _JS_ROUTING_DOM, _routing_js(), _ROUTING_STUBS, setup,
+        "(async () => {",
+        "const view = await viewProjectRouting(); document.root = view;",
+        "const out = {};",
+        "out.text = view.textContent;",
+        """const labels = all(view, n => n.tag === "label"
+            && n.textContent === "Files, one per line");""",
+        "out.fields = labels.map(l => l.attrs.for);",
+        "out.linked = labels.every(l => !!byId(view, l.attrs.for));",
+        "const ta = byId(view, out.fields[0]);",
+        "ta.value = 'src/ui/Form.tsx\\n\\n src/auth/login.ts ';",
+        "await fire(button(view, 'Check selection'), 'click'); await tick();",
+        "out.posted = posted;",
+        "const result = byId(view, out.fields[0] + '-result');",
+        "out.role = result.attrs.role; out.resultText = result.textContent;",
+        "console.log(JSON.stringify(out));",
+        "})();",
+    ])
+    out = json.loads(_run_node(script))
+    assert "ui-reviewer" in out["text"] and "security-auditor (inactive)" in out["text"]
+    assert "quality_pipelines.bugfix.stages.review" in out["text"]
+    assert "groups: sensitive" in out["text"]
+    assert out["fields"] == ["routing-selection-0-files"]
+    assert out["linked"] is True
+    assert out["posted"] == [["/api/routing/select",
+        {"selection": "review", "files": ["src/ui/Form.tsx", "src/auth/login.ts"]}]]
+    assert out["role"] == "status"
+    assert "ui-reviewer" in out["resultText"] and "security-auditor" in out["resultText"]
+    assert "x-law" in out["resultText"]
 
 
 def test_new_pipeline_goes_to_custom_pipelines():
@@ -1186,6 +1439,29 @@ def test_shadowing_pipeline_deleted_while_saving_leaves_no_copy():
     assert sent == {}
 
 
+_RESET = 'await fire(button(view, "Reset"), "click");'
+
+
+def test_reset_made_while_saving_is_sent_with_the_next_save():                 # #1862
+    assert _change_while_saving(_RESET, "") == {}
+
+
+def test_reset_made_while_saving_stays_dirty():                                # #1862
+    out = _run_editor(f"""
+    const normal = answer;
+    let release;
+    answer = (url) => url.includes("dry_run=1") ? normal(url)
+      : new Promise(r => {{ release = () => r(normal(url)); }});
+    await type($("pl-0-desc"), "new");
+    await openSave();
+    const saving = press("Save");
+    {_RESET}
+    release(); await saving; await tick();
+    out.dirty = router.dirty; out.desc = $("pl-0-desc").value;
+    """, {"p": _FRAMEWORK}, target=None)
+    assert out == {"dirty": True, "desc": "d"}
+
+
 def test_get_survives_framework_pair_with_unhashable_id(api: Api):              # m1
     doc = _framework_doc(api)
     good = [pair["id"] for pair in doc["reflection_pairs"]]
@@ -1265,6 +1541,11 @@ STAGE_FIELD_CASES = {
                  "loop_ref": "dev-review-loop"},
     "plan-driven": {"id": "s", "mode": "plan-driven", "plan-driven": {"fallback_agent": "developer"}},
     "run_pipeline": {"id": "s", "mode": "run_pipeline", "run_pipeline": "quick-fix"},
+    "select": {**_BASE_STAGE, "select": "review"},
+    "rework_from": {"id": "u", "agent": "developer", "task": "t", "mode": "loop",
+                    "loop": {"generator": "developer", "critic": "code-reviewer",
+                             "max_iterations": 2},
+                    "rework_from": "s"},
 }
 # AC-58: one case per top-level pipeline field; the value is a complete pipeline.
 PIPELINE_FIELD_CASES = {
@@ -1343,7 +1624,8 @@ def test_stage_field_is_saved_and_read_back_through_the_api(api: Api, field: str
     case = copy.deepcopy(STAGE_FIELD_CASES[field])
     assert api("PUT", "/api/pipelines/c", {"stages": [_BASE_STAGE]})[0] == 200
     assert case != _BASE_STAGE
-    status, reply = api("PUT", "/api/pipelines/c", {"stages": [case]})
+    stages = [case, _BASE_STAGE] if "rework_from" in case else [case]
+    status, reply = api("PUT", "/api/pipelines/c", {"stages": stages})
     assert status == 200, reply
     stored = api.pipelines()["c"]["stages"][0]  # /api/pipelines/<name> writes the framework
     assert field in stored and stored[field] == case[field]
@@ -1816,3 +2098,138 @@ def test_id_mismatch_ignores_an_override_without_effect(api: Api, data):
     assert not [w for w in _sync_warnings(data) if w.startswith("pipeline.id-mismatch")]
     status, reply = api.save_section(data)
     assert status == 200, reply
+
+
+def test_finding_belongs_to_the_longest_matching_pipeline_name(api: Api):      # #1875
+    document = _framework_doc(api)
+    good = {"stages": [STAGE]}
+    for name in ("a", "a: b", "a:b", "a.b"):
+        document["quality_pipelines"][name] = copy.deepcopy(good)
+    api.framework.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+    status, reply = api("PUT", "/api/pipelines/a", {**good, "description": "changed"})
+    assert status == 200, reply
+    before = api.snapshot()
+    status, reply = api("PUT", "/api/pipelines/a.b", {**good, "description": "changed"})
+    assert status == 400, reply
+    assert reply["errors"] and all(".a.b: " in error for error in reply["errors"]), reply
+    assert api.snapshot() == before
+
+
+@pytest.mark.parametrize("key", [None, 123, True, 1.5])
+def test_saving_next_to_a_non_string_pipeline_key(api: Api, key):              # #1876
+    document = _framework_doc(api)
+    document["quality_pipelines"][key] = {"stages": [STAGE]}
+    api.framework.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+    for method, path, body in (("PUT", "/api/pipelines/c", {"stages": [STAGE]}),
+                               ("DELETE", "/api/pipelines/docs-update", None)):
+        status, reply = api(method, path, body)
+        assert status == 200, reply
+        assert key in _framework_doc(api)["quality_pipelines"]
+
+
+def test_reversed_pipeline_order_is_stored(api: Api):                          # #1857
+    reordered = dict(reversed(list(api.pipelines().items())))
+    status, reply = api("PUT", "/api/pipelines?allow_lossy=1", {"pipelines": reordered})
+    assert status == 200, reply
+    assert list(_framework_doc(api)["quality_pipelines"]) == list(reordered)
+
+
+def test_type_change_from_one_to_true_is_stored(api: Api):                     # #1857
+    for value in (1, True):
+        pipeline = {**api.pipelines()["docs-update"], "x-flag": value}
+        status, reply = api("PUT", "/api/pipelines/docs-update?allow_lossy=1", pipeline)
+        assert status == 200, reply
+    assert _framework_doc(api)["quality_pipelines"]["docs-update"]["x-flag"] is True
+
+
+def test_missing_route_and_forbidden_write_win_over_dry_run(                   # #1857
+        api: Api, tmp_path, monkeypatch):
+    assert api("POST", "/api/nope?dry_run=1", {})[0] == 404
+    _set_mode(monkeypatch, tmp_path, "project_admin")
+    before = api.snapshot()
+    assert api("PUT", "/api/config/export?dry_run=1", {})[0] == 403
+    assert api.snapshot() == before
+
+
+def test_deleting_a_pipeline_takes_its_comment_along(api: Api):                # #1857
+    text = api.framework.read_text(encoding="utf-8")
+    marked = text.replace("\n  docs-update:\n", "\n  # about docs-update\n  docs-update:\n", 1)
+    assert marked != text
+    api.framework.write_text(marked, encoding="utf-8")
+    status, reply = api("DELETE", "/api/pipelines/docs-update")
+    assert (status, reply["error"]) == (409, "lossy"), reply
+    assert api.framework.read_text(encoding="utf-8") == marked
+    status, reply = api("DELETE", "/api/pipelines/docs-update?allow_lossy=1")
+    assert status == 200, reply
+    assert "about docs-update" not in api.framework.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("change,code", [
+    (lambda pairs: [{**pairs[0], "max_iterations": 0}, *pairs[1:]], "reflection.out-of-range"),
+    (lambda pairs: [{**pairs[0], "max_iterations": -3}, *pairs[1:]], "reflection.out-of-range"),
+    (lambda pairs: [{**pairs[0], "max_iterations": "x"}, *pairs[1:]], "reflection.invalid-type"),
+    (lambda pairs: [{**pairs[0], "max_iterations": True}, *pairs[1:]], "reflection.invalid-type"),
+    (lambda pairs: [*pairs, dict(pairs[0])], "reflection.duplicate-id"),
+    (lambda pairs: [*pairs, "x"], "reflection.invalid-type"),
+], ids=["zero", "negative", "text", "bool", "duplicate", "no-mapping"])
+def test_invalid_reflection_pair_is_400_and_file_identical(api: Api, change, code):  # R-06
+    pairs, before = change(copy.deepcopy(api.pairs())), api.snapshot()
+    status, reply = api("PUT", "/api/reflection-pairs?allow_lossy=1",
+                        {"reflection_pairs": pairs})
+    assert status == 400, reply
+    assert any(e.startswith(f"{code}: framework: ") for e in reply["errors"]), reply
+    assert api.snapshot() == before
+
+
+def test_stored_invalid_pair_blocks_only_its_own_change(api: Api):             # R-06
+    text = api.framework.read_text(encoding="utf-8")
+    broken = text.replace(
+        "  generator: se-test-engineer\n  critic: se-testreviewer\n  max_iterations: 3\n",
+        "  generator: se-test-engineer\n  critic: se-testreviewer\n  max_iterations: 0\n", 1)
+    assert broken != text
+    api.framework.write_text(broken, encoding="utf-8")
+    status, reply = api("POST", "/api/reflection-pairs?allow_lossy=1",
+                        {**api.pairs()[0], "max_iterations": 9})
+    assert status == 200, reply
+
+
+def test_deleting_a_pipeline_keeps_adjoining_block_scalar_comment_line(api: Api):
+    text = api.framework.read_text(encoding="utf-8")
+    description = (
+        "    description: 'Codebase refactoring: blast-radius analysis → implement → review\n"
+        "      → commit. Use for cross-cutting refactorings, not trivial renames.'\n")
+    assert description in text
+    text = text.replace(description, "", 1)
+    anchor = "\n    on_error: escalate_to_orchestrator\n  docs-update:\n"
+    assert anchor in text
+    text = text.replace(
+        anchor,
+        "\n    on_error: escalate_to_orchestrator\n"
+        "    description: |\n"
+        "      refactor code\n"
+        "      # keep this block-scalar line\n"
+        "  docs-update:\n", 1)
+    api.framework.write_text(text, encoding="utf-8")
+    status, reply = api("DELETE", "/api/pipelines/docs-update?dry_run=1")
+    assert (status, reply["lost_comments"]) == (200, False), reply
+    status, reply = api("DELETE", "/api/pipelines/docs-update")
+    assert status == 200, reply
+    after = api.framework.read_text(encoding="utf-8")
+    assert "      # keep this block-scalar line\n" in after
+    assert "docs-update" not in _framework_doc(api)["quality_pipelines"]
+
+
+def test_changed_non_list_reflection_pairs_is_400_and_file_identical(api: Api):
+    text = api.framework.read_text(encoding="utf-8")
+    head, rest = text.split("\nreflection_pairs:\n", 1)
+    _, tail = rest.split("\nquality_pipelines:\n", 1)
+    api.framework.write_text(
+        head + "\nreflection_pairs: x\nquality_pipelines:\n" + tail, encoding="utf-8")
+    document = yaml.safe_load(api.framework.read_text(encoding="utf-8"))
+    assert document["reflection_pairs"] == "x"
+    document["reflection_pairs"] = "y"
+    before = api.snapshot()
+    status, reply = api("PUT", "/api/config/role-defaults", document)
+    assert status == 400, reply
+    assert "reflection.invalid-type: framework: reflection_pairs: expected a list" in reply["errors"]
+    assert api.snapshot() == before

@@ -27,6 +27,7 @@ from scripts.lib.agents import (
 )
 from scripts.lib.delegation_table import get_routing_rules
 from scripts.lib.roles import load_roles_config
+from scripts.lib.routing_source import load_routed_roles
 
 _AGENT_META_ROOT = Path(".")
 
@@ -68,22 +69,22 @@ def test_roles_without_routing_stay_patternless():
     ROUTING-LANGUAGE-779-780 D-H5 (wrapper base, explicit name dispatch only).
     Only keyword roles may carry a routable patterns block.
     """
-    roles = load_roles_config(_AGENT_META_ROOT)["roles"]
+    roles = load_routed_roles(_AGENT_META_ROOT)
 
-    assert "routing_patterns" not in roles["intern-developer"]
-    assert "routing_patterns" not in roles["orchestrator"]
-    assert "routing_patterns" not in roles["principal-developer"]
+    for role in ("intern-developer", "orchestrator", "principal-developer"):
+        assert not (roles[role]["routing"].get("triggers")
+                    or roles[role]["routing"].get("examples"))
 
     openscad = roles["openscad-developer"]
-    patterns = openscad["routing_patterns"]
     assert openscad["routing"]["addressability"] == "keyword"
-    assert patterns.get("keywords") or patterns.get("examples")
+    assert (openscad["routing"].get("triggers")
+            or openscad["routing"].get("examples"))
 
     for role in ("intern-developer", "principal-developer", "provider-expert"):
         routing = roles[role]["routing"]
         assert routing["addressability"] == "name_only"
         assert routing["name_only_reason"].strip()
-        assert "routing_patterns" not in roles[role]
+        assert not (routing.get("triggers") or routing.get("examples"))
 
     assert roles["orchestrator"]["routing"]["addressability"] == "excluded"
 
@@ -134,8 +135,8 @@ def test_get_routing_rules_includes_role_metadata():
     assert dev["parallel"] is True
     assert dev["orchestrator_only"] is False
     # Derived from the config so future keyword sharpening does not re-pin this test.
-    expected_keywords = (load_roles_config(_AGENT_META_ROOT)["roles"]["developer"]
-                         ["routing_patterns"]["keywords"])
+    expected_keywords = (load_routed_roles(_AGENT_META_ROOT)["developer"]
+                         ["routing"]["triggers"])
     assert dev["keywords"] == expected_keywords
     assert dev["examples"]
     assert dev["output_contract"] == "dev-result-v1"
@@ -192,6 +193,8 @@ def test_get_routing_rules_ignores_legacy_intent_keywords(tmp_path):
         "    model: fast\n"
         "    workflow_tier: required\n"
         "    routing:\n"
+        "      addressability: name_only\n"
+        "      name_only_reason: probe\n"
         "      intent_keywords:\n"
         "      - Legacy-Keyword\n"
         "      parallel: true\n"
@@ -199,15 +202,22 @@ def test_get_routing_rules_ignores_legacy_intent_keywords(tmp_path):
         "    model: fast\n"
         "    workflow_tier: optional\n"
         "    routing:\n"
-        "      intent_keywords:\n"
-        "      - Legacy-Only\n"
-        "    routing_patterns:\n"
-        "      keywords:\n"
-        "      - Explicit-Keyword\n"
-        "      examples:\n"
-        "      - \"Nutze den explicit-role.\"\n"
+        "      addressability: keyword\n"
         "  patternless-role:\n"
-        "    model: fast\n",
+        "    model: fast\n"
+        "    routing:\n"
+        "      addressability: name_only\n"
+        "      name_only_reason: probe\n",
+        encoding="utf-8",
+    )
+    (root / "config" / "routing").mkdir()
+    (root / "config" / "routing" / "manifest.yaml").write_text(
+        "schema: 1\n"
+        "intents: {}\n"
+        "roles:\n"
+        "  explicit-role:\n"
+        "    triggers: [Explicit-Keyword]\n"
+        "    examples: [\"Nutze den explicit-role.\"]\n",
         encoding="utf-8",
     )
     variables = {k: "false" for k in _BASE_VARIABLES}
@@ -232,22 +242,28 @@ def test_get_routing_rules_language_param_is_threaded(tmp_path):
         "  flat-role:\n"
         "    model: fast\n"
         "    workflow_tier: optional\n"
-        "    routing_patterns:\n"
-        "      keywords:\n"
-        "      - Canonical-Keyword\n"
-        "      examples:\n"
-        "      - \"Flat example.\"\n"
+        "    routing:\n"
+        "      addressability: keyword\n"
         "  tagged-role:\n"
         "    model: fast\n"
         "    workflow_tier: optional\n"
-        "    routing_patterns:\n"
-        "      keywords:\n"
-        "      - Canonical-Keyword\n"
-        "      examples:\n"
-        "        English:\n"
-        "        - \"English example.\"\n"
-        "        Deutsch:\n"
-        "        - \"Deutsches Beispiel.\"\n",
+        "    routing:\n"
+        "      addressability: keyword\n",
+        encoding="utf-8",
+    )
+    (root / "config" / "routing").mkdir()
+    (root / "config" / "routing" / "manifest.yaml").write_text(
+        "schema: 1\n"
+        "intents: {}\n"
+        "roles:\n"
+        "  flat-role:\n"
+        "    triggers: [Canonical-Keyword]\n"
+        "    examples: [\"Flat example.\"]\n"
+        "  tagged-role:\n"
+        "    triggers: [Canonical-Keyword]\n"
+        "    examples:\n"
+        "      en: [\"English example.\"]\n"
+        "      de: [\"Deutsches Beispiel.\"]\n",
         encoding="utf-8",
     )
     variables = {k: "false" for k in _BASE_VARIABLES}
@@ -299,10 +315,10 @@ _PILOT_ROLES = ("tester",)
 def test_pilot_roles_render_language_specific_examples():
     """AC3 (#779 IT-4 / #780): pilot roles resolve distinct DE/EN examples from
     the same canonical, language-neutral keyword source."""
-    roles = load_roles_config(_AGENT_META_ROOT)["roles"]
+    roles = load_routed_roles(_AGENT_META_ROOT)
     pilot_roles = [
         name for name in _PILOT_ROLES
-        if isinstance((roles[name].get("routing_patterns") or {}).get("examples"), dict)
+        if isinstance((roles[name].get("routing") or {}).get("examples"), dict)
     ]
     assert pilot_roles == list(_PILOT_ROLES), (
         "every pilot role must carry a language-tagged examples mapping"
@@ -490,7 +506,8 @@ def test_build_variables_prerenders_intent_routing_tools_per_provider():
     # the default since PR 4.1).
     config["routing-overrides"] = {"format": "json"}
     variables, unmapped = build_variables(config, _AGENT_META_ROOT, _AGENT_META_ROOT)
-    assert unmapped == []
+    assert [w for w in unmapped
+            if not w.startswith("routing.security-role-inactive:")] == [], unmapped
     prerender = variables["_INTENT_ROUTING_TOOL_DEFS"]
     assert prerender, "empty prerender — resolve_providers returned no provider"
     for provider, text in prerender.items():

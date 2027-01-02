@@ -134,6 +134,7 @@ from lib.opencode_v2_config import (
 )
 from lib.pipelines import (
     PIPELINES_EFFECTIVE_KEY,
+    _safe_load_reflection_pairs,
     apply_overrides,
     load_quality_pipelines,
     resolve_pipeline_details_dir,
@@ -157,6 +158,7 @@ from lib.providers import (
     runtime_gate_vars,
 )
 from lib.release_scaffold import scaffold_release_process
+from lib.routing_manifest import ROUTING_MODEL_KEY
 from lib.repo_containment import (
     TmpSinkError,
     cleanup_tmp_sink,
@@ -2010,12 +2012,24 @@ def _sync_stage_per_provider(
         pipelines_for_details = variables.get(PIPELINES_EFFECTIVE_KEY)
         if not isinstance(pipelines_for_details, dict):
             pipelines_for_details = apply_overrides(
-                load_quality_pipelines(str(agent_meta_root)), config.get("quality-pipelines", {})
+                load_quality_pipelines(str(agent_meta_root)), config.get("quality-pipelines", {}),
+                reflection_pairs=_safe_load_reflection_pairs(agent_meta_root, config=config),
             )
+        selection_files = {}
+        routing_model = variables.get(ROUTING_MODEL_KEY)
+        if routing_model is not None:
+            from .routing_complexity import render_rating
+            from .routing_selection import _DEFAULT_REVIEWS_DIR, render_selections
+
+            selection_files["_selections.md"] = render_selections(
+                routing_model, pipelines_for_details,
+                reviews_dir=variables.get("ARTIFACT_REVIEWS_DIR", _DEFAULT_REVIEWS_DIR))
+            selection_files["_rating.md"] = render_rating(routing_model)
         if pipelines_for_details or PIPELINES_EFFECTIVE_KEY in variables:
             sync_pipeline_detail_files(
                 pipelines_for_details, provider, project_root / pipeline_details_dir,
                 project_root, resolve_dod(config, agent_meta_root), log, args.dry_run,
+                extra_files=selection_files,
             )
 
         # PR 4.1 / P26 (E-23): lazy routing detail file. One provider-agnostic
@@ -2028,7 +2042,6 @@ def _sync_stage_per_provider(
                 render_routing_detail,
                 resolve_routing_detail_path,
             )
-            from .routing_manifest import ROUTING_MODEL_KEY
             routing_rules = variables.get("_ROUTING_MODEL_RULES") or []
             detail_doc = render_routing_detail(
                 routing_rules, root=agent_meta_root, model=variables[ROUTING_MODEL_KEY])
@@ -2932,7 +2945,7 @@ def _log_context_finding(log: SyncLog, finding) -> None:
 def _sync_stage_context_checks(
     agent_meta_root: Path, project_root: Path, config: dict, active_set,
     log: SyncLog, *, info_messages: list[str] | None = None,
-    profile_info_messages: list[str] | None = None,
+    profile_info_messages: list[str] | None = None, model=None,
 ) -> None:
     """Sync-end context/active-set checks (IC-10, IC-19, IC-29; AC-08, AC-43).
 
@@ -2944,13 +2957,20 @@ def _sync_stage_context_checks(
     during variable building (``routing.examples-language-fallback``);
     ``profile_info_messages`` are the per-provider ``context-profile:`` summary
     lines (IC-02/AC-29, ``variables["_CONTEXT_PROFILE_INFO"]``).
+    ``model`` is the routing model; when ``None`` (dry run, where wrappers may
+    still be missing) the routing-target check is skipped.
     """
     for message in info_messages or ():
-        log.note("routing.examples-language-fallback", message)
+        head, sep, _rest = message.partition(": ")
+        code = head if sep and head.startswith("routing.") else "routing.examples-language-fallback"
+        log.note(code, message)
     for message in profile_info_messages or ():
         log.note("context-profile", message)
     try:
-        from lib.consistency import active_set_refs, context_budget, doc_pointers
+        from lib.consistency import (
+            active_set_refs, context_budget, doc_pointers, routing_collisions,
+            routing_fragments_check,
+        )
         from lib.context_report import measure_artifacts, merge_provider_mappings
 
         provider_config = load_providers_config(agent_meta_root, config)
@@ -3001,8 +3021,12 @@ def _sync_stage_context_checks(
             (active_set_refs, "check_dangling_dispatch", {}),
             (active_set_refs, "check_dangling_mention", {}),
             (active_set_refs, "check_unresolved_placeholder", {}),
-            (active_set_refs, "check_keyword_overlap", {}),
+            (routing_collisions, "check_project_collisions", {
+                "agent_meta_root": agent_meta_root, "config": config, "model": model}),
         ]
+        if model is not None:
+            checks.append(
+                (routing_fragments_check, "check_routing_targets", {"model": model}))
     except Exception as exc:  # noqa: BLE001 - fail-soft
         log.warning(f"context.checks: setup failed: {exc}")
         return

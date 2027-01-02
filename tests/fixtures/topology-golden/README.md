@@ -380,3 +380,28 @@ sich in den Orchestrator-Renders nur die §2-Pipeline-Tabelle und die
 - Diff je Datei: nur Routing-Zeilen und Pipeline-Signal-Zeilen, 0 andere
   Zeilen. `baseline-aaed14c2-orchestrator.md`, `schema-property-paths.json`
   und die `a2a-delegation-gates.*`-Fixtures sind unverändert.
+
+
+## Änderungen durch Intent-Routing Etappe 3 (IC-5/AC-18, 2027-01-01)
+
+**Grund:** Die Fragmente der Plugin-Beiträge aus Etappe 3 (IC-5/AC-18) hängen
+`Playwright` an `e2e-tester` und `Graphify` an `explorer`. Dadurch ändern sich
+in den Orchestrator-Renders genau diese zwei §3-Routing-Zeilen.
+
+- Equality-Goldens, neu gerendert mit `render_orchestrator`:
+  `orchestrator.declared-primary.md`, `orchestrator.declared-subagent.md`,
+  `orchestrator.derived-primary.opencode.md`.
+- `orchestrator.unset-derived-subagent.{claude,gemini,opencode}.md` wurden auf
+  den aktuellen Render neu gepinnt; die Body-Masken bleiben unverändert.
+- Diff je Datei: nur die zwei Plugin-Trigger in den Routing-Zeilen, 0 andere
+  Zeilen. `baseline-aaed14c2-orchestrator.md`, `schema-property-paths.json`
+  und die `a2a-delegation-gates.*`-Fixtures sind unverändert.
+
+## Rebaseline — Intent-Routing Etappe 6b Task 6 (2027-01-02)
+
+- The twelve orchestrator goldens (`declared-primary`, `declared-subagent`,
+  `derived-primary.opencode`, nine `unset-derived-subagent.*`) were regenerated
+  via `render_orchestrator` for orchestrator 8.28.0: §4 now renders the manifest
+  matrix and rating line, the task-size table has no developer column, the
+  effort-estimator tie-breaker and XL sentence are gone, and §5 has the rating
+  check. The masked-baseline comparisons stay untouched.

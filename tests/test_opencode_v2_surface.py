@@ -6067,10 +6067,21 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # Intent routing stage 1b (routing text and first examples, 2026-12-31): slimming-golden
 # re-pinned 1b0cd2a5.. -> 5e3c2f39.., compact-golden re-pinned 89688215.. -> c02007e5..
 # (digests measured by the fixture-tree pin tests; Log: tests/fixtures/slimming-golden/README.md).
+# Intent-routing stage 6a (IC-12/IC-13, 2027-01-02): slimming-golden re-pinned
+# 8418c89c.. -> fa842e72.. (orchestrator marks/pointer line, code-reviewer
+# specialists before the pass, README diff manifest); ac01-baseline and
+# compact-golden are unchanged.
+# Intent-routing stage 6b Task 6 (IC-10/IC-12/IC-13/IC-17, 2027-01-02):
+# slimming-golden, compact-golden and ac01-baseline re-pinned for the manifest
+# matrix/rating rendering, the Task 5 pipeline render and the new _rating.md
+# artifact (10 added, 0 removed); measured with _fixture_tree_sha256.
+# Intent-routing stage 6b CI fix (OE-20, 2027-01-02): compact-golden re-pinned
+# 6c4c1c26.. -> 004341e1.. for the junior-developer roster line that dropped
+# `≤2 Dateien`; ac01-baseline and slimming-golden unchanged.
 _FIXTURE_TREES = {
-    "ac01-baseline": "b7437b75f1119880df6e3f99d3c117ad8033a19ea315245662f681f1f5f805be",
-    "slimming-golden": "c1ad8cd59b346081398d5b88ce850961e83646746ad1362d51c10e449e3fa3ed",
-    "compact-golden": "92de79415f5d51f2e9627e7292acd2f1d951b6130679b4efaf94ab9b2e48f8eb",
+    "ac01-baseline": "ad8d97a47541c24a807b36b9032c5104ee8f41caa137f574be2ae3740dd106c5",
+    "slimming-golden": "2d8fa566f494f06a9b25066b599be2a4c35d59c78f490ab159fc84465acab290",
+    "compact-golden": "004341e11844ab7b19a680c6408c765da96e78bf0636c132d86811012bf3696c",
 }
 
 

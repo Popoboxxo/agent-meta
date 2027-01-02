@@ -1,6 +1,6 @@
 ---
 name: bug-feature-analyzer
-version: 1.7.0
+version: 1.8.0
 description: 'Triages bug reports and feature requests: real bug, user error, valid
   feature, out-of-scope.'
 hint: 'Issue triage: classify bug vs. user-error vs. feature vs. out-of-scope — before
@@ -11,7 +11,7 @@ tools:
 - Glob
 - Grep
 - Bash
-generated-from: 1-generic/bug-feature-analyzer.md@1.7.0
+generated-from: 1-generic/bug-feature-analyzer.md@1.8.0
 model: claude-haiku-5-5
 ---
 
@@ -37,6 +37,8 @@ Before classifying, search the issue tracker (`gh issue list --search "<title ke
 1. Reproduction steps complete? No → UNCLEAR
 2. Error logically traceable? No → USER-ERROR or UNCLEAR
 3. Logs/traces confirm the error? Yes → BUG (HIGH confidence)
+
+Do not name a complexity class; report `ROOT_CAUSE` with evidence and let the orchestrator rate the change.
 
 ## 4. Check against project goals (on suspected feature)
 
@@ -113,6 +115,7 @@ ARTIFACTS: <persisted triage report path, empty if returned inline>
 **Classification:** BUG | USER-ERROR | FEATURE | OUT-OF-SCOPE | UNCLEAR
 **Confidence:** HIGH | MEDIUM | LOW
 **Priority:** P0 | P1 | P2 | P3
+ROOT_CAUSE: <cause with evidence file:line> | unknown
 
 ### Rationale
 <1-3 sentences>

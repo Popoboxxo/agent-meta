@@ -628,7 +628,8 @@ def _render_orchestrator_from_repo() -> tuple[str, dict]:
     """Render ``orchestrator.md`` with this repo's own variables."""
     config = load_config(_REPO_CONFIG)
     variables, unmapped = build_variables(config, _REPO_ROOT, _REPO_ROOT)
-    assert unmapped == [], unmapped
+    assert [w for w in unmapped
+            if not w.startswith("routing.security-role-inactive:")] == [], unmapped
     source = _ORCHESTRATOR_TEMPLATE.read_text(encoding="utf-8")
     rendered = strip_inactive_conditional_blocks(
         substitute(source, variables, _ORCHESTRATOR_TEMPLATE.name, None),

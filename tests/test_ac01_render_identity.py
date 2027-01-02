@@ -2117,6 +2117,67 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
   renders per provider also moved. AC-T4 digest follows in
   `tests/test_opencode_v2_surface.py`; goldens and context budgets re-pinned.
 
+- Stage 3 Task 3 (SPEC-intent-routing-manifest IC-8, on
+  `feat/intent-routing-manifest`): ``routing-details.md`` now shows
+  ``not_for``, ``orchestrator_only`` and ``sources`` for every role (previously
+  only when they added information). Exactly **10 of 1415 hashes moved;
+  0 added/removed**: the ten per-provider ``routing-details.md`` files
+  (``2c07f4e4..`` -> ``689851b3..``; identical content across providers).
+  ``generated-file-hashes.json`` did not move (the managed path set is
+  unchanged), no agent/entry artifact changed, ``AC01_EXCEPTIONS`` is NOT
+  extended. The manifest was patched **per entry** (10 single-line
+  replacements, everything else untouched) after recomputing every digest with
+  the harness's own ``_hash_file`` through ``render_matrix_hashes``.
+
+- Stage 6a Task 6/7 (SPEC-intent-routing-manifest IC-10/IC-12/IC-13, on
+  `feat/intent-routing-manifest`): new ``pipeline-details/_selections.md``
+  (variable ``SELECTIONS_PATH``), ``select``/``rework_from`` in the pipeline
+  details (``bugfix.md``), the orchestrator selection sentence and the
+  ``code-reviewer``/``database-reviewer`` selection rules (the
+  ``feature-lifecycle`` description correction produces no matrix artifact --
+  that pipeline is gated off in the default). Exactly **60 of 1415 hashes
+  moved; 10 added; 0 removed** (1415 -> 1425): per provider (x 10) the
+  ``orchestrator``, ``code-reviewer`` and ``database-reviewer`` agent
+  artifacts, ``pipeline-details/.agent-meta-managed``, ``pipeline-details/bugfix.md``
+  and ``.meta-config/generated-file-hashes.json`` (the managed path set gained
+  ``_selections.md``); added per provider: ``pipeline-details/_selections.md``.
+  No entry/AGENTS.md artifact changed. Manifest patched **per entry** (60
+  single-line replacements, 10 insertions, rest untouched) from the harness's
+  own ``render_matrix_hashes`` -- not via ``--write``. ``AC01_EXCEPTIONS`` is
+  NOT extended. AC-T4 digests in ``tests/test_opencode_v2_surface.py``:
+  ``ac01-baseline`` ``f1e8ff41..`` -> ``1fe7041e..``, ``slimming-golden``
+  ``f50ff6e6..`` -> ``2993ebbb..``, ``compact-golden`` ``b80389aa..`` ->
+  ``a2516b3f..``.
+
+- Stage 6b Task 6 (SPEC-intent-routing-manifest IC-10/IC-12/IC-13/IC-17, on
+  `feat/intent-routing-manifest`): new ``pipeline-details/_rating.md`` per
+  provider, the §4 manifest matrix/rating line and the Task 5 pipeline render
+  in ``orchestrator``, plus the ``bug-feature-analyzer``/``developer`` template
+  updates. Exactly **70 of 1425 hashes moved; 10 added; 0 removed**
+  (1425 -> 1435): per provider (x 10) the ``orchestrator``,
+  ``bug-feature-analyzer`` and ``developer`` agent artifacts,
+  ``pipeline-details/.agent-meta-managed``, ``_selections.md``, ``bugfix.md``
+  and ``.meta-config/generated-file-hashes.json``; added per provider:
+  ``pipeline-details/_rating.md``. Manifest patched **per entry** from the
+  harness's own ``render_matrix_hashes`` -- not via ``--write``.
+  ``AC01_EXCEPTIONS`` is NOT extended. AC-T4 digests in
+  ``tests/test_opencode_v2_surface.py``: ``ac01-baseline`` re-pinned,
+  ``slimming-golden`` and ``compact-golden`` re-pinned with the same reason.
+
+- Stage 6a review fixes (RVW-01/RVW-02, on `feat/intent-routing-manifest`): the
+  ``code-reviewer`` template 1.9.9 prefixes the selection check with
+  ``{{AGENT_META_REL_PATH}}`` and ``pipeline-details/_selections.md`` now
+  renders the resolved ``ARTIFACT_REVIEWS_DIR`` (``docs/reviews/``) instead of
+  the literal placeholder. Exactly **20 of 1425 hashes moved; 0 added; 0
+  removed** (1425 -> 1425): per provider (x 10) the ``code-reviewer`` agent
+  artifact and ``pipeline-details/_selections.md``. No other artifact changed.
+  Manifest patched **per entry** (20 single-line replacements, rest untouched)
+  from the harness's own ``render_matrix_hashes`` -- not via ``--write``.
+  ``AC01_EXCEPTIONS`` is NOT extended. AC-T4 digests in
+  ``tests/test_opencode_v2_surface.py``: ``ac01-baseline`` ``1fe7041e..`` ->
+  ``53ea11e0..``, ``slimming-golden`` ``2993ebbb..`` -> ``8418c89c..``,
+  ``compact-golden`` unchanged ``a2516b3f..``.
+
 Run: python -m pytest tests/test_ac01_render_identity.py -q
 """
 

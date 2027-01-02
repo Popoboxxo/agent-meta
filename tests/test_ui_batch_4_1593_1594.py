@@ -1334,7 +1334,7 @@ _FIELD_CASES = {
     "parallel_group": [{"agent": "developer", "task": "t"}], "fanout_items": [{"agent": "developer"}],
     "plan-driven": {"fallback_agent": "developer"}, "condition": {"dod_flag": "x"},
     "loop": {"generator": "developer"}, "loop_ref": "pair-a", "requires_approval": True,
-    "optional": True, "allow_orchestrator": True,
+    "optional": True, "allow_orchestrator": True, "select": "review", "rework_from": "s",
 }
 _PIPELINE_FIELDS = set(_PIPELINE_SHAPE) | {"approval_default", "accepts_plan_ref", "stages"}
 
@@ -1487,3 +1487,66 @@ def test_admin_ui_inline_scripts_parse():
         proc = subprocess.run([node, "--check", "-"], input=block,
                               capture_output=True, text=True, timeout=30)
         assert proc.returncode == 0, f"script block {index}: {proc.stderr}"
+
+
+_TWO = copy.deepcopy(_ONE)
+_TWO["p"]["stages"].append({**_TWO["p"]["stages"][0], "id": "u"})
+
+_FOCUS = """
+const focused = () => (document.activeElement ? document.activeElement.id : "");
+const press_ = async (node) => { await fire(node, "click"); return focused(); };
+"""
+
+
+def test_stage_and_pipeline_actions_keep_the_focus():           # #1879
+    out = _run_editor(_FOCUS + """
+    out.right = await press_(byLabel(view, "Move stage 1 right"));
+    out.left = await press_(byLabel(view, "Move stage 2 left"));
+    out.add = await press_(byLabel(view, "Add stage to p"));
+    // A new stage gets the first role in alphabetical order.
+    out.del = await press_(byLabel(view, "Delete stage 3 (code-reviewer)"));
+    out.gone = await press_(button(view, "Delete pipeline"));
+    """, _TWO)
+    assert out == {"right": "pl-0-1-right", "left": "pl-0-0-left", "add": "pl-0-2-id",
+                   "del": "pl-0-1-delete", "gone": "pipeline-add"}
+
+
+def test_deleting_the_last_stage_focuses_add_stage():           # #1879
+    out = _run_editor(_FOCUS + """
+    out.del = await press_(byLabel(view, "Delete stage 1 (developer)"));
+    """, _ONE)
+    assert out["del"] == "pl-0-add"
+
+
+def test_reset_pipeline_focuses_its_description():              # #1879
+    out = _run_editor(_FOCUS + """
+    out.reset = await press_(byLabel(view, "Reset pipeline p"));
+    """, _ONE, target=None)
+    assert out["reset"] == "pl-0-desc"
+
+
+def test_pipeline_and_stage_are_labelled_groups():              # #1881
+    out = _run_editor("""
+    const block = byLabel(view, "Pipeline p"), stage = byLabel(view, "p, stage 1");
+    out.roles = [block && block.attrs.role, stage && stage.attrs.role];
+    out.inside = !!(stage && byId(stage, "pl-0-0-id"));
+    """, _ONE)
+    assert out == {"roles": ["group", "group"], "inside": True}
+
+
+@pytest.mark.parametrize("entry", ["-3", "0", "", "1.5"])
+def test_invalid_max_iterations_is_rejected_at_the_field(entry):               # #1880
+    out = _run_editor(f"""
+    await pick($("pl-0-0-max"), {json.dumps(entry)});
+    out.shown = $("pl-0-0-max").value;
+    out.invalid = $("pl-0-0-max").attrs["aria-invalid"];
+    out.message = $("pl-0-0-max-error").textContent;
+    await save(); out.sent = puts.at(-1).body.pipelines.p.stages[0].loop.max_iterations;
+    await pick($("pl-0-0-max"), "25");
+    out.cleared = $("pl-0-0-max-error").textContent;
+    await save(); out.accepted = puts.at(-1).body.pipelines.p.stages[0].loop.max_iterations;
+    """, _one(mode="loop",
+              loop={"generator": "developer", "critic": "validator", "max_iterations": 3}))
+    assert out["shown"] == "3" and out["sent"] == 3
+    assert out["invalid"] == "true" and "whole number" in out["message"]
+    assert out["cleared"] == "" and out["accepted"] == 25

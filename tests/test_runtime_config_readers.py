@@ -47,7 +47,6 @@ _REASONS = {SYNC_RENDER_PATH, NO_RUNTIME_EFFECT, DELEGATED_READER}
 # never silently appended.
 PY_EXCEPTION_START = {
     "scripts/consistency-check.py": NO_RUNTIME_EFFECT,
-    "scripts/gen_routing_llm_eval_catalog.py": NO_RUNTIME_EFFECT,
     # W0b: the Hermes skill-pack export is a render path like `sync.py` -- it
     # turns the templates into agent artifacts and reads `project.yaml` only to
     # derive the ActiveSet (role selection), not to behave differently at

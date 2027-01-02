@@ -1,6 +1,7 @@
 # Complexity-basiertes Tier-Routing mit Rollen-Tier-Floors, Free-Tier-Nutzung und direkter Modellwahl — Spec
 
 > Status: PROPOSED — Freigabe durch den User steht aus; alle Festlegungen aus dem Concept sind übernommen, die offenen Fragen O1–O16 bleiben offen (Abschnitt 8).
+> **Ergänzt durch `docs/specs/2026-12-31-intent-routing-manifest-spec.md` (DECISION 9, IC-12, IC-17):** Die Entwicklerrolle folgt aus Größe und Komplexität; die Änderungen an Z1, IC-1, IC-2, IC-5 und O9 sind unten nachgetragen, der Status bleibt `PROPOSED`.
 > `spec-id: SPEC-complexity-tier-routing`
 > **Rev. 6 (2026-12-19):** ADR-Nummer von **0012** auf **0015** korrigiert — 0012 (`0012-family-content-channel`),
 > 0013 (`google-generativeai-dev-tool-ausnahme`) und 0014 (`project-roles`) sind vergeben; Verträge/ACs unverändert.
@@ -27,7 +28,7 @@ Die Klassifikation `S/M/L/XL` ist an die **Dateizahl** gekoppelt (`agents/1-gene
 
 ### 1.2 Ziel
 
-1. **Z1 — Achse trennen:** `C1–C4` (mechanical/standard/complex/critical) beschreibt inhaltliche Schwierigkeit und steuert nur Modell-/Tier-Kandidaten; `S/M/L/XL` bleibt Prozessachse (Gate, Rolle).
+1. **Z1 — Achse trennen:** `C1–C4` (mechanical/standard/complex/critical) beschreibt inhaltliche Schwierigkeit und steuert Modell-/Tier-Kandidaten sowie die Entwicklerrolle (Größe × Komplexität wählt die Entwickler-Stufe, `SPEC-intent-routing-manifest` IC-12/DECISION 9); `S/M/L/XL` bleibt die Prozessachse (Gate, Rolle).
 2. **Z2 — Rollen-Floor/-Cap hart:** Jede Rolle deklariert `min_tier` (Pflicht) und optional `max_tier`; Floor/Cap gewinnen immer gegen Komplexität, direkte Modelle, Free und Overrides unter Floor.
 3. **Z3 — Auflösungsformel:** `effective_tier = clamp(target_tier(complexity), role.min_tier, role.max_tier)` über die vorhandene Leiter, provider-agnostisch.
 4. **Z4 — Direkte Modellnamen je Stufe:** `levels.<C>.models` (String oder `{model, tier?}`) hat Vorrang vor `tiers`; Rang über `tier`-Hinweis oder Reverse-Lookup, unranked fail-closed übersprungen.
@@ -58,7 +59,8 @@ Die Klassifikation `S/M/L/XL` ist an die **Dateizahl** gekoppelt (`agents/1-gene
   ```yaml
   complexity:
     mode: off            # off | classify — Default off ⇒ byte-identisch
-    default_level: C2    # Fail-safe (Default C2)
+    # Standardklasse: complexity.default im Manifest (Default C2), im Projekt
+    # routing-overrides.complexity.default (O5 bleibt: Projekte können sie einstellen)
     levels:
       C1:
         tiers: [nano, fast]
@@ -70,15 +72,18 @@ Die Klassifikation `S/M/L/XL` ist an die **Dateizahl** gekoppelt (`agents/1-gene
       C3: {tiers: [balanced, powerful], models: [opencode-go/deepseek-v4-pro], prefer_free: false}
       C4: {tiers: [powerful, max], models: [], prefer_free: false}
   ```
-- **Schema-Shape:** `complexity` = Objekt, `additionalProperties: false`; `mode` Enum `["off","classify"]`; `default_level` Enum `["C1","C2","C3","C4"]`; `levels` Objekt mit PropertyNames `^C[1-4]$`, je Level `{tiers: [Enum nano..ultra], models: [string | {model: string(minLength 1), tier: Enum nano..ultra}], prefer_free: boolean}`, `additionalProperties: false`.
+- **Schema-Shape:** `complexity` = Objekt, `additionalProperties: false`; `mode` Enum `["off","classify"]`; `levels` Objekt mit PropertyNames `^C[1-4]$`, je Level `{tiers: [Enum nano..ultra], models: [string | {model: string(minLength 1), tier: Enum nano..ultra}], prefer_free: boolean}`, `additionalProperties: false`; die Standardklasse steht als `complexity.default` im Manifest bzw. im Projekt als `routing-overrides.complexity.default` (Enum `["C1","C2","C3","C4"]`; früher `complexity.default_level`).
 - **Defaults/Teil-`levels` (verbindlich, RVW-CTR-15):**
   - `levels` darf fehlen; fehlende Stufe `C*` fällt auf `COMPLEXITY_TIER_DEFAULT[C*]` (IC-2) und `prefer_free`-Default (`true` für C1/C2, `false` für C3/C4) zurück. Eine **explizit leere** Stufe (`tiers: []` und `models: []` oder `{}` ohne `tiers`/`models`-Wert) ist `complexity.level-empty` (ERROR).
-  - `default_level` fehlt ⇒ `C2`; `prefer_free` fehlt je Stufe ⇒ `true` (C1/C2) bzw. `false` (C3/C4). Unbekannte Keys bleiben `additionalProperties: false` (ERROR).
+  - `complexity.default` (Manifest) bzw. `routing-overrides.complexity.default` (Projekt) fehlt ⇒ `C2`; `prefer_free` fehlt je Stufe ⇒ `true` (C1/C2) bzw. `false` (C3/C4). Unbekannte Keys bleiben `additionalProperties: false` (ERROR). O5 bleibt inhaltlich: Projekte können den Standard einstellen.
+  - **Basisklassen (DECISION 9 der Intent-Routing-Spec):** Die feste Liste `C1–C4` bleibt, meint aber die **Basisklassen**. Jede weitere Klasse zählt für die Modellwahl als ihre `base`. In `payload.complexity` steht die Basisklasse, in `complexity_reason` die eigene Klasse mit Kriterium; ein Test vergleicht die Liste mit den Klassen des Manifests ohne `base`.
   - `mode: off` (oder fehlender Block) ⇒ kein gerenderter Output und kein Verhalten verändert (Z8, AC-1).
 - **Kontrakt:** `levels.<C>.models`-Einträge sind additiv zu `tiers`, nicht exklusiv. Ein nackter String (`opencode-go/subq-savant-1.4-free`) ist **unranked**, solange kein Provider-Tier-Mapping ihn trifft; für jede Rolle mit Floor (alle, IC-3) wird er übersprungen — der `tier`-Hinweis ist der dokumentierte Weg (IC-4/IC-7).
 - **Fehlerpfade:** unbekannter Key/Modus/Level/Tier ⇒ Validator-ERROR (IC-6).
 
 ### IC-2 — Tier-/Modell-Mathematik: `scripts/lib/tier_mapping.py`
+
+> **Basisklassen (DECISION 9 der Intent-Routing-Spec):** `COMPLEXITY_LEVELS` bleibt die feste Basisliste `C1–C4`; jede weitere Klasse des Manifests zählt für die Modellwahl als ihre `base`. Ein Test vergleicht die Liste mit den Klassen des Manifests ohne `base`.
 
 - **Datei:** `scripts/lib/tier_mapping.py` (neben `_TIER_SEQUENCE:24`, `TIER_RANK:30`, `clamp_tier_to_range:48-63`; **OMR-Freeze:** `_TIER_SEQUENCE`/`_KNOWN_TIERS` unverändert).
 - **Konstanten/Signaturen:**
@@ -208,24 +213,26 @@ Die Klassifikation `S/M/L/XL` ist an die **Dateizahl** gekoppelt (`agents/1-gene
       envelope: dict, role: str | None = None, project_config: dict | None = None,
       role_defs: dict | None = None, deterministic_proposal: str | None = None,
   ) -> dict:
-      """Liest payload.complexity + complexity_reason, wendet default_level/Fail-safe
+      """Liest payload.complexity + complexity_reason, wendet die Standardklasse/Fail-safe
       an, liefert {level, reason, models, tiers, role_floor, role_cap,
       effective_candidates, errors, audit}."""
   ```
 - **Envelope-Schema:** `payload.complexity` Enum `["C1","C2","C3","C4"]` optional; `payload.complexity_reason` String (kurz) optional. Das **Schema** prüft nur Typ/Enum; die **Pflicht** von `complexity_reason` bei Abweichung vom deterministischen Vorschlag prüft der Validator/`resolve_complexity` (Schema kennt den Vorschlag nicht, RVW-CTR-8).
 - **Klassifikation (zweistufig, verbindlich):**
-  1. Deterministischer Vorschlag (`deterministic_proposal`) aus Signaltabelle (ohne Signale: `default_level`):
+  1. Deterministischer Vorschlag (`deterministic_proposal`) aus Signaltabelle und Raster (ohne Signale: `default` = `complexity.default` im Manifest bzw. `routing-overrides.complexity.default`, weiter C2):
      | Signal | Quelle | Wirkung |
      |---|---|---|
-     | Pfade enthalten `security`, `auth`, `crypto`, `secret`, `migration` | `refs`/Dateiliste | mindestens C4 |
-     | Schema-/Contract-Datei (`*.schema.json`, `contract*`, `api*`) | Dateiliste | mindestens C4 |
+     | Pfade aus `path-groups` (`sensitive`) | `refs`/Dateiliste | mindestens C4 (Pfaduntergrenze `path-floor`) |
+     | Pfade aus `path-groups` (`contract`: Schema, OpenAPI, Proto, GraphQL, `contract*`) | Dateiliste | mindestens C4 (Pfaduntergrenze `path-floor`; `contract` ersetzt `api*`) |
+     | Inhaltliche Kriterien `complexity.levels.<C>.criteria` | Auftrag/Plan/Analyse | Klasse nach Raster (von hoch nach niedrig, erstes Ja gilt) |
      | Dateizahl/Subsystem-Anzahl | Dateiliste | C3 bei >1 Subsystemgrenze; C1 bleibt bei „rein mechanisch + reversibel" auch bei 20 Dateien |
      | Tests betroffen (Semantik) | Dateiliste | mindestens C2 |
      | Nur Doku/Kommentar/Formatierung, ein Subsystem, reversibel | Dateiliste + Diff-Typ | C1 |
-     | Keine Signale | — | `default_level` (Vorschlag C2) |
+     | Keine Signale | — | `default` (Vorschlag C2) |
   2. Bestätigung durch Orchestrator im Envelope (`payload.complexity`, `complexity_reason` bei Abweichung).
-  3. **Fail-safe (RVW-CTR-12, explizit):** `proposal = deterministic_proposal or default_level`. Fehlt/unbekannt `payload.complexity` ⇒ `effective_level = max(proposal, default_level)` (C4-Vorschlag + fehlendes Feld ergibt C4, nicht C2). Ist `payload.complexity` niedriger als `proposal`: ohne nicht-leeren `complexity_reason` ⇒ `effective_level = proposal`; mit `complexity_reason` ⇒ `effective_level = payload.complexity` (dokumentierte Abweichung, Audit). Höher als/ gleich `proposal` ⇒ akzeptiert.
+  3. **Fail-safe (RVW-CTR-12, explizit):** `proposal = deterministic_proposal or default`. Fehlt/unbekannt `payload.complexity` ⇒ `effective_level = max(proposal, default)` (C4-Vorschlag + fehlendes Feld ergibt C4, nicht C2). Ist `payload.complexity` niedriger als `proposal`: ohne nicht-leeren `complexity_reason` ⇒ `effective_level = proposal`; mit `complexity_reason` ⇒ `effective_level = payload.complexity` (dokumentierte Abweichung, Audit), aber **nie unter die Pfaduntergrenze C4** (`path-floor` aus `path-groups`). Höher als/ gleich `proposal` ⇒ akzeptiert.
   4. **Eskalation:** nach Modell-Fehlversuch (Review rot, ESCALATE `repeated_failure`) nur nach oben: nächste C-Stufe (bis C4) oder `tier_override` ≥ Floor; max. 1 Eskalation/Task.
+- **Basisklassen (DECISION 9 der Intent-Routing-Spec):** Die feste Liste `C1–C4` (`levels`-Muster `^C[1-4]$`, `COMPLEXITY_LEVELS`, Enum von `payload.complexity`) bleibt, meint aber die **Basisklassen**. Jede weitere Klasse zählt für die Modellwahl als ihre `base`. In `payload.complexity` steht die Basisklasse, in `complexity_reason` die eigene Klasse mit Kriterium. Ein Test vergleicht die Liste mit den Klassen des Manifests ohne `base`.
 - **Fehlerpfade:** ungültiges Level ⇒ Fail-safe + Audit; `complexity_reason` fehlt bei Abweichung ⇒ Fail-safe `effective_level = proposal`; Override unter Floor ⇒ Reject + Audit `tier_override=<tier> (rejected: <reason>)`.
 
 ### IC-6 — Load-Validierung und Consistency-Findings
@@ -500,7 +507,7 @@ Jedes AC nennt seine ICs; alle Prüfungen ohne Netz. Testdateien gemaß IC-13.
 | O6 | Runtime-Gate/Spike (`VERIFIED-RUNTIME` welcher Provider/Probe) | **entschieden (2026-12-15, User):** Runtime-Spike als Gate für Stufe 3; bis dahin advisory |
 | O7 | Free-Tier-Begriff (a)/(b)/(c) | **entschieden (2026-12-15, User):** (a) OMR-Pool |
 | O8 | Eskalation nach Fehlversuch: nächste C-Stufe oder `tier_override`/`principal-developer` | **entschieden (2026-12-15, User):** C+1 (bis C4) oder `tier_override` ≥ Floor, max. 1/Task; `principal-developer` Last-Resort |
-| O9 | Ersetzt C-Level Task-Size oder parallel? | **entschieden (2026-12-15, User):** C-Level parallel zu Size (Size → Prozess/Rolle, C-Level → Modell) |
+| O9 | Ersetzt C-Level Task-Size oder parallel? | **entschieden (2026-12-15, User; ergänzt durch `SPEC-intent-routing-manifest` DECISION 9):** C-Level parallel zu Size (Size → Prozess, C-Level → Modell und Entwicklerrolle; Größe × Komplexität wählt die Entwickler-Stufe) |
 | O10 | Naming-Kollision „Complexity gate" (`orchestrator.md:77`) und `routing`/`routing-overrides`-Drift; `complexity` vs. `tier_complexity` | **entschieden (2026-12-15, User):** `complexity` belassen; „Complexity gate" → „Delegation-depth gate"; Legacy-`routing` ignoriert + WARN (`complexity.legacy-routing-ignored`) |
 | O11 | Admin-UI-Umfang (nur `/project/complexity` + Routing-Floors vs. auch `model_range`-Matrix + Role-defaults-Spalten) | **entschieden (2026-12-15, User):** alles drei — Complexity-View + Routing-Floor-Overrides + `model_range`-Matrix + Role-defaults-Spalten |
 | O12 | Ort des Tier-Hinweises (`{model, tier}` im Complexity-Eintrag vs. Pool-`tier`-Feld vs. `model-tier-hints`) | **entschieden (2026-12-15, User):** `{model, tier}` im Complexity-Eintrag v1 |

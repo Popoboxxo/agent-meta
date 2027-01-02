@@ -30,9 +30,11 @@ _LEGACY_MCP = {
 _LEGACY_TOOLS = yaml.safe_load((_FIX / "external-tools-registry.yaml").read_text(encoding="utf-8"))["external-tools"]
 
 # Keys the catalog adds on top of the legacy schema (ignored by all renderers).
+# ``routing`` carries the intent-routing fragments (SPEC-intent-routing-manifest,
+# stage 3), which live only in the catalog and never in the legacy registries.
 _ADDED_KEYS = {
     "kind", "origin-type", "availability-probe", "binary",
-    "external-plugin-id-prefix", "plugin-preferred",
+    "external-plugin-id-prefix", "plugin-preferred", "routing",
 }
 
 # Tool-list key rename (SPEC-REQOGNILOOM-ACTIVATION-2026-12-07 IC-1/IC-2): the

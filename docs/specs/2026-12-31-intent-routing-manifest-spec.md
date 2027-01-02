@@ -334,7 +334,9 @@ class RoutingModel:
     complexity: Mapping[str, Any]           # wirksame Skala mit Raster (IC-17), ab Stufe 6b
     sources: Mapping[str, str]              # "e2e-tester.triggers" -> "framework, plugin:playwright"
     violations: tuple[str, ...]             # "<code>: <quelle>: <pfad>: <meldung>", sortiert
-    notes: tuple[str, ...]                  # INFO/WARNING-Zeilen, sortiert
+    warnings: tuple[str, ...]               # "<code>: <quelle>: <pfad>: <meldung>", sortiert
+    notes: tuple[str, ...]                  # INFO-Zeilen, sortiert
+    detail_file: bool = True                # routing-overrides.detail-file, Standard bei ungültigem Wert
 
 def resolve_routing_model(
     agent_meta_root: Path, project_root: Path, config: Mapping[str, Any], active_set: ActiveSet,
@@ -1986,7 +1988,7 @@ Der CHANGELOG der jeweiligen Stufe nennt diese Fälle.
 
 **Simulation**
 
-46. **AC-46:** `--check` läuft ohne Netz und ohne Provider, ist Teil von `pytest` und scheitert bei falschen Spezialisten, unbekanntem Ziel oder mehr irreführenden Fällen als in der Baseline. Es gibt nur noch einen Routing-Katalog; alle 22 überführten Fälle sind vorhanden.
+46. **AC-46:** `--check` läuft ohne Netz und ohne Provider, ist Teil von `pytest` und scheitert bei falschen Spezialisten, unbekanntem Ziel oder mehr irreführenden Fällen als in der Baseline. Es gibt nur noch einen Routing-Katalog; alle 21 überführten Fälle sind vorhanden. `dis-quick-fix-02` entfällt mit der Routen-Korrektur (OE-7).
 47. **AC-47:** `requests.jsonl` enthält je Zeile nur `id`, `task` und `files`; IDs und Dateinamen in `router/` haben neutrale Form und keinen Bezug zum Fall. `prompt.md` enthält Rollennamen zwangsläufig, aber keine Fall-ID und keinen Text eines gepflegten Falls.
 48. **AC-48:** Ohne passendes `estimate_hash` und „ja“ wird kein Provider aufgerufen, weder per CLI noch per UI. Ohne eingerichtetes Admin-Token startet die UI keinen Lauf (HTTP 403). Kein Workflow unter `.github/workflows/` ruft den Runner ohne `--check` auf.
 49. **AC-49:** Die Auswertung einer festen Antwortdatei ergibt festgelegte Werte für Trefferquote, verbotene und ungültige Antworten, Matrix und Stabilität. Ein Vergleich über verschiedene Modelle oder Isolationsarten wird abgelehnt.
@@ -2176,12 +2178,13 @@ Die wichtigsten Fälle, vom Nutzer bestätigt (Entscheidung 10). Die Trigger sta
 | Barrierefreiheit im Browserlauf prüfen | `e2e-tester` | `not_for` an `accessibility-specialist` |
 | Wiki aufräumen | `knowledge-gardener` | `not_for` an `knowledge-migrator` |
 | Sprint planen | `product-manager` | `not_for` an `planner` |
+| Security-Audit | `security-auditor` | `not_for` an `code-reviewer` |
 
 **Vorgezogen (Revision 14):** Trigger und Beispiele von 25 Rollen und die Signale von 4 Pipelines werden schon jetzt im heutigen Format korrigiert, ohne `not_for` und `priority` (`docs/plans/2027-01-01-intent-routes-correction-plan.md`). Vorher-Stand ist der Commit `2555cdd8`. Der Bytezuwachs zählt gegen den Rahmen der Stufe 7 (IC-10). Für Stufe 7 bleiben die `not_for`-Einträge, die Baseline-Einträge und die Beispiele der übrigen Keyword-Rollen (AC-27).
 
 `quick-fix` verliert dabei „Bug fixen“, „Bug beheben“ und „Triage“; „Bug fixen“ und „Bug beheben“ gehören damit nur noch `bugfix`. Für diese Pipelines braucht die Baseline keinen Eintrag mit `resolved_by: accepted`.
 
-Zusätzlich zur Tabelle hat der Nutzer ein `not_for` an `code-reviewer` mit Ziel `security-auditor` („Security-Audit“) freigegeben. Es ist für Stufe 2 vorgemerkt und wird jetzt nicht eingetragen.
+Die Zeile Security-Audit ist am 2027-01-01 entschieden (OE-4): `code-reviewer` bekommt ein `not_for` mit Ziel `security-auditor` zu „Security-Audit“. Die beiden Fälle `m-coll-audit-sec-de` und `m-coll-audit-sec-en` bekommen `not: [code-reviewer]` in `expected`; neue Fälle sind nicht nötig. Das Paar `code-reviewer:Audit ~ security-auditor:Audit` bleibt in der Baseline mit `resolved_by: accepted` eingetragen (IC-9).
 
 Dazu kommen Beispiele in beiden Sprachen, die Auflösung der zugehörigen Baseline-Einträge und der neu erzeugte Eval-Katalog. Der PR zeigt die Trigger-Lage aus IC-15 vorher und nachher.
 

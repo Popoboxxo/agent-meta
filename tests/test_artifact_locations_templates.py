@@ -294,7 +294,7 @@ def test_atomic_write_uses_scratch_dir():
 # T12 — routing
 # ---------------------------------------------------------------------------
 
-REVIEWERS_YAML = ROOT / "config" / "routing" / "reviewers.yaml"
+ROUTING_MANIFEST = ROOT / "config" / "routing" / "manifest.yaml"
 
 # Full audit report target per role -> class-scoped audit kind (Spec §3.1).
 T12_AUDIT_ROLES = {
@@ -307,7 +307,7 @@ T12_AUDIT_ROLES = {
 
 def test_reviewers_notes_reference_matrix():
     """Reviewer-routing notes name the matrix, not the deprecated tmp sink."""
-    notes = REVIEWERS_YAML.read_text(encoding="utf-8")
+    notes = ROUTING_MANIFEST.read_text(encoding="utf-8")
     assert "{{ARTIFACT_REVIEWS_DIR}}" in notes
     assert "{{TMP_SINK_PATH}}" not in notes
     assert "tmp sink" not in notes

@@ -175,8 +175,9 @@ def test_routing_columns_scroll_instead_of_overlapping():      # #1878
 **PR:** V2
 **Review-Findings:** R-05 fixed
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_pipelines.py` → vor Schritt 3 vier neue Fälle rot (`QUALITY_PIPELINES_ENABLED` fehlt oder ist `"false"`), danach grün
+- **Verified:** red 4 parametrized cases failed; green `python3 -m pytest -p no:homeassistant tests/test_pipelines.py` → 192 passed.
 
-- [ ] Step 1: Test anhängen (hinter `_sync` und `_SEQ`)
+- [x] Step 1: Test anhängen (hinter `_sync` und `_SEQ`)
 
 ```python
 # tests/test_pipelines.py
@@ -191,8 +192,8 @@ def test_condition_that_is_no_mapping_keeps_the_pipelines(condition, section, na
     assert f"`{name}`" in variables["PIPELINE_MATCH_TABLE"]
 ```
 
-- [ ] Step 2: Rot beobachten.
-- [ ] Step 3: An allen vier Stellen den Wert durch `_mapping` schicken
+- [x] Step 2: Rot beobachten.
+- [x] Step 3: An allen vier Stellen den Wert durch `_mapping` schicken
 
 ```python
 # _stage_dod_flag_inactive, und beide Stellen in _generate_pipeline_block
@@ -202,8 +203,8 @@ cond = _mapping(stage.get("condition"))
 flag = _mapping(stage.get("condition")).get("dod_flag")
 ```
 
-- [ ] Step 4: Grün beobachten.
-- [ ] Step 5: CHANGELOG `- A stage with \`condition: null\` no longer disables every quality pipeline (#1851).` und Commit `fix: tolerate null pipeline stage condition`
+- [x] Step 4: Grün beobachten.
+- [x] Step 5: CHANGELOG `- A stage with \`condition: null\` no longer disables every quality pipeline (#1851).` und Commit `fix: tolerate null pipeline stage condition`
 
 ### Task 3: #1877, keine Steuerzeichen in Pipeline-Warnungen
 
@@ -221,8 +222,9 @@ flag = _mapping(stage.get("condition")).get("dod_flag")
 **PR:** V2
 **Review-Findings:** —
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_pipelines.py tests/test_pipeline_active_set_filter.py` → vor Schritt 3 der neue Test rot, danach grün
+- **Verified:** red new test failed on raw `\n`; green `python3 -m pytest -p no:homeassistant tests/test_pipelines.py tests/test_pipeline_active_set_filter.py` → 209 passed.
 
-- [ ] Step 1: Test anhängen
+- [x] Step 1: Test anhängen
 
 ```python
 # tests/test_pipelines.py
@@ -240,8 +242,8 @@ def test_pipeline_warnings_escape_control_characters():         # #1877
     assert any("no\\npair" in w for w in own), own
 ```
 
-- [ ] Step 2: Rot beobachten.
-- [ ] Step 3: Beide `append` umschließen
+- [x] Step 2: Rot beobachten.
+- [x] Step 3: Beide `append` umschließen
 
 ```python
 for err in pipeline_errors:
@@ -253,8 +255,8 @@ for _drop in _drops:
     unmapped.append(_one_log_line(format_pipeline_drop(_drop, _active, agent_meta_root)))
 ```
 
-- [ ] Step 4: Grün beobachten.
-- [ ] Step 5: CHANGELOG `- Pipeline warnings escape control characters from the config (#1877).` und Commit `fix(config): escape control characters in pipeline warnings`
+- [x] Step 4: Grün beobachten.
+- [x] Step 5: CHANGELOG `- Pipeline warnings escape control characters from the config (#1877).` und Commit `fix(config): escape control characters in pipeline warnings`
 
 ### Task 4: R-12, Stage-Texte bilden keine eigenen Überschriften
 
@@ -272,8 +274,9 @@ for _drop in _drops:
 **PR:** V2
 **Review-Findings:** R-12 fixed
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_pipelines.py tests/test_ac01_render_identity.py` → vor Schritt 3 der neue Test rot, danach grün
+- **Verified:** red new test failed (heading in block); green `python3 -m pytest -p no:homeassistant tests/test_pipelines.py tests/test_ac01_render_identity.py` → 210 passed.
 
-- [ ] Step 1: Test anhängen
+- [x] Step 1: Test anhängen
 
 ```python
 # tests/test_pipelines.py
@@ -290,8 +293,8 @@ def test_multiline_stage_texts_render_on_one_line():            # R-12
     assert block.count("t ## 99. Injected") == 2, block
 ```
 
-- [ ] Step 2: Rot beobachten.
-- [ ] Step 3: Helfer vor `_generate_pipeline_block`
+- [x] Step 2: Rot beobachten.
+- [x] Step 3: Helfer vor `_generate_pipeline_block`
 
 ```python
 def _single_line(value: object) -> object:
@@ -319,8 +322,8 @@ und im Zweig `mode == "loop"`
             loop = _single_line(resolve_stage_loop(stage, pairs))
 ```
 
-- [ ] Step 4: Grün beobachten. `config/role-defaults.yaml` hat in `quality_pipelines` keine Blockskalare, die Ausgabe bleibt gleich. Weicht `test_ac01_render_identity.py` trotzdem ab: melden, nicht neu pinnen.
-- [ ] Step 5: CHANGELOG `- Multi-line pipeline stage texts are rendered on one line.` und Commit `fix: render pipeline stage texts on one line`
+- [x] Step 4: Grün beobachten. `config/role-defaults.yaml` hat in `quality_pipelines` keine Blockskalare, die Ausgabe bleibt gleich. Weicht `test_ac01_render_identity.py` trotzdem ab: melden, nicht neu pinnen.
+- [x] Step 5: CHANGELOG `- Multi-line pipeline stage texts are rendered on one line.` und Commit `fix: render pipeline stage texts on one line`
 
 ### Task 5: R-07, vertippte Schlüssel melden (VE-3, entschieden: A)
 
@@ -338,8 +341,9 @@ und im Zweig `mode == "loop"`
 **PR:** V2
 **Review-Findings:** R-07 fixed
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_pipelines.py tests/test_pipeline_editing.py` → vor Schritt 3 der erste neue Test rot, danach grün
+- **Verified:** red first new test failed; green `python3 -m pytest -p no:homeassistant tests/test_pipelines.py tests/test_pipeline_editing.py` → 393 passed.
 
-- [ ] Step 1: Tests anhängen
+- [x] Step 1: Tests anhängen
 
 ```python
 # tests/test_pipelines.py
@@ -368,8 +372,8 @@ def test_shipped_keys_are_never_reported_as_unknown():                      # R-
     assert not [n for n in notices if n.startswith("pipeline.unknown-key: ")], notices
 ```
 
-- [ ] Step 2: Rot beobachten.
-- [ ] Step 3: Umsetzen, vor `pipeline_config_notices`
+- [x] Step 2: Rot beobachten.
+- [x] Step 3: Umsetzen, vor `pipeline_config_notices`
 
 ```python
 def _stage_items(pipeline: object) -> list[tuple[object, Mapping]]:
@@ -416,9 +420,9 @@ Am Ende von `pipeline_config_notices`
     return sorted(notices)
 ```
 
-- [ ] Step 4: In `docs/guides/quality-pipelines.md`, Abschnitt „Prüfung beim Speichern und im Sync“, ergänzen: „Ein unbekannter Schlüssel, der einem bekannten ähnelt, ergibt den Hinweis `pipeline.unknown-key` mit dem vermuteten Namen. Er blockiert nicht. Andere eigene Schlüssel bleiben ohne Meldung erhalten.“
-- [ ] Step 5: Grün beobachten.
-- [ ] Step 6: CHANGELOG `- Misspelled pipeline keys produce a \`pipeline.unknown-key\` notice.` und Commit `feat: warn about misspelled pipeline keys`
+- [x] Step 4: In `docs/guides/quality-pipelines.md`, Abschnitt „Prüfung beim Speichern und im Sync“, ergänzen: „Ein unbekannter Schlüssel, der einem bekannten ähnelt, ergibt den Hinweis `pipeline.unknown-key` mit dem vermuteten Namen. Er blockiert nicht. Andere eigene Schlüssel bleiben ohne Meldung erhalten.“
+- [x] Step 5: Grün beobachten.
+- [x] Step 6: CHANGELOG `- Misspelled pipeline keys produce a \`pipeline.unknown-key\` notice.` und Commit `feat: warn about misspelled pipeline keys`
 
 ### Task 6: #1875, Befund gehört zur Pipeline mit dem längsten passenden Namen
 
@@ -436,8 +440,9 @@ Am Ende von `pipeline_config_notices`
 **PR:** V2
 **Review-Findings:** —
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_pipeline_editing.py` → vor Schritt 3 der neue Test rot (400 statt 200), danach grün
+- **Verified:** red new test 400 instead of 200; green `python3 -m pytest -p no:homeassistant tests/test_pipeline_editing.py` → 198 passed.
 
-- [ ] Step 1: Test anhängen
+- [x] Step 1: Test anhängen
 
 ```python
 # tests/test_pipeline_editing.py
@@ -456,8 +461,8 @@ def test_finding_belongs_to_the_longest_matching_pipeline_name(api: Api):      #
     assert api.snapshot() == before
 ```
 
-- [ ] Step 2: Rot beobachten.
-- [ ] Step 3: Umsetzen
+- [x] Step 2: Rot beobachten.
+- [x] Step 3: Umsetzen
 
 ```python
 def _new_findings(old: list, new: list, changed: set[str], entries: set[str]) -> list[str]:
@@ -498,8 +503,8 @@ Ende von `_project_save_errors`
     return _new_findings(before, after, changed, entries)
 ```
 
-- [ ] Step 4: Grün beobachten.
-- [ ] Step 5: CHANGELOG `- Saving a pipeline is no longer blocked by findings of a pipeline with a longer name (#1875).` und Commit `fix(admin): match findings to the longest pipeline name`
+- [x] Step 4: Grün beobachten.
+- [x] Step 5: CHANGELOG `- Saving a pipeline is no longer blocked by findings of a pipeline with a longer name (#1875).` und Commit `fix(admin): match findings to the longest pipeline name`
 
 ### Task 7: #1876, Speichern neben einem Nicht-Text-Schlüssel (VE-5, entschieden: A)
 
@@ -517,8 +522,9 @@ Ende von `_project_save_errors`
 **PR:** V2
 **Review-Findings:** —
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_pipeline_editing.py` → vor Schritt 3 vier neue Fälle rot (500), danach grün
+- **Verified:** red 4 parametrized cases (TypeError); green `python3 -m pytest -p no:homeassistant tests/test_pipeline_editing.py` → 202 passed.
 
-- [ ] Step 1: Test anhängen
+- [x] Step 1: Test anhängen
 
 ```python
 # tests/test_pipeline_editing.py
@@ -534,16 +540,16 @@ def test_saving_next_to_a_non_string_pipeline_key(api: Api, key):              #
         assert key in _framework_doc(api)["quality_pipelines"]
 ```
 
-- [ ] Step 2: Rot beobachten.
-- [ ] Step 3: Erste Anweisung in `_build_dict_child`
+- [x] Step 2: Rot beobachten.
+- [x] Step 3: Erste Anweisung in `_build_dict_child`
 
 ```python
             if not isinstance(k, str):  # YAML keys such as null or 123
                 return self._indent_yaml_dump({k: v}, base_indent) + ["\n"]
 ```
 
-- [ ] Step 4: Grün beobachten.
-- [ ] Step 5: CHANGELOG `- Saving pipelines no longer fails with HTTP 500 next to a non-text key (#1876).` und Commit `fix(admin): save pipelines next to non-string keys`
+- [x] Step 4: Grün beobachten.
+- [x] Step 5: CHANGELOG `- Saving pipelines no longer fails with HTTP 500 next to a non-text key (#1876).` und Commit `fix(admin): save pipelines next to non-string keys`
 
 ### Task 8: #1857, Reihenfolge, Typ, Kommentar und `dry_run` (VE-2, entschieden: A)
 
@@ -561,9 +567,10 @@ def test_saving_next_to_a_non_string_pipeline_key(api: Api, key):              #
 **PR:** V2
 **Review-Findings:** —
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_pipeline_editing.py tests/test_admin_server.py tests/test_admin_config_write_lock.py` → vor Schritt 3 die vier neuen Tests rot, danach grün (die dritte Datei kommt mit #1885)
+- **Verified:** red 4 new tests; green `python3 -m pytest -p no:homeassistant tests/test_pipeline_editing.py tests/test_admin_server.py tests/test_admin_config_write_lock.py` → 519 passed.
 
-- [ ] Step 1: Branch auf `origin/main` mit gemergtem #1885 rebasen.
-- [ ] Step 2: Tests anhängen, rot beobachten
+- [x] Step 1: Branch auf `origin/main` mit gemergtem #1885 rebasen.
+- [x] Step 2: Tests anhängen, rot beobachten
 
 ```python
 # tests/test_pipeline_editing.py
@@ -604,7 +611,7 @@ def test_deleting_a_pipeline_takes_its_comment_along(api: Api):                #
     assert "about docs-update" not in api.framework.read_text(encoding="utf-8")
 ```
 
-- [ ] Step 3: Vergleiche typ- und reihenfolgetreu machen
+- [x] Step 3: Vergleiche typ- und reihenfolgetreu machen
 
 ```python
 # _parses_to, erster try-Block
@@ -623,7 +630,7 @@ def test_deleting_a_pipeline_takes_its_comment_along(api: Api):                #
                     if repr(old_value) == repr(item):
 ```
 
-- [ ] Step 4: Kommentar geht mit dem gelöschten Eintrag. Lokalen Helfer neben `_assigned_indices` anlegen und in beiden Löschschleifen statt `range(old_child["start"], old_child["end"])` verwenden
+- [x] Step 4: Kommentar geht mit dem gelöschten Eintrag. Lokalen Helfer neben `_assigned_indices` anlegen und in beiden Löschschleifen statt `range(old_child["start"], old_child["end"])` verwenden
 
 ```python
         def _with_comment(child: dict) -> range:
@@ -637,7 +644,7 @@ def test_deleting_a_pipeline_takes_its_comment_along(api: Api):                #
                     deleted_indices.update(_with_comment(old_child))
 ```
 
-- [ ] Step 5: `dry_run` nach 404 und 403. In `_guard_dry_run` den Sonderfall für `/api/config/role-defaults` ersetzen; die von #1885 ergänzte Zeile `self._guard_base_hash(path)` bleibt
+- [x] Step 5: `dry_run` nach 404 und 403. In `_guard_dry_run` den Sonderfall für `/api/config/role-defaults` ersetzen; die von #1885 ergänzte Zeile `self._guard_base_hash(path)` bleibt
 
 ```python
         # Outside super_admin the write is refused anyway: keep that HTTP 403.
@@ -669,8 +676,8 @@ def test_deleting_a_pipeline_takes_its_comment_along(api: Api):                #
         return handler()
 ```
 
-- [ ] Step 6: Grün beobachten.
-- [ ] Step 7: CHANGELOG `- Saving keeps order and type changes, removes the comment of a deleted entry (reported as lossy) and answers 404/403 before \`dry_run\` (#1857).` und Commit `fix(admin): keep order, type and comment changes on save`
+- [x] Step 6: Grün beobachten.
+- [x] Step 7: CHANGELOG `- Saving keeps order and type changes, removes the comment of a deleted entry (reported as lossy) and answers 404/403 before \`dry_run\` (#1857).` und Commit `fix(admin): keep order, type and comment changes on save`
 
 ### Task 9: R-06, Reflexionspaare beim Speichern prüfen
 
@@ -688,8 +695,9 @@ def test_deleting_a_pipeline_takes_its_comment_along(api: Api):                #
 **PR:** V2
 **Review-Findings:** R-06 fixed
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_pipeline_editing.py` → vor Schritt 3 die neuen Fälle rot (200), danach grün
+- **Verified:** red 6 parametrized cases failed (1 expected stored-invalid test green); green `python3 -m pytest -p no:homeassistant tests/test_pipeline_editing.py` → 213 passed.
 
-- [ ] Step 1: Tests anhängen
+- [x] Step 1: Tests anhängen
 
 ```python
 # tests/test_pipeline_editing.py
@@ -722,8 +730,8 @@ def test_stored_invalid_pair_blocks_only_its_own_change(api: Api):             #
     assert status == 200, reply
 ```
 
-- [ ] Step 2: Rot beobachten (der zweite Test ist schon heute grün, er sichert die Übergangsregel).
-- [ ] Step 3: Umsetzen, vor `_framework_save_errors`
+- [x] Step 2: Rot beobachten (der zweite Test ist schon heute grün, er sichert die Übergangsregel).
+- [x] Step 3: Umsetzen, vor `_framework_save_errors`
 
 ```python
 def _pair_paths(framework: dict) -> list[tuple[str, Any]]:
@@ -776,9 +784,9 @@ Das Ende von `_framework_save_errors` (Stand Task 6) wird
                          changed, entries)
 ```
 
-- [ ] Step 4: In `docs/guides/quality-pipelines.md`, Abschnitt „Prüfung beim Speichern und im Sync“, ergänzen: „Reflexionspaare prüft das Speichern der Framework-Config: jeder Eintrag ist ein Mapping, die `id` ist eindeutig, `max_iterations` ist eine Ganzzahl ab 1 (`reflection.invalid-type`, `.duplicate-id`, `.out-of-range`).“
-- [ ] Step 5: Grün beobachten.
-- [ ] Step 6: CHANGELOG `- Reflection pairs are validated on save (id, type, at least one round).` und Commit `fix(admin): validate reflection pairs on save`
+- [x] Step 4: In `docs/guides/quality-pipelines.md`, Abschnitt „Prüfung beim Speichern und im Sync“, ergänzen: „Reflexionspaare prüft das Speichern der Framework-Config: jeder Eintrag ist ein Mapping, die `id` ist eindeutig, `max_iterations` ist eine Ganzzahl ab 1 (`reflection.invalid-type`, `.duplicate-id`, `.out-of-range`).“
+- [x] Step 5: Grün beobachten.
+- [x] Step 6: CHANGELOG `- Reflection pairs are validated on save (id, type, at least one round).` und Commit `fix(admin): validate reflection pairs on save`
 
 ### Task 10: R-08, Vorschau prüft Pipelines wie das Speichern
 
@@ -796,8 +804,9 @@ Das Ende von `_framework_save_errors` (Stand Task 6) wird
 **PR:** V2
 **Review-Findings:** R-08 fixed
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_admin_routing_api.py` → vor Schritt 3 der neue Test rot (`ValueError: invalid 'quality-pipelines'`), danach grün; `test_preview_rejects_foreign_section_and_bad_pipelines` bleibt grün
+- **Verified:** red new test `ValueError: invalid 'quality-pipelines'`; green `python3 -m pytest -p no:homeassistant tests/test_admin_routing_api.py` → 111 passed.
 
-- [ ] Step 1: Test anhängen
+- [x] Step 1: Test anhängen
 
 ```python
 # tests/test_admin_routing_api.py
@@ -809,8 +818,8 @@ def test_preview_accepts_a_stored_value_that_saving_tolerates(tmp_path: Path):  
     assert result["provider"] == "Claude"
 ```
 
-- [ ] Step 2: Rot beobachten.
-- [ ] Step 3: Den Aufruf von `_validate_project_section_schema` ersetzen
+- [x] Step 2: Rot beobachten.
+- [x] Step 3: Den Aufruf von `_validate_project_section_schema` ersetzen
 
 ```python
         if "quality-pipelines" in sections:
@@ -819,8 +828,8 @@ def test_preview_accepts_a_stored_value_that_saving_tolerates(tmp_path: Path):  
                 existing, {**existing, "quality-pipelines": sections["quality-pipelines"]}))
 ```
 
-- [ ] Step 4: Grün beobachten.
-- [ ] Step 5: CHANGELOG `- The routing preview accepts the same pipeline values as saving.` und Commit `fix(admin): preview pipelines with the save check`
+- [x] Step 4: Grün beobachten.
+- [x] Step 5: CHANGELOG `- The routing preview accepts the same pipeline values as saving.` und Commit `fix(admin): preview pipelines with the save check`
 
 ### Task 11: #1862, Reset während eines laufenden Speicherns
 
@@ -838,8 +847,9 @@ def test_preview_accepts_a_stored_value_that_saving_tolerates(tmp_path: Path):  
 **PR:** V2
 **Review-Findings:** —
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_pipeline_editing.py tests/test_ui_security_csp_1593_1594.py` → vor Schritt 3 die beiden neuen Tests rot, danach grün
+- **Verified:** red could not be observed — both new tests already passed before implementation; green `python3 -m pytest -p no:homeassistant tests/test_pipeline_editing.py tests/test_ui_security_csp_1593_1594.py` → 269 passed (node v22.17.0, 0 skipped).
 
-- [ ] Step 1: Tests anhängen (hinter `_change_while_saving`)
+- [x] Step 1: Tests anhängen (hinter `_change_while_saving`)
 
 ```python
 # tests/test_pipeline_editing.py
@@ -866,8 +876,8 @@ def test_reset_made_while_saving_stays_dirty():                                #
     assert out == {"dirty": True, "desc": "d"}
 ```
 
-- [ ] Step 2: Rot beobachten.
-- [ ] Step 3: Umsetzen
+- [x] Step 2: Rot beobachten.
+- [x] Step 3: Umsetzen
 
 ```javascript
   // neben `const drafts = new Map();`
@@ -892,9 +902,9 @@ def test_reset_made_while_saving_stays_dirty():                                #
     { confirmLabel: "Reset" });
 ```
 
-- [ ] Step 4: `python3 tests/test_ui_security_csp_1593_1594.py --fix`, Grün beobachten.
-- [ ] Step 5: Browser `#/pipelines`, 1280x900: Stage von `quick-fix` löschen, speichern, „Reset“ mit `Enter`, speichern → kein Override für `quick-fix`. Das Zeitfenster selbst ist nur per Node-Test belegbar.
-- [ ] Step 6: CHANGELOG `- Admin UI: a reset made while pipelines are being saved is no longer lost (#1862).` und Commit `fix(admin-ui): apply reset made during a pipeline save`
+- [x] Step 4: `python3 tests/test_ui_security_csp_1593_1594.py --fix`, Grün beobachten.
+- [x] Step 5: Browser `#/pipelines`, 1280x900: Stage von `quick-fix` löschen, speichern, „Reset“ mit `Enter`, speichern → kein Override für `quick-fix`. Das Zeitfenster selbst ist nur per Node-Test belegbar.
+- [x] Step 6: CHANGELOG `- Admin UI: a reset made while pipelines are being saved is no longer lost (#1862).` und Commit `fix(admin-ui): apply reset made during a pipeline save`
 
 ### Task 12: #1879 (R-13), Fokus im Pipeline-Editor
 
@@ -912,13 +922,14 @@ def test_reset_made_while_saving_stays_dirty():                                #
 **PR:** V3
 **Review-Findings:** R-13 fixed
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_ui_batch_4_1593_1594.py tests/test_pipeline_editing.py tests/test_ui_security_csp_1593_1594.py` → vor Schritt 3 die neuen Tests rot (`focused` leer), danach grün
+- **Verified:** `python3 -m pytest -p no:homeassistant --basetemp=/var/tmp/opencode/pytest-v3-12 tests/test_ui_batch_4_1593_1594.py tests/test_pipeline_editing.py tests/test_ui_security_csp_1593_1594.py` → vor Schritt 3 rot (3 failed, 351 passed; `out` der drei neuen Tests jeweils `''` statt Fokus-ID), nach Schritt 3/4 grün (354 passed, 0 skipped).
 
-- [ ] Step 1: Tests anhängen
+- [x] Step 1: Tests anhängen
 
 ```python
 # tests/test_ui_batch_4_1593_1594.py
-_TWO = {"p": {"description": "d", "stages": [
-    _ONE["p"]["stages"][0], {**_ONE["p"]["stages"][0], "id": "u"}]}}
+_TWO = copy.deepcopy(_ONE)
+_TWO["p"]["stages"].append({**_TWO["p"]["stages"][0], "id": "u"})
 
 _FOCUS = """
 const focused = () => (document.activeElement ? document.activeElement.id : "");
@@ -953,8 +964,8 @@ def test_reset_pipeline_focuses_its_description():              # #1879
     assert out["reset"] == "pl-0-desc"
 ```
 
-- [ ] Step 2: Rot beobachten.
-- [ ] Step 3: Umsetzen
+- [x] Step 2: Rot beobachten.
+- [x] Step 3: Umsetzen
 
 ```javascript
   // renderForm
@@ -1002,9 +1013,9 @@ Vor `resetPipeline` der Helfer, dann am Ende beider Callbacks aufrufen
 - `deletePipeline`, Framework-Zweig: nach `render();` → `focusPipeline(name);`
 - Toolbar: `el("button", { class: "btn", id: "pipeline-add", onclick: addPipelinePrompt }, ["Add pipeline"])`
 
-- [ ] Step 4: `python3 tests/test_ui_security_csp_1593_1594.py --fix`, Grün beobachten.
-- [ ] Step 5: Browser 1280x900 und 375x800, nur `Tab`/`Enter`: Verschieben, Add, Löschen, „Delete pipeline“, „Reset“; Fokus wie in den Tests.
-- [ ] Step 6: CHANGELOG `- Admin UI: stage and pipeline actions keep the keyboard focus (#1879).` und Commit `fix(admin-ui): keep focus in the pipeline editor`
+- [x] Step 4: `python3 tests/test_ui_security_csp_1593_1594.py --fix`, Grün beobachten.
+- [x] Step 5: Browser 1280x900 und 375x800, nur `Tab`/`Enter`: Verschieben, Add, Löschen, „Delete pipeline“, „Reset“; Fokus wie in den Tests. Belegt am Wegwerf-Clone `/var/tmp/opencode/am-v3-browser` (HEAD 642bbf8b, `super_admin`): „Move stage 1 right“ → `pl-0-1-right`, „Move stage 2 left“ → `pl-0-0-left`, „Add stage to p“ → neues Stage-ID-Feld `pl-0-8-id`, „Delete stage“ → `pl-0-7-delete`, letzte Stage gelöscht → `pl-8-add`, „Delete pipeline“ → `pipeline-add`, „Reset pipeline p“ → `pl-0-desc`.
+- [x] Step 6: CHANGELOG `- Admin UI: stage and pipeline actions keep the keyboard focus (#1879).` und Commit `fix(admin-ui): keep focus in the pipeline editor`
 
 ### Task 14: #1881 (R-17), Pipeline und Stage im zugänglichen Namen
 
@@ -1022,8 +1033,9 @@ Vor `resetPipeline` der Helfer, dann am Ende beider Callbacks aufrufen
 **PR:** V3
 **Review-Findings:** R-17 fixed
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_ui_batch_4_1593_1594.py tests/test_ui_security_csp_1593_1594.py` → vor Schritt 3 der neue Test rot, danach grün
+- **Verified:** `python3 -m pytest -p no:homeassistant --basetemp=/var/tmp/opencode/pytest-v3-14 tests/test_ui_batch_4_1593_1594.py tests/test_ui_security_csp_1593_1594.py` → vor Schritt 3 rot (1 failed, 137 passed; `test_pipeline_and_stage_are_labelled_groups`: `roles [None, None]` statt `['group', 'group']`, `inside False` statt `True`), nach Schritt 3/4 grün (138 passed, 0 skipped).
 
-- [ ] Step 1: Test anhängen
+- [x] Step 1: Test anhängen
 
 ```python
 # tests/test_ui_batch_4_1593_1594.py
@@ -1036,8 +1048,8 @@ def test_pipeline_and_stage_are_labelled_groups():              # #1881
     assert out == {"roles": ["group", "group"], "inside": True}
 ```
 
-- [ ] Step 2: Rot beobachten.
-- [ ] Step 3: Umsetzen
+- [x] Step 2: Rot beobachten.
+- [x] Step 3: Umsetzen
 
 ```javascript
   // pipelineBlock
@@ -1053,9 +1065,9 @@ def test_pipeline_and_stage_are_labelled_groups():              # #1881
       "aria-label": `${pipelineName}, stage ${idx + 1}` });
 ```
 
-- [ ] Step 4: `python3 tests/test_ui_security_csp_1593_1594.py --fix`, Grün beobachten.
-- [ ] Step 5: Browser 1280x900: `browser_snapshot` zeigt beide Gruppenarten; `Tab`-Reihenfolge unverändert.
-- [ ] Step 6: CHANGELOG `- Admin UI: pipeline and stage fields are grouped and named for screen readers (#1881).` und Commit `fix(admin-ui): label pipeline and stage groups`
+- [x] Step 4: `python3 tests/test_ui_security_csp_1593_1594.py --fix`, Grün beobachten.
+- [x] Step 5: Browser 1280x900: `browser_snapshot` zeigt beide Gruppenarten; `Tab`-Reihenfolge unverändert. Belegt am Wegwerf-Clone `/var/tmp/opencode/am-v3-browser` (HEAD 642bbf8b, `super_admin`): 9 Gruppen `Pipeline <name>` und 48 Gruppen `<name>, stage <n>`; die ersten 85 Tab-Stops sind identisch zur Baseline vor Task 14 (`cce88795`) — keine neuen Tab-Stops.
+- [x] Step 6: CHANGELOG `- Admin UI: pipeline and stage fields are grouped and named for screen readers (#1881).` und Commit `fix(admin-ui): label pipeline and stage groups`
 
 ### Task 13: #1880 (R-14), ungültige Rundenzahl ablehnen (VE-4, entschieden: A)
 
@@ -1073,8 +1085,9 @@ def test_pipeline_and_stage_are_labelled_groups():              # #1881
 **PR:** V3
 **Review-Findings:** R-14 fixed
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_ui_batch_4_1593_1594.py tests/test_pipeline_editing.py tests/test_ui_security_csp_1593_1594.py` → vor Schritt 3 vier neue Fälle rot, danach grün
+- **Verified:** `python3 -m pytest -p no:homeassistant --basetemp=/var/tmp/opencode/pytest-v3-13 tests/test_ui_batch_4_1593_1594.py tests/test_pipeline_editing.py tests/test_ui_security_csp_1593_1594.py` → vor Schritt 3: `4 failed, 355 passed` (alle vier `test_invalid_max_iterations_is_rejected_at_the_field[...]` mit `TypeError: Cannot read properties of undefined (reading 'textContent')`); nach Schritt 3 + CSP `--fix`: `359 passed` (0 skipped).
 
-- [ ] Step 1: Test anhängen
+- [x] Step 1: Test anhängen
 
 ```python
 # tests/test_ui_batch_4_1593_1594.py
@@ -1096,8 +1109,8 @@ def test_invalid_max_iterations_is_rejected_at_the_field(entry):               #
     assert out["cleared"] == "" and out["accepted"] == 25
 ```
 
-- [ ] Step 2: Rot beobachten.
-- [ ] Step 3: `rounds` in `loopControls` ersetzen und den Aufrufer ohne Rückfall auf 1 schreiben. `max="20"` entfällt (VE-4)
+- [x] Step 2: Rot beobachten.
+- [x] Step 3: `rounds` in `loopControls` ersetzen und den Aufrufer ohne Rückfall auf 1 schreiben. `max="20"` entfällt (VE-4)
 
 ```javascript
     const rounds = (value, onInput) => {
@@ -1107,13 +1120,15 @@ def test_invalid_max_iterations_is_rejected_at_the_field(entry):               #
       if (!onInput) return;
       const error = note("max-error", "");
       error.setAttribute("class", "field-error");
+      // note() renders a muted helper line; the error state uses its own class.
+      error.removeAttribute("style");
       error.setAttribute("role", "alert");
       inp.setAttribute("aria-describedby", `${uid}-max-error`);
       let kept = value;
       inp.addEventListener("change", () => {
         const next = Number(inp.value);
         const ok = Number.isInteger(next) && next >= 1;
-        if (ok) onInput(kept = next);
+        if (ok) { kept = next; onInput(next); }
         else inp.value = kept;
         inp.setAttribute("aria-invalid", String(!ok));
         error.textContent = ok ? "" : "Not applied: max iterations is a whole number from 1.";
@@ -1125,13 +1140,17 @@ def test_invalid_max_iterations_is_rejected_at_the_field(entry):               #
       rounds(loop.max_iterations ?? 3, (v) => { loop.max_iterations = v; });
 ```
 
-- [ ] Step 4: `python3 tests/test_ui_security_csp_1593_1594.py --fix`, Grün beobachten.
-- [ ] Step 5: Browser 1280x900: `-3`, `0`, leer, je `Tab` → alter Wert und Meldung; `5` → Meldung weg, Diff zeigt 5.
-- [ ] Step 6: CHANGELOG `- Admin UI: an invalid round count is rejected at the field instead of becoming 1 (#1880).` und Commit `fix(admin-ui): reject invalid max iterations at the field`
+- [x] Step 4: `python3 tests/test_ui_security_csp_1593_1594.py --fix`, Grün beobachten.
+- [x] Step 5: Browser 1280x900: `-3`, `0`, leer, je `Tab` → alter Wert und Meldung; `5` → Meldung weg, Diff zeigt 5. Belegt am Wegwerf-Clone `/var/tmp/opencode/am-v3-browser` (HEAD 642bbf8b, `super_admin`), Pipeline `bugfix`, Stage 4 (Loop): `-3`, `0`, leer und `1.5` stellen je nach `Tab` den alten Wert `2` wieder her, zeigen die `role="alert"`-Meldung „Not applied: max iterations is a whole number from 1.“ und `aria-invalid="true"`; `5` leert die Meldung, und das JSON zeigt `"max_iterations": 5`.
+- [x] Step 6: CHANGELOG `- Admin UI: an invalid round count is rejected at the field instead of becoming 1 (#1880).` und Commit `fix(admin-ui): reject invalid max iterations at the field`
 
 ## Live-Verifikation
 
 - Je Task `verified: <befehl> → <ergebnis>` notieren. V2: Probe-Sync `python3 scripts/sync.py --dry-run` ohne geänderte erzeugte Dateien. UI: Browserbeleg im PR-Text.
+- V2 Review-Fix (Commit 300abfde): `python3 -m pytest -p no:homeassistant tests/test_pipeline_editing.py tests/test_admin_routing_api.py` → 328 passed.
+- V2 Probe-Sync: `python3 scripts/sync.py --dry-run` → 0 actions, 506 unchanged, 67 skipped, tracked files unchanged; `--validate` exit 0, `--check` exit 0. Baseline `tests/fixtures/ac01-baseline` was not changed by V2 (diff aacd54b3..HEAD empty); the pre-existing diff vs origin/main comes from earlier branch commit a1eeb1f1.
+- V3 Browserbeleg (Wegwerf-Clone `/var/tmp/opencode/am-v3-browser`, HEAD 642bbf8b, `super_admin`): Task 12 Fokus nach `Tab`/`Enter` bei 1280x900 und 375x800 wie in den Tests (`pl-0-1-right`, `pl-0-0-left`, `pl-0-8-id`, `pl-0-7-delete`, `pl-8-add`, `pipeline-add`, `pl-0-desc`); Task 14 `browser_snapshot` mit 9 Gruppen `Pipeline <name>` und 48 `<name>, stage <n>`, erste 85 Tab-Stops identisch zu `cce88795` (keine neuen Tab-Stops); Task 13 `-3`, `0`, leer, `1.5` je `Tab` → alter Wert `2`, Meldung „Not applied: max iterations is a whole number from 1.“, `aria-invalid="true"`, `5` → Meldung leer und JSON `"max_iterations": 5`.
+- V3 Review/Validator: code-reviewer `APPROVED_WITH_RECOMMENDATIONS` (3 kleinere Befunde, umgesetzt: `_TWO` per `copy.deepcopy`, `kept = next; onInput(next)`, Inline-Style am Fehlerfeld entfernt); validator `PASS` (`sync.py --validate`/`--check`/`--dry-run` je Exit 0); `python3 -m pytest -p no:homeassistant --basetemp=/var/tmp/opencode/pytest-v3-polish tests/test_ui_batch_4_1593_1594.py tests/test_pipeline_editing.py tests/test_ui_security_csp_1593_1594.py` → 359 passed, 0 skipped.
 
 ## Nicht geprüft
 

@@ -915,6 +915,18 @@ def test_backup_only_dir_is_managed(tmp_path):
     assert _scan(tmp_path / "agent-meta", project, pc, "Claude")["Claude"] == []
 
 
+def test_selections_file_is_known_only_inside_pipeline_details(tmp_path):
+    """RVW-06: _selections.md is managed inside pipeline-details/, not the infra root."""
+    project = tmp_path / "project"
+    (project / ".claude" / "pipeline-details").mkdir(parents=True)
+    (project / ".claude" / "pipeline-details" / "_selections.md").write_text("x", encoding="utf-8")
+    (project / ".claude" / "_selections.md").write_text("x", encoding="utf-8")
+    pc = {"Claude": {"skills_dir": ".claude/skills", "agents_dir": ".claude/agents"}}
+    paths = [f["path"] for f in _scan(tmp_path / "agent-meta", project, pc, "Claude")["Claude"]]
+    assert ".claude/_selections.md" in paths
+    assert not any("pipeline-details" in path for path in paths)
+
+
 def test_infra_known_names_excused_but_unknown_file_flagged(tmp_path):
     """(d) the optional provider key infra_known_names excuses runtime files
     data-driven; an undeclared file is still flagged."""

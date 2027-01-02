@@ -236,7 +236,7 @@ Alle Agenten heißen **generisch** — kein Projekt-Prefix. Die Tabelle wird aus
 | `.claude/agents/ideation.md` | `agents/1-generic/ideation.md` | Neue Ideen explorieren, Vision schärfen, Übergabe an requirements |
 | `.claude/agents/incident-responder.md` | `agents/1-generic/incident-responder.md` | Live-Incident-Koordination: korreliert Logs und Metriken, führt Runbook-Schri... |
 | `.claude/agents/intern-developer.md` | `agents/1-generic/intern-developer.md` | [EASTER EGG / GAG] Der übereifrige Praktikant |
-| `.claude/agents/junior-developer.md` | `agents/1-generic/junior-developer.md` | Triviale Code-Änderungen (≤2 Dateien, kein Architektur-Impact) |
+| `.claude/agents/junior-developer.md` | `agents/1-generic/junior-developer.md` | Triviale Code-Änderungen (kein Architektur-Impact) |
 | `.claude/agents/knowledge-curator.md` | `agents/1-generic/knowledge-curator.md` | Strategische Knowledge-Engine-Steuerung: Schema-Evolution, Wiki-Strukturierun... |
 | `.claude/agents/knowledge-gardener.md` | `agents/1-generic/knowledge-gardener.md` | Kleinteilige Wiki-Pflege: Links reparieren, Tags harmonisieren, Frontmatter e... |
 | `.claude/agents/knowledge-indexer.md` | `agents/1-generic/knowledge-indexer.md` | Pflegt index.md (Content-Katalog, OKF §6) und log.md (Chronologisches Event-L... |

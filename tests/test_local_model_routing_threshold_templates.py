@@ -54,7 +54,7 @@ _ASCII_HYPHEN = "-"
 # Pre-feature table rows / lines, pinned verbatim (default thresholds render
 # byte-identically; AC 29/AC 47).
 _SPEC_PLAN_DEFAULT_ROWS = (
-    "| **S** (≤2 Dateien) | *(Workflow übersprungen)* | — (bestehende Pipeline, Tier via `plan-driven.allowed_agents`) | keines |",
+    "| **S** (≤2 Dateien) | *(Workflow übersprungen)* | — (bestehende Pipeline, Rolle nach Orchestrator §4) | keines |",
     "| **M** (3–8 Dateien) | **Bounded** | specify → review → approve → plan | Spec + Review-Report + Plan |",
     "| **L** (9–20 Dateien) | **Bounded** (mit Review-Loop) | specify → review (Loop) → approve → plan | Spec + Review-Report + Plan |",
     "| **XL** (>20 Dateien) | **Architectural** | specify (vorgelagertes Systemdesign) → review → approve → plan | Design + Spec + Review-Report + Plan |",
