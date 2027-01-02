@@ -133,6 +133,7 @@ from .routing_manifest import (
     RoutingModel,
     resolve_routing_model,
 )
+from .routing_text import _shown
 from .roles import (
     build_role_map,
     load_roles_config,
@@ -6056,6 +6057,16 @@ def _one_log_line(message: str) -> str:
     return re.sub(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]", lambda m: repr(m[0])[1:-1], message)
 
 
+_SAFE_LOG_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,79}")
+
+
+def _log_id_field(value: object, *, quoted: bool = False) -> str:
+    """Log-safe id interpolation: valid ids stay verbatim, anything else via _shown."""
+    if isinstance(value, str) and _SAFE_LOG_ID.fullmatch(value):
+        return f"{value!r}" if quoted else value
+    return _shown(value)
+
+
 def _inactive_security_selection_warnings(effective: dict, routing_model) -> list[str]:
     """IC-12 fallback: an inactive security role named by a used selection warns.
 
@@ -6094,9 +6105,12 @@ def _inactive_security_selection_warnings(effective: dict, routing_model) -> lis
                     inactive.append(role)
         for role in sorted(inactive):
             warnings.append(
-                f"routing.security-role-inactive: selection: selections.{selection}: "
-                f"security role {role} is not active; selection {selection!r} is used by "
-                f"{', '.join(sorted(set(users[selection])))} and falls back to the stage role"
+                f"routing.security-role-inactive: selection: "
+                f"selections.{_log_id_field(selection)}: "
+                f"security role {_log_id_field(role)} is not active; "
+                f"selection {_log_id_field(selection, quoted=True)} is used by "
+                f"{', '.join(_log_id_field(user) for user in sorted(set(users[selection])))} "
+                f"and falls back to the stage role"
             )
     return warnings
 

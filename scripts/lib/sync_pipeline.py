@@ -2018,11 +2018,11 @@ def _sync_stage_per_provider(
         selection_files = {}
         routing_model = variables.get(ROUTING_MODEL_KEY)
         if routing_model is not None:
-            from .routing_selection import render_selections
+            from .routing_selection import _DEFAULT_REVIEWS_DIR, render_selections
 
             selection_files["_selections.md"] = render_selections(
                 routing_model, pipelines_for_details,
-                reviews_dir=variables.get("ARTIFACT_REVIEWS_DIR", "docs/reviews"))
+                reviews_dir=variables.get("ARTIFACT_REVIEWS_DIR", _DEFAULT_REVIEWS_DIR))
         if pipelines_for_details or PIPELINES_EFFECTIVE_KEY in variables:
             sync_pipeline_detail_files(
                 pipelines_for_details, provider, project_root / pipeline_details_dir,

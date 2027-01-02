@@ -376,11 +376,11 @@ def validate_test_repo(test_repo_path: Path, agent_meta_root: Path, config: dict
         selection_files = {}
         routing_model = test_variables.get(ROUTING_MODEL_KEY)
         if routing_model is not None:
-            from lib.routing_selection import render_selections
+            from lib.routing_selection import _DEFAULT_REVIEWS_DIR, render_selections
 
             selection_files["_selections.md"] = render_selections(
                 routing_model, pipelines_for_details,
-                reviews_dir=test_variables.get("ARTIFACT_REVIEWS_DIR", "docs/reviews"))
+                reviews_dir=test_variables.get("ARTIFACT_REVIEWS_DIR", _DEFAULT_REVIEWS_DIR))
         if pipelines_for_details or PIPELINES_EFFECTIVE_KEY in test_variables:
             sync_pipeline_detail_files(
                 pipelines_for_details, provider, test_repo_path / pipeline_details_dir,

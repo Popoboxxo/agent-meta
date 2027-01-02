@@ -1595,6 +1595,7 @@ def inject_pipeline_blocks(
     active_dod: dict,
     reflection_pairs: list | None = None,
     agent_meta_root=None,
+    config=None,
 ) -> str:
     """Replace {{PIPELINE_<NAME>_BLOCK}} in template with provider-optimised notation.
 
@@ -1606,12 +1607,14 @@ def inject_pipeline_blocks(
     rendering (M4): when the caller does not pass a list, the *effective* pairs
     (framework + project ``reflection-pairs.overrides``) are resolved once here
     and threaded to every nested block, so a project override actually renders.
+    ``config`` is the consumer's loaded project config; its
+    ``reflection-pairs.overrides`` feed the fallback resolution.
 
     Runs *before* standard variable substitution so the placeholder does not
     trigger a "missing variable" warning.
     """
     if reflection_pairs is None:
-        reflection_pairs = _safe_load_reflection_pairs(agent_meta_root)
+        reflection_pairs = _safe_load_reflection_pairs(agent_meta_root, config=config)
     pattern = re.compile(r"\{\{PIPELINE_([A-Z0-9_]+)_BLOCK\}\}")
     # Undeclared providers (e.g. a synthetic probe) have no notation surface:
     # skip, exactly like ``build_pipeline_variables``/``sync_pipeline_detail_files``.
@@ -1630,7 +1633,7 @@ def inject_pipeline_blocks(
             return ""
         return _generate_pipeline_block(
             pipeline, provider, all_pipelines=pipelines, active_dod=active_dod,
-            reflection_pairs=reflection_pairs,
+            reflection_pairs=reflection_pairs, config=config,
         )
 
     content = pattern.sub(_replacer, content)
@@ -1638,7 +1641,8 @@ def inject_pipeline_blocks(
         content = content.replace(
             "{{PIPELINE_DETAIL_BLOCKS}}",
             generate_pipeline_detail_blocks(
-                pipelines, provider, active_dod, reflection_pairs=reflection_pairs
+                pipelines, provider, active_dod, reflection_pairs=reflection_pairs,
+                config=config,
             ),
         )
     return content
@@ -1649,6 +1653,7 @@ def generate_pipeline_detail_blocks(
     provider: str,
     active_dod: dict,
     reflection_pairs: list | None = None,
+    config=None,
 ) -> str:
     """Concatenate provider-specific stage-detail blocks for every active pipeline.
 
@@ -1672,7 +1677,7 @@ def generate_pipeline_detail_blocks(
             continue
         block = _generate_pipeline_block(
             pipeline, provider, all_pipelines=pipelines, active_dod=active_dod,
-            reflection_pairs=reflection_pairs,
+            reflection_pairs=reflection_pairs, config=config,
         )
         if block:
             sections.append(f"### `{name}`\n{block}")
@@ -1739,6 +1744,7 @@ def _generate_pipeline_block(
     active_dod: dict | None = None,
     reflection_pairs: list | None = None,
     config_dir=None,
+    config=None,
     _depth: int = 0,
     _max_depth: int | None = None,
 ) -> str:
@@ -1827,7 +1833,7 @@ def _generate_pipeline_block(
             pairs = (
                 reflection_pairs
                 if reflection_pairs is not None
-                else _safe_load_reflection_pairs()
+                else _safe_load_reflection_pairs(config=config)
             )
             loop = _single_line(resolve_stage_loop(stage, pairs))
             if stage.get("loop_ref") and not loop:
@@ -1907,6 +1913,7 @@ def _generate_pipeline_block(
                     active_dod=active_dod,
                     reflection_pairs=reflection_pairs,
                     config_dir=config_dir,
+                    config=config,
                     _depth=_depth + 1,
                     _max_depth=_max_depth,
                 )

@@ -465,6 +465,7 @@ def render_selections(model: Any, pipelines: Mapping[str, Mapping], *,
     ``reviews_dir`` is the resolved ``ARTIFACT_REVIEWS_DIR`` value; the generated
     file must not carry an unresolved ``{{ARTIFACT_REVIEWS_DIR}}`` placeholder.
     """
+    reviews_dir = str(reviews_dir).rstrip("/")
     lines = ["# Spezialisten-Auswahlen", "", "## Nutzung", ""]
     usage = (*_USAGE_LINES,
              f"Lange Reports nach `{reviews_dir}/`, kurze Antwort zurück.")
