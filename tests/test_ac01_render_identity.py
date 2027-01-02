@@ -2129,6 +2129,26 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
   replacements, everything else untouched) after recomputing every digest with
   the harness's own ``_hash_file`` through ``render_matrix_hashes``.
 
+- Stage 6a Task 6/7 (SPEC-intent-routing-manifest IC-10/IC-12/IC-13, on
+  `feat/intent-routing-manifest`): new ``pipeline-details/_selections.md``
+  (variable ``SELECTIONS_PATH``), ``select``/``rework_from`` in the pipeline
+  details (``bugfix.md``), the orchestrator selection sentence and the
+  ``code-reviewer``/``database-reviewer`` selection rules (the
+  ``feature-lifecycle`` description correction produces no matrix artifact --
+  that pipeline is gated off in the default). Exactly **60 of 1415 hashes
+  moved; 10 added; 0 removed** (1415 -> 1425): per provider (x 10) the
+  ``orchestrator``, ``code-reviewer`` and ``database-reviewer`` agent
+  artifacts, ``pipeline-details/.agent-meta-managed``, ``pipeline-details/bugfix.md``
+  and ``.meta-config/generated-file-hashes.json`` (the managed path set gained
+  ``_selections.md``); added per provider: ``pipeline-details/_selections.md``.
+  No entry/AGENTS.md artifact changed. Manifest patched **per entry** (60
+  single-line replacements, 10 insertions, rest untouched) from the harness's
+  own ``render_matrix_hashes`` -- not via ``--write``. ``AC01_EXCEPTIONS`` is
+  NOT extended. AC-T4 digests in ``tests/test_opencode_v2_surface.py``:
+  ``ac01-baseline`` ``f1e8ff41..`` -> ``1fe7041e..``, ``slimming-golden``
+  ``f50ff6e6..`` -> ``2993ebbb..``, ``compact-golden`` ``b80389aa..`` ->
+  ``a2516b3f..``.
+
 Run: python -m pytest tests/test_ac01_render_identity.py -q
 """
 
