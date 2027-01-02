@@ -24,8 +24,9 @@ Daten, nicht das Verhalten eines LLM.**
 - `roles/catalog.generated.yaml` — generiert von
   `scripts/gen_role_routing_eval_catalog.py`; enthält Rollen-/Keyword-Fälle und je
   eindeutigem Pipeline-Signal einen Fall `kp-<pipeline>-NN`.
-- `roles/catalog.manual.yaml` — handgepflegt (ID-Präfixe `m-` und `mp-`); enthält die
-  überführten Pipeline-Fälle (`mp-*`), die 24 Kernfälle und die 12 `heldout`-Fälle.
+- `roles/catalog.manual.yaml` — handgepflegt (ID-Präfixe `m-`, `mp-`, `s-` und `g-`); enthält
+  die überführten Pipeline-Fälle (`mp-*`), die 24 Kernfälle, die 12 `heldout`-Fälle, die
+  Auswahlfälle (`s-review-*`, `s-impl-*`) und die 60 `rating`-Fälle (`g-*`, davon 8 `heldout`).
 - `catalog.behavior.yaml` (Wurzelverzeichnis) — **nur** behaviorale Fälle; sie gehören
   nicht zum Routing-Katalog und nicht zur Regelebene.
 - Die früheren Dateien `catalog.generated.yaml` und `catalog.manual.yaml` im
@@ -37,18 +38,19 @@ Daten, nicht das Verhalten eines LLM.**
 |------|---------|-----------|
 | `id` | ja | eindeutig über die geladenen Kataloge; Projektfälle beginnen mit `x-` |
 | `task` | ja | Anfrage; darf nicht mit `-` beginnen (der Text geht als letztes Argument an den Wrapper), kein führender/folgender Leerraum, verboten sind `\|`, `` ` ``, `<`, `>`, `{`, `}` und Steuer-/Formatzeichen (`;` ist im Task erlaubt) |
-| `expected.target` | ja | Rolle, `pipeline:<name>` oder `ASK` |
+| `expected.target` | ja (Trigger-Fälle) | Rolle, `pipeline:<name>` oder `ASK`; für `selection` und `rating` gilt ein eigenes `expected` (unten) |
 | `expected.accept` | nein | Liste weiterer akzeptierter Ziele (zählt als richtig) |
 | `expected.not` | nein | Liste verbotener Ziele; darf `expected.target` nicht nennen |
 | `expected.tier_escalation` | nein | bool für den Eval-Lauf (`true` bei `orchestrator_only`-Zielen); `--check` wertet es nicht aus |
 | `core` | nein | `true` für die 24 Kernfälle (12 Gruppen, je Deutsch und Englisch) |
-| `heldout` | nein | `true` für die 12 zurückgehaltenen Umschreibungen; eigene Zählzeile, nicht in der Baseline |
+| `heldout` | nein | `true` für zurückgehaltene Umschreibungen (12 Routing-Fälle + 8 `rating`-Fälle); eigene Zählzeile, nicht in der Baseline |
 | `group` | nein | Gruppe der Kern-/`heldout`-Fälle (z. B. `bug-fix`, `system-design`) |
-| `lang` / `category` | nein | `de`/`en` bzw. Katalogkategorie (z. B. `core`, `paraphrase`, `collision`) |
+| `lang` / `category` | nein | `de`/`en` bzw. Katalogkategorie (z. B. `core`, `paraphrase`, `collision`, `selection`, `rating`) |
 
 `core`, `heldout` und `group` sind Katalog-Metadaten; `heldout` steuert in `--check`
 die getrennte Zählzeile. `task`-Regeln und unbekannte Ziele prüft
-`scripts/lib/routing_scenarios.py`.
+`scripts/lib/routing_scenarios.py`. Für die Kategorien `selection` und `rating` gilt ein eigenes
+`expected`-Format (siehe unten); `--check` wertet sie auf der Regelebene aus.
 
 **Prüfen ohne Modell.**
 
@@ -80,6 +82,12 @@ Was `--check` prüft:
    `roles/trigger-baseline.yaml`). `heldout`- und `ASK`-Fälle zählen in eigene Zeilen.
 4. Ziele, die im Projekt inaktiv sind (oder Pipelines ohne Signale), werden
    übersprungen und gezählt, nicht als Fehler gewertet.
+5. **`selection`-Fälle** (Kategorie `selection`, z. B. `s-impl-*`) werden exakt gegen
+   `select_specialists` verglichen; Abweichung ist ein Fehler. Sie laufen nicht in die
+   Trigger-Lage ein.
+6. **`rating`-Fälle** werden nur formal geprüft (unten); im Framework-Lauf meldet
+   `--check` fehlende Kriterien-Abdeckung als Fehler. Sie laufen nicht in die Trigger-Lage
+   und nicht in die Baseline ein.
 
 **Projekt-Szenarien** liegen in `.meta-config/routing-scenarios.yaml`; ihre IDs
 beginnen mit `x-`. Ein vollständiges Beispiel:
@@ -131,6 +139,48 @@ Zahlen erfinden.
 bleiben gültige Historie, sind aber mit dem neuen einen Katalog **nicht
 vergleichbar**: der Corpus-Hash über `catalog.generated.yaml` +
 `catalog.manual.yaml` hat sich mit der Zusammenführung geändert.
+
+### Kategorie `rating` (Etappe 6b)
+
+`roles/catalog.manual.yaml` enthält 60 `rating`-Fälle: 26 Gruppen deutsch und englisch,
+12 Paare an Grenzen (C3/C4 bzw. C2/C1 gegen C2/C1, dazu `look` gegen eine bekannte Datei)
+und 8 zurückgehaltene Umschreibungen (`g-held-<group>`, `heldout: true`).
+
+`expected` bei `rating`:
+
+- `{size, complexity, criterion, accept_complexity}` — `size` in `S`/`M`/`L`/`XL`,
+  `complexity` als Klasse der wirksamen Skala, `criterion` als Liste erwarteter Kriterien-IDs
+  und `accept_complexity` als Liste akzeptierter abweichender Klassen.
+- `{action: look}` — der Umfang ist unbekannt; die Dateizahl ändert die Rolle, also muss
+  zuerst nachgesehen werden (keine Klasse erwartet).
+
+Pflicht ist `group` (z. B. `mail-lost`), optional `pair` für den Beinahe-Treffer; `files` ist optional.
+
+Was `--check` prüft (nur Daten und Form):
+
+- bekannte Klasse; `criterion` gehört zur Klasse (dazu `path-floor` nur auf der Untergrenze,
+  `none`/`unknown` nur auf dem Standard),
+- Dateizahl passt zur Größenklasse; die Pfaduntergrenze aus `sensitive`/`contract`
+  (mindestens C4) ist eingehalten,
+- die Zelle Größe × Klasse hat eine aktive Rolle,
+- kein Fall übernimmt ein Beispiel aus dem Raster wörtlich,
+- im Framework-Lauf: jedes Kriterium des Rasters wird von mindestens einem Fall erwartet
+  (`rating_coverage_gaps`).
+
+**Aussagekraft.** Das ist eine formale Prüfung der Daten; sie belegt **nicht**, dass ein LLM
+Größe und Komplexität verlässlich einstuft. Inhaltliche Themenwiederholungen findet das
+Skript nicht (das prüft ein Review). `rating`-Fälle bleiben auf der Regelebene, laufen nicht
+in die Trigger-Lage/Baseline und werden weder geschätzt noch an ein Modell gegeben
+(`model_run_cases` überspringt `rating` und `selection`); den semantischen Lauf mit
+`_rating.md` und `_selections.md` öffnet erst Etappe 9. Die zurückgehaltenen `rating`-Fälle
+zählen ebenfalls nicht in die Trigger-Baseline.
+
+### Kategorie `selection` (Auswahl `implement`)
+
+Zehn Fälle `s-impl-*` prüfen `select_specialists("implement", files, size, complexity)` exakt:
+Pfadregeln (`frontend`), die offene `when`-Regel `refactoring`, Matrix, `fallback`,
+`active_roles`-Filter und Pfaduntergrenze. Sie ergänzen die zehn `s-review-*`-Fälle der
+Auswahl `review` aus Etappe 6a; beide Kategorien bleiben auf der Regelebene.
 
 ## Nutzung
 

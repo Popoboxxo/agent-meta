@@ -1685,9 +1685,17 @@ verified: python3 -m pytest -p no:homeassistant tests/test_routing_complexity.py
 **Review-Findings:** —
 **Verification:** `git grep -n "≤3 files" -- agents config rules docs/guides` → kein Treffer; `python3 scripts/consistency-check.py` → 0 ERROR; `python3 scripts/sync.py --validate` → Exit 0
 
-- [ ] Step 1: Die Tabelle in DECISION 9 der Spec nennt je Fundort den alten und neuen Wortlaut; wörtlich übernehmen. Beide Dokumente bekommen einen Verweis auf diese Spec, ihr Status bleibt.
-- [ ] Step 2: Im CHANGELOG steht ausdrücklich: `bugfix` und `refactor` nutzen ab jetzt nicht mehr immer `developer`; bei kleinen Aufgaben wird es billiger, bei C3, C4 und ab L teurer.
-- [ ] Step 3: Befehle ausführen, Ergebnisse notieren, commit
+- [x] Step 1: Die Tabelle in DECISION 9 der Spec nennt je Fundort den alten und neuen Wortlaut; wörtlich übernehmen. Beide Dokumente bekommen einen Verweis auf diese Spec, ihr Status bleibt.
+- [x] Step 2: Im CHANGELOG steht ausdrücklich: `bugfix` und `refactor` nutzen ab jetzt nicht mehr immer `developer`; bei kleinen Aufgaben wird es billiger, bei C3, C4 und ab L teurer.
+- Hinweis: Der Review-Auftrag aus Task 7 Step 7 (ein Mensch oder Reviewer liest die 26 Gruppen gegen Raster und Gegenprobe aus IC-17) ist weiterhin offen.
+- [x] Step 3: Befehle ausführen, Ergebnisse notieren, commit
+
+```
+verified: git grep -n "≤3 files" -- agents config rules docs/guides → kein Treffer (Exit 1); git grep -n "≤2 Dateien\|1-2 files" -- agents config rules docs/guides → nur der neue junior-developer-Trigger in config/routing/manifest.yaml:57 (Task 2), keine veraltete Zuordnung
+verified: python3 scripts/consistency-check.py → Exit 0, 0 ERROR, 43 + 4 WARN (vorbestehend)
+verified: python3 scripts/sync.py --validate → Exit 0, 0 ERROR, 4 WARN (vorbestehend)
+verified: python3 -m pytest -p no:homeassistant tests/test_docs_reference_freshness.py -q → 9 passed
+```
 
 ### Task 9: Push und PR
 

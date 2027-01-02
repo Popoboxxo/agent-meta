@@ -2,9 +2,12 @@
 
 > **Zweck:** Anleitung und Referenz zu Pipelines: Pflichtfelder, Overrides, Bearbeitung in Framework und Projekt.
 > **Stand:** 2027-01-02. **Quellen (gelesen):** `scripts/lib/pipelines.py` (`PIPELINE_MODES`, `apply_overrides`,
-> `check_pipeline_config`, `pipeline_config_notices`, `lost_security_selections`), `scripts/lib/routing_selection.py`
-> (`select_specialists`, `render_selections`), `scripts/admin-server.py` (`PipelineService`, `ReflectionService`,
-> `RoleDefaultsEditor.save_checked`), `scripts/lib/config.py` (`_build_pipeline_variables`), `docs/ui/admin-ui.html` (`viewPipelines`).
+> `check_pipeline_config`, `pipeline_config_notices`, `lost_security_selections`, `plan_agents`, `resolve_selections_path`,
+> `resolve_rating_path`), `scripts/lib/routing_selection.py` (`select_specialists`, `render_selections`, `cell_role`,
+> `matrix_clamp_warnings`), `scripts/lib/routing_complexity.py` (`render_rating`), `scripts/lib/routing_manifest.py`
+> (`resolve_routing_model`), `config/routing/manifest.yaml` (`selections.implement`, `complexity`),
+> `scripts/admin-server.py` (`PipelineService`, `ReflectionService`, `RoleDefaultsEditor.save_checked`),
+> `scripts/lib/config.py` (`_build_pipeline_variables`), `docs/ui/admin-ui.html` (`viewPipelines`).
 > **Nicht abgedeckt:** Rendering der Pipeline-Blöcke und Provider-Notation (siehe Abschnitte unten).
 
 ## Konzept
@@ -88,9 +91,9 @@ Zwei optionale Felder an einer Stage verweisen auf Spezialisten-Auswahlen aus `c
 | `select: <auswahl>` | `sequential`, `loop`, `plan-driven`, `conditional` | Die Stage nutzt die benannte Auswahl. In `parallel_group`, `fanout` und `run_pipeline` ist das Feld ein Fehler (`pipeline.invalid-selection`). |
 | `rework_from: <stage-id>` | nur `loop` | Nachbesserungen gehen an die Rolle, die in dieser Stage die betroffene Datei geändert hat; ist das unklar, an den `generator`. Ein `generator` aus einem `loop_ref`-Paar zählt ebenfalls, ist aber nur Rückfall. |
 
-- In dieser Etappe ist nur `pick: all` erlaubt; `pick: one` meldet die Prüfung bis Etappe 6b als Fehler.
-- Die Stage-Rolle bleibt eingetragen und ist Rückfall: laufen die Spezialisten zuerst, fasst die Stage-Rolle (bei `loop` der `critic`) zusammen und verantwortet das Gesamturteil. Ein inaktiver Spezialist entfernt keine Pipeline; die Stage-Rolle übernimmt seinen Teil.
-- Der Renderer setzt hinter die Stage-Zeile „Auswahl: `review`“ und bei `rework_from` zusätzlich „Nachbesserung: Rolle aus `fix`“ — nur bei Providern, die `_selections.md` erhalten. `_selections.md` wird neben den Pipeline-Detaildateien erzeugt (auch ohne aktive Pipeline mit `select`, für direkte Review-Aufträge) und über die Variable `SELECTIONS_PATH` verwiesen. Die frühere eigene Reviewer-Zuordnungsdatei ist abgelöst; Regeln und Pfadgruppen stehen jetzt in `selections` und `path-groups` des Manifests.
+- Erlaubt sind `pick: all` (Auswahl `review`) und `pick: one` (Auswahl `implement`, Etappe 6b). `pick: one` wählt die erste passende Regel und fällt sonst auf die Matrix aus Größe und Komplexitätsklasse zurück; `matrix` und `fallback` stehen nur im Framework-Manifest (Regeln und Raster: [Framework-Referenz](framework-reference.md), Abschnitt 7).
+- Die Stage-Rolle bleibt eingetragen und ist Rückfall: laufen die Spezialisten zuerst (bei `pick: all`), fasst die Stage-Rolle (bei `loop` der `critic`) zusammen und verantwortet das Gesamturteil; bei `pick: one` führt die gewählte Rolle die Stage statt `agent` aus. Ein inaktiver Spezialist entfernt keine Pipeline; die Stage-Rolle übernimmt seinen Teil.
+- Der Renderer setzt hinter die Stage-Zeile „Auswahl: `review`“ (bzw. `Auswahl: implement`) und bei `rework_from` zusätzlich „Nachbesserung: Rolle aus `fix`“ — nur bei Providern, die `_selections.md` erhalten. `_selections.md` und `_rating.md` werden neben den Pipeline-Detaildateien erzeugt (auch ohne aktive Pipeline mit `select`, für direkte Aufträge) und über die Variablen `SELECTIONS_PATH` und `RATING_PATH` verwiesen. Die frühere eigene Reviewer-Zuordnungsdatei ist abgelöst; Regeln, Pfadgruppen und Skala stehen jetzt in `selections`, `path-groups` und `complexity` des Manifests.
 - Für die Kontrolle gegen den echten Diff nutzt `code-reviewer` bei gesetzter Shell-Fähigkeit `scripts/select_specialists.py --base <ref>`; ohne Shell vergleicht er die geänderten Dateien selbst mit der Tabelle.
 
 ```yaml
@@ -124,6 +127,55 @@ quality-pipelines:
         review:
           agent: my-reviewer
 ```
+
+### Umsetzung nach Größe und Komplexität (`select: implement`)
+
+Etappe 6b (`SPEC-intent-routing-manifest` DECISION 9, IC-12, IC-13, IC-17) ergänzt die Auswahl `implement` im Manifest und hängt sie an die Umsetzungs-Stages:
+
+| Pipeline | Stage | Stage-Rolle (Rückfall) | Verhalten |
+|---|---|---|---|
+| `bugfix` | `fix` | `developer` | `select: implement`; die Stage `root-cause` ergänzt ihren Auftrag um „betroffene Dateien nennen“ |
+| `refactor` | `implement` | `developer` | `select: implement` |
+| `concept-driven-dev` | `implement` | `developer` | `select: implement`; der Tier-Fließtext in Beschreibung und Auftrag entfällt |
+| `feature-lifecycle` | `implement` | `developer` | `plan-driven`, `select: implement`; `allowed_agents` entfällt im Framework |
+
+`quick-fix` bleibt ohne `select` bei `developer` (immer); `se-cascade`, `docs-update` und `concept-development` sind unverändert.
+
+**Rolle aus dem Plan.** Bei jeder Stage mit `select: implement` gilt je Task (`**Agent:**` im Plan):
+
+| Der Plan nennt | Es gilt |
+|---|---|
+| eine Entwickler-Stufe unter der Zelle | die Zelle, `via=matrix`; der Bericht nennt beide Rollen |
+| eine Entwickler-Stufe gleich oder über der Zelle | der Plan, `via=plan` |
+| einen Spezialisten der Auswahl, Klasse unter C3 | der Plan, `via=plan` |
+| einen Spezialisten der Auswahl, Klasse C3, C4 oder mit dieser `base` | die Matrix, `via=matrix`; außer eine passende Projektregel nennt ihn auch dort (`via=rule:<id>`) |
+| eine bekannte Rolle, die weder Entwickler-Stufe noch Mitglied der Auswahl ist (etwa `tester`, `documenter`, `git`) | bleibt wie geplant; der Task ist keine Umsetzung im Sinn der Matrix und braucht keine Bewertungszeile |
+| eine unbekannte oder inaktive Rolle, `orchestrator` oder eine Rolle, die `allowed_agents` des Projekts ausschließt | die Auswahl (im Rahmen von `allowed_agents`), zuletzt `fallback_agent` |
+
+`plan_agents(stage, active_roles)` liefert die Projektliste `plan-driven.allowed_agents`, sonst alle aktiven Rollen außer `orchestrator`; `validate_plan_ref` nutzt diese Liste. Der Renderer schreibt an einer Plan-Stage ohne `allowed_agents`: „Entwickler und Spezialisten nach Auswahl `implement`; andere aktive Rollen wie geplant; unbekannte oder `orchestrator` → Auswahl, sonst `<fallback>`“ (statt „Keine allowed_agents-Restriktion“). Setzt ein Projekt `allowed_agents`, schränkt es die Auswahl und die Rollen aus dem Plan ein. Bei `principal-developer` gilt zusätzlich die Bedingung aus §4 (freigegebenes Konzept oder zwei gescheiterte `senior-developer`-Läufe), sonst greift `fallback`.
+
+**Nachbesserung (`rework_from`).** Die Regel aus 6a gilt unverändert: Nachbesserungen gehen an die Rolle, die die betroffene Datei geändert hat; ist das unklar, an den `generator`. `bugfix/review` → `rework_from: fix`, `refactor/review` → `rework_from: implement`, `concept-driven-dev/review-req` und `-review-quality` → `rework_from: implement`. Ein `generator` aus einem `loop_ref`-Paar zählt, ist aber nur Rückfall.
+
+**Kosten je Zelle** (gegenüber der früheren Größentabelle bzw. festem `developer` in `bugfix` und `refactor`):
+
+| Zelle | Gegen frühere Größentabelle | Gegen festen `developer` in Pipelines |
+|---|---|---|
+| S × C1, C2 | gleich (fast) | billiger |
+| S × C3, C4 | teurer je Lauf (fast → powerful); spart meist den abgelehnten ersten Lauf | teurer |
+| M × C1, C2 | gleich (balanced) | gleich |
+| M × C3, C4 | teurer (balanced → powerful) | teurer |
+| L × C1 | billiger (powerful → balanced) | gleich |
+| L × C2–C4 | gleich (powerful) | teurer |
+| XL × C1 | billiger (max → balanced) | gleich |
+| XL × C2 | höchstens gleich teuer (max → powerful) | teurer |
+| XL × C3, C4 | gleich (max) | teurer |
+| S oder M mit F7 (Schnittstelle, Datenmodell, mehrere Teilsysteme) | früher als XL an `principal-developer` (max), künftig höchstens `senior-developer` (powerful), rein ergänzend `junior-developer` oder `developer`: höchstens gleich teuer | bei C3/C4 teurer, sonst wie die Zeilen oben |
+
+`bugfix` und `refactor` nutzen ab jetzt nicht mehr immer `developer`: kleine Aufgaben werden günstiger, ab C3/C4 und ab L teurer. Auf Claude im Preset „Normal“ sind `powerful` und `max` dasselbe Modell; dort kostet `principal` nicht mehr als `senior`. Regeln, Raster, Bewertungszeile und Plan-Rollen im Detail: [Framework-Referenz](framework-reference.md), Abschnitt 7.
+
+**Einstufung und Bewertungszeile.** Jede Umsetzung außer `quick-fix` beginnt mit der Zeile `rating: size=<S|M|L|XL>/<n|?> complexity=<Klasse> criterion=<id> evidence="<Beleg>" via=<matrix|rule:<id>|fallback|plan|stage> role=<Rolle>`. Der Orchestrator liest das Raster aus `_rating.md` (`RATING_PATH`; Datei neben `_selections.md`, Grenze 8.500 Bytes) und die Pfadgruppen aus `_selections.md`. Ohne Treffer gilt der Standard C2, ohne bekannte Größe M; Pfade aus `sensitive` oder `contract` heben auf mindestens C4. Siehe [Framework-Referenz](framework-reference.md), Abschnitt 7.
+
+**Auswege (je Projekt):** `quality-pipelines.overrides.<pipeline>.stages.<id>.select: null` (die Stage fällt auf ihre feste Rolle zurück) oder die Entwickler-Stufen insgesamt abschalten (dann geht jede Umsetzung an `developer`). Insgesamt hilft ein Git-Revert.
 
 ### Kosten eines Reviews
 
@@ -195,7 +247,8 @@ routing-extensions:
 | `routing.security-role-inactive` | WARNING | Eine Auswahl nennt eine Sicherheitsrolle aus `security-critical-roles`, die im Projekt inaktiv ist, und eine aktive Pipeline nutzt diese Auswahl über `select`. Die Meldung nennt Auswahl, Rolle und nutzende Stages; die Stage-Rolle übernimmt. In diesem Repo sind alle fünf Review-Spezialisten inaktiv, deshalb warnt hier jeder Sync. |
 | `routing.security-rule-disabled` | WARNING | Ein Projekt schaltet per `disable-rules` eine Regel ab, die eine Sicherheitsrolle nennt, oder eine Framework-Stage verliert eine solche Auswahl in der wirksamen Pipeline (`select: null`, andere Rolle, Listenform, eigene Pipeline als Ersatz). Das Abschalten bleibt erlaubt. Ist die Sicherheitsrolle inaktiv, gilt stattdessen `routing.security-role-inactive`. |
 | `routing.selection-size` | WARNING | Eine Auswahl mit `pick: all` nennt nach dem Zusammenführen mehr als acht verschiedene aktive Rollen. |
-| `routing.budget` | WARNING | Die erzeugte `_selections.md` ist größer als 6.000 Bytes (Framework-Grenze); es wird nichts gekürzt. |
+| `routing.budget` | WARNING | Die erzeugte `_selections.md` ist größer als 6.000 Bytes oder `_rating.md` größer als 8.500 Bytes; es wird nichts gekürzt. |
+| `routing.matrix-clamped` | WARNING | Eine Rolle der Matrix `implement` hat eine `size_class`, und die aktive `model_range`-Klammer senkt ihre Stufe unter die Rollenstufe; die Meldung nennt Rolle und beide Werte (`lowers <role> from <tier> to <clamped>`). Im Auslieferungsstand fehlt sie; Rollen mit `tier-overrides` werden übersprungen. |
 
 ## Neue und eigene Pipelines
 

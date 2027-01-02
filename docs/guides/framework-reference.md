@@ -40,7 +40,7 @@ Tier = `model` aus `config/role-defaults.yaml`. Die Provider-Experten `claude-`,
 | **api-specialist** | balanced | 1.8.2 | OpenAPI/Contract-First API Design, Schnittstellen-Spezifikationen. |
 | **app-lifecycle-governor** | balanced | 1.5.2 | App-Lifecycle-Governance: Ownership, SLA, Data-Classification, Deprecation |
 | **backend-reviewer** | balanced | 1.4.2 | Backend-Domain-Review: API-Contracts, Silent Failures, Concurrency, Middleware-Ketten. |
-| **bug-feature-analyzer** | fast | 1.7.0 | Issue-Triage: Eingehende Bug-Meldungen und Feature-Requests analysieren und k... |
+| **bug-feature-analyzer** | fast | 1.8.0 | Issue-Triage: Eingehende Bug-Meldungen und Feature-Requests analysieren und k... |
 | **chaos-engineer** | balanced | 1.0.2 | Failure injection with hypothesis, steady-state and kill switch — never production by d... |
 | **claude-expert** | powerful | 1.5.1 | Absoluter Analyse-Experte für die Plattform Claude Code: Funktionsweise, Konf... |
 | **code-reviewer** | powerful | 1.9.9 | Clean Code Gatekeeper: Blast-Radius-Analyse, SOLID/DRY Prüfung, Code-Qualität... |
@@ -57,7 +57,7 @@ Tier = `model` aus `config/role-defaults.yaml`. Die Provider-Experten `claude-`,
 | **database-reviewer** | powerful | 1.5.2 | Datenbank-Domain-Review: Migration-Safety, N+1, Injection-Vektoren, Indexing, Transakti... |
 | **dependency-auditor** | balanced | 1.8.2 | Supply-Chain-Hygiene: SBOM-Analyse, Lizenz-Kompatibilität, Version-Drift und ... |
 | **design-system-architect** | balanced | 1.0.0 | Design-System-Schema → echte Token-Artefakte, Farbharmonie, Variant-Contracts. |
-| **developer** | balanced | 4.11.0 | Feature-Implementierung und Bugfixes |
+| **developer** | balanced | 4.12.0 | Feature-Implementierung und Bugfixes |
 | **devops-engineer** | fast | 1.8.3 | CI/CD, Infrastructure as Code, Kubernetes, Observability. |
 | **docker** | fast | 1.10.1 | Dev-Stack verwalten, Test-Stack starten, Binary-Management, Dockerfiles erste... |
 | **documenter** | fast | 1.11.4 | CODEBASE_OVERVIEW, ARCHITECTURE, README, Erkenntnisse pflegen |
@@ -74,7 +74,7 @@ Tier = `model` aus `config/role-defaults.yaml`. Die Provider-Experten `claude-`,
 | **ideation** | balanced | 1.17.0 | Neue Ideen explorieren, Vision schärfen, Übergabe an requirements |
 | **incident-responder** | balanced | 1.6.4 | Live-Incident-Koordination: korreliert Logs und Metriken, führt Runbook-Schri... |
 | **intern-developer** | nano | 1.2.1 | [EASTER EGG / GAG] Der übereifrige Praktikant |
-| **junior-developer** | fast | 1.8.3 | Triviale Code-Änderungen (≤2 Dateien, kein Architektur-Impact) |
+| **junior-developer** | fast | 1.9.0 | Triviale Code-Änderungen (kein Architektur-Impact) |
 | **knowledge-curator** | balanced | 1.4.3 | Strategische Knowledge-Engine-Steuerung: Schema-Evolution, Wiki-Strukturierun... |
 | **knowledge-gardener** | nano | 1.4.2 | Kleinteilige Wiki-Pflege: Links reparieren, Tags harmonisieren, Frontmatter e... |
 | **knowledge-indexer** | nano | 1.4.2 | Pflegt index.md (Content-Katalog, OKF §6) und log.md (Chronologisches Event-L... |
@@ -91,7 +91,7 @@ Tier = `model` aus `config/role-defaults.yaml`. Die Provider-Experten `claude-`,
 | **meta-optimizer** | balanced | 1.0.0 | Proposes compact project-config variants (proposal only) |
 | **opencode-expert** | balanced | 1.5.1 | Absoluter Analyse-Experte für die Plattform Opencode: Funktionsweise, Konfigu... |
 | **openscad-developer** | balanced | 1.6.0 | Parametrische 3D-Modelle in OpenSCAD generieren, Render-Inspect-Refine via MC... |
-| **orchestrator** | balanced | 8.27.0 | Einstiegspunkt für alle Entwicklungsaufgaben |
+| **orchestrator** | balanced | 8.28.0 | Einstiegspunkt für alle Entwicklungsaufgaben |
 | **performance-optimizer** | powerful | 1.8.1 | Big-O Bottleneck-Identifikation und datengetriebene Performance-Optimierung. |
 | **planner** | balanced | 1.11.0 | Umsetzungsplanung |
 | **plugin-lifecycle-manager** | fast | 1.0.0 | Plugin lifecycle: status, plan, provision, update, doctor |
@@ -110,7 +110,7 @@ Tier = `model` aus `config/role-defaults.yaml`. Die Provider-Experten `claude-`,
 | **risk-based-audit-planner** | balanced | 1.2.0 | Risk-based audit scoping: auditable area to objectives, risks, key controls and... |
 | **secrets-manager** | balanced | 1.0.0 | Secret lifecycle: creation, storage, rotation, revocation, leak handling — references only |
 | **security-auditor** | powerful | 2.8.3 | Sicherheits-Audit: OWASP, Secrets, Dependencies, Supply-Chain |
-| **senior-developer** | powerful | 1.11.3 | Komplexe Features, Architektur-Entscheidungen, schwierige Bugs, Cross-Cutting... |
+| **senior-developer** | powerful | 1.12.0 | Komplexe Features, Architektur-Entscheidungen, schwierige Bugs, Cross-Cutting... |
 | **sre-engineer** | balanced | 1.0.0 | Proaktive Reliability-Disziplin: SLI/SLO-Definition, Error-Budgets, Capacity-... |
 | **technical-writer** | fast | 1.0.0 | Externe entwickler- und nutzergerichtete Doku: API-Referenzen, Getting-Starte... |
 | **template-auditor** | fast | 1.2.0 | Read-only Audit der Agenten-Definitionen — Findings statt Fixes |
@@ -352,6 +352,22 @@ Projektvariablen stehen in `.meta-config/project.yaml` unter `variables:`.
 
 Weitere SE-Details: [SE-Workflow](../se-cascade/se-workflow.md), PAL-Variablen: [pal-variables](../api/pal-variables.md).
 
+### Entwickler-Stufen- und Bewertungsvariablen (Etappe 6b)
+
+Aus dem aufgelösten Routing-Modell (`scripts/lib/routing_selection.py` → `developer_variables`, `render_matrix`, `scripts/lib/routing_complexity.py` → `render_rating`):
+
+| Variable | Inhalt | Verwendung |
+|---|---|---|
+| `DEVELOPER_MATRIX` | wirksame Matrix als eine Zeile, benachbarte gleiche Zellen zusammengefasst (z. B. `S: C1–C2 junior-developer, C3–C4 senior-developer; …`) | Orchestrator §4 |
+| `COMPLEXITY_DEFAULT` | Standardklasse der wirksamen Skala (Framework `C2`) | Orchestrator §4 |
+| `COMPLEXITY_FLOOR` | Klasse mit `floor-for` (Framework `C4`) | Orchestrator §4 |
+| `COMPLEXITY_SHORT` | Kurztexte der Klassen, deren S-Zelle eine stärkere Rolle nennt als die unterste Klasse (Framework `C3: …; C4: …`) | Orchestrator ohne Detaildatei (Ersatz für die Lesepflicht) |
+| `STRONGER_CRITERIA` | Markdown-Liste der Kriterien dieser Klassen mit ID und Frage (z. B. `- C3 unclear-cause: …`) | Junior- und Senior-Template |
+| `RATING_PATH` | Provider-relativer Pfad zu `_rating.md` (leer ohne Pipeline-Notation) | Orchestrator, Developer |
+| `SELECTIONS_ENABLED` | `true`, wenn der Provider die Detaildateien erhält (dann auch `_selections.md` und `_rating.md`); steuert die Lesepflicht und die `rating:`-Zeile | Orchestrator, Developer |
+
+Ohne gültige Skala oder Matrix liefert `developer_variables` leere Texte. `scripts/lib/standalone.py` setzt Ersatzwerte für die Variablen; `scripts/lib/consistency/placeholders.py` führt sie. Ein eigenes `RATING_FILE_ENABLED` gibt es nicht: die Bedingung heißt `SELECTIONS_ENABLED`.
+
 ## 6. README-Struktur-Standard (`readme:`)
 
 Der `documenter` pflegt die `README.md` eines Zielprojekts nach demselben additiven Managed-Block-Prinzip wie
@@ -371,7 +387,7 @@ Siehe auch `docs/concepts/agent-meta-version-badge.md`.
 
 ## 7. Routing-Sprache und Keywords
 
-**Feldorte (ADR 0027, DECISION 1 der Spec).** Jedes Routing-Feld hat genau einen Ort. In `config/routing/manifest.yaml` → `roles.<r>` stehen `triggers`, `examples`, `not_for`, `priority` und `intents`; das Intent-Vokabular steht in `intents` derselben Datei (16 Intents, `schema: 1`). `addressability`, `name_only_reason`, `orchestrator_only`, `size_class`, `direct_dispatch*` und `parallel` bleiben in `config/role-defaults.yaml` → `roles.<r>.routing`. `scripts/lib/routing_source.py` lädt das Manifest und mischt seine Felder in `roles.<r>.routing` (`load_routed_roles`, `scripts/lib/routing_source.py:43`); alle Leser nehmen dieses Ergebnis oder das `RoutingModel`. Ein Feld am falschen Ort meldet `manifest_location_findings` (`scripts/lib/routing_source.py:54`) als `routing.field-not-allowed`, eine Keyword-Rolle ohne Manifest-Eintrag als `routing.missing-entry`, ein unbekannter Manifest-Eintrag als `routing.unknown-role`.
+**Feldorte (ADR 0027, DECISION 1 der Spec).** Jedes Routing-Feld hat genau einen Ort. In `config/routing/manifest.yaml` → `roles.<r>` stehen `triggers`, `examples`, `not_for`, `priority` und `intents`; das Intent-Vokabular steht in `intents` derselben Datei (16 Intents, `schema: 1`). Top-Level `selections`, `path-groups` und `complexity` stehen ebenfalls im Manifest (ab Etappe 6a bzw. 6b). `addressability`, `name_only_reason`, `orchestrator_only`, `size_class`, `direct_dispatch*` und `parallel` bleiben in `config/role-defaults.yaml` → `roles.<r>.routing`. `scripts/lib/routing_source.py` lädt das Manifest und mischt seine Felder in `roles.<r>.routing` (`load_routed_roles`, `scripts/lib/routing_source.py:43`); alle Leser nehmen dieses Ergebnis oder das `RoutingModel`. Ein Feld am falschen Ort meldet `manifest_location_findings` (`scripts/lib/routing_source.py:54`) als `routing.field-not-allowed`, eine Keyword-Rolle ohne Manifest-Eintrag als `routing.missing-entry`, ein unbekannter Manifest-Eintrag als `routing.unknown-role`.
 
 ### Routing-Fragment schreiben
 
@@ -385,8 +401,9 @@ Beschreibung im Register sind die einzige Skill-Quelle. Gesammelt und geprüft w
 
 **Hülle (Skill, Plugin, Projekt-Erweiterung).** Pflicht ist `schema: 1`; mindestens einer der drei Schlüssel `roles`,
 `selections` oder `path-groups` muss vorhanden sein, jeder weitere Schlüssel ist `routing.field-not-allowed`.
-`complexity` ist bis Etappe 6c nicht erlaubt und meldet ebenfalls `routing.field-not-allowed`. Eine fehlende, höhere oder
-ungültige Version meldet `routing.unsupported-schema`.
+`complexity` ist in Fragmenten (`routing-extensions`, Skills, Plugins) bis Etappe 6c nicht erlaubt und meldet
+`routing.field-not-allowed`; im Framework-Manifest steht die Skala seit Etappe 6b (Abschnitt „Skala, Matrix und
+Bewertungszeile“). Eine fehlende, höhere oder ungültige Version meldet `routing.unsupported-schema`.
 
 #### Skill-Fragment (`config/skills-registry.yaml`)
 
@@ -523,43 +540,62 @@ routing-extensions:
 - Textregeln (IC-7) für alle Textfelder: kein führender oder folgender Leerraum, kein leerer Text, keine Überlänge; verboten
   sind `|`, `` ` ``, `<`, `>`, `{`, `}` und `;` (ausgenommen `name_only_reason`) sowie Steuer- und Formatzeichen (Unicode
   `Cc`, `Cf`, `Zl`, `Zp`). Verstoß: `routing.invalid-entry`.
-- `complexity` ist bis Etappe 6c nicht erlaubt (`routing.field-not-allowed`); `selections` und `path-groups` folgen den
-  Regeln im Abschnitt „Auswahlen, Pfadgruppen und Abschalten“ (Skill/Plugin ohne `path-groups`, Plugin nur `pick: all`,
-  neue Pfadgruppen nur im Framework).
+- `complexity` ist in Fragmenten bis Etappe 6c nicht erlaubt (`routing.field-not-allowed`); `selections` und `path-groups`
+  folgen den Regeln im Abschnitt „Auswahlen, Pfadgruppen und Abschalten“ (Skill/Plugin ohne `path-groups`, Plugin nur
+  `pick: all`, neue Pfadgruppen nur im Framework).
 - `selections`: höchstens 20 Regeln je Auswahl und Quelle; je Regel `id`, `paths` 1–10 Muster, `path-groups` (nur vorhandene
-  Gruppen), `sizes` aus `S`/`M`/`L`/`XL`, `when` 2–60 Zeichen, `roles` 1–5 bekannte Rollen ohne `orchestrator`; mindestens
-  eine Bedingung. Regeln aus Fragmenten tragen nach dem Mischen `<quelle>:<id>`.
+  Gruppen), `sizes` aus `S`/`M`/`L`/`XL`, `complexity` (Klassen der wirksamen Skala, nur `pick: one`), `when` 2–60 Zeichen,
+  `roles` 1–5 bekannte Rollen ohne `orchestrator`; mindestens eine Bedingung. Regeln aus Fragmenten tragen nach dem Mischen
+  `<quelle>:<id>`.
 - `path-groups`: Framework-Gruppen höchstens 25 Muster je Gruppe; `routing-extensions` hängt höchstens 10 Muster je
   Fragment und Gruppe an (gesamt höchstens 25); neue Gruppen oder Entfernen sind in dieser Etappe nicht erlaubt.
 
 #### Auswahlen, Pfadgruppen und Abschalten
 
-Quelle: `config/routing/manifest.yaml` (`selections`, `path-groups`), `scripts/lib/routing_selection.py` (`selection_findings`,
-`select_specialists`, `render_selections`), `scripts/lib/routing_manifest.py` (Mischen, `disable-rules`) und
-`scripts/lib/routing_fragments.py` (`collect_sources`). Regeln der Spec: `SPEC-intent-routing-manifest` IC-12 und IC-13.
+Quelle: `config/routing/manifest.yaml` (`selections`, `path-groups`, `complexity`), `scripts/lib/routing_selection.py`
+(`selection_findings`, `select_specialists`, `render_selections`, `render_matrix`, `effective_level`, `cell_role`),
+`scripts/lib/routing_complexity.py` (`complexity_findings`, `build_scale`, `render_rating`), `scripts/lib/routing_manifest.py`
+(Mischen, `disable-rules`) und `scripts/lib/routing_fragments.py` (`collect_sources`). Regeln der Spec:
+`SPEC-intent-routing-manifest` IC-12, IC-13 und IC-17.
 
 Eine **Auswahl** ist eine benannte Regelliste, die Spezialisten nach geänderten Dateien wählt. Framework-Auswahlen stehen im
-Manifest; `review` ist die Auswahl der Review-Spezialisten, ihre Regeln heißen `ui`, `database`, `backend` und `security`.
-In dieser Etappe ist nur `pick: all` erlaubt; `pick: one`, `matrix`, `fallback` und `complexity` weisen die Prüfung bis
-Etappe 6b ab. Die erzeugte Datei `_selections.md` steht neben den Pipeline-Detaildateien und enthält die Nutzungsregeln,
-die Pfadgruppen und je Auswahl eine Tabelle (`SELECTIONS_PATH`).
+Manifest: `review` (`pick: all`) für Review-Spezialisten mit den Regeln `ui`, `database`, `backend` und `security`;
+`implement` (`pick: one`) für die Umsetzung mit den Regeln `frontend` und `refactoring`, einer Matrix und `fallback`.
+Die erzeugten Dateien `_selections.md` und `_rating.md` stehen neben den Pipeline-Detaildateien und enthalten die
+Nutzungsregeln, die Pfadgruppen und je Auswahl eine Tabelle (`SELECTIONS_PATH`) bzw. das Einstufungsraster (`RATING_PATH`).
 
-**Grenzen je Auswahl und Quelle:** höchstens 20 Regeln; je Regel `id` (Pflicht, `[a-z0-9][a-z0-9-]*`, eindeutig),
-`paths` 1–10 Muster, `path-groups` eine Liste vorhandener Gruppennamen, `sizes` aus `S`, `M`, `L`, `XL`, `when`
-2–60 Zeichen (Textregeln aus IC-7), `roles` 1–5 bekannte Rollen (nicht `orchestrator`). Mindestens eine Bedingung aus
-`paths`, `path-groups`, `sizes` oder `when` ist Pflicht; alle genannten Bedingungen gelten gemeinsam. Muster sind relative
-Pfade mit `/`, erlaubt sind Buchstaben, Ziffern, `_`, `-`, `.`, `/`, `,`, `*`, `?`, bis zu drei nicht verschachtelte
-Gruppen `{a,b}` und die Klassen `[A-Z]` und `[A-Z.]`; `..`, führendes `/` und `{{` sind verboten. Nach dem Mischen tragen
-Regeln aus Skill-, Plugin- und Projektfragmenten die ID `<quelle>:<id>` (`extension:billing`, `skill:<skill-id>:<regel>`,
-`plugin:<plugin-id>:<regel>`); Framework-Regeln behalten ihre ID.
+**Feldregeln einer Auswahl und ihrer Regeln:**
+
+| Feld | Regel |
+|---|---|
+| `pick` | `all`: jede passende Regel zählt, alle aktiven Rollen laufen; `one`: die erste passende Regel zählt, `roles` ist dort eine Vorzugsliste (erste aktive Rolle gewinnt). |
+| `id` | Pflicht, `[a-z0-9][a-z0-9-]*`, eindeutig je Auswahl und Quelle. |
+| `paths` | 1–10 Muster. `pick: all`: eine Datei muss passen. `pick: one`: **alle** Dateien müssen passen, sonst gilt die nächste Regel oder die Matrix. |
+| `path-groups` | Namen aus `path-groups`; zählt wie `paths`, beide zusammen als „oder“. |
+| `sizes` | `S`, `M`, `L`, `XL`; Grenzen aus `orchestrator.delegation.task-sizes`. |
+| `complexity` | Klassen der wirksamen Skala, nur bei `pick: one`; eine Klasse mit `base` passt auch, wenn die Regel ihre Basisklasse nennt. |
+| `matrix`, `fallback` | nur im Framework und nur bei `pick: one`; jede Zelle aus Größe und Klasse genau einmal mit bekannter Rolle; `fallback` bildet Rollen auf Rollen ab (Kette ohne Kreis). Projekte ändern einzelne Zellen erst ab Etappe 6c über `cells`. |
+| `when` | Fachgebiet als kurzer Text (2–60 Zeichen, Textregeln aus IC-7); darüber entscheidet das LLM. |
+| `roles` | 1–5 bekannte Rollen, nicht `orchestrator`. |
+
+Mehrere Bedingungen einer Regel gelten gemeinsam. Mindestens eine Bedingung ist Pflicht: in `pick: all` aus `paths`,
+`path-groups`, `sizes`, `when`; in `pick: one` aus `paths`, `path-groups`, `when` (wer nur nach Größe und Komplexität
+ändern will, ändert die Zelle). Muster sind relative Pfade mit `/`, erlaubt sind Buchstaben, Ziffern, `_`, `-`, `.`, `/`,
+`,`, `*`, `?`, bis zu drei nicht verschachtelte Gruppen `{a,b}` und die Klassen `[A-Z]` und `[A-Z.]`; `..`, führendes `/`
+und `{{` sind verboten. Nach dem Mischen tragen Regeln aus Skill-, Plugin- und Projektfragmenten die ID `<quelle>:<id>`
+(`extension:billing`, `skill:<skill-id>:<regel>`, `plugin:<plugin-id>:<regel>`); Framework-Regeln behalten ihre ID.
+
+**Reihenfolge in `pick: one`:** Regeln des Projekts, des Frameworks, der Skills, zuletzt die Matrix. Eine Projektregel ohne
+`complexity` gilt für alle Klassen (auch C3 und C4); ein Skill zählt in `pick: one` nur mit `paths` und nie oberhalb des
+Framework-Standards (im Framework C3 und C4; der Skill trägt dann nicht zur Auswahl bei).
 
 **Wer was darf:**
 
 | Quelle | Darf |
 |---|---|
-| Skill-Fragment | Regeln an eine bestehende Auswahl anhängen, nur mit der eigenen Rolle; kein `path-groups` im Fragment (`routing.field-not-allowed`). Neue Auswahl: Fehler (`routing.invalid-entry`). |
-| Plugin-Fragment | Regeln an eine bestehende Auswahl mit `pick: all` anhängen, nur mit Framework-Rollen; kein `path-groups`. Neue Auswahl: Fehler. |
-| `routing-extensions` | Regeln an bestehende Auswahlen anhängen, neue Auswahlen anlegen (mit `pick: all` und Projektrollen), Muster an bestehende Pfadgruppen anhängen. Keine neuen Pfadgruppen (`routing.invalid-entry`). |
+| Skill-Fragment | Regeln an eine bestehende Auswahl anhängen, nur mit der eigenen Rolle; kein `path-groups` im Fragment (`routing.field-not-allowed`). In `pick: one` nur mit `paths` und je Muster mindestens einem Buchstaben oder einer Ziffer außerhalb der Platzhalter (`**`, `**/*`, `**/*.*` sind verboten). Neue Auswahl: Fehler (`routing.invalid-entry`). |
+| Plugin-Fragment | Regeln an eine bestehende Auswahl mit `pick: all` anhängen, nur mit Framework-Rollen; kein `path-groups`. In `pick: one` verboten. Neue Auswahl: Fehler. |
+| `routing-extensions` | Regeln an bestehende Auswahlen anhängen, neue Auswahlen anlegen (mit `pick`, auch mit Projektrollen; kein `matrix`/`fallback`), Muster an bestehende Pfadgruppen anhängen. Keine neuen Pfadgruppen (`routing.invalid-entry`). |
 | `routing-overrides.selections.<name>.disable-rules` | Regeln abschalten: Framework-ID oder `<quelle>:<id>` für Fragmentregeln. Nur `disable-rules` ist erlaubt; unbekannte ID ist `routing.invalid-entry`. Regeln ändern oder ersetzen kann niemand. |
 
 ```yaml
@@ -648,7 +684,100 @@ routing-overrides:
 - **Weitere Warnungen:** `routing.selection-size` (WARNING), wenn eine Auswahl mit `pick: all` nach dem Mischen mehr als
   acht verschiedene aktive Rollen nennt; `routing.security-role-inactive` (WARNING), wenn eine aktive Pipeline eine Auswahl
   nutzt, die eine inaktive Sicherheitsrolle nennt (die Stage-Rolle übernimmt; inaktive Spezialisten erscheinen sonst als
-  INFO `routing.inactive-role`); `routing.budget` (WARNING), wenn die erzeugte `_selections.md` größer als 6.000 Bytes ist.
+  INFO `routing.inactive-role`); `routing.budget` (WARNING), wenn die erzeugte `_selections.md` größer als 6.000 Bytes oder
+  `_rating.md` größer als 8.500 Bytes ist.
+
+#### Skala, Matrix und Bewertungszeile (Etappe 6b)
+
+Quelle: `config/routing/manifest.yaml` (`complexity`, `selections.implement`), `scripts/lib/routing_complexity.py`
+(`complexity_findings`, `build_scale`, `render_rating`), `scripts/lib/routing_selection.py` (`select_specialists`,
+`check_rating`, `render_matrix`, `developer_variables`), `scripts/lib/routing_manifest.py` (`resolve_routing_model`,
+`matrix_clamp_warnings`), `scripts/lib/pipelines.py` (`plan_agents`). Spec: `SPEC-intent-routing-manifest` DECISION 9,
+IC-12, IC-13, IC-17.
+
+**Skala `complexity`.** Klassen sind Daten; Code kennt nur Reihenfolge, Standard und Untergrenze. Im Manifest:
+`default` (Framework `C2`; im Projekt ab Etappe 6c `routing-overrides.complexity.default`), `order: [C1, C2, C3, C4]`
+(von niedrig nach hoch) und `levels.<Klasse>` mit `short`, optional `base`, optional `floor-for` (genau eine Klasse trägt es;
+Framework: `C4` mit `[sensitive, contract]`) und 1–8 `criteria` je Klasse (`id`, `ask` mit `?`, `yes`, optional
+`no: {task, level, why}`; oberhalb des Standards ist `no` im Framework Pflicht). IDs sind eindeutig; `path-floor`, `none`
+und `unknown` sind reserviert. Das Framework hat 14 Kriterien:
+
+| Klasse | Kurz | Kriterien |
+|---|---|---|
+| C4 | Rechte, Geheimnisse, Daten, Schnittstelle nach außen | `access`, `secrets`, `data-model`, `public-contract` (+ `path-floor` aus `sensitive`/`contract`) |
+| C3 | Ursache unklar, Absprache zwischen Teilsystemen, neue Struktur, Leistung | `unclear-cause`, `coupled-behaviour`, `new-structure`, `new-dependency`, `runtime` |
+| C2 | Verhalten oder Aufbau ändert sich an bekannter Stelle | `behaviour`, `restructure`, `routine-update` |
+| C1 | gleichförmig oder nur Text | `same-pattern`, `text-only` |
+
+- **Auswertung:** von der höchsten zur niedrigsten Klasse; die erste Klasse mit mindestens einem Ja gilt, kein Ja ergibt
+  `default`. Gefragt ist, was im Auftrag, im Plan oder in der Analyse steht.
+- **Gegenbeispiele** beantworten nur ihr eigenes Kriterium mit Nein, nie die ganze Aufgabe. „Hinzufügen ist kein Ändern“
+  gilt nur für `data-model`, `public-contract` und `coupled-behaviour`; `access`, `secrets`, `new-structure` und
+  `new-dependency` werden immer gefragt.
+- **Pfaduntergrenze:** Eine Datei aus `sensitive` oder `contract` ergibt mindestens `C4` (`path-floor`), auch wenn eine
+  niedrigere Klasse übergeben wurde. Pfadsignale kommen aus `path-groups`, inhaltliche Kriterien aus
+  `complexity.levels.<C>.criteria`; `contract` ersetzt die frühere `api*`-Regel.
+- **Größe:** gezählt werden von Hand geänderte Dateien mit Tests und Config, ohne erzeugte Dateien und Lockfiles; erste
+  Quelle ist der `Files:`-Block des Plans, sonst die Dateiliste aus Analyse/Root-Cause/Explore, sonst die im Auftrag
+  genannten Pfade, sonst genau eine beschriebene Stelle (`S`). Nicht raten bei „alle“, „überall“, mehrfach Benutztem oder
+  fehlender Stelle.
+- **Unsicherheit:** höchstens einmal nachsehen und nur, wenn es die Rolle ändern kann: Umfang über `explorer` bzw. die
+  Analyse-Stage, Ursache über `bug-feature-analyzer` (`ROOT_CAUSE: <cause with evidence file:line> | unknown`; `unknown`
+  ergibt `unclear-cause`). Eine vertretbare Frage mit Ja/Nein wird mit Ja beantwortet.
+- **Vollständiges Raster:** `_rating.md` (von hoch nach niedrig, Beispiele, Regeln für Größe, Unsicherheit, Rolle aus dem
+  Plan und Bewertungszeile). Sie wird neben `_selections.md` erzeugt und ist auf 8.500 Bytes begrenzt; darüber meldet der
+  Sync `routing.budget`. Provider ohne Detaildateien bekommen statt der Lesepflicht die Kurztexte (`COMPLEXITY_SHORT`).
+
+**Matrix `selections.implement`.** `pick: one`, Regeln `frontend` (`**/*.{tsx,jsx,vue,svelte,css,scss}`, `sizes: [S, M]`,
+`complexity: [C1, C2]` → `frontend-component-engineer`) und `refactoring` (`when: Umbau ohne Verhaltensänderung`,
+`sizes: [L, XL]`, `complexity: [C2]` → `refactoring-specialist`; `when` entscheidet das LLM), Matrix und `fallback`:
+
+| Größe | C1 | C2 | C3 | C4 |
+|---|---|---|---|---|
+| **S** | `junior-developer` | `junior-developer` | `senior-developer` | `senior-developer` |
+| **M** | `developer` | `developer` | `senior-developer` | `senior-developer` |
+| **L** | `developer` | `senior-developer` | `senior-developer` | `senior-developer` |
+| **XL** | `developer` | `senior-developer` | `principal-developer` | `principal-developer` |
+
+`fallback`: `junior-developer` → `developer`, `developer` → `senior-developer`, `senior-developer` → `developer`,
+`principal-developer` → `senior-developer`. Die Kette endet an der ersten aktiven Rolle, sonst bei der Stage-Rolle.
+`principal-developer` gilt nur mit freigegebenem Konzept oder nach zwei gescheiterten `senior-developer`-Läufen
+(sonst `fallback`). `quick-fix` bleibt immer `developer`; ohne aktive Entwickler-Stufen geht alles an `developer` und die
+Matrix wird nicht gerendert. Eine Klasse mit `base` (Projekt, Etappe 6c) zählt für die Zelle wie ihre Basis.
+
+**Bewertungszeile.** Jeder Umsetzungs-Dispatch außer `quick-fix` beginnt mit:
+
+```
+rating: size=<S|M|L|XL>/<n|?> complexity=<Klasse> criterion=<id> evidence="<Beleg>" via=<matrix|rule:<id>|fallback|plan|stage> role=<Rolle>
+```
+
+`size` nennt Klasse und Dateizahl (`?` ohne Zählung), `criterion` das erste zutreffende Kriterium der höchsten Klasse oder
+`path-floor`/`none`/`unknown`, `evidence` einen Pfad oder ein kurzes Zitat (höchstens 120 Zeichen). `via` und die
+Rollenprüfung:
+
+| `via` | Bedeutung | Prüfung |
+|---|---|---|
+| `matrix` | Zelle aus Größe und Klasse | Rolle gleich der Zelle |
+| `rule:<id>` | passende Regel der Auswahl | Rolle der Regel, Regel gilt für Größe und Klasse |
+| `fallback` | Zellenrolle inaktiv oder nicht erlaubt | Rolle in der `fallback`-Kette |
+| `plan` | Plan nennt die Rolle und sie besteht vor der Tabelle | in der Auswahl, Entwickler-Stufe nicht unter der Zelle, Spezialist nur unterhalb der höheren Klassen |
+| `stage` | Rolle stand vorher fest (Stage ohne `select`, Nachbesserung, Nutzer) | nur bekannte Rolle |
+
+Der Plan kann anheben, nie senken. Fehlt die Zeile oder ist sie unvollständig, sollte der Orchestrator sie in der
+Selbstprüfung ergänzen; die Rolle arbeitet sonst weiter und nennt das Fehlen. `check_rating` prüft nur die Form (Format,
+Kriterium gehört zur Klasse, Dateizahl passt zur Größe, Pfaduntergrenze, Rolle passt zu `via`) — nicht, ob das Kriterium
+inhaltlich zutrifft. Sieht die empfangende Rolle ein höheres Kriterium, meldet sie es per ESCALATE-Card (`metric` nennt
+die ID). `_selections.md` und `_rating.md` werden nur bei Providern mit Pipeline-Detaildateien erzeugt und über
+`SELECTIONS_PATH`/`RATING_PATH` verwiesen (`SELECTIONS_ENABLED`).
+
+**Warnung `routing.matrix-clamped`.** Hat eine Rolle der Matrix eine `size_class` und senkt die aktive
+`model_range`-Klammer ihre Stufe unter die Rollenstufe, meldet der Sync `routing.matrix-clamped` (WARNING) mit beiden
+Werten, z. B. `routing.matrix-clamped: project: model_range.S: lowers senior-developer from powerful to balanced`. Im
+Auslieferungsstand fehlt sie; Rollen mit `tier-overrides` und Rollen ohne Rang werden übersprungen.
+
+**Geänderte Rollen-Templates (Stufe 6b):** `orchestrator` 8.28.0, `junior-developer` 1.9.0, `senior-developer` 1.12.0,
+`developer` 4.12.0, `bug-feature-analyzer` 1.8.0; `rules/1-generic/spec-plan-workflow.md` verweist für die Rolle auf
+Orchestrator §4.
 
 #### Geschützte Trigger
 
@@ -670,11 +799,12 @@ die geschützte Rolle im Projekt inaktiv ist.
 #### Meldungen und Prüfungen
 
 - **Fehler (Sync-Abbruch vor dem ersten Schreiben, ERROR in `--validate`, HTTP 400 beim Speichern):**
-  `routing.invalid-entry`, `routing.field-not-allowed`, `routing.unsupported-schema`, `routing.unknown-role`,
-  `routing.protected-trigger` (Skill/Plugin), `routing.owner-conflict`.
+  `routing.invalid-entry`, `routing.invalid-scale` (Skala oder Matrix im Manifest), `routing.field-not-allowed`,
+  `routing.unsupported-schema`, `routing.unknown-role`, `routing.protected-trigger` (Skill/Plugin),
+  `routing.owner-conflict`.
 - **Warnungen:** `routing.skill-not-approved`, `routing.protected-trigger` (Projektquellen), `config.deprecated-key`,
   `routing.inactive-role`, `routing.selection-size`, `routing.security-rule-disabled`, `routing.security-role-inactive`,
-  `routing.budget` (für `_selections.md` über 6.000 Bytes).
+  `routing.budget` (für `_selections.md` über 6.000 Bytes oder `_rating.md` über 8.500 Bytes), `routing.matrix-clamped`.
 - Format jeder Meldung: `<code>: <quelle>: <pfad>: <text>`.
 - `check_routing_fragments` (`scripts/lib/consistency/routing_fragments_check.py`, eingehängt in
   `scripts/consistency-check.py`) prüft im Framework-Repo **alle** ausgelieferten Fragmente, auch die inaktiver Skills und

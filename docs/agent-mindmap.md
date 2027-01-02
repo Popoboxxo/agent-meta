@@ -261,7 +261,7 @@ mindmap
 
 ### junior-developer
 - **Tier:** optional
-- **Beschreibung:** Fast, well-scoped code changes: 1-2 files, no architecture impact; escalates when scope grows.
+- **Beschreibung:** Fast, well-scoped code changes, no architecture impact; escalates when scope grows.
 - **Model:** Claude: claude-haiku-5-5, Gemini: gemini-3.5-flash-high
 
 ### knowledge-curator

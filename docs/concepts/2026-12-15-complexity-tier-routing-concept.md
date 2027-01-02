@@ -7,6 +7,7 @@
 > Trace-Anker: `spec-id: SPEC-complexity-tier-routing` (bei Freigabe unverändert in die Spec übernehmen)
 > Vorgänger / Bezug: #960 (`model_range`, ADR 0010), #1501 (OMR — Orchestrator Model Routing), `agents/1-generic/orchestrator.md` §0/§4/§4a, `rules/1-generic/a2a-delegation-gates.md`, `docs/process-capability-gaps.md` G-15, `docs/analysis/2026-11-14-fable-concept-audit.md`, #783 (Merge-Policy-Validierungsmuster), Fleet F1/F2 (`docs/howto/fleet-server.md:918-1027`)
 > Abgrenzung: Dies ist ein **Concept**, keine Spec und kein Plan. Rev. 2 ergänzt drei zwingende Anforderungen: (1) vollständige Bedienbarkeit in der Admin-UI, (2) Fleet-Server-Unterstützung für die neuen Einstellungen, (3) direkte Modellnamen je Komplexitätsstufe an den Tiers vorbei.
+> **Ergänzt durch:** `docs/specs/2026-12-31-intent-routing-manifest-spec.md` (DECISION 9, IC-12, IC-17) — die Entwicklerrolle folgt aus Größe und Komplexität; Status dieses Concepts bleibt `PROPOSED`.
 
 **Änderungslog Rev. 2 → Rev. 3 (User-Entscheidungen O1–O16 vom 2026-12-15)**
 
@@ -611,7 +612,7 @@ complexity:
 | **O6** | Runtime-Gate/Spike für harte Durchsetzung | entschieden (2026-12-15) | **Runtime-Spike als Gate für Stufe 3**; bis dahin advisory. |
 | **O7** | Free-Tier-Begriff: (a) OMR-Pool, (b) Pseudo-Tier, (c) Provider-Profil | entschieden (2026-12-15) | **Free-Tier = OMR-Pool (a)** (`free-models`/Quellentoken `free`). |
 | **O8** | Eskalation nach Modell-Fehlversuch | entschieden (2026-12-15) | **C-Stufe +1 (bis C4) oder `tier_override` ≥ expliziter Floor**, max. 1 Eskalation/Task; `principal-developer` bleibt Last-Resort. |
-| **O9** | C-Level ersetzt Size oder parallel? | entschieden (2026-12-15) | **Parallel**: `S/M/L/XL` → Prozess/Rolle, `C1–C4` → Modell; keine Gate-Änderung. |
+| **O9** | C-Level ersetzt Size oder parallel? | entschieden (2026-12-15; ergänzt 2027-01-02 durch `SPEC-intent-routing-manifest` DECISION 9) | **Parallel**: `S/M/L/XL` → Prozess (Größe bleibt die Prozessachse), `C1–C4` → Modell **und** Entwicklerrolle (Größe × Komplexität wählt die Entwickler-Stufe laut Matrix im Manifest, ab Stufe 6b); keine Gate-Änderung. |
 | **O10** | Namens-/Schema-Kollisionen | entschieden (2026-12-15) | Key **`complexity` belassen**; „Complexity gate" (`orchestrator.md:77`) → **„Delegation-depth gate"** umbenennen; Legacy-`routing` wird **ignoriert + WARN** (nur `routing-overrides` gilt). |
 | **O11** | Admin-UI-Umfang | entschieden (2026-12-15) | **Alles drei**: Complexity-View + Routing-Bound-Overrides + `model_range`-Matrix + Role-defaults-Spalten (`min_tier`/`max_tier`). |
 | **O12** | Ort des Tier-Hinweises | entschieden (2026-12-15) | **`{model, tier}` im `complexity`-Eintrag** (v1); kein Schema-Bruch an OMR-Pools. |
