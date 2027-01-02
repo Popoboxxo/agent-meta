@@ -177,9 +177,9 @@ flowchart TD
 **Review-Findings:** —
 **Verification:** `python3 scripts/measure_context_repin.py --profile full` → eine Zahl je Provider; `python3 -m pytest -p no:homeassistant tests/test_context_budgets.py` → grün
 
-- [ ] Step 1: Auf dem Startstand messen und notieren: `gemessen: <provider> <artefakt> ist=<n> grenze=<n> frei=<n>` für `orchestrator`, `harness-roster` und `always-loaded`. Die Grenze kommt aus `_ceiling(_IST_FULL[…])`.
-- [ ] Step 2: Die Modellzeilen sichern: `git grep -n "^model:" -- .claude/agents` in den PR-Text. Task 6 vergleicht dagegen (AC-66).
-- [ ] Step 3: Entscheiden:
+- [x] Step 1: Auf dem Startstand messen und notieren: `gemessen: <provider> <artefakt> ist=<n> grenze=<n> frei=<n>` für `orchestrator`, `harness-roster` und `always-loaded`. Die Grenze kommt aus `_ceiling(_IST_FULL[…])`.
+- [x] Step 2: Die Modellzeilen sichern: `git grep -n "^model:" -- .claude/agents` in den PR-Text. Task 6 vergleicht dagegen (AC-66).
+- [x] Step 3: Entscheiden:
 
 | Frei am Orchestrator des engsten Providers | Folge |
 |---|---|
@@ -1660,6 +1660,47 @@ def rating_coverage_gaps(cases, model) -> list[str]:
 ## Messung
 
 Trägt Task 1, 4 und 6 ein. Beim Schreiben des Plans wurde nichts gemessen. Die Rechnung aus IC-10 (+745, −720) stammt aus der Spec und ist nicht nachgerechnet.
+
+### Task 1 (Startstand `feat/intent-routing-manifest` @ 92656a1620bb09d11e159270a88bbcf9da3ac442, 2027-01-02)
+
+Grenze = `_ceiling(_IST_FULL[provider][artefakt])` (Toleranz `min(4096, max(256, 2%))`); `ist` aus `measure_context_repin.py --profile full`. Provider ohne `harness-roster`/`always-loaded`-Pin: kein Eintrag (`harness-roster` gibt es nur bei Claude, Codex, KimiCode, Mammouth, Opencode, ZCode).
+
+```
+gemessen: Claude orchestrator ist=64470 grenze=65276 frei=806
+gemessen: Claude harness-roster ist=669015 grenze=688805 frei=19790
+gemessen: Claude always-loaded ist=698982 grenze=717623 frei=18641
+gemessen: Codex orchestrator ist=63097 grenze=64148 frei=1051
+gemessen: Codex harness-roster ist=660436 grenze=682193 frei=21757
+gemessen: Codex always-loaded ist=692017 grenze=714112 frei=22095
+gemessen: Continue orchestrator ist=69360 grenze=70065 frei=705
+gemessen: Continue always-loaded ist=31070 grenze=32678 frei=1608
+gemessen: Copilot orchestrator ist=69252 grenze=70425 frei=1173
+gemessen: Copilot always-loaded ist=41335 grenze=43149 frei=1814
+gemessen: Gemini orchestrator ist=71175 grenze=73141 frei=1966
+gemessen: Gemini always-loaded ist=40390 grenze=42151 frei=1761
+gemessen: Hermes orchestrator ist=70161 grenze=71353 frei=1192
+gemessen: Hermes always-loaded ist=33551 grenze=35270 frei=1719
+gemessen: KimiCode orchestrator ist=63750 grenze=64810 frei=1060
+gemessen: KimiCode harness-roster ist=667932 grenze=689657 frei=21725
+gemessen: KimiCode always-loaded ist=699532 grenze=721592 frei=22060
+gemessen: Mammouth orchestrator ist=62096 grenze=63124 frei=1028
+gemessen: Mammouth harness-roster ist=662064 grenze=683792 frei=21728
+gemessen: Mammouth always-loaded ist=693659 grenze=715723 frei=22064
+gemessen: Opencode orchestrator ist=66604 grenze=67292 frei=688
+gemessen: Opencode harness-roster ist=683284 grenze=688451 frei=5167
+gemessen: Opencode always-loaded ist=715668 grenze=721332 frei=5664
+gemessen: ZCode orchestrator ist=62354 grenze=63390 frei=1036
+gemessen: ZCode harness-roster ist=664837 grenze=686574 frei=21737
+gemessen: ZCode always-loaded ist=697328 grenze=719404 frei=22076
+```
+
+Engster Provider am Orchestrator: Opencode mit 688 Bytes frei (>= 150). Entscheidung Step 3: weiter. Hinweis: Die Modellzeilen wurden mit `git grep --no-index -n "^model:" -- .claude/agents` gesichert (58 Dateien), weil `/.claude/*` in `.gitignore` steht und `git grep` ohne `--no-index` mit Exit 1 und ohne Treffer endet.
+
+```
+verified: python3 scripts/measure_context_repin.py --profile full → Exit 1, Re-pin-Block mit Deltas für alle Provider gedruckt (Messwerte oben); engster Orchestrator Opencode 688 B frei
+verified: python3 -m pytest -p no:homeassistant tests/test_context_budgets.py --basetemp=/var/tmp/pytest-6b-task1 → 18 passed, Exit 0
+verified: git grep --no-index -n "^model:" -- .claude/agents → 58 Modellzeilen (plain `git grep` Exit 1, da .claude/ ignoriert)
+```
 
 ## Review Focus
 
