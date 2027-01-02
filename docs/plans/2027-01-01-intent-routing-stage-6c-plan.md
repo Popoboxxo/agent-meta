@@ -131,7 +131,7 @@ Diese Etappe kann neben Etappe 7 laufen. Gemeinsame Dateien sind `CHANGELOG.md` 
 **Conflicts with:** —
 **Phase:** P6c
 **PR:** PR-S6c
-**Review-Findings:** —
+**Review-Findings:** B1, M1, M2, m1 eingearbeitet (16616f6a), F1, F2 eingearbeitet (a007b966); n1 (nit) bewusst offen; Re-Review APPROVED
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_routing_scale.py tests/test_import_acyclicity.py` → vorher `ModuleNotFoundError`, danach grün
 
 - [x] Step 1: Tests schreiben (rot)
@@ -740,7 +740,7 @@ verified: wc -l scripts/lib/routing_scale.py → 273
 **Conflicts with:** —
 **Phase:** P6c
 **PR:** PR-S6c
-**Review-Findings:** —
+**Review-Findings:** Re-Review APPROVED, keine offenen Befunde
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_routing_manifest.py tests/test_routing_fragments.py tests/test_admin_routing_api.py tests/test_routing_selection.py tests/test_context_budgets.py tests/test_ac01_render_identity.py` → vorher `routing.field-not-allowed` für `complexity`, danach grün
 
 - [x] Step 1: Tests schreiben (rot)
@@ -963,7 +963,14 @@ verified: python3 scripts/sync.py → Exit 0, 2 action(s), 518 unchanged, 11 war
 **Review-Findings:** —
 **Verification:** `gh pr checks` → alle Pflichtprüfungen grün
 
-- [ ] Step 1: Branch aktualisieren, nach dem Rebase `sync.py` wiederholen, pushen, PR öffnen; kein Merge ohne Freigabe
+- [x] Step 1: Branch aktualisieren, nach dem Rebase `sync.py` wiederholen, pushen, PR öffnen; kein Merge ohne Freigabe
+
+```
+verified: git push origin feat/intent-routing-manifest → 893899cc..4591940f (Exit 0)
+verified: git ls-remote origin refs/heads/feat/intent-routing-manifest → 4591940f
+verified: PR #1892 aktualisiert, kein Merge
+verified: Endstand-Push von a007b966 und diesem Ledger-Commit erfolgt danach durch die git-Rolle, CI-Lauf wird dort geprüft
+```
 
 ## Messung
 
