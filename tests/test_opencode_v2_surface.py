@@ -6075,10 +6075,13 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # slimming-golden, compact-golden and ac01-baseline re-pinned for the manifest
 # matrix/rating rendering, the Task 5 pipeline render and the new _rating.md
 # artifact (10 added, 0 removed); measured with _fixture_tree_sha256.
+# Intent-routing stage 6b CI fix (OE-20, 2027-01-02): compact-golden re-pinned
+# 6c4c1c26.. -> 004341e1.. for the junior-developer roster line that dropped
+# `≤2 Dateien`; ac01-baseline and slimming-golden unchanged.
 _FIXTURE_TREES = {
     "ac01-baseline": "ad8d97a47541c24a807b36b9032c5104ee8f41caa137f574be2ae3740dd106c5",
     "slimming-golden": "2d8fa566f494f06a9b25066b599be2a4c35d59c78f490ab159fc84465acab290",
-    "compact-golden": "6c4c1c26baea8bad7b7808253ab14216d1eda5e5efb2a0f0139520b1f09e4bea",
+    "compact-golden": "004341e11844ab7b19a680c6408c765da96e78bf0636c132d86811012bf3696c",
 }
 
 

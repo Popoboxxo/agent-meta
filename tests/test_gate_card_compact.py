@@ -126,6 +126,9 @@ Rebaseline log:
   Reviewer, Test-Rollen) statt an ``orchestrator``/``git``." Exactly that one
   gate-card line changed. Re-derived from the real compact render through
   ``_render``.
+- Stage 6b (size and complexity routing, OE-20): the ``junior-developer``
+  one-line roster entry drops the ``≤2 Dateien`` limit. Re-derived from the real
+  compact render through ``_render``; exactly that one line changed.
 """
 from __future__ import annotations
 
