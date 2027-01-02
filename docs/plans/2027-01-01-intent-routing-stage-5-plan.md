@@ -426,7 +426,7 @@ Widerspricht ein vorhandener Fall der Routen-Korrektur einem Kernfall im Wortlau
 **PR:** PR-S5
 **Review-Findings:** —
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_routing_scenarios.py tests/test_error_handling_1593_b2_eval.py` und `python3 scripts/run_role_routing_eval.py --check` → vorher `unrecognized arguments: --check`, danach grün und Exit 0
-**Beleg:** verified: `python3 -m pytest -p no:homeassistant tests/test_routing_scenarios.py tests/test_error_handling_1593_b2_eval.py` → 35 passed; `python3 scripts/run_role_routing_eval.py --check` → Exit 0, `eindeutig 486, mehrdeutig 122, irreführend 32, kein Treffer 119`; `heldout: irreführend=1`, `ASK: irreführend=7`, `aufgelöst 17`, `übersprungen 0`; `tests/test_eval_baseline_schema.py tests/test_eval_gate.py` → 57 passed
+**Beleg:** verified: `python3 -m pytest -p no:homeassistant tests/test_routing_scenarios.py tests/test_error_handling_1593_b2_eval.py` → 35 passed; `python3 scripts/run_role_routing_eval.py --check` → Exit 0, `eindeutig 486, mehrdeutig 122, irreführend 32, kein Treffer 119`; `heldout: irreführend=1`, `ASK: irreführend=7`, `aufgelöst 17`, `übersprungen 0`; `tests/test_eval_baseline_schema.py tests/test_eval_gate.py` → 57 passed; Vorher/Heute-Tabelle der Kernfälle im PR-Text #1892 (Task 6)
 
 - [x] Step 1: Tests schreiben (rot)
 
@@ -531,8 +531,9 @@ def test_inactive_dispatch_uses_the_active_targets():
 **PR:** PR-S5
 **Review-Findings:** —
 **Verification:** `gh pr checks` → alle Pflichtprüfungen grün
+**Beleg:** verified: `gh pr checks 1892` → alle 22 Prüfungen grün (`test 3.9`/`3.12`, `subprocess-shard`, `scenarios`, `validate`, `validate-gate`, `orchestration-gate`, `changes`, `issue-hygiene`, `Repowise review`; `refresh-durations` skipping); `gh pr view 1892` → state OPEN, mergeable MERGEABLE, mergeStateStatus CLEAN, head `c44a8fd3`; PR-Body #1892 um `## Etappe 5 — Szenarien und Regelebene` inkl. Vorher/Heute-Tabelle der Kernfälle ergänzt; Branch `feat/intent-routing-manifest` weiterverwendet (gestapelt mit Etappen 2–4, PR #1892; kein eigener Branch/PR-S5, kein Rebase/Force-Push, kein Merge)
 
-- [ ] Step 1: Branch aktualisieren, Kataloge nach dem Rebase neu erzeugen, pushen, PR mit Vorher/Heute-Tabelle öffnen; kein Merge ohne Freigabe
+- [x] Step 1: Branch aktualisieren, Kataloge nach dem Rebase neu erzeugen, pushen, PR mit Vorher/Heute-Tabelle öffnen; kein Merge ohne Freigabe
 
 ### Task 7: Spec-Nachträge zu OE-1, OE-3, OE-4, OE-7
 
