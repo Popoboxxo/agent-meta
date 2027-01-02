@@ -6,6 +6,15 @@
 #   roles.<r>.examples  - example requests (list, or mapping de/en)
 #   roles.<r>.priority  - precedence (optional)
 #   roles.<r>.intents   - informative intent names (optional)
+#   selections.<name>   - named rule lists for specialist roles (IC-12)
+#   path-groups.<name>  - shared path patterns (IC-12)
+#
+# Long review reports: the read-only reviewer quartet writes no files and
+# returns a compact summary, splitting oversized output into chunks (k/n) on
+# the return channel; writable roles write the full report to the
+# matrix-backed reviews directory (`{{ARTIFACT_REVIEWS_DIR}}/`) and return
+# only the path. Raw evidence (logs, long tool output) stays on the
+# configured scratch sink (issues #514, #1186).
 #
 # config/role-defaults.yaml owns the rights and model fields under
 # roles.<r>.routing: addressability, name_only_reason, orchestrator_only,
@@ -836,3 +845,71 @@ roles:
     - Bewerte unsere Governance- und Kontrollprozesse gegen das COSO-Rahmenwerk und liefere belegte Feststellungen.
     - Pruefe die IT general controls des Deployment-Pfads und bewerte das Restrisiko je Feststellung.
     - Verifiziere im Follow-up, ob die vereinbarten Korrekturmassnahmen tatsaechlich wirksam sind.
+# selections: specialists chosen by changed files (IC-12). Long reports go
+# to `{{ARTIFACT_REVIEWS_DIR}}/`; read-only reviewers return a compact summary.
+selections:
+  review:                     # Prüfer für geänderte Dateien
+    pick: all                 # alle passenden Regeln
+    rules:
+      - id: ui
+        paths: ["**/*.{tsx,jsx,vue,svelte,css,scss,html}"]
+        roles: [frontend-reviewer, ui-reviewer]
+      - id: database
+        paths: ["**/migrations/**", "**/migrate/**", "**/alembic/versions/**", "**/*.sql"]
+        roles: [database-reviewer]
+      - id: backend
+        paths: ["**/{api,server,controllers,services}/**"]
+        roles: [backend-reviewer]
+      - id: security          # Nutzerentscheidungen 13 und 17
+        path-groups: [sensitive, delivery]
+        roles: [security-auditor]
+
+path-groups:                  # eine Quelle für Security-Review und Komplexität
+  sensitive:                  # Zugriffsrechte, Geheimnisse, Kryptografie, Migrationen
+    # Verzeichnisse
+    - "**/{auth,oauth,oauth2,authn,authz,authentication,authorization,login,session,sessions,security,crypto,cryptography,encryption}/**"
+    - "**/{secret,secrets,password,passwords,token,tokens,jwt,permission,permissions,rbac,acl,api_keys,apiKeys}/**"
+    - "**/{auth,oauth,authentication,authorization,login,session,security,crypto,encryption,secrets,token}{_,-}*/**"
+    - "**/*{_,-}{auth,oauth,authentication,authorization,login,session,security,crypto,encryption,secrets,tokens}/**"
+    # Dateinamen: auth.py, permissions.py, user_auth_service.py, api_keys.py
+    - "**/{auth,oauth,oauth2,authn,authz,authenticate,authenticator,authentication,authorize,authorization,login,session,sessions}{.,_,-}*"
+    - "**/{security,crypto,cryptography,encrypt,encryption}{.,_,-}*"
+    - "**/{secret,secrets,password,passwords,token,tokens,jwt,permission,permissions,rbac,acl,api_key,api_keys,api-key,api-keys}{.,_,-}*"
+    - "**/*{.,_,-}{auth,oauth,oauth2,authn,authz,authenticate,authenticator,authentication,authorize,authorization,login,session,sessions}{.,_,-}*"
+    - "**/*{.,_,-}{security,crypto,cryptography,encrypt,encryption}{.,_,-}*"
+    - "**/*{.,_,-}{secret,secrets,password,passwords,token,tokens,jwt,permission,permissions,rbac,acl,api_key,api_keys,api-key,api-keys}{.,_,-}*"
+    # Binnenmajuskeln: authService.ts, oauth2Client.ts, permissionsService.ts, apiKeys.ts, useAuth.ts
+    - "**/{auth,oauth,oauth2,authn,authz,authenticate,authenticator,authentication,authorize,authorization,login,session,sessions}[A-Z.]*"
+    - "**/{security,crypto,cryptography,encrypt,encryption,secret,secrets,password,passwords,token,tokens,jwt,permission,permissions,rbac,acl,apiKey,apiKeys}[A-Z.]*"
+    - "**/*{Auth,OAuth,OAuth2,Authn,Authz,Authenticate,Authenticator,Authentication,Authorize,Authorization,Login,Session,Sessions}[A-Z.]*"
+    - "**/*{Security,Crypto,Cryptography,Encrypt,Encryption,Secret,Secrets,Password,Passwords,Token,Tokens,Jwt,JWT,Permission,Permissions,Rbac,Acl,ApiKey,ApiKeys}[A-Z.]*"
+    # Migrationen
+    - "**/{migrations,migrate}/**"
+    - "**/alembic/versions/**"
+    - "**/{migration,migrations,migrate}.*"
+    - "**/*{rls,policies}*.sql"
+    - "**/.env*"
+    - "**/*.{pem,key,p12,pfx}"
+    - "**/*credential*.*"
+    - "**/{tls,ssl,certs}/**"
+  delivery:                   # Lieferkette: nur Security-Review, hebt C4 nicht an
+    - "**/.github/{workflows,actions}/**"
+    - "**/.gitlab-ci.yml"
+    - "**/.circleci/**"
+    - "**/{Dockerfile,Containerfile,Jenkinsfile}*"
+    - "**/*.{Dockerfile,dockerfile}"            # api.Dockerfile
+    - "**/{docker-compose,compose}*.{yml,yaml}"
+    - "**/{.gitmodules,.agent-meta}"
+    - "**/{package.json,package-lock.json,pnpm-lock.yaml,yarn.lock,.npmrc}"
+    - "**/bun.lock*"
+    - "**/{pyproject.toml,setup.py,requirements*.txt,poetry.lock,uv.lock}"
+    - "**/requirements/*.txt"
+    - "**/Pipfile*"
+    - "**/{go.mod,go.sum,Cargo.toml,Cargo.lock,Gemfile,Gemfile.lock,composer.json,composer.lock,pom.xml}"
+    - "**/build.gradle*"
+  contract:                   # öffentliche Schnittstellen und Datenformate
+    - "**/*.schema.json"
+    - "**/{openapi,swagger}*.{yaml,yml,json}"
+    - "**/*.{proto,graphql}"
+    - "**/{contract,contracts}/**"
+    - "**/contract*.*"

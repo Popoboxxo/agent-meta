@@ -37,6 +37,9 @@ def load_routing_manifest(agent_meta_root: Path) -> dict:
             raise _error("routing.invalid-entry", f"{key}: expected a mapping")
     if not all(isinstance(text, str) for text in data["intents"].values()):
         raise _error("routing.invalid-entry", "intents: every value must be a text")
+    for key in ("selections", "path-groups"):
+        if key in data and data[key] is not None and not isinstance(data[key], Mapping):
+            raise _error("routing.invalid-entry", f"{key}: expected a mapping")
     return dict(data)
 
 

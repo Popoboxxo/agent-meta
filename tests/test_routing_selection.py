@@ -1,0 +1,181 @@
+"""Specialist selections and path groups (IC-12, AC-33, AC-34, AC-39, AC-65)."""
+import inspect
+import sys
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+
+from lib import routing_selection as rs  # noqa: E402
+from lib.path_glob import matches_glob  # noqa: E402
+from lib.routing_manifest import framework_routing_model  # noqa: E402
+
+KNOWN = {"ui-reviewer", "security-auditor", "code-reviewer", "orchestrator"}
+RULE = {"id": "ui", "paths": ["**/*.css"], "roles": ["ui-reviewer"]}
+
+
+def _findings(*rules):
+    return rs.selection_findings({"review": {"pick": "all", "rules": list(rules)}}, {},
+                                 known_roles=KNOWN, source="framework", path="selections")
+
+
+def test_valid_rule_has_no_finding():
+    assert _findings(RULE) == []
+
+
+@pytest.mark.parametrize("change,text", [
+    ({"id": "UI"}, "id"),
+    ({"paths": ["../x"]}, "paths"),
+    ({"paths": ["**/*.css"] * 11}, "paths"),
+    ({"paths": []}, "paths"),
+    ({"path-groups": ["nope"]}, "path-groups"),
+    ({"sizes": ["XS"]}, "sizes"),
+    ({"complexity": ["C1"]}, "complexity"),             # only with pick: one
+    ({"when": "x"}, "when"),
+    ({"roles": []}, "roles"),
+    ({"roles": ["nobody"]}, "nobody"),
+    ({"roles": ["orchestrator"]}, "orchestrator"),
+    ({"extra": 1}, "extra"),
+])
+def test_invalid_rule_fields_are_named(change, text):
+    found = _findings({**RULE, **change})
+    assert len(found) == 1 and text in found[0] and found[0].startswith("routing.")
+
+
+def test_rule_without_condition_duplicates_and_too_many_are_rejected():
+    assert "condition" in _findings({"id": "ui", "roles": ["ui-reviewer"]})[0]
+    assert "duplicate" in _findings(RULE, RULE)[0]
+    assert _findings(*({**RULE, "id": f"r{n}"} for n in range(21)))
+
+
+SENSITIVE = """permissions.py authentication.py authorization.py sessions.py tokens.py passwords.py
+oauth2.py authService.ts loginForm.tsx user_auth_service.py useAuth.ts encryption.py authenticate.ts
+authz.py oauth2Client.ts permissionsService.ts secretsManager.ts apiKeys.ts api_keys.py migration.py
+rbacService.ts aclMiddleware.ts user_credentials.py credential.py authentication/x.py jwt/x.py
+tokens/x.css db/migrate/001_add.rb alembic/versions/ab12_add.py""".split()
+DELIVERY = """Pipfile Pipfile.lock .npmrc bun.lockb .circleci/config.yml requirements/dev.txt
+api.Dockerfile .agent-meta .gitmodules package-lock.json .github/workflows/ci.yml""".split()
+
+
+def _in(group, path):
+    patterns = framework_routing_model(ROOT).path_groups[group]
+    return any(matches_glob(p, path, groups=True) for p in patterns)
+
+
+@pytest.mark.parametrize("path", SENSITIVE)
+def test_sensitive_paths(path):
+    assert _in("sensitive", path) and _in("sensitive", f"src/deep/{path}")
+
+
+@pytest.mark.parametrize("path", ["AuthorCard.tsx", "author.py", "tokenizer.py", "src/orders/service.py"])
+def test_harmless_paths(path):
+    assert not _in("sensitive", path)
+
+
+@pytest.mark.parametrize("path", DELIVERY)
+def test_delivery_paths_are_not_sensitive(path):
+    assert _in("delivery", path) and not _in("sensitive", path)
+
+
+PATTERN_CASES = {
+    # sensitive
+    "**/{auth,oauth,oauth2,authn,authz,authentication,authorization,login,session,sessions,security,crypto,cryptography,encryption}/**":
+        ("src/auth/login.py", "src/author/login.py"),
+    "**/{secret,secrets,password,passwords,token,tokens,jwt,permission,permissions,rbac,acl,api_keys,apiKeys}/**":
+        ("app/jwt/token.py", "app/tokenizer/x.py"),
+    "**/{auth,oauth,authentication,authorization,login,session,security,crypto,encryption,secrets,token}{_,-}*/**":
+        ("src/auth_service/x.py", "src/auth/x.py"),
+    "**/*{_,-}{auth,oauth,authentication,authorization,login,session,security,crypto,encryption,secrets,tokens}/**":
+        ("src/user_auth/x.py", "src/auth/x.py"),
+    "**/{auth,oauth,oauth2,authn,authz,authenticate,authenticator,authentication,authorize,authorization,login,session,sessions}{.,_,-}*":
+        ("auth.py", "author.py"),
+    "**/{security,crypto,cryptography,encrypt,encryption}{.,_,-}*":
+        ("crypto.py", "securitycheck.py"),
+    "**/{secret,secrets,password,passwords,token,tokens,jwt,permission,permissions,rbac,acl,api_key,api_keys,api-key,api-keys}{.,_,-}*":
+        ("api_keys.py", "tokenizer.py"),
+    "**/*{.,_,-}{auth,oauth,oauth2,authn,authz,authenticate,authenticator,authentication,authorize,authorization,login,session,sessions}{.,_,-}*":
+        ("user_auth_service.py", "author.py"),
+    "**/*{.,_,-}{security,crypto,cryptography,encrypt,encryption}{.,_,-}*":
+        ("app_security.py", "security.py"),
+    "**/*{.,_,-}{secret,secrets,password,passwords,token,tokens,jwt,permission,permissions,rbac,acl,api_key,api_keys,api-key,api-keys}{.,_,-}*":
+        ("user_token_store.py", "tokenizer.py"),
+    "**/{auth,oauth,oauth2,authn,authz,authenticate,authenticator,authentication,authorize,authorization,login,session,sessions}[A-Z.]*":
+        ("authService.ts", "author.py"),
+    "**/{security,crypto,cryptography,encrypt,encryption,secret,secrets,password,passwords,token,tokens,jwt,permission,permissions,rbac,acl,apiKey,apiKeys}[A-Z.]*":
+        ("apiKeys.ts", "tokenizer.py"),
+    "**/*{Auth,OAuth,OAuth2,Authn,Authz,Authenticate,Authenticator,Authentication,Authorize,Authorization,Login,Session,Sessions}[A-Z.]*":
+        ("useAuth.ts", "author.py"),
+    "**/*{Security,Crypto,Cryptography,Encrypt,Encryption,Secret,Secrets,Password,Passwords,Token,Tokens,Jwt,JWT,Permission,Permissions,Rbac,Acl,ApiKey,ApiKeys}[A-Z.]*":
+        ("SecretsManager.ts", "tokenizer.py"),
+    "**/{migrations,migrate}/**":
+        ("db/migrate/001_add.rb", "docs/migrations.md"),
+    "**/alembic/versions/**":
+        ("alembic/versions/ab12_add.py", "db/versions/ab12_add.py"),
+    "**/{migration,migrations,migrate}.*":
+        ("migration.py", "docs/migration-guide.md"),
+    "**/*{rls,policies}*.sql":
+        ("db/x_rls_policy.sql", "db/policy.sql"),
+    "**/.env*":
+        (".env.local", "env.local"),
+    "**/*.{pem,key,p12,pfx}":
+        ("certs/server.key", "docs/keynote.md"),
+    "**/*credential*.*":
+        ("user_credentials.py", "credit.json"),
+    "**/{tls,ssl,certs}/**":
+        ("certs/ca.pem", "docs/ssl-guide.md"),
+    # delivery
+    "**/.github/{workflows,actions}/**":
+        (".github/workflows/ci.yml", ".github/other/ci.yml"),
+    "**/.gitlab-ci.yml":
+        (".gitlab-ci.yml", ".gitlab-ci.yaml"),
+    "**/.circleci/**":
+        (".circleci/config.yml", "docs/.circleci.md"),
+    "**/{Dockerfile,Containerfile,Jenkinsfile}*":
+        ("Dockerfile", "dockerfile"),
+    "**/*.{Dockerfile,dockerfile}":
+        ("api.Dockerfile", "api.Dockerfile.txt"),
+    "**/{docker-compose,compose}*.{yml,yaml}":
+        ("docker-compose.yml", "my-compose.yml"),
+    "**/{.gitmodules,.agent-meta}":
+        (".gitmodules", ".agent-meta.txt"),
+    "**/{package.json,package-lock.json,pnpm-lock.yaml,yarn.lock,.npmrc}":
+        ("package-lock.json", "package.yaml"),
+    "**/bun.lock*":
+        ("bun.lockb", "docs/bun.md"),
+    "**/{pyproject.toml,setup.py,requirements*.txt,poetry.lock,uv.lock}":
+        ("pyproject.toml", "docs/requirements.md"),
+    "**/requirements/*.txt":
+        ("requirements/dev.txt", "requirements/dev.md"),
+    "**/Pipfile*":
+        ("Pipfile.lock", "pipfile.lock"),
+    "**/{go.mod,go.sum,Cargo.toml,Cargo.lock,Gemfile,Gemfile.lock,composer.json,composer.lock,pom.xml}":
+        ("Gemfile.lock", "Gemfile.backup"),
+    "**/build.gradle*":
+        ("build.gradle.kts", "src/builder.gradle"),
+    # contract
+    "**/*.schema.json":
+        ("config/project.schema.json", "config/project.schema.yaml"),
+    "**/{openapi,swagger}*.{yaml,yml,json}":
+        ("openapi.yaml", "docs/openapi.md"),
+    "**/*.{proto,graphql}":
+        ("api/user.proto", "api/user.py"),
+    "**/{contract,contracts}/**":
+        ("contracts/api.md", "docs/contract.md"),
+    "**/contract*.*":
+        ("contract.json", "my-contract.json"),
+}
+
+
+def test_every_shipped_pattern_has_a_hit_and_a_miss():
+    """AC-65: one table row per pattern; a new pattern without a row fails."""
+    groups = framework_routing_model(ROOT).path_groups
+    assert set(PATTERN_CASES) == {p for group in groups.values() for p in group}
+    for pattern, (hit, miss) in PATTERN_CASES.items():
+        assert matches_glob(pattern, hit, groups=True) and not matches_glob(pattern, miss, groups=True)
+
+
+def test_old_reviewer_matrix_is_gone():
+    assert not (ROOT / "config" / "routing" / "reviewers.yaml").exists()

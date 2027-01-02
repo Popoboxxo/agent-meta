@@ -18,7 +18,7 @@ from __future__ import annotations
 import copy
 import difflib
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -35,6 +35,7 @@ from .routing_fragments import (  # noqa: F401 - entries and codes live in the f
     _entry_findings, _has_dispatch_texts, collect_sources, validate_routing_entry,
 )
 from .routing_fragments import RoutingSource as _RoutingSource
+from .routing_selection import model_path_groups, model_selections, selection_findings
 from .routing_source import (
     load_routed_roles,
     load_routing_manifest,
@@ -76,6 +77,9 @@ class RoutingModel:
     notes: tuple[str, ...]
     detail_file: bool = True     # routing-overrides.detail-file, default when invalid
     skill_targets: tuple[str, ...] = ()  # active approved skill roles, sorted
+    selections: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
+    path_groups: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
+    security_roles: tuple[str, ...] = ()  # tier-override-policy.security-critical-roles
 
 
 # Entry validation lives in routing_fragments.py (re-exported above).
@@ -133,6 +137,9 @@ class _Resolver:
         self.notes: set[str] = set()
         self.sources: dict[str, str] = {}
         self.detail_file = True
+        self.selections: dict[str, Mapping[str, Any]] = {}
+        self.path_groups: dict[str, tuple[str, ...]] = {}
+        self.security_roles: tuple[str, ...] = ()
         if not isinstance(config, Mapping):
             self._violation(_INVALID, "config", f"expected a mapping, got {_shown(config)}")
         self.framework, self.protected = self._load_framework()
@@ -180,6 +187,18 @@ class _Resolver:
         critical = _mapping(raw.get("tier-override-policy")).get("security-critical-roles")
         if not isinstance(critical, list):
             critical = _DEFAULT_SECURITY_CRITICAL_ROLES
+        self.security_roles = tuple(
+            r for r in critical if isinstance(r, str) and r in roles)
+        raw_selections = manifest.get("selections")
+        raw_groups = manifest.get("path-groups")
+        selections = raw_selections if isinstance(raw_selections, Mapping) else {}
+        groups = raw_groups if isinstance(raw_groups, Mapping) else {}
+        self.selections = model_selections(selections)
+        self.path_groups = model_path_groups(groups)
+        for finding in selection_findings(
+                selections, groups, known_roles=frozenset(roles),
+                source="framework", path="selections"):
+            self.violations.add(finding)
         return roles, {r: _triggers(roles[r]) for r in critical if isinstance(r, str) and r in roles}
 
     def _load_intents(self) -> Mapping:
@@ -563,6 +582,9 @@ def resolve_routing_model(
         notes=tuple(sorted(resolver.notes)),
         detail_file=resolver.detail_file,
         skill_targets=skill_targets,
+        selections=resolver.selections,
+        path_groups=resolver.path_groups,
+        security_roles=resolver.security_roles,
     )
 
 
