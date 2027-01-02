@@ -8,7 +8,7 @@ import difflib
 import json
 import re
 import unicodedata
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from typing import Any
 
 _FORBIDDEN_CATEGORIES = ("Cc", "Cf", "Zl", "Zp")
@@ -102,6 +102,12 @@ def _words(text: str) -> list[str]:
 def _contains_run(outer: list[str], inner: list[str]) -> bool:
     return bool(inner) and any(
         outer[start:start + len(inner)] == inner for start in range(len(outer)))
+
+
+def trigger_hits(text: str, triggers: Iterable[str]) -> list[str]:
+    """Triggers that occur in *text* as a whole word run, in the given order."""
+    words = _words(text)
+    return [trigger for trigger in triggers if _contains_run(words, _words(trigger))]
 
 
 def match_triggers(left: str, right: str) -> str | None:
