@@ -980,7 +980,11 @@ def test_all_prose_matches_golden(tmp_path):
 # code-reviewer golden moves the specialists before the pass; the README diff
 # manifest and the equivalence-test reason log record the same scope; reviewed
 # pin advance.
-_GOLDEN_CORPUS_SHA256 = "0aa96ca409f58b26757f378f275a9551e377ab4fc165be0b2a889e90f43b14f1"
+# Intent-routing stage 6b Task 6 (IC-10/IC-12/IC-13/IC-17, 2027-01-02): five
+# goldens move (orchestrator, junior-developer, senior-developer, developer,
+# bug-feature-analyzer), the corpus README diff manifest and the equivalence
+# reason log record the same scope; reviewed pin advance.
+_GOLDEN_CORPUS_SHA256 = "c3ea9b4ddfd0f1ebb75bd2cc6aec301b3c631453ffcf0737a429702cd48d902b"
 
 
 def _golden_corpus_paths():

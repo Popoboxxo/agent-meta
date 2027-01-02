@@ -243,11 +243,11 @@ def test_p10_sync_warns_on_console_and_in_sync_log_and_renders_no_dropped_pipeli
         assert f'"pipeline": "{name}"' not in orchestrator, name  # routing.pipelines
     assert "| `quick-fix` |" in orchestrator and "| `docs-update` |" in orchestrator
     details = tmp_path / ".claude" / "pipeline-details"
-    # `_selections.md` is the stage-6a generated selection table (IC-12),
-    # written next to the pipeline detail files; the dropped pipelines still
-    # render no detail file.
+    # `_selections.md` (stage 6a) and `_rating.md` (stage 6b) are generated next
+    # to the pipeline detail files; the dropped pipelines still render no detail
+    # file.
     assert sorted(f.name for f in details.glob("*.md")) == [
-        "_selections.md", "docs-update.md", "quick-fix.md"]
+        "_rating.md", "_selections.md", "docs-update.md", "quick-fix.md"]
 
 
 def test_resync_removes_stale_pipeline_details_of_dropped_pipelines(tmp_path):

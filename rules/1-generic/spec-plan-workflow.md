@@ -43,7 +43,7 @@ Angekoppelt an das bestehende S/M/L/XL-Routing des Orchestrators:
 
 | Task-Size | Klasse | Pipeline-Stage | Artefakt |
 |---|---|---|---|
-| **S** (≤{{TASK_SIZE_S_MAX}} Dateien) | *(Workflow übersprungen)* | — (bestehende Pipeline, Tier via `plan-driven.allowed_agents`) | keines |
+| **S** (≤{{TASK_SIZE_S_MAX}} Dateien) | *(Workflow übersprungen)* | — (bestehende Pipeline, Rolle nach Orchestrator §4) | keines |
 | **M** ({{TASK_SIZE_M_MIN}}–{{TASK_SIZE_M_MAX}} Dateien) | **Bounded** | specify → review → approve → plan | Spec + Review-Report + Plan |
 | **L** ({{TASK_SIZE_L_MIN}}–{{TASK_SIZE_L_MAX}} Dateien) | **Bounded** (mit Review-Loop) | specify → review (Loop) → approve → plan | Spec + Review-Report + Plan |
 | **XL** ({{TASK_SIZE_XL_RANGE}} Dateien) | **Architectural** | specify (vorgelagertes Systemdesign) → review → approve → plan | Design + Spec + Review-Report + Plan |

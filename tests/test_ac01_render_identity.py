@@ -2149,6 +2149,21 @@ Rebaseline log (manifest is plain JSON, so reasons are kept here):
   ``f50ff6e6..`` -> ``2993ebbb..``, ``compact-golden`` ``b80389aa..`` ->
   ``a2516b3f..``.
 
+- Stage 6b Task 6 (SPEC-intent-routing-manifest IC-10/IC-12/IC-13/IC-17, on
+  `feat/intent-routing-manifest`): new ``pipeline-details/_rating.md`` per
+  provider, the §4 manifest matrix/rating line and the Task 5 pipeline render
+  in ``orchestrator``, plus the ``bug-feature-analyzer``/``developer`` template
+  updates. Exactly **70 of 1425 hashes moved; 10 added; 0 removed**
+  (1425 -> 1435): per provider (x 10) the ``orchestrator``,
+  ``bug-feature-analyzer`` and ``developer`` agent artifacts,
+  ``pipeline-details/.agent-meta-managed``, ``_selections.md``, ``bugfix.md``
+  and ``.meta-config/generated-file-hashes.json``; added per provider:
+  ``pipeline-details/_rating.md``. Manifest patched **per entry** from the
+  harness's own ``render_matrix_hashes`` -- not via ``--write``.
+  ``AC01_EXCEPTIONS`` is NOT extended. AC-T4 digests in
+  ``tests/test_opencode_v2_surface.py``: ``ac01-baseline`` re-pinned,
+  ``slimming-golden`` and ``compact-golden`` re-pinned with the same reason.
+
 - Stage 6a review fixes (RVW-01/RVW-02, on `feat/intent-routing-manifest`): the
   ``code-reviewer`` template 1.9.9 prefixes the selection check with
   ``{{AGENT_META_REL_PATH}}`` and ``pipeline-details/_selections.md`` now

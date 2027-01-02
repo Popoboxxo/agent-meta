@@ -957,3 +957,24 @@ Version-Pins (`version`/`generated-from`); der gerenderte Body bleibt
 unverändert. Keine Meta-Tokens, keine anderen Goldens,
 `_GOLDEN_ROLE_COUNT` (58) oder Normalisierungstabelle geändert;
 `compact-golden` unverändert, AC-T4-Digest folgt.
+
+## Diff manifest — Intent-Routing Etappe 6b Task 6 (2027-01-02)
+
+**Grund:** intent-routing stage 6b Task 6 (IC-10/IC-12/IC-13/IC-17) renders the
+developer tiers from the manifest: `orchestrator` 8.27.0 -> 8.28.0 replaces the
+§4 tier table and task-size developer column with the manifest matrix and the
+`rating:` line, drops the `effort-estimator` tie-breaker and the XL sentence,
+and adds the §5 rating check; `junior-developer` 1.8.3 -> 1.9.0 and
+`senior-developer` 1.11.3 -> 1.12.0 read `{{STRONGER_CRITERIA}}`;
+`bug-feature-analyzer` 1.7.0 -> 1.8.0 reports `ROOT_CAUSE`;
+`agent-meta-developer` 2.0.6 -> 2.0.7 re-pins `based-on: 1-generic/developer.md@4.12.0`.
+The orchestrator golden also carries the Task 5 pipeline render (`select:
+implement` marks, `bugfix/root-cause` file note, plan-driven gate line).
+
+Moved: `orchestrator.md` (+27/-25), `junior-developer.md` (+18/-10),
+`senior-developer.md` (+13/-2), `developer.md` (3 pins), `bug-feature-analyzer.md`
+(+5/-2); `_GOLDEN_ROLE_COUNT` (58) and the normalization table are unchanged.
+`compact-golden/orchestrator.md` takes the identical text; the twelve topology
+orchestrator goldens were re-rendered via `render_orchestrator`;
+`developer-tiers/orchestrator-section4-tiers-on.md` is regenerated. The frozen
+meta tokens and the `model:` pins stay untouched.

@@ -313,11 +313,14 @@ def test_1071_inactive_principal_and_feedback_not_dispatched(matrix):
 
 
 def test_1071_active_principal_row_still_rendered(tmp_path_factory):
-    # Positive control: the gate must not hide the row when the role IS active.
+    # Positive control: the gate must not hide the matrix when the roles ARE active.
+    from lib.routing_manifest import framework_routing_model
+    from lib.routing_selection import render_matrix
+
     project = synced_project(tmp_path_factory, tiers_on_config(), providers=["Claude"])
     text = (project / ".claude" / "agents" / "orchestrator.md").read_text(encoding="utf-8")
-    assert "| `principal-developer` |" in text
-    assert "| `developer` | Standard, clear scope, ≤3 files |" in text
+    assert render_matrix(framework_routing_model(_ROOT)) in text
+    assert "| `principal-developer` |" not in text
 
 
 def test_1071_active_feedback_row_still_rendered(tmp_path_factory):

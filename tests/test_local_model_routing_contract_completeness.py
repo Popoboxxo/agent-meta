@@ -1390,8 +1390,12 @@ def test_task_19_contract_completeness(tmp_path):
         # Re-pinned 2027-01-02 (intent-routing stage 6a, c2ab4115): the file
         # intentionally gained the stage `select`/`rework_from` keys and the
         # feature-lifecycle description update; no other pinned file moved.
+        # Re-pinned 2027-01-02 (intent-routing stage 6b Task 5, 95ece484):
+        # four implementation stages gain `select: implement`, the
+        # feature-lifecycle `allowed_agents` list and the concept-driven-dev
+        # tier prose drop, bugfix/root-cause names affected files.
         "config/role-defaults.yaml": (
-            "ee79f85d2bc8bffd8b33108597318aa781628a7ea79d4e5ee8a7b48b97f7390c"
+            "55ccb3f011cf4b1776d36d4cb2b52475915e67acd8d36172d689f800e607cafc"
         ),
         "config/ai-providers.yaml": (
             "ac337b008b7446edc1e87ea379805436168633583c57abd56f462f8698bbb182"
@@ -1562,7 +1566,7 @@ def test_task_19_contract_completeness(tmp_path):
     assert "_wf-orchestrator-reference" not in generated_hashes_text
 
     for template, version in (
-        ("agents/1-generic/orchestrator.md", "8.27.0"),
+        ("agents/1-generic/orchestrator.md", "8.28.0"),
         ("agents/1-generic/ideation.md", "1.17.0"),
         ("agents/1-generic/concept-specifier.md", "1.7.0"),
         ("agents/1-generic/concept-architect.md", "1.5.0"),

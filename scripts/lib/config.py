@@ -6622,7 +6622,8 @@ def build_variables(
         agent_meta_root, project_root or agent_meta_root, config, active_set)
     if routing_model.violations:
         raise SyncError("\n".join(routing_model.violations))
-    variables: dict = {ROUTING_MODEL_KEY: routing_model}
+    from .routing_selection import developer_variables
+    variables: dict = {ROUTING_MODEL_KEY: routing_model, **developer_variables(routing_model)}
     unmapped = _build_core_variables(
         variables, config, agent_meta_root, project_root, active_set=active_set)
     unmapped.extend(routing_model.warnings)

@@ -1986,8 +1986,20 @@ def resolve_selections_path(pc: dict, provider: str) -> str:
     return str(Path(resolve_pipeline_details_dir(pc, provider)) / "_selections.md")
 
 
-#: Size limit of the rendered ``_selections.md`` (IC-10); larger files warn.
+def resolve_rating_path(pc: dict, provider: str) -> str:
+    """Project-relative ``_rating.md`` path, empty when details are skipped."""
+    if not _pipeline_notation_declared(provider, _DEFAULT_CONFIG_DIR):
+        return ""
+    return str(Path(resolve_pipeline_details_dir(pc, provider)) / "_rating.md")
+
+
+#: Size limits of the rendered detail files (IC-10); larger files warn.
 _SELECTIONS_BUDGET_BYTES = 6000
+_RATING_BUDGET_BYTES = 8500
+_DETAIL_BUDGETS = {
+    "_selections.md": _SELECTIONS_BUDGET_BYTES,
+    "_rating.md": _RATING_BUDGET_BYTES,
+}
 
 
 def sync_pipeline_detail_files(
@@ -2065,12 +2077,13 @@ def sync_pipeline_detail_files(
             log.note_unchanged(rel_out)
 
     for filename, content in (extra_files or {}).items():
-        if filename == "_selections.md":
+        limit = _DETAIL_BUDGETS.get(filename)
+        if limit is not None:
             size = len(content.encode("utf-8"))
-            if size > _SELECTIONS_BUDGET_BYTES:
+            if size > limit:
                 log.warning(
                     f"routing.budget: {filename} is {size} bytes "
-                    f"(framework limit {_SELECTIONS_BUDGET_BYTES})"
+                    f"(framework limit {limit})"
                 )
         now_managed.add(filename)
         target_path = safe_path(target_dir, filename)

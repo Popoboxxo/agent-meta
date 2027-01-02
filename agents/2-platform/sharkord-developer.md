@@ -1,7 +1,7 @@
 ---
 name: sharkord-developer
-version: "3.0.7"
-based-on: "1-generic/developer.md@4.11.0"
+version: "3.0.8"
+based-on: "1-generic/developer.md@4.12.0"
 description: "Sharkord-spezifischer Developer-Agent. Ergänzt den generischen Developer um Sharkord-Build-Kommandos; SDK-Wissen aus rules/2-platform/sharkord-sdk.md."
 hint: "Feature-Implementierung und Bugfixes nach REQ-IDs (Sharkord Plugin SDK)"
 prompt_mode: modern

@@ -396,3 +396,12 @@ in den Orchestrator-Renders genau diese zwei §3-Routing-Zeilen.
 - Diff je Datei: nur die zwei Plugin-Trigger in den Routing-Zeilen, 0 andere
   Zeilen. `baseline-aaed14c2-orchestrator.md`, `schema-property-paths.json`
   und die `a2a-delegation-gates.*`-Fixtures sind unverändert.
+
+## Rebaseline — Intent-Routing Etappe 6b Task 6 (2027-01-02)
+
+- The twelve orchestrator goldens (`declared-primary`, `declared-subagent`,
+  `derived-primary.opencode`, nine `unset-derived-subagent.*`) were regenerated
+  via `render_orchestrator` for orchestrator 8.28.0: §4 now renders the manifest
+  matrix and rating line, the task-size table has no developer column, the
+  effort-estimator tie-breaker and XL sentence are gone, and §5 has the rating
+  check. The masked-baseline comparisons stay untouched.

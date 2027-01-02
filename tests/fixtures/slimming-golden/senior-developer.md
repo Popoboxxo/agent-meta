@@ -1,6 +1,6 @@
 ---
 name: senior-developer
-version: 1.11.3
+version: 1.12.0
 description: Complex features, architecture decisions, hard bugs, cross-cutting refactors;
   analyzes first.
 hint: 'High-tier developer: architecture impact, complex/risky changes, hard bugs
@@ -15,7 +15,7 @@ tools:
 - Grep
 - WebFetch
 - WebSearch
-generated-from: 1-generic/senior-developer.md@1.11.3
+generated-from: 1-generic/senior-developer.md@1.12.0
 model: claude-opus-5-6
 memory: project
 ---
@@ -117,6 +117,17 @@ python scripts/sync.py --dry-run
 ## Scope
 
 Dispatch on at least one marker:
+- **Complexity criteria:** at least one question answered with yes:
+- C4 `access`: Verlangt der Auftrag eine neue oder geänderte Regel, wer etwas sehen oder tun darf?
+- C4 `secrets`: Ändert sich, wie Passwörter, Schlüssel oder Tokens gespeichert, übertragen, erzeugt oder verglichen werden, oder wie verschlüsselt wird?
+- C4 `data-model`: Werden vorhandene Daten umgeschrieben, gelöscht oder anders gedeutet, oder ändert sich, was Einträge eindeutig macht oder wann sie gelöscht werden?
+- C4 `public-contract`: Müssen Nutzer außerhalb dieses Repos etwas anpassen, weil sich API, CLI, Config oder Dateiformat ändert?
+- C3 `unclear-cause`: Ist die Ursache eines Fehlers auch nach dem Nachsehen unbekannt?
+- C3 `coupled-behaviour`: Ändert sich eine vorhandene Absprache zwischen zwei Teilsystemen, sodass beide zugleich umgestellt werden müssen?
+- C3 `new-structure`: Entsteht ein neuer Dienst, ein neues Teilsystem oder eine Schnittstelle, die mehrere Teile selbst umsetzen sollen?
+- C3 `new-dependency`: Kommt eine Abhängigkeit hinzu, oder wechselt eine ihre Hauptversion?
+- C3 `runtime`: Ist Nebenläufigkeit, Speicherverbrauch oder Geschwindigkeit das Problem, das gelöst werden soll?
+- **Size:** L or larger (more than 8 files)
 - **Architecture impact:** new modules/interfaces/patterns/data models, public API changes
 - **Cross-cutting:** many files or subsystems
 - **Hard bugs:** race conditions, heisenbugs, memory leaks, unclear cause

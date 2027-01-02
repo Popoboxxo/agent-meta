@@ -110,6 +110,12 @@ _STANDALONE_CONTEXT_FALLBACKS: dict[str, str] = {
     "ROUTING_DETAILS_PATH": "routing-details.md",
     "SELECTIONS_PATH": "pipeline-details/_selections.md",
     "SELECTIONS_ENABLED": "false",
+    "RATING_PATH": "pipeline-details/_rating.md",
+    "DEVELOPER_MATRIX": "(no developer tier manifest available in standalone mode)",
+    "COMPLEXITY_DEFAULT": "C2",
+    "COMPLEXITY_FLOOR": "C4",
+    "COMPLEXITY_SHORT": "(no criteria available in standalone mode)",
+    "STRONGER_CRITERIA": "- (no complexity criteria available in standalone mode)",
     "SUBAGENT_SHELL_ENABLED": "false",
     "GIT_SENTINEL_SCOPE_BLOCK": "",
     "GIT_SENTINEL_BASH_RULE": (

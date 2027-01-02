@@ -880,7 +880,7 @@ def _build_provider_vars(
     """
     from .delegation_syntax import DelegationSyntaxEngine
     from .intent_routing import resolve_routing_detail_path
-    from .pipelines import resolve_selections_path
+    from .pipelines import resolve_rating_path, resolve_selections_path
     from .provider_transform import _shell_grant_active
 
     _ds_engine = DelegationSyntaxEngine(config_dir=agent_meta_root / "config")
@@ -903,6 +903,7 @@ def _build_provider_vars(
 
     _ask_user_vars = ask_user_render_vars(agent_meta_root, provider)
     _selections_path = resolve_selections_path(pc, provider)
+    _rating_path = resolve_rating_path(pc, provider)
     provider_vars = {
         'EXTENSION_DIR': pc.get('extension_dir', f".{provider.lower()}/3-project"),
         'SNIPPETS_DIR': pc.get('snippets_dir', f".{provider.lower()}/snippets"),
@@ -971,6 +972,7 @@ def _build_provider_vars(
         # (same capability gate as provider_transform's bash permission).
         'SELECTIONS_PATH': _selections_path,
         'SELECTIONS_ENABLED': 'true' if _selections_path else 'false',
+        'RATING_PATH': _rating_path,
         'SUBAGENT_SHELL_ENABLED': (
             'true' if _shell_grant_active(
                 _provider_caps.get('subagent-shell'),

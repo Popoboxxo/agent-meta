@@ -79,6 +79,9 @@ Track failures per task (same task, blocked or reflection loop exhausted). On th
 ## Scope
 
 Dispatch on at least one marker:
+- **Complexity criteria:** at least one question answered with yes:
+- (no complexity criteria available in standalone mode)
+- **Size:** L or larger (more than 8 files)
 - **Architecture impact:** new modules/interfaces/patterns/data models, public API changes
 - **Cross-cutting:** many files or subsystems
 - **Hard bugs:** race conditions, heisenbugs, memory leaks, unclear cause

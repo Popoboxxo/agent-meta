@@ -771,6 +771,23 @@ Golden rebaseline log (the frozen set is edited only with a documented reason):
   every template stay unchanged. `_GOLDEN_CORPUS_SHA256` and the AC-T4 digest
   follow (diff manifest in `tests/fixtures/slimming-golden/README.md`).
 
+* Intent-routing stage 6b Task 6 (2027-01-02, ``orchestrator.md 8.27.0 ->
+  8.28.0``, ``junior-developer.md 1.8.3 -> 1.9.0``, ``senior-developer.md
+  1.11.3 -> 1.12.0``, ``bug-feature-analyzer.md 1.7.0 -> 1.8.0``,
+  ``agent-meta-developer.md 2.0.6 -> 2.0.7`` / ``based-on`` 4.12.0):
+  ``orchestrator.md`` renders the manifest matrix and rating line instead of the
+  tier table and task-size developer column, drops the effort-estimator
+  tie-breaker and XL sentence, adds the §5 rating check, and also carries the
+  Task 5 pipeline render changes (``select: implement`` marks, root-cause
+  file note, plan-driven gate line); ``junior-developer`` and
+  ``senior-developer`` read ``{{STRONGER_CRITERIA}}``; ``bug-feature-analyzer``
+  reports ``ROOT_CAUSE``; ``developer`` moves by its platform override pins.
+  Five goldens changed; the other 53 goldens, ``_GOLDEN_ROLE_COUNT`` (58) and
+  the normalization table are unchanged. ``compact-golden/orchestrator.md``,
+  the twelve topology orchestrator goldens,
+  ``developer-tiers/orchestrator-section4-tiers-on.md``, the AC-01 hashes,
+  ``_GOLDEN_CORPUS_SHA256`` and the AC-T4 digest follow.
+
 The gate is network-free, writes nothing into the repository (the render target
 is a pytest ``tmp_path``) and renders the corpus once per module (~5s).
 """

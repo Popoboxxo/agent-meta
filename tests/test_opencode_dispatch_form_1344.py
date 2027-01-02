@@ -916,6 +916,40 @@ _ROUTING_POLICY_1B_OLD = (
 )
 
 
+_OLD_SECTION4_6B = '## 4. Developer tier selection\n| Tier | When |\n|------|------|\n| `junior-developer` | Solution obvious, ≤2 files |\n| `developer` | Standard, clear scope, ≤3 files |\n| `senior-developer` | Architecture impact, risk |\n| `principal-developer` | Last resort: `senior-developer` has failed 2+ times on the same task and returns `STATUS: escalate` with `RECOMMENDED_TIER: principal-developer` — requires explicit escalation gate (reason + metric per ESCALATE-Card intake, typically `repeated_failure` / `attempts: 2`, plus task summary + failure log), `orchestrator_only`, never called directly by other agents |\n\n**Routing policy (Issue #346):** match order in §3.\nTier still in doubt after §3 → higher tier (below `principal-developer`). Max 1 escalation per task, except the explicit `senior-developer` → `principal-developer` last-resort gate.\n\n**Task-size routing (issue #370):** Für Implementierungs-Tasks — Concept-Agent vorschalten, Developer-Tier nach Größe wählen. Signal-Keywords → Pipeline `concept-driven-dev` (§2). Concept-Agents vorschalten, NICHT selbst analysieren (Router, nicht Worker):\n\n| Task size | Concept agents | Developer tier |\n|:---------:|----------------|:--------------:|\n| S (≤2 files) | *(skipped — solution obvious)* | `junior-developer` |\n| M (3–8 files) | `concept-specifier` + `concept-reviewer` | `developer` |\n| L (9–20 files) | `concept-specifier` + `concept-reviewer` | `senior-developer` |\n| XL (>20 files) | `concept-architect` + `concept-reviewer` | `principal-developer` |\n\nS: Pipeline überspringen, direkt delegieren. M–XL: erst `concept-driven-dev` (explore → specify → review), dann Implementierung gegen die freigegebene Spec. XL-Implementierung → `principal-developer` NUR mit freigegebener Concept-Basis (Approved Spec/Design); ohne Concept-Basis gilt unverändert der Last-Resort-Eskalations-Gate (reason + metric gemäß ESCALATE-Card intake, plus task summary + failure log, `senior-developer` failed 2+).\n'
+
+
+_PAIRS_6B = (
+    ('Triviale Code-Änderungen (kein Architektur-Impact)', 'Triviale Code-Änderungen (≤2 Dateien, kein Architektur-Impact)'),
+    ('- **S** (≤2 Dateien, Lösung offensichtlich) → Workflow überspringen; Implementierung über die bestehende Pipeline, Rolle nach §4, kein Artefakt.', '- **S** (≤2 Dateien, Lösung offensichtlich) → Workflow überspringen; Implementierung über die bestehende Pipeline, Tier via `plan-driven.allowed_agents`, kein Artefakt.'),
+    ('überschritten wird; das bestimmt den Prozess, nicht die Rolle. Die Dateizahl bleibt zusätzliches Signal.', 'überschritten wird. Die Dateizahl bleibt zusätzliches Signal.'),
+    ('- Trivial or explicit "do it now" command → skip\n- **Complexity gate', '- Trivial or explicit "do it now" command → skip\n- effort-estimator (when active) ONLY as tie-breaker for ambiguous tier mapping (§3, step 4) — not default routing\n- **Complexity gate'),
+    ('  3. Entwickler und Spezialisten nach Auswahl `implement`; andere aktive Rollen wie geplant; unbekannte oder `orchestrator` → Auswahl, sonst `developer`', '  3. Prüfe: Agent in Stage `implement` ∈ {junior-developer, developer, senior-developer, frontend-component-engineer} → sonst `developer`'),
+    ('root_cause + prior_attempts, betroffene Dateien nennen.', 'root_cause + prior_attempts.'),
+    ('4. **Gleichstand** oder unscharfes Ziel: genau eine Rückfrage nach §11; nie best-effort dispatchen.', '4. **Gleichstand** oder unscharfes Ziel: zwischen Entwickler-Stufen `effort-estimator` (nie Default-Routing), sonst genau eine Rückfrage nach §11; nie best-effort dispatchen.'),
+    ('3. Expected result concrete enough?\n4. Umsetzung: `rating:`-Zeile vollständig und Rolle passend zur Matrix?\n', '3. Expected result concrete enough?\n'),
+)
+
+def _neutralize_developer_tiers_6b(rendered: str) -> str:
+    """Reverse the stage 6b matrix block and Task 5 pipeline text."""
+    for new, old in _PAIRS_6B:
+        if new in rendered:
+            rendered = rendered.replace(new, old, 1)
+    rendered = re.sub(
+        r"Implementierung gegen die freigegebene Spezifikation(?! — Tier)",
+        "Implementierung gegen die freigegebene Spezifikation — Tier nach Task-Größe "
+        "(S/M/L/XL): S junior-developer, M developer, L senior-developer, "
+        "XL principal-developer",
+        rendered,
+    )
+    start = rendered.find("## 4. Developer tier selection\n")
+    end = rendered.find("**Per-task tier override", start)
+    if start != -1 and end != -1:
+        old_section = _OLD_SECTION4_6B.rsplit("\n\n**Model range", 1)[0] + "\n\n"
+        rendered = rendered[:start] + old_section + rendered[end:]
+    return rendered
+
+
 def _neutralize_routing_text_1b(rendered: str) -> str:
     """Reverse the stage 1b routing-text blocks to the baseline shape."""
     pairs = (
@@ -933,7 +967,9 @@ def _neutralize_routing_text_1b(rendered: str) -> str:
 @pytest.mark.parametrize("provider", _NON_OPENCODE_PROVIDERS)
 def test_stage1b_routing_pairs_present_in_current_render(provider: str, tmp_path: Path):
     """Each stage 1b new block must be in the real render, or the pair is stale."""
-    rendered = _render_orchestrator(provider, tmp_path / "now", REPO_ROOT)
+    rendered = _neutralize_developer_tiers_6b(
+        _render_orchestrator(provider, tmp_path / "now", REPO_ROOT)
+    )
     for new in (
         _ROUTING_EFFORT_1B_NEW,
         _ROUTING_INTRO_1B_NEW,
@@ -993,7 +1029,7 @@ def test_pipeline_signal_1d_pairs_present_in_current_render(provider: str, tmp_p
 #: carries the provider-relative path, so it is matched by shape; the marks
 #: are only the two documented mark prefixes.
 _SELECTIONS_POINTER_6A_RE = re.compile(
-    r"\nDirekte Reviews und Stages mit `Auswahl:` → Rollen nach "
+    r"\nDirekte Reviews und Umsetzungen sowie Stages mit `Auswahl:` → Rollen nach "
     r"`[^`\n]+/pipeline-details/_selections\.md`\."
 )
 _SELECTION_MARKS_6A_RE = re.compile(
@@ -1011,7 +1047,7 @@ def _neutralize_selections_6a(rendered: str) -> str:
 def test_selections_6a_present_in_current_render(provider: str, tmp_path: Path):
     """Stage-6a pointer/marks must exist in the real render, or the neutralizer is stale."""
     rendered = _render_orchestrator(provider, tmp_path / "now", REPO_ROOT)
-    assert "Direkte Reviews und Stages mit `Auswahl:`" in rendered
+    assert "Direkte Reviews und Umsetzungen sowie Stages mit `Auswahl:`" in rendered
     assert "  Auswahl: `review`" in rendered
     assert "  Nachbesserung: Rolle aus `fix`" in rendered
 
@@ -1035,7 +1071,9 @@ def _normalize(rendered: str) -> str:
                                                             _neutralize_version_metadata(
                                                                 _neutralize_model_value(
                                                                     _neutralize_routing_text_1b(
-                                                                        _neutralize_refusal_fallback_wave(rendered)
+                                                                        _neutralize_developer_tiers_6b(
+                                                                            _neutralize_refusal_fallback_wave(rendered)
+                                                                        )
                                                                     )
                                                                 )
                                                             )

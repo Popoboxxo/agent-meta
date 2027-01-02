@@ -154,7 +154,7 @@ def test_reference_documents_write_denial_and_spec_plan_proof():
 
 
 def test_versions_bumped():
-    assert _frontmatter_version("agents/1-generic/orchestrator.md") == "8.27.0"
+    assert _frontmatter_version("agents/1-generic/orchestrator.md") == "8.28.0"
     assert _frontmatter_version("agents/1-generic/concept-specifier.md") == "1.7.0"
     assert _frontmatter_version("agents/1-generic/planner.md") == "1.11.0"
     assert _frontmatter_version("agents/1-generic/concept-reviewer.md") == "1.11.0"

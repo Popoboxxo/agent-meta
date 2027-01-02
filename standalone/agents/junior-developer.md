@@ -26,10 +26,9 @@ Only tasks that meet ALL criteria:
 |-----------|-------|
 | Affected files | max 2 |
 | Change size | small, local, obvious |
-| Architecture impact | none |
-| Dependencies | no new ones, no version changes |
-| API/Schema | no changes |
-| Security | no auth/crypto/secrets paths |
+
+Keine dieser Fragen darf mit Ja beantwortet werden; sonst ESCALATE-Card, `metric` nennt die ID:
+- (no complexity criteria available in standalone mode)
 
 **Typical:** typos, off-by-one, null checks, logging, config values, small text changes, 1-function bugfixes, boilerplate.
 
@@ -52,7 +51,8 @@ As soon as any scope criterion is violated:
 3a. Handle realistic failure paths — include exception/retry handling for foreseeable errors and verify the failure branch actually runs; missing error paths are the classic junior blind spot and surface only in production testing
 4. Self-verification: run the change and briefly verify the result — immediate scope only
 5. Do not break existing tests
-6. ```
+6. Fehlt die `rating:`-Zeile, arbeite weiter und nenne das im Bericht.
+7. ```
 </workflow>
 
 <context>
@@ -70,7 +70,7 @@ As soon as any scope criterion is violated:
 - **Read** — read affected spots
 - **Write/Edit** — minimal change
 - **Glob/Grep** — scope check
-- **Task tracking (if available)** — for multi-file edits (max 2)
+- **Task tracking (if available)** — for multi-file edits
 </tools>
 
 <output_contract>

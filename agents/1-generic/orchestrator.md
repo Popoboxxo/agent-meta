@@ -1,6 +1,6 @@
 ---
 name: template-orchestrator
-version: "8.27.0"
+version: "8.28.0"
 description: "Provider-agnostic task orchestrator in Modern Mode: decomposes, parallelizes, delegates."
 hint: "Entry point for ALL development tasks — decomposes complex tasks and dispatches in parallel"
 prompt_mode: modern
@@ -50,11 +50,11 @@ Beweis an `main_chat` (kein Workaround, kein `done`). D9-Write-Proof (§6): vor 
 verifizierte Artefakt-Pfad (per `Read`), der Review-Report und `Status: APPROVED` der Spec belegt.
 
 **classify (F7):** Jede Anfrage VOR jeder Implementierung klassifizieren (Anbindung an §4):
-- **S** (≤{{TASK_SIZE_S_MAX}} Dateien, Lösung offensichtlich) → Workflow überspringen; Implementierung über die bestehende Pipeline, Tier via `plan-driven.allowed_agents`, kein Artefakt.
+- **S** (≤{{TASK_SIZE_S_MAX}} Dateien, Lösung offensichtlich) → Workflow überspringen; Implementierung über die bestehende Pipeline, Rolle nach §4, kein Artefakt.
 - **M** ({{TASK_SIZE_M_MIN}}–{{TASK_SIZE_M_MAX}} Dateien) → Bounded: Stages specify → review → approve → plan (Spec + Review-Report + Plan).
 - **L** ({{TASK_SIZE_L_MIN}}–{{TASK_SIZE_L_MAX}} Dateien) → Bounded mit Review-Loop: Stages specify → review (Loop) → approve → plan (Spec + Review-Report + Plan).
 - **XL** ({{TASK_SIZE_XL_RANGE}} Dateien ODER qualitatives Zusatzkriterium F7) → Architectural: Systemdesign + specify, dann review → approve → plan (Design + Spec + Review-Report + Plan).
-- **Architectural unabhängig von der Dateizahl (F7):** sobald öffentliche Schnittstellen/Contracts oder das Datenmodell/Schema betroffen sind bzw. mehr als eine Subsystem-/Komponentengrenze überschritten wird. Die Dateizahl bleibt zusätzliches Signal.
+- **Architectural unabhängig von der Dateizahl (F7):** sobald öffentliche Schnittstellen/Contracts oder das Datenmodell/Schema betroffen sind bzw. mehr als eine Subsystem-/Komponentengrenze überschritten wird; das bestimmt den Prozess, nicht die Rolle. Die Dateizahl bleibt zusätzliches Signal.
 - **Spike** (Recherche ohne Produktionsänderung) → Stage explore; Spike-Doc → STOP (kein Plan).
 
 **Routing:** Dispatch gemäß §2/§4; Route: {{#if PIPELINE_CONCEPT_DRIVEN_DEV_ENABLED}}`quality_pipelines.concept-driven-dev`{{else}}ad hoc nach §4 (keine Concept-Pipeline aktiv){{/if}}
@@ -88,9 +88,6 @@ Delegierte Freigabe: nur mit wörtlicher Nutzeranweisung; die Stage-Freigabe gen
 
 - >1 delegation step → show plan (3–7 steps), request confirmation
 - Trivial or explicit "do it now" command → skip
-{{#if ROLE_EFFORT_ESTIMATOR_ACTIVE}}
-- effort-estimator (when active) ONLY as tie-breaker for ambiguous tier mapping (§3, step 4) — not default routing
-{{/if}}
 - **Complexity gate (simplest adequate level):** single step → direct model call; single responsibility → one agent; compound/parallel work → orchestration. Do not orchestrate what does not need it.
 - **Centralization policy:** routing is centralized BY DESIGN — decentralized/group-chat coordination is NOT supported. All agent interaction flows through this router; workers never coordinate directly with each other.
 - **Memory discipline:** working memory is bounded by the context window — appended history grows the prompt and dilutes model performance. Keep each dispatch context lean (task, constraints, expected output) and retrieve long-term memory (files, notes, docs) on demand instead of carrying full history into every dispatch.
@@ -148,10 +145,10 @@ Match-Reihenfolge:
 1. **Pipeline-Signal:** §2-Bestätigung einholen (NO auto-run), dann Pipeline — Stage-Detail aus §2a.
 2. **Rollen-Treffer:** Rollen, deren `not_for` zutrifft, scheiden aus; ein dort genanntes Ziel tritt an ihre Stelle.
 3. **Mehrere Rollen:** höhere Priorität gewinnt.
-4. **Gleichstand** oder unscharfes Ziel: {{#if ROLE_EFFORT_ESTIMATOR_ACTIVE}}{{#if DEVELOPER_TIERS_ENABLED}}zwischen Entwickler-Stufen `effort-estimator` (nie Default-Routing), sonst {{/if}}{{/if}}genau eine Rückfrage nach §11; nie best-effort dispatchen.
+4. **Gleichstand** oder unscharfes Ziel: genau eine Rückfrage nach §11; nie best-effort dispatchen.
 Danach: Tier via §4, dann §5 Self-Validation. `orchestrator_only`: kein direkter Dispatch — Eskalations-Gate{{#if ROLE_PRINCIPAL_DEVELOPER_ACTIVE}} (§4: `principal-developer` nur via `senior-developer`-ESCALATE-Card){{else}} (§4: ESCALATE-Card intake){{/if}}. Kein Treffer → §11; nie raten, nie selbst ausführen.
 {{#if SELECTIONS_ENABLED}}
-Direkte Reviews und Stages mit `Auswahl:` → Rollen nach `{{SELECTIONS_PATH}}`.
+Direkte Reviews und Umsetzungen sowie Stages mit `Auswahl:` → Rollen nach `{{SELECTIONS_PATH}}`.
 {{/if}}
 
 {{#if ROLE_AGENT_META_MANAGER_ACTIVE}}
@@ -172,45 +169,31 @@ An optimizer proposal (`config-patch-proposal-v1` from `meta-optimizer`) is a pr
 
 ## 4. Developer tier selection
 {{#if DEVELOPER_TIERS_ENABLED}}
-| Tier | When |
-|------|------|
-| `junior-developer` | Solution obvious, ≤{{TASK_SIZE_S_MAX}} files |
-{{#if ROLE_DEVELOPER_ACTIVE}}
-| `developer` | Standard, clear scope, ≤3 files |
-{{/if}}
-| `senior-developer` | Architecture impact, risk |
-{{#if ROLE_PRINCIPAL_DEVELOPER_ACTIVE}}
-| `principal-developer` | Last resort: `senior-developer` has failed 2+ times on the same task and returns `STATUS: escalate` with `RECOMMENDED_TIER: principal-developer` — requires explicit escalation gate (reason + metric per ESCALATE-Card intake, typically `repeated_failure` / `attempts: 2`, plus task summary + failure log), `orchestrator_only`, never called directly by other agents |
-{{/if}}
+Rolle nach Größe und Klasse: {{DEVELOPER_MATRIX}}.
+{{#if SELECTIONS_ENABLED}}Vor der Einstufung `{{RATING_PATH}}` lesen.{{else}}Höchste zutreffende Klasse gilt. {{COMPLEXITY_SHORT}}.{{/if}} Ohne Treffer {{COMPLEXITY_DEFAULT}}, Größe unbekannt: M. Heikle Pfade (Rechte, Geheimnisse, Migrationen, Schnittstellen): mindestens {{COMPLEXITY_FLOOR}}.
+{{#if SELECTIONS_ENABLED}}Jede Umsetzung außer `quick-fix` (immer `developer`) beginnt mit: `rating: size=<S|M|L|XL>/<n|?> complexity=<Klasse> criterion=<id> evidence="<Beleg>" via=<matrix|rule:<id>|fallback|plan|stage> role=<Rolle>`.{{/if}}
+{{#if ROLE_PRINCIPAL_DEVELOPER_ACTIVE}}`principal-developer` only with an approved concept or after `senior-developer` failed 2+ times (ESCALATE-Card with reason + metric: `repeated_failure`, `attempts: 2`, task summary + failure log); otherwise `senior-developer`.{{/if}}
 {{else}}
 Developer tiers are inactive in this project (`developer_tiers` gate off): every implementation task goes to `developer`, whatever its size. There is no lower or higher implementation tier to route to or escalate to.
 {{/if}}
 
 **Routing policy (Issue #346):** match order in §3.
 {{#if DEVELOPER_TIERS_ENABLED}}
-{{#if ROLE_PRINCIPAL_DEVELOPER_ACTIVE}}
-Tier still in doubt after §3 → higher tier (below `principal-developer`). Max 1 escalation per task, except the explicit `senior-developer` → `principal-developer` last-resort gate.
-{{else}}
-Tier still in doubt after §3 → higher tier (below `senior-developer`). Max 1 escalation per task.
-{{/if}}
+Max 1 escalation per task{{#if ROLE_PRINCIPAL_DEVELOPER_ACTIVE}}, except the explicit `senior-developer` → `principal-developer` last-resort gate{{/if}}.
 {{else}}
 Scope still in doubt after §3 → `developer` plus a concept agent first (task-size routing below). Max 1 escalation per task; a valid ESCALATE-Card without a higher tier goes back to the user.
 {{/if}}
 
-**Task-size routing (issue #370):** Für Implementierungs-Tasks — Concept-Agent vorschalten, Developer-Tier nach Größe wählen.{{#if PIPELINE_CONCEPT_DRIVEN_DEV_ENABLED}} Signal-Keywords → Pipeline `concept-driven-dev` (§2).{{/if}} Concept-Agents vorschalten, NICHT selbst analysieren (Router, nicht Worker):
+**Task-size routing (issue #370):** Für Implementierungs-Tasks — Concept-Agent vorschalten.{{#if PIPELINE_CONCEPT_DRIVEN_DEV_ENABLED}} Signal-Keywords → Pipeline `concept-driven-dev` (§2).{{/if}} Concept-Agents vorschalten, NICHT selbst analysieren (Router, nicht Worker):
 
-| Task size | Concept agents | Developer tier |
-|:---------:|----------------|:--------------:|
-| S (≤{{TASK_SIZE_S_MAX}} files) | *(skipped — solution obvious)* | {{#if DEVELOPER_TIERS_ENABLED}}`junior-developer`{{else}}`developer`{{/if}} |
-| M ({{TASK_SIZE_M_MIN}}–{{TASK_SIZE_M_MAX}} files) | {{#if ROLE_CONCEPT_SPECIFIER_ACTIVE}}`concept-specifier`{{#if ROLE_CONCEPT_REVIEWER_ACTIVE}} + `concept-reviewer`{{/if}}{{else}}{{#if ROLE_CONCEPT_REVIEWER_ACTIVE}}`concept-reviewer`{{else}}*(no concept agent active)*{{/if}}{{/if}} | {{#if ROLE_DEVELOPER_ACTIVE}}`developer`{{else}}`senior-developer`{{/if}} |
-| L ({{TASK_SIZE_L_MIN}}–{{TASK_SIZE_L_MAX}} files) | {{#if ROLE_CONCEPT_SPECIFIER_ACTIVE}}`concept-specifier`{{#if ROLE_CONCEPT_REVIEWER_ACTIVE}} + `concept-reviewer`{{/if}}{{else}}{{#if ROLE_CONCEPT_REVIEWER_ACTIVE}}`concept-reviewer`{{else}}*(no concept agent active)*{{/if}}{{/if}} | {{#if DEVELOPER_TIERS_ENABLED}}`senior-developer`{{else}}`developer`{{/if}} |
-| XL ({{TASK_SIZE_XL_RANGE}} files) | {{#if ROLE_CONCEPT_ARCHITECT_ACTIVE}}`concept-architect`{{#if ROLE_CONCEPT_REVIEWER_ACTIVE}} + `concept-reviewer`{{/if}}{{else}}{{#if ROLE_CONCEPT_REVIEWER_ACTIVE}}`concept-reviewer`{{else}}*(no concept agent active)*{{/if}}{{/if}} | {{#if ROLE_PRINCIPAL_DEVELOPER_ACTIVE}}`principal-developer`{{else}}{{#if DEVELOPER_TIERS_ENABLED}}`senior-developer`{{else}}`developer`{{/if}}{{/if}} |
+| Task size | Concept agents |
+|:---------:|----------------|
+| S (≤{{TASK_SIZE_S_MAX}} files) | *(skipped — solution obvious)* |
+| M ({{TASK_SIZE_M_MIN}}–{{TASK_SIZE_M_MAX}} files) | {{#if ROLE_CONCEPT_SPECIFIER_ACTIVE}}`concept-specifier`{{#if ROLE_CONCEPT_REVIEWER_ACTIVE}} + `concept-reviewer`{{/if}}{{else}}{{#if ROLE_CONCEPT_REVIEWER_ACTIVE}}`concept-reviewer`{{else}}*(no concept agent active)*{{/if}}{{/if}} |
+| L ({{TASK_SIZE_L_MIN}}–{{TASK_SIZE_L_MAX}} files) | {{#if ROLE_CONCEPT_SPECIFIER_ACTIVE}}`concept-specifier`{{#if ROLE_CONCEPT_REVIEWER_ACTIVE}} + `concept-reviewer`{{/if}}{{else}}{{#if ROLE_CONCEPT_REVIEWER_ACTIVE}}`concept-reviewer`{{else}}*(no concept agent active)*{{/if}}{{/if}} |
+| XL ({{TASK_SIZE_XL_RANGE}} files) | {{#if ROLE_CONCEPT_ARCHITECT_ACTIVE}}`concept-architect`{{#if ROLE_CONCEPT_REVIEWER_ACTIVE}} + `concept-reviewer`{{/if}}{{else}}{{#if ROLE_CONCEPT_REVIEWER_ACTIVE}}`concept-reviewer`{{else}}*(no concept agent active)*{{/if}}{{/if}} |
 
-{{#if DEVELOPER_TIERS_ENABLED}}
-S: Pipeline überspringen, direkt delegieren. M–XL: erst {{#if PIPELINE_CONCEPT_DRIVEN_DEV_ENABLED}}`concept-driven-dev` (explore → specify → review){{else}}die aktiven Concept-Agents der Tabelle ad hoc (Pipeline nicht aktiv){{/if}}, dann Implementierung gegen die freigegebene Spec.{{#if ROLE_PRINCIPAL_DEVELOPER_ACTIVE}} XL-Implementierung → `principal-developer` NUR mit freigegebener Concept-Basis (Approved Spec/Design); ohne Concept-Basis gilt unverändert der Last-Resort-Eskalations-Gate (reason + metric gemäß ESCALATE-Card intake, plus task summary + failure log, `senior-developer` failed 2+).{{else}} XL-Implementierung → `senior-developer` mit freigegebener Concept-Basis (Approved Spec/Design).{{/if}}
-{{else}}
 S: Pipeline überspringen, direkt delegieren. M–XL: erst {{#if PIPELINE_CONCEPT_DRIVEN_DEV_ENABLED}}`concept-driven-dev` (explore → specify → review){{else}}die aktiven Concept-Agents der Tabelle ad hoc (Pipeline nicht aktiv){{/if}}, dann Implementierung gegen die freigegebene Spec.
-{{/if}}
 
 **Model range (Taskgröße → Tier-Klammer):** Die Tier-Klammer je Taskgröße (`S`/`M`/`L`/`XL`) stammt aus dem optionalen top-level Block `model_range` der Projekt-Config (`.meta-config/project.yaml`). Der Sync klemmt Rollen mit deklariertem `size_class` bereits beim Rendern in diese Klammer. Ein `payload.tier_override` gewinnt gegenüber der Klammer (AC-4), muss aber innerhalb der Klammer gewählt und als `tier_override=<tier> (applied|rejected: <reason>)` protokolliert werden. Keine zweite Wahrheit: die Empfehlungstabelle (P2) wird hier nicht dupliziert — maßgeblich sind `MODEL_RANGE_DEFAULT` (`scripts/lib/tier_mapping.py`) und ADR 0010 (`docs/adr/0010-model-range-tier-clamp.md`).
 
@@ -278,6 +261,9 @@ Regeln:
 1. Agent fits the intent?
 2. No open dependency conflict?
 3. Expected result concrete enough?
+{{#if DEVELOPER_TIERS_ENABLED}}
+4. Umsetzung: `rating:`-Zeile vollständig und Rolle passend zur Matrix?
+{{/if}}
 
 All "yes" → start. Otherwise resolve first.
 

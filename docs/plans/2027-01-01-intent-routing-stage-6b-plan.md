@@ -1279,7 +1279,7 @@ verified: python3 scripts/sync.py --dry-run → Exit 0, 20 action(s), 489 unchan
 **Review-Findings:** —
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_developer_tiers_gate.py tests/test_active_set_dangling.py tests/test_model_range_render.py tests/test_opencode_dispatch_form_1344.py tests/test_local_model_routing_threshold_templates.py tests/test_no_role_routes_in_templates.py tests/test_escalate_card_contract.py tests/test_context_budgets.py` und `python3 scripts/sync.py --validate` → vorher rot, danach grün; Zuwachs am Orchestrator höchstens 150 Bytes
 
-- [ ] Step 1: Tests schreiben (rot)
+- [x] Step 1: Tests schreiben (rot)
 
 ```python
 # tests/test_developer_tiers_gate.py
@@ -1352,7 +1352,7 @@ def test_no_tier_mapping_outside_the_manifest():
 
 Der letzte Test nimmt die SE-Kaskade aus (`config/role-defaults.yaml:3148-3155`). Meldet er dort eine Zeile ohne „se-“, wird der Zeilenbereich der Pipeline `se-cascade` ausgenommen, nicht die Regel gelockert.
 
-- [ ] Step 2: Variablen in `build_variables` nach dem Auflösen des Modells:
+- [x] Step 2: Variablen in `build_variables` nach dem Auflösen des Modells:
 
 ```python
 def _stronger_levels(model) -> list[str]:
@@ -1380,7 +1380,7 @@ def developer_variables(model) -> dict[str, str]:
 
 `provider_detail_path_vars` liefert `RATING_PATH` neben `SELECTIONS_PATH` und `RATING_FILE_ENABLED` (`"true"`, wenn der Provider Detaildateien bekommt, sonst `"false"`). Das Flag kommt in die feste Liste in `strip_inactive_conditional_blocks` mit Standard inaktiv. Hat 6a für dieselbe Bedingung schon ein Flag angelegt, wird jenes genutzt und hier keins ergänzt. `standalone.py` bekommt Ersatzwerte für alle sechs Variablen, `placeholders.py` die Einträge.
 
-- [ ] Step 3: Orchestrator. Die Überschrift `## 4. Developer tier selection` bleibt, mehrere Tests suchen sie.
+- [x] Step 3: Orchestrator. Die Überschrift `## 4. Developer tier selection` bleibt, mehrere Tests suchen sie.
 
 | Stelle | Neu |
 |---|---|
@@ -1409,18 +1409,25 @@ Developer tiers are inactive in this project (`developer_tiers` gate off): every
 
 Der Satz zum Principal enthält „ESCALATE-Card“, weil `tests/test_no_role_routes_in_templates.py` ein Eskalationswort in der Zeile verlangt.
 
-- [ ] Step 4: Übrige Templates; Versionen je Datei um eine Nebenversion erhöhen:
+- [x] Step 4: Übrige Templates; Versionen je Datei um eine Nebenversion erhöhen:
   - Junior: Die Tabelle behält „Affected files | max {{TASK_SIZE_S_MAX}}“ und „Change size“. Darunter: „Keine dieser Fragen darf mit Ja beantwortet werden; sonst ESCALATE-Card, `metric` nennt die ID:“ und `{{STRONGER_CRITERIA}}`. Zeile 4 und `:87` verlieren die feste Zahl. Ein Satz: „Fehlt die `rating:`-Zeile, arbeite weiter und nenne das im Bericht.“
   - Senior: „Dispatch on at least one marker“ nennt `{{STRONGER_CRITERIA}}`, Größe ab L und Eskalationen. Der Absatz zur Twelve-Factor App bleibt.
   - Developer: nur bei `DEVELOPER_TIERS_ENABLED` ein Satz ohne Rollennamen: „Trifft ein höheres Kriterium aus `{{RATING_PATH}}` zu als in der `rating:`-Zeile, ESCALATE-Card mit der ID als `metric`.“ Ohne Detaildatei entfällt er.
   - `bug-feature-analyzer`: im Ausgabevertrag `ROOT_CAUSE: <cause with evidence file:line> | unknown`, vor dem Abschnitt zur Reproduktion; ein Satz im Ablauf, dass die Klasse nicht genannt wird.
   - `spec-plan-workflow.md:46`: „Rolle nach Orchestrator §4“.
-- [ ] Step 5: `_rating.md` neben `_selections.md` in `extra_files` übergeben, an denselben drei Stellen wie in 6a. Über 8.500 Bytes meldet der Sync `routing.budget` (WARNING).
-- [ ] Step 6: `python3 scripts/sync.py`, dann messen wie in Task 1. Über 150 Bytes wird in dieser Reihenfolge gekürzt, nach jedem Schritt gemessen: (1) Satzteil zu `quick-fix`, (2) Nebensatz zu F7 nach `_rating.md`, (3) keine Marken je Stage, (4) Einsparung E aus 1b zulasten von Etappe 7, (5) Nutzer entscheidet über einen Pin. Matrix, Lesepflicht, Format, Standard und Untergrenze bleiben immer. Für `harness-roster` und `always-loaded` gilt OE-21 (entschieden: B, höherer Pin).
-- [ ] Step 7: Reißt der gemessene `harness-roster`- oder `always-loaded`-Wert einen Pin in `tests/test_context_budgets.py`, den betroffenen Pin auf den in Step 6 gemessenen Ist-Wert anheben (OE-21, entschieden: B, höherer Pin). Die Anhebung im PR-Text mit Messwert und Verweis auf OE-21 nennen.
-- [ ] Step 8: AC-66: `git diff -- .claude/agents` enthält keine geänderte Zeile `model:`.
-- [ ] Step 9: Gepinnte Texte nachziehen: Golden von §4 neu erzeugen und lesen; `tests/test_active_set_dangling.py:315-320` prüft die Matrixzeile statt der alten Tabellenzeilen; `tests/test_model_range_render.py:432-449` und `tests/test_opencode_dispatch_form_1344.py:847-868` verlieren nur den Satz „Tier still in doubt …“; `tests/test_local_model_routing_threshold_templates.py:57` erwartet den neuen Verweis. Weitere Treffer: `git grep -l "Developer tier" -- tests`.
-- [ ] Step 10: Tests grün, commit
+- [x] Step 5: `_rating.md` neben `_selections.md` in `extra_files` übergeben, an denselben drei Stellen wie in 6a. Über 8.500 Bytes meldet der Sync `routing.budget` (WARNING).
+- [x] Step 6: `python3 scripts/sync.py`, dann messen wie in Task 1. Über 150 Bytes wird in dieser Reihenfolge gekürzt, nach jedem Schritt gemessen: (1) Satzteil zu `quick-fix`, (2) Nebensatz zu F7 nach `_rating.md`, (3) keine Marken je Stage, (4) Einsparung E aus 1b zulasten von Etappe 7, (5) Nutzer entscheidet über einen Pin. Matrix, Lesepflicht, Format, Standard und Untergrenze bleiben immer. Für `harness-roster` und `always-loaded` gilt OE-21 (entschieden: B, höherer Pin).
+- [x] Step 7: Reißt der gemessene `harness-roster`- oder `always-loaded`-Wert einen Pin in `tests/test_context_budgets.py`, den betroffenen Pin auf den in Step 6 gemessenen Ist-Wert anheben (OE-21, entschieden: B, höherer Pin). Die Anhebung im PR-Text mit Messwert und Verweis auf OE-21 nennen.
+- [x] Step 8: AC-66: `git diff -- .claude/agents` enthält keine geänderte Zeile `model:`.
+- [x] Step 9: Gepinnte Texte nachziehen: Golden von §4 neu erzeugen und lesen; `tests/test_active_set_dangling.py:315-320` prüft die Matrixzeile statt der alten Tabellenzeilen; `tests/test_model_range_render.py:432-449` und `tests/test_opencode_dispatch_form_1344.py:847-868` verlieren nur den Satz „Tier still in doubt …“; `tests/test_local_model_routing_threshold_templates.py:57` erwartet den neuen Verweis. Weitere Treffer: `git grep -l "Developer tier" -- tests`.
+- [x] Step 10: Tests grün, commit
+
+```
+verified: python3 -m pytest -p no:homeassistant tests/test_developer_tiers_gate.py tests/test_active_set_dangling.py tests/test_model_range_render.py tests/test_opencode_dispatch_form_1344.py tests/test_local_model_routing_threshold_templates.py tests/test_no_role_routes_in_templates.py tests/test_escalate_card_contract.py tests/test_context_budgets.py --basetemp=/var/tmp/pytest-6b-task6 -q → 221 passed, 1 skipped, 1 warning(s), Exit 0
+verified: python3 scripts/sync.py --validate → Exit 0
+verified: python3 scripts/sync.py --dry-run → Exit 0, 0 action(s), 512 unchanged, 67 skipped, 11 warning(s)
+verified: git grep --no-index -n "^model:" -- .claude/agents (vorher/nachher) → diff leer, 116 Zeilen identisch (AC-66)
+```
 
 ### Task 7: `rating`- und `implement`-Fälle
 
@@ -1698,6 +1705,26 @@ Trägt Task 1, 4 und 6 ein. Beim Schreiben des Plans wurde nichts gemessen. Die 
 gemessen: _rating.md ist=6737 Bytes, Grenze=8500 Bytes (Framework-Modell, framework_routing_model(ROOT))
 gemessen: _selections.md ist=5010 Bytes, Grenze=6000 Bytes (nach Task 4, Framework-Modell)
 ```
+
+### Task 6 (Templates, Variablen, Ausgabe)
+
+Vorher = Branch HEAD `95ece484` (Task 5), Nachher = Task 6, jeweils `python3 scripts/measure_context_repin.py --profile full`. Task-1-Baseline ist der Wert aus dem Abschnitt darunter.
+
+```
+Provider   Orchestrator vor -> nach (Δ HEAD)   Δ Task-1-Baseline   harness-roster vor -> nach   always-loaded vor -> nach
+Claude     64520 -> 64293 (-227)               -177                669065 -> 669001 (-64)       699032 -> 698968 (-64)
+Codex      63147 -> 62920 (-227)               -177                660486 -> 660422 (-64)       692067 -> 692003 (-64)
+Continue   69410 -> 69183 (-227)               -177                —                            31070 -> 31070 (0)
+Copilot    69302 -> 69075 (-227)               -177                —                            41335 -> 41335 (0)
+Gemini     71225 -> 70998 (-227)               -177                —                            40390 -> 40390 (0)
+Hermes     70211 -> 69984 (-227)               -177                —                            33551 -> 33551 (0)
+KimiCode   63800 -> 63573 (-227)               -177                667982 -> 667918 (-64)       699582 -> 699518 (-64)
+Mammouth   62146 -> 61919 (-227)               -177                662114 -> 662050 (-64)       693709 -> 693645 (-64)
+Opencode   66654 -> 66427 (-227)               -177                683334 -> 683270 (-64)       715718 -> 715654 (-64)
+ZCode      62404 -> 62177 (-227)               -177                664887 -> 664823 (-64)       697378 -> 697314 (-64)
+```
+
+Delta am Orchestrator: -227 Bytes je Provider gegen HEAD, -177 gegen die Task-1-Baseline; Limit +150, keine Kürzung nötig. `_rating.md` 6737 Bytes (Grenze 8500). OE-21: kein Pin in `tests/test_context_budgets.py` angehoben (Pin-Anhebungen: keine); harness-roster und always-loaded sinken um 64 Bytes bzw. bleiben gleich, alle Pins grün. `verified: python3 scripts/measure_context_repin.py --profile full → Exit 1 (Re-pin-Block gedruckt), Werte oben; tests/test_context_budgets.py 18 passed`.
 
 ### Task 1 (Startstand `feat/intent-routing-manifest` @ 92656a1620bb09d11e159270a88bbcf9da3ac442, 2027-01-02)
 

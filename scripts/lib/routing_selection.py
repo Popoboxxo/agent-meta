@@ -629,6 +629,29 @@ def _plan_problem(model, entry, chain, level, role) -> str | None:
     return f"specialist {role} is not allowed at {level}" if is_raised(model.complexity, level) else None
 
 
+def _stronger_levels(model) -> list[str]:
+    """Classes, high to low, whose S cell names a stronger tier than the lowest class."""
+    row, order = model.selections[IMPLEMENT]["matrix"]["S"], model.complexity["order"]
+
+    def rank(level: str) -> int:
+        return tier_rank((model.roles.get(row[level]) or {}).get("model")) or 0
+    return [level for level in reversed(order) if rank(level) > rank(order[0])]
+
+
+def developer_variables(model) -> dict[str, str]:
+    """Template texts of the developer tiers; empty without a valid scale or matrix."""
+    names = ("DEVELOPER_MATRIX", "COMPLEXITY_DEFAULT", "COMPLEXITY_FLOOR", "COMPLEXITY_SHORT",
+             "STRONGER_CRITERIA")
+    if not model.complexity or "matrix" not in model.selections.get(IMPLEMENT, {}):
+        return dict.fromkeys(names, "")
+    scale, stronger = model.complexity, _stronger_levels(model)
+    levels = scale["levels"]
+    return dict(zip(names, (
+        render_matrix(model), scale["default"], scale["floor"],
+        "; ".join(f"{name}: {levels[name]['short']}" for name in stronger),
+        "\n".join(f"- {name} `{c['id']}`: {c['ask']}" for name in stronger for c in levels[name]["criteria"]))))
+
+
 def render_matrix(model) -> str:
     """Effective cells in one line; neighbours with the same role are merged."""
     entry, rows = model.selections[IMPLEMENT], []

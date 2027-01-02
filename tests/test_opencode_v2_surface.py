@@ -6071,10 +6071,14 @@ def test_ac_d5_other_providers_byte_identical_when_opencode_is_v2(tmp_path):
 # 8418c89c.. -> fa842e72.. (orchestrator marks/pointer line, code-reviewer
 # specialists before the pass, README diff manifest); ac01-baseline and
 # compact-golden are unchanged.
+# Intent-routing stage 6b Task 6 (IC-10/IC-12/IC-13/IC-17, 2027-01-02):
+# slimming-golden, compact-golden and ac01-baseline re-pinned for the manifest
+# matrix/rating rendering, the Task 5 pipeline render and the new _rating.md
+# artifact (10 added, 0 removed); measured with _fixture_tree_sha256.
 _FIXTURE_TREES = {
-    "ac01-baseline": "53ea11e0c8bd4c52666fcf5217e41c12a06f142fc544223a5e7dbf426c0fe8c4",
-    "slimming-golden": "fa842e72603b69eab4726a899a6e6e039fb2468d2de08eafbb1208203ee8edf8",
-    "compact-golden": "a2516b3fd7f258f21f9a9bc99680fef992fa0c9ef392fe2e08f56462f9aab72d",
+    "ac01-baseline": "ad8d97a47541c24a807b36b9032c5104ee8f41caa137f574be2ae3740dd106c5",
+    "slimming-golden": "2d8fa566f494f06a9b25066b599be2a4c35d59c78f490ab159fc84465acab290",
+    "compact-golden": "6c4c1c26baea8bad7b7808253ab14216d1eda5e5efb2a0f0139520b1f09e4bea",
 }
 
 

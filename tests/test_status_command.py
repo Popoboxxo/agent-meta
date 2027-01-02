@@ -547,8 +547,12 @@ EXPECTED_ORCHESTRATOR_DIGESTS = {
     # pointer "Direkte Reviews und Stages mit `Auswahl:` → Rollen nach
     # `…/_selections.md`" in §3; re-pinned with the same documented scope
     # (slimming/compact/topology goldens follow the template).
+    # Intent routing stage 6b Task 6 (orchestrator 8.28.0): §4 renders the
+    # manifest matrix and rating line instead of the tier table and task-size
+    # developer column; the effort-estimator tie-breaker and XL sentence drop;
+    # §5 gains the rating check. Re-pinned with the same documented scope.
     "agents/1-generic/orchestrator.md": (
-        "ad8499e42e35ca7dc5b28ac20e21f5127db6746211f889ff75006c7caf9ac7c0"
+        "3d20391df6a7af6d35807bfd8b2cea63369a910b9c591dd10611529ffec2b9ad"
     ),
     "agents/1-generic/_wf-orchestrator-reference.md": (
         "0c99cf08b9a21e98e3e081f7ae916484be898a773bb22a814fe51100587343e1"

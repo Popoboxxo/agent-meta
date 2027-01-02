@@ -25,6 +25,8 @@ Before classifying, search the issue tracker (`gh issue list --search "<title ke
 2. Error logically traceable? No → USER-ERROR or UNCLEAR
 3. Logs/traces confirm the error? Yes → BUG (HIGH confidence)
 
+Do not name a complexity class; report `ROOT_CAUSE` with evidence and let the orchestrator rate the change.
+
 ## 4. Check against project goals (on suspected feature)
 
 1. Behavior covered by `(not provided — ask the user for a short project description if you need it)`? Yes → FEATURE in scope
@@ -90,6 +92,7 @@ ARTIFACTS: <persisted triage report path, empty if returned inline>
 **Classification:** BUG | USER-ERROR | FEATURE | OUT-OF-SCOPE | UNCLEAR
 **Confidence:** HIGH | MEDIUM | LOW
 **Priority:** P0 | P1 | P2 | P3
+ROOT_CAUSE: <cause with evidence file:line> | unknown
 
 ### Rationale
 <1-3 sentences>
