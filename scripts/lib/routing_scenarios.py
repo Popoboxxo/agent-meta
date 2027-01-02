@@ -19,9 +19,11 @@ if __package__ in (None, ""):  # pragma: no cover - direct script invocation
     if str(_SCRIPTS_DIR) not in sys.path:
         sys.path.insert(0, str(_SCRIPTS_DIR))
     from lib.consistency.routing_collisions import Collision, _owned_triggers, is_resolved
+    from lib.io import yaml_safe_load
     from lib.routing_text import match_triggers, text_problem, trigger_hits
 else:
     from .consistency.routing_collisions import Collision, _owned_triggers, is_resolved
+    from .io import yaml_safe_load
     from .routing_text import match_triggers, text_problem, trigger_hits
 
 SCENARIO_SCHEMA = 1
@@ -117,7 +119,7 @@ def load_scenarios(path: Path, *, project: bool = False) -> list[dict]:
     except OSError as exc:
         raise ValueError(f"{name}: cannot read: {exc}") from exc
     try:
-        data = yaml.safe_load(raw)
+        data = yaml_safe_load(raw)
     except yaml.YAMLError as exc:
         raise ValueError(f"{name}: invalid YAML: {exc}") from exc
     if not isinstance(data, Mapping):
