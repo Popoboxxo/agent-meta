@@ -57,6 +57,7 @@
 
 ### Fixed
 
+- Admin UI: stage and pipeline actions keep the keyboard focus (#1879).
 - The routing preview accepts the same pipeline values as saving.
 - Reflection pairs are validated on save (id, type, at least one round).
 - Saving keeps order and type changes, removes the comment of a deleted entry (reported as lossy) and answers 404/403 before `dry_run` (#1857).

@@ -922,8 +922,9 @@ def test_reset_made_while_saving_stays_dirty():                                #
 **PR:** V3
 **Review-Findings:** R-13 fixed
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_ui_batch_4_1593_1594.py tests/test_pipeline_editing.py tests/test_ui_security_csp_1593_1594.py` → vor Schritt 3 die neuen Tests rot (`focused` leer), danach grün
+- **Verified:** `python3 -m pytest -p no:homeassistant --basetemp=/var/tmp/opencode/pytest-v3-12 tests/test_ui_batch_4_1593_1594.py tests/test_pipeline_editing.py tests/test_ui_security_csp_1593_1594.py` → vor Schritt 3 rot (3 failed, 351 passed; `out` der drei neuen Tests jeweils `''` statt Fokus-ID), nach Schritt 3/4 grün (354 passed, 0 skipped).
 
-- [ ] Step 1: Tests anhängen
+- [x] Step 1: Tests anhängen
 
 ```python
 # tests/test_ui_batch_4_1593_1594.py
@@ -963,8 +964,8 @@ def test_reset_pipeline_focuses_its_description():              # #1879
     assert out["reset"] == "pl-0-desc"
 ```
 
-- [ ] Step 2: Rot beobachten.
-- [ ] Step 3: Umsetzen
+- [x] Step 2: Rot beobachten.
+- [x] Step 3: Umsetzen
 
 ```javascript
   // renderForm
@@ -1012,9 +1013,9 @@ Vor `resetPipeline` der Helfer, dann am Ende beider Callbacks aufrufen
 - `deletePipeline`, Framework-Zweig: nach `render();` → `focusPipeline(name);`
 - Toolbar: `el("button", { class: "btn", id: "pipeline-add", onclick: addPipelinePrompt }, ["Add pipeline"])`
 
-- [ ] Step 4: `python3 tests/test_ui_security_csp_1593_1594.py --fix`, Grün beobachten.
+- [x] Step 4: `python3 tests/test_ui_security_csp_1593_1594.py --fix`, Grün beobachten.
 - [ ] Step 5: Browser 1280x900 und 375x800, nur `Tab`/`Enter`: Verschieben, Add, Löschen, „Delete pipeline“, „Reset“; Fokus wie in den Tests.
-- [ ] Step 6: CHANGELOG `- Admin UI: stage and pipeline actions keep the keyboard focus (#1879).` und Commit `fix(admin-ui): keep focus in the pipeline editor`
+- [x] Step 6: CHANGELOG `- Admin UI: stage and pipeline actions keep the keyboard focus (#1879).` und Commit `fix(admin-ui): keep focus in the pipeline editor`
 
 ### Task 14: #1881 (R-17), Pipeline und Stage im zugänglichen Namen
 

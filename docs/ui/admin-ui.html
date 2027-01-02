@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-nBhPSl2rhnT0rdjgKUTMcafB3GA4sJ08FqvqXHZftng=' 'sha256-AVnipv0f3JUCzK5KKh8jjKCPpcV5oVxl7r85YMRupt4='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'self' http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-16hc1NgD9oTiPiBlh60v92pM/PufgxuFZzxwNLM0/GY=' 'sha256-AVnipv0f3JUCzK5KKh8jjKCPpcV5oVxl7r85YMRupt4='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'self' http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>agent-meta Admin UI</title>
 <link rel="icon" type="image/png" href="/favicon.png">
 <style>
@@ -5870,20 +5870,25 @@ async function viewPipelines() {
     drafts.delete(name);
     render();
   };
+  // The re-render removed the button that had the focus.
+  const focusPipeline = (name) => {
+    const index = Object.keys(pipelines).indexOf(name);
+    document.getElementById(index < 0 ? "pipeline-add" : `pl-${index}-desc`)?.focus();
+  };
   const resetPipeline = (name) => confirmDestructive(`Reset "${name}" to the framework pipeline?`,
-    () => { markDirty(); resetWhileSaving.add(name); dropEntry("overrides", name); restoreFramework(name); },
+    () => { markDirty(); resetWhileSaving.add(name); dropEntry("overrides", name); restoreFramework(name); focusPipeline(name); },
     { confirmLabel: "Reset" });
   const deletePipeline = (name) => confirmDestructive(`Delete pipeline "${name}"?`, () => {
     markDirty();
     if (target === "project") {
       dropEntry("custom-pipelines", name);
       if (!hasKey(framework, name)) dropEntry("overrides", name);
-      restoreFramework(name);
-      return;
+      restoreFramework(name); focusPipeline(name); return;
     }
     delete pipelines[name];
     drafts.delete(name);
     render();
+    focusPipeline(name);
   });
 
   const help = el("p", { class: "help-text" });
@@ -5914,7 +5919,7 @@ async function viewPipelines() {
   const saveBtn = el("button", { class: "btn btn-primary", onclick: savePipelines }, ["Save pipelines"]);
   const toolbar = el("div", { class: "btn-row" }, [
     saveBtn,
-    el("button", { class: "btn", onclick: addPipelinePrompt }, ["Add pipeline"]),
+    el("button", { class: "btn", id: "pipeline-add", onclick: addPipelinePrompt }, ["Add pipeline"]),
     el("button", { class: "btn", onclick: () => runDryRun() }, ["Dry-run"]),
   ]);
   wrap.appendChild(toolbar);
@@ -6028,7 +6033,10 @@ async function viewPipelines() {
 
       // Stages swimlane; reading never adds `stages` to the pipeline.
       const stages = Array.isArray(pipeline.stages) ? pipeline.stages : [];
-      const refresh = () => { markDirty(); renderForm(); syncJson(); };
+      const refresh = (focusId) => {
+        markDirty(); renderForm(); syncJson();
+        if (focusId) document.getElementById(focusId)?.focus();
+      };
       const swim = el("div", { class: "swimlane" });
       stages.forEach((stage, idx) => {
         swim.appendChild(stageCard(stage, idx, stages, refresh, `${uid}-${idx}`));
@@ -6036,6 +6044,7 @@ async function viewPipelines() {
       swim.appendChild(el("button", {
         type: "button",
         class: "stage-add",
+        id: `${uid}-add`,
         "aria-label": `Add stage to ${name}`,
         style: "background: transparent; font: inherit;",
         onclick: () => {
@@ -6046,7 +6055,7 @@ async function viewPipelines() {
             mode: "sequential",
           });
           pipeline.stages = stages;
-          refresh();
+          refresh(`${uid}-${stages.length - 1}-id`);
         },
       }, ["+ Add stage"]));
 
@@ -6179,28 +6188,35 @@ async function viewPipelines() {
     if (jsonOnly.length) note("json-only", `Only in All fields (JSON): ${jsonOnly.join(", ")}`);
 
     // Move/delete row
+    const base = uid.slice(0, uid.lastIndexOf("-"));  // "pl-<n>" of this pipeline
     node.appendChild(el("div", { class: "btn-row" }, [
       el("button", {
         class: "btn btn-ghost",
+        id: `${uid}-left`,
         title: "Move left",
         "aria-label": `Move stage ${idx + 1} left`,
         onclick: () => {
-          if (idx > 0) { [list[idx-1], list[idx]] = [list[idx], list[idx-1]]; refresh(); }
+          if (idx > 0) { [list[idx-1], list[idx]] = [list[idx], list[idx-1]]; refresh(`${base}-${idx - 1}-left`); }
         },
       }, ["←"]),
       el("button", {
         class: "btn btn-ghost",
+        id: `${uid}-right`,
         title: "Move right",
         "aria-label": `Move stage ${idx + 1} right`,
         onclick: () => {
-          if (idx < list.length-1) { [list[idx+1], list[idx]] = [list[idx], list[idx+1]]; refresh(); }
+          if (idx < list.length-1) { [list[idx+1], list[idx]] = [list[idx], list[idx+1]]; refresh(`${base}-${idx + 1}-right`); }
         },
       }, ["→"]),
       el("button", {
         class: "btn btn-danger",
+        id: `${uid}-delete`,
         title: `Delete stage ${idx + 1}${stage.agent ? ` (${stage.agent})` : ""}`,
         "aria-label": `Delete stage ${idx + 1}${stage.agent ? ` (${stage.agent})` : ""}`,
-        onclick: () => { list.splice(idx, 1); refresh(); },
+        onclick: () => {
+          list.splice(idx, 1);
+          refresh(list.length ? `${base}-${Math.min(idx, list.length - 1)}-delete` : `${base}-add`);
+        },
       }, ["×"]),
     ]));
     return node;

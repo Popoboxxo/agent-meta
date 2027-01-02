@@ -1487,3 +1487,39 @@ def test_admin_ui_inline_scripts_parse():
         proc = subprocess.run([node, "--check", "-"], input=block,
                               capture_output=True, text=True, timeout=30)
         assert proc.returncode == 0, f"script block {index}: {proc.stderr}"
+
+
+_TWO = {"p": {"description": "d", "stages": [
+    _ONE["p"]["stages"][0], {**_ONE["p"]["stages"][0], "id": "u"}]}}
+
+_FOCUS = """
+const focused = () => (document.activeElement ? document.activeElement.id : "");
+const press_ = async (node) => { await fire(node, "click"); return focused(); };
+"""
+
+
+def test_stage_and_pipeline_actions_keep_the_focus():           # #1879
+    out = _run_editor(_FOCUS + """
+    out.right = await press_(byLabel(view, "Move stage 1 right"));
+    out.left = await press_(byLabel(view, "Move stage 2 left"));
+    out.add = await press_(byLabel(view, "Add stage to p"));
+    // A new stage gets the first role in alphabetical order.
+    out.del = await press_(byLabel(view, "Delete stage 3 (code-reviewer)"));
+    out.gone = await press_(button(view, "Delete pipeline"));
+    """, _TWO)
+    assert out == {"right": "pl-0-1-right", "left": "pl-0-0-left", "add": "pl-0-2-id",
+                   "del": "pl-0-1-delete", "gone": "pipeline-add"}
+
+
+def test_deleting_the_last_stage_focuses_add_stage():           # #1879
+    out = _run_editor(_FOCUS + """
+    out.del = await press_(byLabel(view, "Delete stage 1 (developer)"));
+    """, _ONE)
+    assert out["del"] == "pl-0-add"
+
+
+def test_reset_pipeline_focuses_its_description():              # #1879
+    out = _run_editor(_FOCUS + """
+    out.reset = await press_(byLabel(view, "Reset pipeline p"));
+    """, _ONE, target=None)
+    assert out["reset"] == "pl-0-desc"
