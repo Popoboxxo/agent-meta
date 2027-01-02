@@ -1905,3 +1905,32 @@ def test_deleting_a_pipeline_takes_its_comment_along(api: Api):                #
     status, reply = api("DELETE", "/api/pipelines/docs-update?allow_lossy=1")
     assert status == 200, reply
     assert "about docs-update" not in api.framework.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("change,code", [
+    (lambda pairs: [{**pairs[0], "max_iterations": 0}, *pairs[1:]], "reflection.out-of-range"),
+    (lambda pairs: [{**pairs[0], "max_iterations": -3}, *pairs[1:]], "reflection.out-of-range"),
+    (lambda pairs: [{**pairs[0], "max_iterations": "x"}, *pairs[1:]], "reflection.invalid-type"),
+    (lambda pairs: [{**pairs[0], "max_iterations": True}, *pairs[1:]], "reflection.invalid-type"),
+    (lambda pairs: [*pairs, dict(pairs[0])], "reflection.duplicate-id"),
+    (lambda pairs: [*pairs, "x"], "reflection.invalid-type"),
+], ids=["zero", "negative", "text", "bool", "duplicate", "no-mapping"])
+def test_invalid_reflection_pair_is_400_and_file_identical(api: Api, change, code):  # R-06
+    pairs, before = change(copy.deepcopy(api.pairs())), api.snapshot()
+    status, reply = api("PUT", "/api/reflection-pairs?allow_lossy=1",
+                        {"reflection_pairs": pairs})
+    assert status == 400, reply
+    assert any(e.startswith(f"{code}: framework: ") for e in reply["errors"]), reply
+    assert api.snapshot() == before
+
+
+def test_stored_invalid_pair_blocks_only_its_own_change(api: Api):             # R-06
+    text = api.framework.read_text(encoding="utf-8")
+    broken = text.replace(
+        "  generator: se-test-engineer\n  critic: se-testreviewer\n  max_iterations: 3\n",
+        "  generator: se-test-engineer\n  critic: se-testreviewer\n  max_iterations: 0\n", 1)
+    assert broken != text
+    api.framework.write_text(broken, encoding="utf-8")
+    status, reply = api("POST", "/api/reflection-pairs?allow_lossy=1",
+                        {**api.pairs()[0], "max_iterations": 9})
+    assert status == 200, reply

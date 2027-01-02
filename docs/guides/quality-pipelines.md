@@ -104,7 +104,7 @@ Eine Pipeline, die es im Framework nicht gibt, gehört nach `quality-pipelines.c
 
 ## Prüfung beim Speichern und im Sync
 
-**Speichern** (Admin-UI und API): Befunde führen zu HTTP 400 mit der Liste `errors`; es wird nichts geschrieben. Blockiert wird nur, was neu ist oder an einem geänderten Eintrag hängt. Ein bereits gespeicherter Befund an einem unveränderten Eintrag blockiert nicht.
+**Speichern** (Admin-UI und API): Befunde führen zu HTTP 400 mit der Liste `errors`; es wird nichts geschrieben. Blockiert wird nur, was neu ist oder an einem geänderten Eintrag hängt. Ein bereits gespeicherter Befund an einem unveränderten Eintrag blockiert nicht. Reflexionspaare prüft das Speichern der Framework-Config: jeder Eintrag ist ein Mapping, die `id` ist eindeutig, `max_iterations` ist eine Ganzzahl ab 1 (`reflection.invalid-type`, `.duplicate-id`, `.out-of-range`).
 
 **Sync**: Befunde erscheinen als WARNING im Sync-Log; der Sync bricht deswegen noch nicht ab. Die eigenen Codes dieser Prüfung und „`loop` und `loop_ref` zugleich“ tragen den Zusatz „(tolerated for now, will become an error)“. Die übrigen `pipeline.invalid`-Befunde meldet der Sync als `quality-pipelines: Pipeline '<name>': …` ohne Zusatz und prüft sie nur gegen aktive Rollen und DoD-Flags. Eine Pipeline mit inaktiver Pflichtrolle erscheint als `active-set.pipeline-dropped`. Ab wann der Sync abbricht, steht nicht im Code.
 

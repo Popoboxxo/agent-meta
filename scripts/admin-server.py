@@ -4578,6 +4578,41 @@ def _pair_list(framework: dict) -> list[dict]:
     return [p for p in pairs if isinstance(p, dict)] if isinstance(pairs, list) else []
 
 
+def _pair_paths(framework: dict) -> list[tuple[str, Any]]:
+    """``(path, entry)`` of every stored reflection pair, by id where it has one."""
+    pairs = framework.get("reflection_pairs")
+    result = []
+    for index, pair in enumerate(pairs if isinstance(pairs, list) else []):
+        pair_id = _as_dict(pair).get("id")
+        named = isinstance(pair_id, str) and pair_id
+        result.append((f"reflection_pairs.{pair_id}" if named else f"reflection_pairs[{index}]",
+                       pair))
+    return result
+
+
+def _pair_findings(framework: dict) -> list[str]:
+    """Same lower bound and type rule as for an inline ``loop``, plus unique ids."""
+    pairs = framework.get("reflection_pairs")
+    if pairs is not None and not isinstance(pairs, list):
+        return ["reflection.invalid-type: framework: reflection_pairs: expected a list"]
+    findings, seen = [], set()
+    for path, pair in _pair_paths(framework):
+        if not isinstance(pair, dict):
+            findings.append(f"reflection.invalid-type: framework: {path}: expected a mapping")
+            continue
+        if path in seen:
+            findings.append(f"reflection.duplicate-id: framework: {path}.id: "
+                            "the pair id is used more than once")
+        seen.add(path)
+        rounds = pair.get("max_iterations", 1)
+        where = f"framework: {path}.max_iterations"
+        if type(rounds) is not int:  # bool is a subclass of int
+            findings.append(f"reflection.invalid-type: {where}: expected a whole number")
+        elif rounds < 1:
+            findings.append(f"reflection.out-of-range: {where}: must be at least 1, got {rounds}")
+    return findings
+
+
 def _framework_save_errors(old: dict, new: dict, project: Any, root: Path) -> list[str]:
     """Check pipelines and pairs of a new ``role-defaults.yaml`` document.
 
@@ -4601,9 +4636,15 @@ def _framework_save_errors(old: dict, new: dict, project: Any, root: Path) -> li
                               reflection_pairs=_pair_list(doc))
         for doc in (old, new))
     entries = {*_by_path("quality_pipelines", old_pipelines),
-               *_by_path("quality_pipelines", pipelines)}
-    return _new_findings(
-        before, after, _changed_entries("quality_pipelines", old_pipelines, pipelines), entries)
+               *_by_path("quality_pipelines", pipelines),
+               *(path for doc in (old, new) for path, _ in _pair_paths(doc))}
+    stored: dict = {}
+    for path, pair in _pair_paths(old):
+        stored.setdefault(path, []).append(repr(pair))
+    changed = _changed_entries("quality_pipelines", old_pipelines, pipelines) | {
+        path for path, pair in _pair_paths(new) if repr(pair) not in stored.get(path, [])}
+    return _new_findings(before + _pair_findings(old), after + _pair_findings(new),
+                         changed, entries)
 
 
 def _effective_pairs(framework: dict, project_doc: dict) -> list[dict]:
