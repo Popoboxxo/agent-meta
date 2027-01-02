@@ -3073,11 +3073,7 @@ class ServiceContext:
     def role_defaults_path(self) -> Path:
         """Resolve ``config/role-defaults.yaml`` for either layout — shared by
         the template, pipeline and reflection services."""
-        path = resolve_asset(self.root, "config", "role-defaults.yaml")
-        if path.exists():
-            return path
-        fallback = resolve_asset(self.agent_meta_root(), "config", "role-defaults.yaml")
-        return fallback if fallback.exists() else path
+        return resolve_asset(self.agent_meta_root(), "config", "role-defaults.yaml")
 
 
 class AuditService:
@@ -4190,7 +4186,9 @@ class RoleDefaultsEditor:
 
         def _with_comment(child: dict) -> range:
             start = child["start"]
-            while start and body_lines[start - 1].lstrip().startswith("#"):
+            indent = len(body_lines[start]) - len(body_lines[start].lstrip())
+            while (start and body_lines[start - 1].lstrip().startswith("#")
+                   and len(body_lines[start - 1]) - len(body_lines[start - 1].lstrip()) == indent):
                 start -= 1
             return range(start, child["end"])
 
@@ -4639,7 +4637,8 @@ def _framework_save_errors(old: dict, new: dict, project: Any, root: Path) -> li
                               known_roles={str(role) for role in _as_dict(doc.get("roles"))},
                               reflection_pairs=_pair_list(doc))
         for doc in (old, new))
-    entries = {*_by_path("quality_pipelines", old_pipelines),
+    entries = {"reflection_pairs",
+               *_by_path("quality_pipelines", old_pipelines),
                *_by_path("quality_pipelines", pipelines),
                *(path for doc in (old, new) for path, _ in _pair_paths(doc))}
     stored: dict = {}
@@ -4647,6 +4646,8 @@ def _framework_save_errors(old: dict, new: dict, project: Any, root: Path) -> li
         stored.setdefault(path, []).append(repr(pair))
     changed = _changed_entries("quality_pipelines", old_pipelines, pipelines) | {
         path for path, pair in _pair_paths(new) if repr(pair) not in stored.get(path, [])}
+    if repr(old.get("reflection_pairs")) != repr(new.get("reflection_pairs")):
+        changed.add("reflection_pairs")
     return _new_findings(before + _pair_findings(old), after + _pair_findings(new),
                          changed, entries)
 

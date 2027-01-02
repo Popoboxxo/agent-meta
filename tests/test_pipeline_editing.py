@@ -1957,3 +1957,45 @@ def test_stored_invalid_pair_blocks_only_its_own_change(api: Api):             #
     status, reply = api("POST", "/api/reflection-pairs?allow_lossy=1",
                         {**api.pairs()[0], "max_iterations": 9})
     assert status == 200, reply
+
+
+def test_deleting_a_pipeline_keeps_adjoining_block_scalar_comment_line(api: Api):
+    text = api.framework.read_text(encoding="utf-8")
+    description = (
+        "    description: 'Codebase refactoring: blast-radius analysis → implement → review\n"
+        "      → commit. Use for cross-cutting refactorings, not trivial renames.'\n")
+    assert description in text
+    text = text.replace(description, "", 1)
+    anchor = "\n    on_error: escalate_to_orchestrator\n  docs-update:\n"
+    assert anchor in text
+    text = text.replace(
+        anchor,
+        "\n    on_error: escalate_to_orchestrator\n"
+        "    description: |\n"
+        "      refactor code\n"
+        "      # keep this block-scalar line\n"
+        "  docs-update:\n", 1)
+    api.framework.write_text(text, encoding="utf-8")
+    status, reply = api("DELETE", "/api/pipelines/docs-update?dry_run=1")
+    assert (status, reply["lost_comments"]) == (200, False), reply
+    status, reply = api("DELETE", "/api/pipelines/docs-update")
+    assert status == 200, reply
+    after = api.framework.read_text(encoding="utf-8")
+    assert "      # keep this block-scalar line\n" in after
+    assert "docs-update" not in _framework_doc(api)["quality_pipelines"]
+
+
+def test_changed_non_list_reflection_pairs_is_400_and_file_identical(api: Api):
+    text = api.framework.read_text(encoding="utf-8")
+    head, rest = text.split("\nreflection_pairs:\n", 1)
+    _, tail = rest.split("\nquality_pipelines:\n", 1)
+    api.framework.write_text(
+        head + "\nreflection_pairs: x\nquality_pipelines:\n" + tail, encoding="utf-8")
+    document = yaml.safe_load(api.framework.read_text(encoding="utf-8"))
+    assert document["reflection_pairs"] == "x"
+    document["reflection_pairs"] = "y"
+    before = api.snapshot()
+    status, reply = api("PUT", "/api/config/role-defaults", document)
+    assert status == 400, reply
+    assert "reflection.invalid-type: framework: reflection_pairs: expected a list" in reply["errors"]
+    assert api.snapshot() == before
