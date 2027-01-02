@@ -49,7 +49,7 @@ def test_every_former_pipeline_case_moved():
 def test_there_is_one_routing_catalog():
     eval_dir = REPO_ROOT / "tests" / "routing-llm-eval"
     assert sorted(p.name for p in eval_dir.glob("catalog.*.yaml")) == ["catalog.behavior.yaml"]
-    assert not (REPO_ROOT / "scripts" / "gen_routing_llm_eval_catalog.py").exists()
+    assert not list((REPO_ROOT / "scripts").glob("gen_routing_*_catalog.py"))
 
 
 def test_every_unambiguous_pipeline_signal_has_a_case():
