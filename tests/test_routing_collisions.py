@@ -193,11 +193,12 @@ def test_openscad_developer_has_no_exact_collisions():
 def test_effective_signal_pipelines_pins_the_repo_pipeline_set():
     """Pin the effective pipeline set of this repo (names and sizes) explicitly."""
     from lib.active_set import compute_active_set
+    from lib.io import yaml_safe_load
     from lib.pipelines import effective_signal_pipelines
 
-    from scripts import gen_routing_llm_eval_catalog as gen
-
-    config = gen.load_project_config(gen.DEFAULT_PROJECT_CONFIG)
+    config_path = _ROOT / ".meta-config" / "project.yaml"
+    with config_path.open("r", encoding="utf-8") as handle:
+        config = yaml_safe_load(handle) or {}
     active = compute_active_set(config, _ROOT, _ROOT, warn_sink=[])
     effective = effective_signal_pipelines(_ROOT, config, active)
     assert sorted(effective) == [

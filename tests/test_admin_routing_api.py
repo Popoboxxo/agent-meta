@@ -1017,7 +1017,7 @@ def test_list_cases_lists_role_cases_without_llm(tmp_path: Path):
     lines = [line for line in result.stdout.splitlines() if line.strip()]
     expected = len((__import__("yaml").safe_load(catalog.read_text()) or {}).get("cases", []))
     assert len(lines) == expected
-    assert all(line.split("\x1f")[0].startswith(("rk-", "rx-", "rn-", "rc-")) for line in lines)
+    assert all(line.split("\x1f")[0].startswith(("rk-", "rx-", "rn-", "rc-", "kp-")) for line in lines)
 
 
 # --------------------------------------------------------------------------- #

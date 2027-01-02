@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Merge catalog.generated.yaml + catalog.manual.yaml and print one line per case.
+"""Print the cases of a catalog YAML as one line per case.
 
 Consumed by run_eval.sh, which can't parse YAML itself. Each line is
 tab-unfriendly-safe: fields are joined with \\x1f (ASCII unit separator),
@@ -15,8 +15,8 @@ arbitrary text, including trailing whitespace).
 Usage:
     python3 list_cases.py [catalog.yaml ...]
 
-With no arguments, reads catalog.generated.yaml and catalog.manual.yaml from
-this script's own directory.
+With no arguments, reads catalog.behavior.yaml from this script's own
+directory.
 """
 from __future__ import annotations
 
@@ -48,8 +48,6 @@ def main(argv: list[str]) -> int:
         [Path(p) for p in argv]
         if argv
         else [
-            script_dir / "catalog.generated.yaml",
-            script_dir / "catalog.manual.yaml",
             script_dir / "catalog.behavior.yaml",
         ]
     )

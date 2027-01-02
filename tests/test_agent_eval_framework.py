@@ -12,7 +12,6 @@ import json
 import os
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
 import pytest
@@ -223,22 +222,17 @@ def test_generated_promptfoo_config_is_fresh_and_valid():
 
 
 def test_generated_routing_catalog_is_fresh():
-    """AC-17: `catalog.generated.yaml` must be a byte-exact regeneration of
-    `config/role-defaults.yaml` — regenerate into a temp dir and compare.
-    A changed `signal_keywords` source without regeneration fails here."""
-    gen = _REPO_ROOT / "scripts" / "gen_routing_llm_eval_catalog.py"
-    committed = EVAL_DIR / "catalog.generated.yaml"
-    with tempfile.TemporaryDirectory() as tmp:
-        out = Path(tmp) / "catalog.generated.yaml"
-        result = subprocess.run(
-            [sys.executable, str(gen), "--out", str(out)],
-            capture_output=True, text=True, cwd=str(_REPO_ROOT), timeout=120,
-        )
-        assert result.returncode == 0, result.stderr
-        assert out.read_bytes() == committed.read_bytes(), (
-            "catalog.generated.yaml is stale — regenerate with "
-            "python3 scripts/gen_routing_llm_eval_catalog.py"
-        )
+    """AC-17: the merged role-routing catalog must be fresh.
+
+    A changed `signal_keywords` source or manifest trigger without regeneration
+    fails here via the generator's own `--check` mode.
+    """
+    gen = _REPO_ROOT / "scripts" / "gen_role_routing_eval_catalog.py"
+    result = subprocess.run(
+        [sys.executable, str(gen), "--check"],
+        capture_output=True, text=True, cwd=str(_REPO_ROOT), timeout=120,
+    )
+    assert result.returncode == 0, result.stderr
 
 
 def test_structured_sidecar_contract_shape():

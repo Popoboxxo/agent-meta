@@ -5,9 +5,10 @@
 hooks/**/*.sh text eol=lf
 .agents/hooks/**/*.sh text eol=lf
 
-# The routing eval catalogs under tests/routing-llm-eval/ are byte-compared
-# against a fresh generator run (drift test, AC-62). Force LF so a Windows
-# checkout with core.autocrlf=true still matches the generator's LF output.
+# The eval catalogs under tests/routing-llm-eval/ (catalog.behavior.yaml and
+# roles/catalog.*.yaml) are byte-compared against a fresh generator run (drift
+# test, AC-62). Force LF so a Windows checkout with core.autocrlf=true still
+# matches the generator's LF output.
 tests/routing-llm-eval/*.yaml text eol=lf
 tests/routing-llm-eval/**/*.yaml text eol=lf
 

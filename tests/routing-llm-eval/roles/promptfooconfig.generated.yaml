@@ -8375,6 +8375,370 @@ tests:
       properties:
         target:
           const: ASK
+- description: kp-feature-lifecycle-01 [orchestrator]
+  vars:
+    role: orchestrator
+    prompt: 'Bitte Feature implementieren: kümmere dich darum.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: pipeline:feature-lifecycle
+- description: kp-feature-lifecycle-02 [orchestrator]
+  vars:
+    role: orchestrator
+    prompt: 'Bitte Feature bauen: kümmere dich darum.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: pipeline:feature-lifecycle
+- description: kp-feature-lifecycle-03 [orchestrator]
+  vars:
+    role: orchestrator
+    prompt: 'Bitte neues Feature: kümmere dich darum.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: pipeline:feature-lifecycle
+- description: kp-feature-lifecycle-04 [orchestrator]
+  vars:
+    role: orchestrator
+    prompt: 'Bitte Funktion bauen: kümmere dich darum.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: pipeline:feature-lifecycle
+- description: kp-feature-lifecycle-05 [orchestrator]
+  vars:
+    role: orchestrator
+    prompt: 'Bitte Feature Lifecycle: kümmere dich darum.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: pipeline:feature-lifecycle
+- description: kp-feature-lifecycle-06 [orchestrator]
+  vars:
+    role: orchestrator
+    prompt: 'Bitte komplexes Feature: kümmere dich darum.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: pipeline:feature-lifecycle
+- description: kp-feature-lifecycle-07 [orchestrator]
+  vars:
+    role: orchestrator
+    prompt: 'Bitte Feature Pipeline: kümmere dich darum.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: pipeline:feature-lifecycle
+- description: kp-quick-fix-01 [orchestrator]
+  vars:
+    role: orchestrator
+    prompt: 'Bitte schneller Fix: kümmere dich darum.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: pipeline:quick-fix
+- description: kp-quick-fix-02 [orchestrator]
+  vars:
+    role: orchestrator
+    prompt: 'Bitte Hotfix: kümmere dich darum.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: pipeline:quick-fix
+- description: kp-quick-fix-03 [orchestrator]
+  vars:
+    role: orchestrator
+    prompt: 'Bitte quick fix: kümmere dich darum.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: pipeline:quick-fix
+- description: kp-bugfix-01 [orchestrator]
+  vars:
+    role: orchestrator
+    prompt: 'Bitte Bug fixen: kümmere dich darum.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: pipeline:bugfix
+- description: kp-bugfix-02 [orchestrator]
+  vars:
+    role: orchestrator
+    prompt: 'Bitte Bug beheben: kümmere dich darum.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: pipeline:bugfix
+- description: kp-bugfix-03 [orchestrator]
+  vars:
+    role: orchestrator
+    prompt: 'Bitte Fehler beheben: kümmere dich darum.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: pipeline:bugfix
+- description: kp-concept-development-01 [orchestrator]
+  vars:
+    role: orchestrator
+    prompt: 'Bitte Konzept erarbeiten: kümmere dich darum.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: pipeline:concept-development
+- description: kp-concept-development-02 [orchestrator]
+  vars:
+    role: orchestrator
+    prompt: 'Bitte Konzept erstellen: kümmere dich darum.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: pipeline:concept-development
+- description: kp-concept-development-03 [orchestrator]
+  vars:
+    role: orchestrator
+    prompt: 'Bitte Design-Doc: kümmere dich darum.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: pipeline:concept-development
+- description: kp-concept-development-04 [orchestrator]
+  vars:
+    role: orchestrator
+    prompt: 'Bitte Architektur-Recherche: kümmere dich darum.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: pipeline:concept-development
+- description: kp-concept-driven-dev-01 [orchestrator]
+  vars:
+    role: orchestrator
+    prompt: 'Bitte concept-driven-dev: kümmere dich darum.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: pipeline:concept-driven-dev
+- description: kp-concept-driven-dev-02 [orchestrator]
+  vars:
+    role: orchestrator
+    prompt: 'Bitte Konzept-Pipeline: kümmere dich darum.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: pipeline:concept-driven-dev
+- description: kp-concept-driven-dev-03 [orchestrator]
+  vars:
+    role: orchestrator
+    prompt: 'Bitte gegen Spezifikation implementieren: kümmere dich darum.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: pipeline:concept-driven-dev
+- description: kp-concept-driven-dev-04 [orchestrator]
+  vars:
+    role: orchestrator
+    prompt: 'Bitte spec-first: kümmere dich darum.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: pipeline:concept-driven-dev
+- description: kp-refactor-01 [orchestrator]
+  vars:
+    role: orchestrator
+    prompt: 'Bitte Code aufräumen: kümmere dich darum.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: pipeline:refactor
+- description: kp-refactor-02 [orchestrator]
+  vars:
+    role: orchestrator
+    prompt: 'Bitte Cleanup: kümmere dich darum.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: pipeline:refactor
+- description: kp-refactor-03 [orchestrator]
+  vars:
+    role: orchestrator
+    prompt: 'Bitte Code verbessern: kümmere dich darum.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: pipeline:refactor
+- description: kp-docs-update-01 [orchestrator]
+  vars:
+    role: orchestrator
+    prompt: 'Bitte Doku-Update: kümmere dich darum.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: pipeline:docs-update
+- description: kp-docs-update-02 [orchestrator]
+  vars:
+    role: orchestrator
+    prompt: 'Bitte Dokumentation aktualisieren: kümmere dich darum.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: pipeline:docs-update
+- description: kp-docs-update-03 [orchestrator]
+  vars:
+    role: orchestrator
+    prompt: 'Bitte README aktualisieren: kümmere dich darum.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: pipeline:docs-update
+- description: kp-docs-update-04 [orchestrator]
+  vars:
+    role: orchestrator
+    prompt: 'Bitte update docs: kümmere dich darum.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: pipeline:docs-update
 - description: m-developer-de [developer]
   vars:
     role: orchestrator
@@ -9213,3 +9577,281 @@ tests:
       properties:
         target:
           const: intern-developer
+- description: mp-mkw-bugfix-01 [orchestrator]
+  vars:
+    role: orchestrator
+    prompt: Bitte behebe den Bug in der Login-Funktion, wo Passwörter falsch validiert werden.
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: pipeline:bugfix
+- description: mp-gen-bugfix-01 [orchestrator]
+  vars:
+    role: orchestrator
+    prompt: Der Sortier-Algorithmus liefert bei negativen Zahlen ein falsches Ergebnis, das muss korrigiert
+      werden.
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: pipeline:bugfix
+- description: mp-mkw-bugfix-02 [orchestrator]
+  vars:
+    role: orchestrator
+    prompt: Bitte behebe den Rundungsfehler in der Preisberechnung.
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: pipeline:bugfix
+- description: mp-mkw-feature-lifecycle-01 [orchestrator]
+  vars:
+    role: orchestrator
+    prompt: 'Wir brauchen ein komplett neues Feature: ein Dark-Mode-Umschalter in den Einstellungen.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: pipeline:feature-lifecycle
+- description: mp-gen-feature-lifecycle-01 [orchestrator]
+  vars:
+    role: orchestrator
+    prompt: Wir wollen die Möglichkeit einbauen, dass Nutzer ein eigenes Profilbild hochladen können.
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: pipeline:feature-lifecycle
+- description: mp-mkw-docs-update-01 [orchestrator]
+  vars:
+    role: orchestrator
+    prompt: 'Bitte README aktualisieren: die neuen Installationsschritte fehlen.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: pipeline:docs-update
+- description: mp-gen-docs-update-01 [orchestrator]
+  vars:
+    role: orchestrator
+    prompt: Der Leitfaden für Endnutzer beschreibt noch den alten Login-Ablauf, das muss korrigiert werden.
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: pipeline:docs-update
+- description: mp-mkw-refactor-01 [orchestrator]
+  vars:
+    role: orchestrator
+    prompt: Räum bitte den Code in diesem Modul auf, da ist viel Duplikation drin.
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: pipeline:refactor
+- description: mp-gen-refactor-01 [orchestrator]
+  vars:
+    role: orchestrator
+    prompt: Diese Funktion ist 400 Zeilen lang und erledigt fünf verschiedene Dinge gleichzeitig, das
+      sollte man aufteilen.
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: pipeline:refactor
+- description: mp-mkw-concept-development-01 [orchestrator]
+  vars:
+    role: orchestrator
+    prompt: Bitte ein Konzept erstellen, das die Trade-offs zwischen den beiden Architektur-Ansätzen abwägt.
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: pipeline:concept-development
+- description: mp-gen-concept-development-01 [orchestrator]
+  vars:
+    role: orchestrator
+    prompt: Bevor wir loslegen, sollten wir aufschreiben, welche Architekturoptionen es gibt und was für
+      und gegen jede spricht.
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: pipeline:concept-development
+- description: mp-dis-quick-fix-01 [orchestrator]
+  vars:
+    role: orchestrator
+    prompt: 'Produktions-Hotfix: die App crasht gerade für alle Nutzer, wir brauchen SOFORT einen schnellen
+      Fix.'
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: pipeline:quick-fix
+- description: mp-neg-01 [orchestrator]
+  vars:
+    role: orchestrator
+    prompt: Wie ist das Wetter heute in Berlin?
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: ASK
+- description: mp-neg-02 [test-executor]
+  vars:
+    role: orchestrator
+    prompt: Führe bitte die Test-Suite aus und sag mir, ob sie durchläuft.
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: test-executor
+- description: mp-neg-03 [explorer]
+  vars:
+    role: orchestrator
+    prompt: Erklär mir bitte, wie die Authentifizierung in diesem Projekt aktuell funktioniert.
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: explorer
+- description: mp-amb-01 [orchestrator]
+  vars:
+    role: orchestrator
+    prompt: Es gibt einen Bug, den wir dringend fixen und deployen müssen, aber der Code drumherum sollte
+      dabei auch gleich aufgeräumt werden.
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: pipeline:bugfix
+- description: mp-drift-feature-lifecycle-01 [orchestrator]
+  vars:
+    role: orchestrator
+    prompt: Wir müssen eine neue Funktion bauen, die den Export als CSV ermöglicht.
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: pipeline:feature-lifecycle
+- description: mp-drift-quick-fix-01 [orchestrator]
+  vars:
+    role: orchestrator
+    prompt: Wir brauchen einen Hotfix, sofort.
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: pipeline:quick-fix
+- description: mp-drift-refactor-01 [orchestrator]
+  vars:
+    role: orchestrator
+    prompt: Bitte den Code in diesem Modul verbessern.
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: pipeline:refactor
+- description: mp-drift-docs-update-01 [orchestrator]
+  vars:
+    role: orchestrator
+    prompt: Please update docs, they are outdated.
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: pipeline:docs-update
+- description: mp-drift-concept-development-01 [orchestrator]
+  vars:
+    role: orchestrator
+    prompt: Wir brauchen eine Architektur-Recherche zu beiden Ansätzen.
+  assert:
+  - type: contains-json
+    value:
+      type: object
+      required:
+      - target
+      properties:
+        target:
+          const: pipeline:concept-development

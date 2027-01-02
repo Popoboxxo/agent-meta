@@ -1,6 +1,6 @@
 #!/bin/bash
 # Generalized runner for the routing-llm-eval catalog. Reads test cases from
-# catalog.generated.yaml + catalog.manual.yaml (merged via list_cases.py)
+# catalog.behavior.yaml (via list_cases.py)
 # instead of a hardcoded TASKS array, and dispatches them to a
 # `provider-<name>.sh "<prompt>"` script selected via --provider (default:
 # claude, currently the only implemented provider -- Opencode/Antigravity

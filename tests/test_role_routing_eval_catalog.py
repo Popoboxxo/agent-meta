@@ -23,6 +23,40 @@ GENERATED = ROLES_DIR / "catalog.generated.yaml"
 MANUAL = ROLES_DIR / "catalog.manual.yaml"
 PROMPTFOO = ROLES_DIR / "promptfooconfig.generated.yaml"
 
+_MOVED = {
+    "mp-mkw-bugfix-01", "mp-gen-bugfix-01", "mp-mkw-bugfix-02", "mp-mkw-feature-lifecycle-01",
+    "mp-gen-feature-lifecycle-01", "mp-mkw-docs-update-01", "mp-gen-docs-update-01",
+    "mp-mkw-refactor-01", "mp-gen-refactor-01", "mp-mkw-concept-development-01",
+    "mp-gen-concept-development-01", "mp-dis-quick-fix-01", "mp-neg-01", "mp-neg-02", "mp-neg-03",
+    "mp-amb-01", "mp-drift-feature-lifecycle-01", "mp-drift-quick-fix-01", "mp-drift-refactor-01",
+    "mp-drift-docs-update-01", "mp-drift-concept-development-01",
+}
+
+
+def _manual_cases() -> list:
+    return yaml.safe_load(MANUAL.read_text(encoding="utf-8"))["cases"]
+
+
+def _generated_cases() -> list:
+    return yaml.safe_load(GENERATED.read_text(encoding="utf-8"))["cases"]
+
+
+def test_every_former_pipeline_case_moved():
+    ids = {case["id"] for case in _manual_cases()}
+    assert _MOVED <= ids
+
+
+def test_there_is_one_routing_catalog():
+    eval_dir = REPO_ROOT / "tests" / "routing-llm-eval"
+    assert sorted(p.name for p in eval_dir.glob("catalog.*.yaml")) == ["catalog.behavior.yaml"]
+    assert not (REPO_ROOT / "scripts" / "gen_routing_llm_eval_catalog.py").exists()
+
+
+def test_every_unambiguous_pipeline_signal_has_a_case():
+    generated = [c for c in _generated_cases() if c["id"].startswith("kp-")]
+    assert generated and all(c["expected"]["target"].startswith("pipeline:") for c in generated)
+    assert len({c["task"].casefold() for c in generated}) == len(generated)
+
 
 def _known_overlaps() -> dict:
     """Overlap tokens from ``gen._overlap_index``, cross-checked with exact collisions."""
@@ -52,12 +86,12 @@ def roles() -> dict:
 
 @pytest.fixture(scope="module")
 def generated_cases() -> list:
-    return yaml.safe_load(GENERATED.read_text(encoding="utf-8"))["cases"]
+    return _generated_cases()
 
 
 @pytest.fixture(scope="module")
 def manual_cases() -> list:
-    return yaml.safe_load(MANUAL.read_text(encoding="utf-8"))["cases"]
+    return _manual_cases()
 
 
 @pytest.fixture(scope="module")
@@ -71,9 +105,14 @@ def test_ac03_case_schema_target_and_tier_escalation(all_cases):
     assert len(ids) == len(set(ids)), "duplicate case ids"
     for case in all_cases:
         exp = case["expected"]
-        assert set(exp) == {"target", "tier_escalation"}, case["id"]
+        assert {"target", "tier_escalation"} <= set(exp) <= {
+            "target", "tier_escalation", "accept", "not"}, case["id"]
         assert isinstance(exp["target"], str) and exp["target"], case["id"]
         assert isinstance(exp["tier_escalation"], bool), case["id"]
+        for key in ("accept", "not"):
+            if key in exp:
+                assert isinstance(exp[key], list) and exp[key], case["id"]
+                assert all(isinstance(t, str) and t.strip() for t in exp[key]), case["id"]
         assert case["lang"] in {"de", "en", "mixed"}, case["id"]
         assert case["task"].strip(), case["id"]
 
@@ -122,7 +161,7 @@ def test_ac62_language_pairs_share_target_and_are_balanced(all_cases):
         assert de["pair_id"] == en["pair_id"]
         assert de["expected"] == en["expected"], de["pair_id"]
         assert (de["lang"], en["lang"]) == ("de", "en")
-    manual_paired = [c for c in all_cases if c["id"].startswith("m-")]
+    manual_paired = [c for c in all_cases if c["id"].startswith("m-") and "pair_id" in c]
     assert Counter(c["lang"] for c in manual_paired) == {"de": len(manual_paired) // 2, "en": len(manual_paired) // 2}
     # every pair_id has exactly one DE and one EN case
     by_pair = Counter(c["pair_id"] for c in all_cases if "pair_id" in c)
@@ -199,18 +238,24 @@ def test_ac62_tier_escalation_matches_orchestrator_only(roles, generated_cases):
 
 
 def test_ac62_targets_are_known_roles_pipelines_or_ask(roles, all_cases):
-    """[AC-62] target is a role, ``pipeline:<name>`` or ASK."""
+    """[AC-62] target, accept and not name roles, ``pipeline:<name>`` or ASK."""
+    def known(target):
+        return target in roles or target == "ASK" or target.startswith("pipeline:")
+
     for case in all_cases:
-        target = case["expected"]["target"]
-        assert target in roles or target == "ASK" or target.startswith("pipeline:"), case["id"]
+        exp = case["expected"]
+        assert known(exp["target"]), case["id"]
+        for key in ("accept", "not"):
+            for other in exp.get(key, []):
+                assert known(other), (case["id"], key, other)
 
 
 def test_ac62_manual_catalog_is_short_and_justified(manual_cases):
     """[AC-62] manual cases are hand-written extras, each with a reason."""
-    assert 0 < len(manual_cases) <= 120
+    assert 0 < len(manual_cases) <= 160
     for case in manual_cases:
         assert case.get("reason", "").strip(), case["id"]
-        assert case["id"].startswith("m-"), case["id"]
+        assert case["id"].startswith(("m-", "mp-")), case["id"]
         assert "source_keyword" not in case and "source_example" not in case, case["id"]
 
 
