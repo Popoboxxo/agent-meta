@@ -3073,7 +3073,11 @@ class ServiceContext:
     def role_defaults_path(self) -> Path:
         """Resolve ``config/role-defaults.yaml`` for either layout — shared by
         the template, pipeline and reflection services."""
-        return resolve_asset(self.root, "config", "role-defaults.yaml")
+        path = resolve_asset(self.root, "config", "role-defaults.yaml")
+        if path.exists():
+            return path
+        fallback = resolve_asset(self.agent_meta_root(), "config", "role-defaults.yaml")
+        return fallback if fallback.exists() else path
 
 
 class AuditService:
@@ -6707,8 +6711,9 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             if draft is not None and not isinstance(draft, dict):
                 raise ValueError(f"'{name}' must be an object")
         if "quality-pipelines" in sections:
-            self._validate_project_section_schema(
-                "quality-pipelines", sections["quality-pipelines"])
+            existing = _as_dict(self.__class__.config_manager.read("project"))
+            _assert_no_findings(self._pipeline_service().project_save_errors(
+                existing, {**existing, "quality-pipelines": sections["quality-pipelines"]}))
         return self._send_json(
             self._routing_service().get_preview(provider.strip(), sections))
 

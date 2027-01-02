@@ -1230,3 +1230,11 @@ def test_project_plugin_catalog_file_guard_rejects_invalid_routing(tmp_path):
         handler._validate_plugin_overlay_overrides({
             "my-tool": {"kind": "cli-tool", "routing": {
                 "schema": 1, "roles": {"tester": {"triggers": ["OWASP"]}}}}})
+
+
+def test_preview_accepts_a_stored_value_that_saving_tolerates(tmp_path: Path):   # R-08
+    handler, captured = _make_handler(tmp_path)
+    section = {"overrides": {"quick-fix": {"stages": "x"}}}
+    handler.config_manager.write("project", {"quality-pipelines": section})
+    result = _post_preview(handler, captured, {"quality-pipelines": section})
+    assert result["provider"] == "Claude"

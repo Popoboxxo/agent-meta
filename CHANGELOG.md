@@ -57,6 +57,7 @@
 
 ### Fixed
 
+- The routing preview accepts the same pipeline values as saving.
 - Reflection pairs are validated on save (id, type, at least one round).
 - Saving keeps order and type changes, removes the comment of a deleted entry (reported as lossy) and answers 404/403 before `dry_run` (#1857).
 - Saving pipelines no longer fails with HTTP 500 next to a non-text key (#1876).
