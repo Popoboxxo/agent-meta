@@ -643,3 +643,35 @@ treating it as "all".
 | `--source PATH` | The source path within the skill repository. |
 | `--role ROLE` | The agent role name to which the skill is assigned. |
 | `--entry FILE` | The entry file for the skill. |
+
+## Routing Scenario Check (`scripts/run_role_routing_eval.py`)
+
+`scripts/run_role_routing_eval.py --check` is the free rule-level routing check of
+`SPEC-intent-routing-manifest` IC-15. It compares the routing scenarios with the
+trigger rules (`exact`/`token`) and the effective routing model. It performs **no
+provider call, no network access, no model-class resolution, no cost estimate and no
+price file read** and is safe in CI, CLI and tests. It is not `sync.py --check`.
+
+| Flag | Description |
+|------|-------------|
+| `--check` | Run the rule-level check and exit. Without `--project` it loads the one routing catalog `tests/routing-llm-eval/roles/catalog.generated.yaml` + `roles/catalog.manual.yaml`, the framework routing model, all pipelines with signals, the framework collision baseline and `tests/routing-llm-eval/roles/trigger-baseline.yaml`. Prints one line per situation (`eindeutig`, `mehrdeutig`, `irreführend`, `kein Treffer`), then `heldout`, `ASK`, `aufgelöst`, `übersprungen` (count plus skipped case ids) and errors; ends with “Die Prüfung belegt eindeutige Daten, nicht das Verhalten eines LLM.” |
+| `--project PATH` | With `--check`: check `PATH/.meta-config/routing-scenarios.yaml` against the project's effective routing model (`PATH/.meta-config/project.yaml`), effective pipelines and project collision entries. Cases whose target is inactive in the project (or a pipeline without signals) are skipped and counted. There is no trigger baseline in a project, so every non-heldout, non-`ASK` `irreführend` case is an error. A missing scenario file prints `keine Szenarien: <path> fehlt` and exits 0. Project ids must start with `x-`; `--project` without `--check` has no effect. |
+
+Exit codes for `--check`:
+
+| Exit | Meaning |
+|------|---------|
+| 0 | Check passed (including a missing project scenario file: `keine Szenarien`). |
+| 1 | Check findings: unknown target, model violation, or `irreführend` above the baseline (in the framework run) / any non-heldout, non-`ASK` `irreführend` in a project run. |
+| 2 | Unreadable or invalid scenario/catalog file (`schema` != 1, invalid YAML, duplicate id, missing `x-` prefix, task starting with `-`, malformed `expected`) or unloadable project/model configuration. |
+
+**Trigger baseline.** `tests/routing-llm-eval/roles/trigger-baseline.yaml` stores the
+measured framework counts: `schema: 1`, `measured: <date>` and `counts` for the four
+situations (`eindeutig`, `mehrdeutig`, `irreführend`, `kein Treffer`); measured
+2027-01-02: 486 / 122 / 32 / 119. Only `irreführend` is locked (it must not grow); the
+other counts are informational. Re-measure with
+`python3 scripts/run_role_routing_eval.py --check` after any trigger or pipeline change.
+`heldout` and `ASK` cases count in their own lines, not in the baseline. Older
+`roles/baseline/` measurements remain history but are not comparable with the merged
+catalog (different corpus hash). See `tests/routing-llm-eval/README.md` and
+`docs/guides/framework-reference.md` (section 7, project scenarios).

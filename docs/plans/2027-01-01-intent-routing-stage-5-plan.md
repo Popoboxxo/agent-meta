@@ -149,8 +149,9 @@ flowchart TD
 **PR:** PR-S5
 **Review-Findings:** —
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_routing_scenarios.py tests/test_import_acyclicity.py` → vorher `ModuleNotFoundError`, danach grün
+**Beleg:** verified: `python3 -m pytest -p no:homeassistant tests/test_routing_scenarios.py tests/test_import_acyclicity.py` → vorher ImportError, danach 23 passed; `scripts/lib/routing_scenarios.py` 280 Zeilen
 
-- [ ] Step 1: Tests schreiben (rot)
+- [x] Step 1: Tests schreiben (rot)
 
 ```python
 # tests/test_routing_scenarios.py
@@ -251,7 +252,7 @@ def test_clarify_cases_do_not_count_as_misleading():
     assert (report.errors, report.counts["irreführend"], report.clarify["irreführend"]) == ((), 0, 1)
 ```
 
-- [ ] Step 2: Umsetzen
+- [x] Step 2: Umsetzen
 
 ```python
 def trigger_hits(text: str, triggers: Iterable[str]) -> list[str]:
@@ -278,7 +279,7 @@ def trigger_situation(task, allowed, triggers):
 4. „Mehrdeutig“ gilt als aufgelöst, wenn für jeden anderen Besitzer ein Eintrag besteht, den `is_resolved` bestätigt und dessen Paar einen Treffer des richtigen Ziels nennt.
 5. Steigt `counts["irreführend"]` über die Baseline, ist das ein Fehler. Er nennt die betroffenen Fall-IDs und die falschen Besitzer.
 
-- [ ] Step 3: Tests grün, commit
+- [x] Step 3: Tests grün, commit
 
 ### Task 2: Kataloge zusammenführen
 
@@ -297,8 +298,9 @@ def trigger_situation(task, allowed, triggers):
 **PR:** PR-S5
 **Review-Findings:** —
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_role_routing_eval_catalog.py tests/test_agent_eval_framework.py tests/test_runtime_config_readers.py` → vorher rot, danach grün
+**Beleg:** verified: `python3 -m pytest -p no:homeassistant tests/test_role_routing_eval_catalog.py tests/test_agent_eval_framework.py tests/test_runtime_config_readers.py` → 68 passed; `python3 scripts/gen_role_routing_eval_catalog.py --check` und `python3 scripts/gen_promptfoo_config.py --check` → Exit 0; 21 `mp-*`-Fälle überführt, 28 `kp-*` erzeugt; Folgetests `tests/test_routing_collisions.py`, `tests/test_admin_routing_api.py` → 153 passed
 
-- [ ] Step 1: Tests schreiben (rot)
+- [x] Step 1: Tests schreiben (rot)
 
 ```python
 # tests/test_role_routing_eval_catalog.py
@@ -331,7 +333,7 @@ def test_every_unambiguous_pipeline_signal_has_a_case():
 
 `_manual_cases` und `_generated_cases` sind in der Datei unter anderem Namen vorhanden oder werden als zwei Zeilen ergänzt; vor dem Schreiben nachsehen.
 
-- [ ] Step 2: Überführen. Jeder Fall wird eine Zeile im Format der Rollenfälle: `pipeline: X` wird `expected: {target: "pipeline:X", tier_escalation: false}`; `category`, `lang` und Text bleiben, `reason` kommt aus dem bisherigen Kommentar oder nennt die Herkunft. Sonderfälle:
+- [x] Step 2: Überführen. Jeder Fall wird eine Zeile im Format der Rollenfälle: `pipeline: X` wird `expected: {target: "pipeline:X", tier_escalation: false}`; `category`, `lang` und Text bleiben, `reason` kommt aus dem bisherigen Kommentar oder nennt die Herkunft. Sonderfälle:
 
 | Fall | Neu |
 |---|---|
@@ -342,10 +344,10 @@ def test_every_unambiguous_pipeline_signal_has_a_case():
 
 Die Liste der Pipelines mit Signalen liest der Umsetzende aus `config/role-defaults.yaml`; die Zahl sieben ist dort zu bestätigen.
 
-- [ ] Step 3: Generator ergänzt je Pipeline einen Fall pro Signal. Signale, die zwei Pipelines oder zusätzlich eine Rolle besitzen, bekommen keinen `kp-`-Fall, weil die vorhandene Regel für Überschneidungen (`overlap_token`, Ziel `ASK`) sie abdeckt oder die Pipeline laut IC-8 vorgeht. Der Kopfkommentar nennt diese Regel.
-- [ ] Step 4: Tests der Kataloge anpassen: erlaubte Schlüssel in `expected` sind `target`, `tier_escalation`, `accept`, `not`; Präfixregel erlaubt `m-` und `mp-`; Obergrenze gepflegter Fälle 120 → 160 (64 heute, 21 oder 22 überführt, 36 neu aus Task 3).
-- [ ] Step 5: `gen_promptfoo_config.py` und `list_cases.py` auf `catalog.behavior.yaml` einschränken, Konfiguration neu erzeugen. Der Kommentar in `.gitattributes` und der Eintrag in `test_runtime_config_readers.py` verlieren das gelöschte Skript.
-- [ ] Step 6: Tests grün, commit
+- [x] Step 3: Generator ergänzt je Pipeline einen Fall pro Signal. Signale, die zwei Pipelines oder zusätzlich eine Rolle besitzen, bekommen keinen `kp-`-Fall, weil die vorhandene Regel für Überschneidungen (`overlap_token`, Ziel `ASK`) sie abdeckt oder die Pipeline laut IC-8 vorgeht. Der Kopfkommentar nennt diese Regel.
+- [x] Step 4: Tests der Kataloge anpassen: erlaubte Schlüssel in `expected` sind `target`, `tier_escalation`, `accept`, `not`; Präfixregel erlaubt `m-` und `mp-`; Obergrenze gepflegter Fälle 120 → 160 (64 heute, 21 oder 22 überführt, 36 neu aus Task 3).
+- [x] Step 5: `gen_promptfoo_config.py` und `list_cases.py` auf `catalog.behavior.yaml` einschränken, Konfiguration neu erzeugen. Der Kommentar in `.gitattributes` und der Eintrag in `test_runtime_config_readers.py` verlieren das gelöschte Skript.
+- [x] Step 6: Tests grün, commit
 
 ### Task 3: Kernfälle aufnehmen
 
@@ -361,8 +363,9 @@ Die Liste der Pipelines mit Signalen liest der Umsetzende aus `config/role-defau
 **PR:** PR-S5
 **Review-Findings:** —
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_role_routing_eval_catalog.py -k "core or heldout"` → vorher 0 Kernfälle, danach grün
+**Beleg:** verified: 24 Kernfälle + 12 `heldout`; `python3 -m pytest -p no:homeassistant tests/test_role_routing_eval_catalog.py -k "core or heldout"` → 2 passed; volle Datei `tests/test_role_routing_eval_catalog.py` → 28 passed
 
-- [ ] Step 1: Test schreiben (rot)
+- [x] Step 1: Test schreiben (rot)
 
 ```python
 def test_core_cases_cover_twelve_requests_in_two_languages():
@@ -387,7 +390,7 @@ def test_heldout_wording_is_not_copied_into_the_routes():
 
 Hinweis: Bei `examples` als `{de, en}` prüft dieser Test nur die Sprachschlüssel; Plan 7, Task 2 ersetzt ihn (`docs/plans/2027-01-01-intent-routing-stage-7-plan.md`).
 
-- [ ] Step 2: Fälle eintragen. ID `m-core-<gruppe>-de|en` mit `core: true`, `m-held-<gruppe>` mit `heldout: true` und `lang: de`. `tier_escalation` ist `false`, außer bei `issue-triage`.
+- [x] Step 2: Fälle eintragen. ID `m-core-<gruppe>-de|en` mit `core: true`, `m-held-<gruppe>` mit `heldout: true` und `lang: de`. `tier_escalation` ist `false`, außer bei `issue-triage`.
 
 | Gruppe | Ziel | Kernfall de | Kernfall en | Umschreibung (`heldout`) |
 |---|---|---|---|---|
@@ -406,7 +409,7 @@ Hinweis: Bei `examples` als `{de, en}` prüft dieser Test nur die Sprachschlüss
 
 Widerspricht ein vorhandener Fall der Routen-Korrektur einem Kernfall im Wortlaut, bleibt der Kernfall und der ältere bekommt `accept` oder entfällt mit Grund im PR.
 
-- [ ] Step 3: Test grün, commit
+- [x] Step 3: Test grün, commit
 
 ### Task 4: Runner `--check` und Baseline
 
@@ -423,8 +426,9 @@ Widerspricht ein vorhandener Fall der Routen-Korrektur einem Kernfall im Wortlau
 **PR:** PR-S5
 **Review-Findings:** —
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_routing_scenarios.py tests/test_error_handling_1593_b2_eval.py` und `python3 scripts/run_role_routing_eval.py --check` → vorher `unrecognized arguments: --check`, danach grün und Exit 0
+**Beleg:** verified: `python3 -m pytest -p no:homeassistant tests/test_routing_scenarios.py tests/test_error_handling_1593_b2_eval.py` → 35 passed; `python3 scripts/run_role_routing_eval.py --check` → Exit 0, `eindeutig 486, mehrdeutig 122, irreführend 32, kein Treffer 119`; `heldout: irreführend=1`, `ASK: irreführend=7`, `aufgelöst 17`, `übersprungen 0`; `tests/test_eval_baseline_schema.py tests/test_eval_gate.py` → 57 passed
 
-- [ ] Step 1: Tests schreiben (rot)
+- [x] Step 1: Tests schreiben (rot)
 
 ```python
 def test_shipped_catalog_passes_without_net_or_provider(monkeypatch, capsys):
@@ -482,12 +486,12 @@ def test_inactive_dispatch_uses_the_active_targets():
         "inactive_role_dispatch"] == 100.0
 ```
 
-- [ ] Step 2: `correct` wird `target in {expected_target} | accept`; neues Feld `forbidden`. `wrong_pipeline` wertet eine Pipeline aus `accept` nicht als falsch. `compute_metrics` nutzt `active_targets`, wenn übergeben, sonst das bisherige Verhalten; der vorhandene Test in `tests/test_error_handling_1593_b2_eval.py:91` bleibt grün. Der Lauf übergibt die aktiven Ziele des Modells.
-- [ ] Step 3: `--check` verzweigt in `main` direkt nach dem Parsen, vor Modellklassen, Kontextmessung und Preisdatei. Ohne `--project`: Framework-Modell, alle Pipelines mit Signalen, Trigger-Baseline, Kollisions-Baseline. Mit `--project`: `compute_active_set`, `resolve_routing_model`, `effective_signal_pipelines`, Projektdatei ohne Baseline; fehlt die Datei, steht „keine Szenarien“ und der Exitcode ist 0. Verletzungen des Modells sind Fehler. Exit 0 in Ordnung, 1 bei Fehlern, 2 bei unlesbarer Datei.
-- [ ] Step 4: Ausgabe: je Lage eine Zeile, dann `heldout`, `ASK`, aufgelöste, übersprungene Fälle, dann Fehler. Am Ende ein Satz: Die Prüfung belegt eindeutige Daten, nicht das Verhalten eines LLM.
-- [ ] Step 5: Baseline messen und schreiben: `{schema: 1, measured: <Datum>, counts: {…}}`. Nur `irreführend` ist gesperrt; die übrigen Zahlen sind Auskunft. Sinkt `irreführend`, verlangt der Framework-Test die kleinere Zahl, damit die Grenze nicht stehen bleibt.
-- [ ] Step 6: Vorher-Stand einmalig messen: dieselben Fälle gegen die Trigger aus `git show 2555cdd8:config/role-defaults.yaml` (Stand vor der Routen-Korrektur). Das Ergebnis je Kernfall kommt als Tabelle in den PR-Text, nicht ins Repo. Etappe 7 nutzt als Vorher die hier eingecheckte Baseline.
-- [ ] Step 7: Tests grün, commit
+- [x] Step 2: `correct` wird `target in {expected_target} | accept`; neues Feld `forbidden`. `wrong_pipeline` wertet eine Pipeline aus `accept` nicht als falsch. `compute_metrics` nutzt `active_targets`, wenn übergeben, sonst das bisherige Verhalten; der vorhandene Test in `tests/test_error_handling_1593_b2_eval.py:91` bleibt grün. Der Lauf übergibt die aktiven Ziele des Modells.
+- [x] Step 3: `--check` verzweigt in `main` direkt nach dem Parsen, vor Modellklassen, Kontextmessung und Preisdatei. Ohne `--project`: Framework-Modell, alle Pipelines mit Signalen, Trigger-Baseline, Kollisions-Baseline. Mit `--project`: `compute_active_set`, `resolve_routing_model`, `effective_signal_pipelines`, Projektdatei ohne Baseline; fehlt die Datei, steht „keine Szenarien“ und der Exitcode ist 0. Verletzungen des Modells sind Fehler. Exit 0 in Ordnung, 1 bei Fehlern, 2 bei unlesbarer Datei.
+- [x] Step 4: Ausgabe: je Lage eine Zeile, dann `heldout`, `ASK`, aufgelöste, übersprungene Fälle, dann Fehler. Am Ende ein Satz: Die Prüfung belegt eindeutige Daten, nicht das Verhalten eines LLM.
+- [x] Step 5: Baseline messen und schreiben: `{schema: 1, measured: <Datum>, counts: {…}}`. Nur `irreführend` ist gesperrt; die übrigen Zahlen sind Auskunft. Sinkt `irreführend`, verlangt der Framework-Test die kleinere Zahl, damit die Grenze nicht stehen bleibt.
+- [x] Step 6: Vorher-Stand einmalig messen: dieselben Fälle gegen die Trigger aus `git show 2555cdd8:config/role-defaults.yaml` (Stand vor der Routen-Korrektur). Das Ergebnis je Kernfall kommt als Tabelle in den PR-Text, nicht ins Repo. Etappe 7 nutzt als Vorher die hier eingecheckte Baseline.
+- [x] Step 7: Tests grün, commit
 
 ### Task 5: Doku
 
@@ -509,9 +513,10 @@ def test_inactive_dispatch_uses_the_active_targets():
 **PR:** PR-S5
 **Review-Findings:** —
 **Verification:** `git grep -n "gen_routing_llm_eval_catalog" -- docs/api docs/guides docs/CODEBASE_OVERVIEW.md rules scripts tests` → keine Treffer; `python3 scripts/consistency-check.py` → 0 ERROR
+**Beleg:** verified: `git grep -n "gen_routing_llm_eval_catalog" -- docs/api docs/guides docs/CODEBASE_OVERVIEW.md rules scripts tests` → keine Treffer (Exit 1; negativ-Assertion in `tests/test_role_routing_eval_catalog.py:52` nutzt jetzt die Glob-Form `assert not list((REPO_ROOT / "scripts").glob("gen_routing_*_catalog.py"))` ohne den Literalnamen); `python3 scripts/consistency-check.py` → Exit 0, 0 ERROR, 43 WARN; `python3 -m pytest -p no:homeassistant --basetemp=/var/tmp/pytest-s5-t5 tests/test_role_routing_eval_catalog.py` → 28 passed in 10.04s
 
-- [ ] Step 1: README und Referenz mit einem vollständigen Projektbeispiel; der Satz über die Aussagekraft steht im ersten Absatz
-- [ ] Step 2: Befehle ausführen, Ergebnis notieren, commit. `knowledge/sources/` bleibt unberührt (unveränderliche Quellen)
+- [x] Step 1: README und Referenz mit einem vollständigen Projektbeispiel; der Satz über die Aussagekraft steht im ersten Absatz
+- [x] Step 2: Befehle ausführen, Ergebnis notieren, commit. `knowledge/sources/` bleibt unberührt (unveränderliche Quellen)
 
 ### Task 6: Push und PR
 
@@ -542,12 +547,13 @@ def test_inactive_dispatch_uses_the_active_targets():
 **PR:** PR-S5
 **Review-Findings:** M-02 des Reviews `docs/reviews/2027-01-01-intent-routing-plans-review.md`
 **Verification:** `git grep -n "22 überführte" -- docs/specs/2026-12-31-intent-routing-manifest-spec.md` → kein Treffer; `git grep -n "| Security-Audit |" -- docs/specs/2026-12-31-intent-routing-manifest-spec.md` → vor Schritt 4 kein Treffer, danach die neue Tabellenzeile zu Entscheidung 10; `git grep -n "detail_file" -- docs/specs/2026-12-31-intent-routing-manifest-spec.md` → IC-2 nennt das Feld; `git diff --stat -- docs/specs/` → genau eine Datei
+**Beleg:** verified: `git grep -n "22 überführte" -- docs/specs/2026-12-31-intent-routing-manifest-spec.md` → kein Treffer; `git grep -n "| Security-Audit |" -- docs/specs/2026-12-31-intent-routing-manifest-spec.md` → Treffer (neue Tabellenzeile zu Entscheidung 10); `git grep -n "detail_file" -- docs/specs/2026-12-31-intent-routing-manifest-spec.md` → IC-2 nennt das Feld; `git diff --stat -- docs/specs/` → genau eine Datei
 
-- [ ] Step 1: IC-2 um `warnings` und `detail_file` ergänzen (OE-1). Fundstelle: `class RoutingModel` (beim Schreiben nach dem Namen suchen, nicht nach der Zeile).
-- [ ] Step 2: AC-46 auf 21 überführte Fälle ändern und den Grund nennen: `dis-quick-fix-02` entfällt mit der Routen-Korrektur (OE-7). Fundstelle: Aufzählung der Abnahmekriterien, Punkt 46 (heute :1989).
-- [ ] Step 3: Stufe 7: den Satz, `quick-fix` und `bugfix` teilen „Bug fixen“ und „Bug beheben“, prüfen und streichen (OE-3). Revision 14 hat ihn bereits durch „`quick-fix` verliert dabei …“ ersetzt (heute :2182); steht die alte Fassung noch, entfernen.
-- [ ] Step 4: Tabelle zu Entscheidung 10: Zeile `| Security-Audit | security-auditor | not_for an code-reviewer |` ergänzen und den Fall `m-coll-audit-sec-de` und `-en` aus Etappe 7 nennen (OE-4). Den Satz „Zusätzlich zur Tabelle …“ (heute :2184) auf den entschiedenen Stand bringen. AC-27 und OE-3 prüfen: für `quick-fix` und `bugfix` bleibt es ohne Baseline-Eintrag, `code-reviewer` zu `security-auditor` bleibt `resolved_by: accepted` wie in IC-9.
-- [ ] Step 5: Prüfen (Befehle aus `Verification:`), Ergebnis notieren, commit.
+- [x] Step 1: IC-2 um `warnings` und `detail_file` ergänzen (OE-1). Fundstelle: `class RoutingModel` (beim Schreiben nach dem Namen suchen, nicht nach der Zeile).
+- [x] Step 2: AC-46 auf 21 überführte Fälle ändern und den Grund nennen: `dis-quick-fix-02` entfällt mit der Routen-Korrektur (OE-7). Fundstelle: Aufzählung der Abnahmekriterien, Punkt 46 (heute :1989).
+- [x] Step 3: Stufe 7: den Satz, `quick-fix` und `bugfix` teilen „Bug fixen“ und „Bug beheben“, prüfen und streichen (OE-3). Revision 14 hat ihn bereits durch „`quick-fix` verliert dabei …“ ersetzt (heute :2182); steht die alte Fassung noch, entfernen.
+- [x] Step 4: Tabelle zu Entscheidung 10: Zeile `| Security-Audit | security-auditor | not_for an code-reviewer |` ergänzen und den Fall `m-coll-audit-sec-de` und `-en` aus Etappe 7 nennen (OE-4). Den Satz „Zusätzlich zur Tabelle …“ (heute :2184) auf den entschiedenen Stand bringen. AC-27 und OE-3 prüfen: für `quick-fix` und `bugfix` bleibt es ohne Baseline-Eintrag, `code-reviewer` zu `security-auditor` bleibt `resolved_by: accepted` wie in IC-9.
+- [x] Step 5: Prüfen (Befehle aus `Verification:`), Ergebnis notieren, commit.
 
 ## Review Focus
 

@@ -2408,9 +2408,9 @@ ist Provider/Harness-Verhalten.
 | `migrate-config.py` | Config-Migrations-CLI |
 | `migrate-plugin-registry.py` | Einmal-Migration alter `mcp-servers:`-Listen auf die Plugin-Registry |
 | `rebaseline.py` | Rebaseline-Einstieg (#1237) |
-| `gen_promptfoo_config.py` | Erzeugt promptfoo-Konfig aus den Eval-Katalogen (#535) |
-| `gen_role_routing_eval_catalog.py` / `gen_routing_llm_eval_catalog.py` | Erzeugen Routing-Eval-Korpora/Kataloge (IC-13, IC-36, Quality-Pipelines) |
-| `run_role_routing_eval.py` | Führt Routing-Eval aus und schreibt IC-13/IC-36-Baseline |
+| `gen_promptfoo_config.py` | Erzeugt promptfoo-Konfig aus `catalog.behavior.yaml` (#535) |
+| `gen_role_routing_eval_catalog.py` | Erzeugt den einen Routing-Eval-Katalog `roles/catalog.generated.yaml` und die zugehörige promptfoo-Konfig (IC-13, IC-15) |
+| `run_role_routing_eval.py` | Führt Routing-Eval aus und schreibt IC-13/IC-36-Baseline; `--check [--project PATH]` prüft Routing-Szenarien ohne Modell (Logik in `scripts/lib/routing_scenarios.py`) |
 | `run-cascade.py` | SE-Kaskaden-Runner (provider-agnostisch sequenziell) |
 | `se-export.py` | Exportiert SE-Dekompositionsgraphen über konfigurierte Adapter |
 | `hermes_export.py` | Exportiert Rollen als Hermes-Skill-Pack (#527) |

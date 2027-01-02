@@ -1,5 +1,13 @@
 # Konzept: Multi-Provider-Test-Suite für Orchestrator-Intent-Routing
 
+> **Abgelöst:** Dieses Konzept ist durch **IC-15** der Spec
+> `docs/specs/2026-12-31-intent-routing-manifest-spec.md` abgelöst (2027-01-01). Der
+> dort vorgeschlagene LLM-Lauf je PR und nachts entfällt (Nutzerentscheidung 6).
+> Stattdessen prüft die kostenlose Regelebene
+> `python3 scripts/run_role_routing_eval.py --check [--project <pfad>]` die
+> Routing-Szenarien deterministisch; der semantische LLM-Lauf bleibt auf ausdrücklichen
+> Start beschränkt. Der Text unten bleibt als historischer Entwurf stehen.
+
 > Status: **Konzept-Entwurf v1.1** | 2026-08-15
 > Ziel: Die kanonische Intent-Routing-Tabelle (generiert aus `config/role-defaults.yaml` → `quality_pipelines[*].signal_keywords`) über echte LLM-Sessions gegen Claude, Opencode und (bedingt) Antigravity/Gemini testen — nicht nur gegen Claude wie bisher.
 

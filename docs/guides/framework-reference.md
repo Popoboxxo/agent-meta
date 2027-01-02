@@ -615,3 +615,63 @@ routing-overrides:
 2. **Trigger ändern oder verzichten:** einen der beiden Trigger schärfen/entfernen oder den neuen Trigger im Projekt nicht aufnehmen (Trigger-Verzicht).
 
 **Orte der Ausgabe.** `python3 scripts/consistency-check.py` prüft das Framework (alle Rollen und Fragmente, auch inaktive; neue Paare als Befund, bekannte als Summenzeile). `python3 scripts/sync.py --validate` und der Sync prüfen das Projekt (Oberflächen `validate` und `sync`). Die Admin-UI zeigt die Hinweise im Routing-Modell unter `collisions` (Feldbeschreibung: `docs/api/admin-ui-reference.md`).
+
+### Projekt-Szenarien schreiben (`.meta-config/routing-scenarios.yaml`)
+
+Ein Projekt legt eigene Routing-Szenarien in `.meta-config/routing-scenarios.yaml` ab. Die
+kostenlose Prüfung läuft offline und ohne Provider:
+`python3 scripts/run_role_routing_eval.py --check --project <pfad>`. Sie belegt eindeutige
+Daten, nicht das Verhalten eines LLM. Der Framework-Lauf ohne `--project` prüft den einen
+Routing-Katalog unter `tests/routing-llm-eval/roles/` (`catalog.generated.yaml` +
+`catalog.manual.yaml`); `tests/routing-llm-eval/catalog.behavior.yaml` enthält nur
+behaviorale Fälle und gehört nicht zur Regelebene.
+
+```yaml
+# .meta-config/routing-scenarios.yaml
+schema: 1
+cases:
+  - id: x-bug-fix-de
+    task: "Behebe den Bug in der Preisberechnung."
+    expected:
+      target: "pipeline:bugfix"
+      accept: [developer]
+      not: [feedback]
+  - id: x-triage-en
+    task: "Please triage the issue for me."
+    expected:
+      target: bug-feature-analyzer
+      tier_escalation: true
+  - id: x-review-de
+    task: "Prüfe die Änderung auf Lesbarkeit."
+    expected:
+      target: code-reviewer
+```
+
+- **Hülle:** `schema: 1` ist optional (Standard `1`); ein anderer Wert ist ein Fehler.
+  `cases` ist eine Liste. Jeder Fall braucht `id`, `task` und `expected.target`.
+- **IDs:** Projektfälle beginnen mit `x-` (`x-…`); doppelte IDs sind ein Fehler.
+- **Aufgabe:** `task` darf nicht mit `-` beginnen (sonst würde der Text vom
+  Provider-Wrapper als Option gelesen), keinen führenden/folgenden Leerraum enthalten und
+  nicht leer sein. Verboten sind `|`, `` ` ``, `<`, `>`, `{`, `}`, Steuer- und
+  Formatzeichen; `;` ist im Task erlaubt.
+- **Ziele:** `expected.target` ist eine Rolle, `pipeline:<name>` oder `ASK`;
+  `expected.accept` (optional) nennt weitere akzeptierte Ziele, `expected.not` (optional)
+  verbotene Ziele und darf `expected.target` nicht enthalten. `tier_escalation` ist
+  bool und wird in der Regelprüfung nicht ausgewertet. `core`, `group` und `lang` sind
+  Katalog-Metadaten; `heldout: true` verschiebt einen Fall in die eigene `heldout`-Zeile.
+- **Bekannt und aktiv:** Jedes Ziel muss dem effektiven Projektmodell bekannt sein; ein
+  unbekanntes Ziel ist ein Fehler (Exit 1). Ein inaktives Ziel (oder eine Pipeline ohne
+  Signale) wird **übersprungen** und gezählt, auch wenn `accept` eine aktive Rolle nennt.
+- **Lage:** `--check` bestimmt je Fall die Trigger-Lage aus den Regeln `exact`/`token`
+  (`eindeutig`, `mehrdeutig`, `irreführend`, `kein Treffer`) und löst `mehrdeutig` über
+  geprüfte Kollisionseinträge des Projekts auf. Im Projekt gibt es keine Trigger-Baseline:
+  jeder `irreführend`-Fall außerhalb von `heldout`/`ASK` ist ein Fehler.
+- **Fehlende Datei:** Fehlt `.meta-config/routing-scenarios.yaml`, lautet die Ausgabe
+  `keine Szenarien: <pfad> fehlt` und der Exitcode ist 0.
+- **Exitcodes:** 0 in Ordnung, 1 Prüffehler (unbekanntes Ziel, Modellverletzung,
+  `irreführend` über der Baseline), 2 unlesbare/ungültige Szenariendatei oder nicht
+  ladbare Projekt-/Modell-Konfiguration.
+
+Die Ausgabe nennt je Lage eine Zeile, dazu `heldout`, `ASK`, `aufgelöst` und
+`übersprungen` (mit Fall-IDs) und endet mit dem Satz
+„Die Prüfung belegt eindeutige Daten, nicht das Verhalten eines LLM.“
