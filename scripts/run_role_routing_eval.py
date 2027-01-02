@@ -53,7 +53,7 @@ except ImportError:  # pragma: no cover - exercised by the CLI, not the tests
 
 from scripts import gen_role_routing_eval_catalog as gen
 from scripts.lib import eval_gate, routing_scenarios
-from scripts.lib.active_set import ActiveSet, compute_active_set
+from scripts.lib.active_set import compute_active_set
 from scripts.lib.config import load_config
 from scripts.lib.consistency.routing_collisions import (
     load_collision_baseline,
@@ -68,8 +68,11 @@ from scripts.lib.providers import (
     resolve_providers,
 )
 from scripts.lib.repo_containment import TmpSinkError
-from scripts.lib.role_config import load_roles_config
-from scripts.lib.routing_manifest import framework_routing_model, resolve_routing_model
+from scripts.lib.routing_manifest import (
+    framework_active_set,
+    framework_routing_model,
+    resolve_routing_model,
+)
 from scripts.lib.tmp_paths import resolve_tmp_paths, tmp_env
 
 EVAL_DIR = _REPO_ROOT / "tests" / "routing-llm-eval"
@@ -941,7 +944,9 @@ def run_class(
     # Resolve the pin once, before any paid call (#1189): a broken pin aborts.
     pinned_env = _tmp_sink_env(os.environ.copy(), root=root)
     if active_targets is None:
-        active_targets = framework_routing_model(_REPO_ROOT).targets
+        active_targets = framework_routing_model(
+            Path(root) if root is not None else _REPO_ROOT
+        ).targets
     for index in range(1, repeat + 1):
         predictions: Dict[str, Optional[dict]] = {}
         errors: List[dict] = []
@@ -1096,24 +1101,8 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _framework_active_set(root: Path) -> ActiveSet:
-    """Every framework role active, project-free (mirrors framework_routing_model)."""
-    roles = frozenset(load_roles_config(root)["roles"])
-    return ActiveSet(
-        roles=roles,
-        routable=roles,
-        known_roles=roles,
-        sources={role: "framework" for role in sorted(roles)},
-        gates={},
-        gate_dropped=(),
-        missing_template=(),
-        producers={},
-        raw_roles=None,
-    )
-
-
-def _trigger_baseline() -> Optional[Mapping[str, Any]]:
-    path = ROLES_DIR / "trigger-baseline.yaml"
+def _trigger_baseline(out_dir: Path = ROLES_DIR) -> Optional[Mapping[str, Any]]:
+    path = Path(out_dir) / "trigger-baseline.yaml"
     if not path.exists():
         return None
     data = yaml_safe_load(path.read_text(encoding="utf-8")) or {}
@@ -1154,7 +1143,7 @@ def _check_scenarios_cli(*, root: Path, out_dir: Path,
             return 2
         try:
             model = framework_routing_model(root)
-            active = _framework_active_set(root)
+            active = framework_active_set(root)
             pipelines = effective_signal_pipelines(root, {}, active)
             entries = load_collision_baseline(root)
         except Exception as exc:  # noqa: BLE001 - report as a check error
@@ -1164,7 +1153,7 @@ def _check_scenarios_cli(*, root: Path, out_dir: Path,
                  | set(pipeline_delegate_targets(root, {})))
         report = routing_scenarios.check_scenarios(
             cases, model, pipelines, known=known, entries=entries,
-            baseline=_trigger_baseline())
+            baseline=_trigger_baseline(out_dir))
         return _print_check_report(report, model.violations)
 
     project_path = Path(project)

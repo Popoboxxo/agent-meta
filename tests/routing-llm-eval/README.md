@@ -230,6 +230,10 @@ ausdrückliche Freigabe (IC-36).
 - `promptfooconfig.generated.yaml` (Wurzel) ← `scripts/gen_promptfoo_config.py`
   (nur aus `catalog.behavior.yaml`; Header „GENERATED … do not edit by hand“).
 
+Die generierten promptfoo-Asserts prüfen nur `target` (und `tier_escalation`,
+wenn erwartet); `accept`/`not` bewertet ausschließlich
+`scripts/run_role_routing_eval.py`.
+
 Der Bash-Runner (`run_eval.sh` + `list_cases.py`) konsumiert `catalog.behavior.yaml`
 direkt; die promptfoo-Config ist nur ein abgeleitetes Artefakt, kein zweiter
 Pflegepunkt. Der Routing-Runner (`scripts/run_role_routing_eval.py`) liest

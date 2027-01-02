@@ -303,6 +303,10 @@ def corpus_hash(out_dir: Path) -> str:
 
 
 def _assertion(expected: dict) -> list:
+    """promptfoo assertion for one case: checks only ``target`` (and
+    ``tier_escalation`` when expected true). ``accept``/``not`` are graded by
+    ``scripts/run_role_routing_eval.py``, not by the generated promptfoo config.
+    """
     schema = {
         "type": "object",
         "required": ["target"],

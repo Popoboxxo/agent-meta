@@ -490,7 +490,7 @@ def test_inactive_dispatch_uses_the_active_targets():
 - [x] Step 3: `--check` verzweigt in `main` direkt nach dem Parsen, vor Modellklassen, Kontextmessung und Preisdatei. Ohne `--project`: Framework-Modell, alle Pipelines mit Signalen, Trigger-Baseline, Kollisions-Baseline. Mit `--project`: `compute_active_set`, `resolve_routing_model`, `effective_signal_pipelines`, Projektdatei ohne Baseline; fehlt die Datei, steht „keine Szenarien“ und der Exitcode ist 0. Verletzungen des Modells sind Fehler. Exit 0 in Ordnung, 1 bei Fehlern, 2 bei unlesbarer Datei.
 - [x] Step 4: Ausgabe: je Lage eine Zeile, dann `heldout`, `ASK`, aufgelöste, übersprungene Fälle, dann Fehler. Am Ende ein Satz: Die Prüfung belegt eindeutige Daten, nicht das Verhalten eines LLM.
 - [x] Step 5: Baseline messen und schreiben: `{schema: 1, measured: <Datum>, counts: {…}}`. Nur `irreführend` ist gesperrt; die übrigen Zahlen sind Auskunft. Sinkt `irreführend`, verlangt der Framework-Test die kleinere Zahl, damit die Grenze nicht stehen bleibt.
-- [x] Step 6: Vorher-Stand einmalig messen: dieselben Fälle gegen die Trigger aus `git show 2555cdd8:config/role-defaults.yaml` (Stand vor der Routen-Korrektur). Das Ergebnis je Kernfall kommt als Tabelle in den PR-Text, nicht ins Repo. Etappe 7 nutzt als Vorher die hier eingecheckte Baseline.
+- [x] Step 6: Vorher-Stand einmalig messen: dieselben Fälle gegen die Trigger aus `git show 2555cdd8:config/role-defaults.yaml` (Stand vor der Routen-Korrektur). Das Ergebnis je Kernfall kommt als Tabelle in den PR-Text, nicht ins Repo; die Vorher/Heute-Tabelle wird mit Task 6 in den PR-Text aufgenommen. Etappe 7 nutzt als Vorher die hier eingecheckte Baseline.
 - [x] Step 7: Tests grün, commit
 
 ### Task 5: Doku

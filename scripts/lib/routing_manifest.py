@@ -566,19 +566,10 @@ def resolve_routing_model(
     )
 
 
-def framework_routing_model(agent_meta_root: Path) -> RoutingModel:
-    """Model of the framework itself: every role counts as active, no project input.
-
-    Builds the framework ActiveSet directly from ``role-defaults`` instead of
-    calling ``compute_active_set``: the framework view is project-free and
-    counts every defined role as active, so no gate resolution is needed. This
-    keeps the per-sync "one ActiveSet" guarantee intact (the collision check
-    builds the framework stock during sync).
-    """
-    root = Path(agent_meta_root)
-    nowhere = root / ".tmp" / "no-project"
-    roles = frozenset(load_roles_config(root)["roles"])
-    everyone = ActiveSet(
+def framework_active_set(agent_meta_root: Path) -> ActiveSet:
+    """Framework ActiveSet: every ``role-defaults`` role counts as active (project-free)."""
+    roles = frozenset(load_roles_config(Path(agent_meta_root))["roles"])
+    return ActiveSet(
         roles=roles,
         routable=roles,
         known_roles=roles,
@@ -589,6 +580,17 @@ def framework_routing_model(agent_meta_root: Path) -> RoutingModel:
         producers={},
         raw_roles=None,
     )
+
+
+def framework_routing_model(agent_meta_root: Path) -> RoutingModel:
+    """Model of the framework itself: every role counts as active, no project input.
+
+    Uses :func:`framework_active_set`; the collision check builds the framework
+    stock during sync, keeping the per-sync "one ActiveSet" guarantee intact.
+    """
+    root = Path(agent_meta_root)
+    nowhere = root / ".tmp" / "no-project"
+    everyone = framework_active_set(root)
     return resolve_routing_model(root, nowhere, {}, everyone, everything=True)
 
 
