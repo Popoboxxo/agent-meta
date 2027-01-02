@@ -1,8 +1,9 @@
 # Quality Pipelines
 
 > **Zweck:** Anleitung und Referenz zu Pipelines: Pflichtfelder, Overrides, Bearbeitung in Framework und Projekt.
-> **Stand:** 2027-01-01. **Quellen (gelesen):** `scripts/lib/pipelines.py` (`PIPELINE_MODES`, `apply_overrides`,
-> `check_pipeline_config`, `pipeline_config_notices`), `scripts/admin-server.py` (`PipelineService`, `ReflectionService`,
+> **Stand:** 2027-01-02. **Quellen (gelesen):** `scripts/lib/pipelines.py` (`PIPELINE_MODES`, `apply_overrides`,
+> `check_pipeline_config`, `pipeline_config_notices`, `lost_security_selections`), `scripts/lib/routing_selection.py`
+> (`select_specialists`, `render_selections`), `scripts/admin-server.py` (`PipelineService`, `ReflectionService`,
 > `RoleDefaultsEditor.save_checked`), `scripts/lib/config.py` (`_build_pipeline_variables`), `docs/ui/admin-ui.html` (`viewPipelines`).
 > **Nicht abgedeckt:** Rendering der Pipeline-Blöcke und Provider-Notation (siehe Abschnitte unten).
 
@@ -78,6 +79,124 @@ Eine Liste ersetzt alle Stages. Sie braucht man für Umsortieren und Entfernen.
 - Die Admin-UI zeigt dafür eine Warnung (englischer Text in der UI: "Stages are saved as a full list: later framework changes to this pipeline no longer arrive.").
 - Ein vorhandenes Override in Listenform bleibt beim Speichern über die UI eine Liste.
 
+## Auswahl und Nachbesserung an einer Stage
+
+Zwei optionale Felder an einer Stage verweisen auf Spezialisten-Auswahlen aus `config/routing/manifest.yaml` oder aus `routing-extensions` (Details zu Regeln und Pfadgruppen: [Framework-Referenz](framework-reference.md), Abschnitt 7).
+
+| Feld | Erlaubt bei | Wirkung |
+|------|-------------|---------|
+| `select: <auswahl>` | `sequential`, `loop`, `plan-driven`, `conditional` | Die Stage nutzt die benannte Auswahl. In `parallel_group`, `fanout` und `run_pipeline` ist das Feld ein Fehler (`pipeline.invalid-selection`). |
+| `rework_from: <stage-id>` | nur `loop` | Nachbesserungen gehen an die Rolle, die in dieser Stage die betroffene Datei geändert hat; ist das unklar, an den `generator`. Ein `generator` aus einem `loop_ref`-Paar zählt ebenfalls, ist aber nur Rückfall. |
+
+- In dieser Etappe ist nur `pick: all` erlaubt; `pick: one` meldet die Prüfung bis Etappe 6b als Fehler.
+- Die Stage-Rolle bleibt eingetragen und ist Rückfall: laufen die Spezialisten zuerst, fasst die Stage-Rolle (bei `loop` der `critic`) zusammen und verantwortet das Gesamturteil. Ein inaktiver Spezialist entfernt keine Pipeline; die Stage-Rolle übernimmt seinen Teil.
+- Der Renderer setzt hinter die Stage-Zeile „Auswahl: `review`“ und bei `rework_from` zusätzlich „Nachbesserung: Rolle aus `fix`“ — nur bei Providern, die `_selections.md` erhalten. `_selections.md` wird neben den Pipeline-Detaildateien erzeugt (auch ohne aktive Pipeline mit `select`, für direkte Review-Aufträge) und über die Variable `SELECTIONS_PATH` verwiesen. Die frühere eigene Reviewer-Zuordnungsdatei ist abgelöst; Regeln und Pfadgruppen stehen jetzt in `selections` und `path-groups` des Manifests.
+- Für die Kontrolle gegen den echten Diff nutzt `code-reviewer` bei gesetzter Shell-Fähigkeit `scripts/select_specialists.py --base <ref>`; ohne Shell vergleicht er die geänderten Dateien selbst mit der Tabelle.
+
+```yaml
+# .meta-config/project.yaml — Felder an der Stage (Override)
+quality-pipelines:
+  overrides:
+    bugfix:
+      stages:
+        review:
+          select: review
+          rework_from: fix
+```
+
+### Mischregeln bei Overrides
+
+Ein Stage-Override wird flach über die Framework-Stage gemischt; danach gelten diese Regeln:
+
+- **Andere Rolle, kein geerbtes `select`:** Weicht die wirksame Stage-Rolle vom Framework-Wert ab und nennt der Override kein `select`, entfällt das geerbte `select`. Verglichen wird bei `loop` nur der `critic`, sonst `agent`. Steht dort derselbe Wert, bleibt `select` erhalten.
+- **`loop`/`loop_ref`:** Die aufgelösten Rollen zählen (auch über `loop_ref`-Paare). Wer eine andere Rolle einsetzt und die Auswahl behalten will, setzt `agent` und `select` gemeinsam.
+- **Anderer Generator, kein geerbtes `rework_from`:** Weicht der aufgelöste `generator` ab und fehlt `rework_from` im Override, entfällt das geerbte `rework_from`.
+- **`select: null` / `rework_from: null`:** `null` entfernt das geerbte Feld schon beim Mischen.
+- **Listenform:** `stages: [...]` ersetzt alle Stages. Ein Override in Listenform erbt kein `select` und kein `rework_from`.
+- **Verschachtelte Felder:** `loop`, `condition` und `plan-driven` werden als Ganzes ersetzt; `loop` und `loop_ref` schließen sich aus.
+
+```yaml
+# Andere Rolle ohne select: die geerbte Auswahl entfällt
+quality-pipelines:
+  overrides:
+    bugfix:
+      stages:
+        review:
+          agent: my-reviewer
+```
+
+### Kosten eines Reviews
+
+- Gleichzeitig laufen höchstens `max-parallel-agents` Spezialisten (Standard 2, Obergrenze 5); weitere folgen in der nächsten Welle. Es wird keiner weggelassen. Zuerst laufen Rollen aus `security-critical-roles`, dann in Regelreihenfolge.
+- Ab Runde 2 laufen: Spezialisten mit offenen Befunden, Rollen, deren Regel nach der Nachbesserung erstmals trifft, Sicherheitsrollen, deren Regel eine geänderte Datei trifft, und die Stage-Rolle.
+- Das Framework löst höchstens fünf Spezialisten aus; jeder kostet einen eigenen Agentenlauf.
+- **Beispiel `Form.tsx` mit allen Spezialisten:** drei Läufe in Runde 1 (`frontend-reviewer`, `ui-reviewer`, `code-reviewer`). Mit einer Nachbesserung und Runde 2 werden es fünf bis sieben. `security-auditor` kommt nur bei heiklen Pfaden und Dateien der Lieferkette dazu, also auch bei jedem Paket-Update; dann sind es vier in Runde 1 und sieben bis neun insgesamt, sofern die Nachbesserung wieder eine solche Datei trifft. Meldet `code-reviewer` fehlende Spezialisten (`MISSING_SPECIALISTS`), kommen einmalig diese und ein weiterer `code-reviewer`-Lauf hinzu; das zählt nicht als Review-Runde.
+- Sind Spezialisten inaktiv, laufen sie nicht und die Stage-Rolle übernimmt; `_selections.md`, der Review-Bericht und der Sync nennen die Lücke.
+
+### Auswege und Warnungen
+
+**Einzelne Stage ohne Auswahl (je Projekt):**
+
+```yaml
+quality-pipelines:
+  overrides:
+    bugfix:
+      stages:
+        review:
+          select: null
+```
+
+**Einzelne Regeln abschalten:** Framework-Regeln mit ihrer ID, Fragment-Regeln mit `<quelle>:<id>` (Quelle ist `extension`, `skill:<skill-id>` oder `plugin:<plugin-id>`). Unbekannte IDs sind ein Fehler (`routing.invalid-entry`); Regeln hinzufügen oder ersetzen kann ein Override nicht.
+
+```yaml
+routing-overrides:
+  selections:
+    review:
+      disable-rules:
+        - ui                                # Framework-Regel
+        - extension:billing                 # Regel aus routing-extensions
+        - skill:home-organization:home-org  # Regel aus einem Skill-Fragment
+        - plugin:playwright:e2e             # Regel aus einem Plugin-Fragment
+```
+
+**Eigene Auswahl oder Regel im Projekt** (`routing-extensions`; eine neue Auswahl braucht `pick`):
+
+```yaml
+routing-extensions:
+  schema: 1
+  selections:
+    review:                      # bestehende Auswahl: nur rules erlaubt
+      rules:
+        - id: billing
+          paths: ["src/billing/**"]
+          roles: [billing-expert]
+    papers:                      # neue Auswahl
+      pick: all
+      rules:
+        - id: x-docs
+          paths: ["docs/**"]
+          roles: [documenter]
+```
+
+**Pfadgruppen-Muster ergänzen:** Nur Muster an bestehende Gruppen anhängen (bestehende Namen: `sensitive`, `delivery`, `contract`), höchstens 10 je Fragment und Gruppe, zusammen höchstens 25 je Gruppe; neue Pfadgruppen sind in dieser Etappe nicht möglich.
+
+```yaml
+routing-extensions:
+  schema: 1
+  path-groups:
+    sensitive:
+      - "**/billing/keys/**"
+```
+
+**Warnungen im Sync:**
+
+| Code | Schwere | Auslöser |
+|------|---------|----------|
+| `routing.security-role-inactive` | WARNING | Eine Auswahl nennt eine Sicherheitsrolle aus `security-critical-roles`, die im Projekt inaktiv ist, und eine aktive Pipeline nutzt diese Auswahl über `select`. Die Meldung nennt Auswahl, Rolle und nutzende Stages; die Stage-Rolle übernimmt. In diesem Repo sind alle fünf Review-Spezialisten inaktiv, deshalb warnt hier jeder Sync. |
+| `routing.security-rule-disabled` | WARNING | Ein Projekt schaltet per `disable-rules` eine Regel ab, die eine Sicherheitsrolle nennt, oder eine Framework-Stage verliert eine solche Auswahl in der wirksamen Pipeline (`select: null`, andere Rolle, Listenform, eigene Pipeline als Ersatz). Das Abschalten bleibt erlaubt. Ist die Sicherheitsrolle inaktiv, gilt stattdessen `routing.security-role-inactive`. |
+| `routing.selection-size` | WARNING | Eine Auswahl mit `pick: all` nennt nach dem Zusammenführen mehr als acht verschiedene aktive Rollen. |
+| `routing.budget` | WARNING | Die erzeugte `_selections.md` ist größer als 6.000 Bytes (Framework-Grenze); es wird nichts gekürzt. |
+
 ## Neue und eigene Pipelines
 
 Eine Pipeline, die es im Framework nicht gibt, gehört nach `quality-pipelines.custom-pipelines.<name>`. Sie wird vollständig geschrieben.
@@ -106,7 +225,7 @@ Eine Pipeline, die es im Framework nicht gibt, gehört nach `quality-pipelines.c
 
 **Speichern** (Admin-UI und API): Befunde führen zu HTTP 400 mit der Liste `errors`; es wird nichts geschrieben. Blockiert wird nur, was neu ist oder an einem geänderten Eintrag hängt. Ein bereits gespeicherter Befund an einem unveränderten Eintrag blockiert nicht. Reflexionspaare prüft das Speichern der Framework-Config: jeder Eintrag ist ein Mapping, die `id` ist eindeutig, `max_iterations` ist eine Ganzzahl ab 1 (`reflection.invalid-type`, `.duplicate-id`, `.out-of-range`).
 
-**Sync**: Befunde erscheinen als WARNING im Sync-Log; der Sync bricht deswegen noch nicht ab. Die eigenen Codes dieser Prüfung und „`loop` und `loop_ref` zugleich“ tragen den Zusatz „(tolerated for now, will become an error)“. Die übrigen `pipeline.invalid`-Befunde meldet der Sync als `quality-pipelines: Pipeline '<name>': …` ohne Zusatz und prüft sie nur gegen aktive Rollen und DoD-Flags. Eine Pipeline mit inaktiver Pflichtrolle erscheint als `active-set.pipeline-dropped`. Ab wann der Sync abbricht, steht nicht im Code.
+**Sync**: Befunde erscheinen als WARNING im Sync-Log; der Sync bricht deswegen noch nicht ab. Ausnahme: Auswahlfehler (`pipeline.invalid-selection`: unbekannte Auswahl, `select` in verbotenem Modus, `rework_from` außerhalb von `loop` oder auf fehlende/eigene Stage) brechen den Sync sofort ohne Übergangsfrist ab. Die eigenen Codes dieser Prüfung und „`loop` und `loop_ref` zugleich“ tragen den Zusatz „(tolerated for now, will become an error)“. Die übrigen `pipeline.invalid`-Befunde meldet der Sync als `quality-pipelines: Pipeline '<name>': …` ohne Zusatz und prüft sie nur gegen aktive Rollen und DoD-Flags. Eine Pipeline mit inaktiver Pflichtrolle erscheint als `active-set.pipeline-dropped`. Ab wann der Sync abbricht, steht nicht im Code.
 
 Wichtige Befund-Codes:
 
@@ -123,6 +242,7 @@ Wichtige Befund-Codes:
 | `pipeline.invalid-signal` | Verbotenes Signalwort (nur Speichern; der Sync bricht mit `routing.invalid-entry` ab) |
 | `pipeline.id-mismatch` | `id` im Stage-Override weicht vom Schlüssel ab |
 | `pipeline.duplicate-id` | Stage-ID kommt in einer Pipeline mehrfach vor |
+| `pipeline.invalid-selection` | `select` in einem Modus, der es nicht erlaubt, unbekannte Auswahl, oder `rework_from` außerhalb von `loop`, auf die eigene oder eine fehlende Stage; bricht den Sync ohne Übergangsfrist ab |
 
 Hinweise ohne Blockade: `pipeline.disabled-unknown`, `pipeline.replaces-framework`, `pipeline.unknown-key`. Ein unbekannter Schlüssel, der einem bekannten ähnelt, ergibt den Hinweis `pipeline.unknown-key` mit dem vermuteten Namen. Er blockiert nicht. Andere eigene Schlüssel bleiben ohne Meldung erhalten.
 
@@ -134,7 +254,7 @@ Quelle: `quality_pipelines` in `config/role-defaults.yaml` (Stages dort maßgebl
 
 | Pipeline | Stages | Zweck |
 |----------|--------|-------|
-| `feature-lifecycle` | branch → requirement → tests → implement (plan-driven) → verify → validate+document (parallel) → commit | Voller Feature-Lifecycle mit optionalem Plan-Input, REQ, TDD, Review, PR |
+| `feature-lifecycle` | branch → requirement → tests → implement (plan-driven) → verify → validate+document (parallel) → commit | Voller Feature-Lifecycle mit optionalem Plan-Input, REQ, TDD, Implementierung, PR; ohne Review-Stage |
 | `quick-fix` | root-cause → fix → commit | Schneller Bugfix ohne Review |
 | `bugfix` | triage → root-cause → fix → review (Loop) → document | Bugfix mit Review-Loop; FANOUT-fähig für unabhängige Bugs |
 | `concept-development` | research → concept (Loop, ideation) → handoff (requirements) | Vorfeld-/Designarbeit ohne Code |

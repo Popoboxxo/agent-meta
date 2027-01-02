@@ -675,3 +675,32 @@ other counts are informational. Re-measure with
 `roles/baseline/` measurements remain history but are not comparable with the merged
 catalog (different corpus hash). See `tests/routing-llm-eval/README.md` and
 `docs/guides/framework-reference.md` (section 7, project scenarios).
+
+## Review Selection Check (`scripts/select_specialists.py`)
+
+`scripts/select_specialists.py` is the read-only control script of
+`SPEC-intent-routing-manifest` IC-12/IC-13 (user decision 11: it checks the
+specialist selection against changed files only, never against request text).
+`code-reviewer` calls it when its provider exposes the `subagent-shell`
+capability; in projects it lives in the agent-meta submodule
+(`{{AGENT_META_REL_PATH}}scripts/select_specialists.py`).
+
+```bash
+python3 scripts/select_specialists.py --base HEAD
+```
+
+| Argument | Meaning |
+|---|---|
+| `--base REF` | Required. Resolves `REF` to a commit with `git rev-parse --verify --quiet --end-of-options <ref>^{commit}`. The changed files are `git diff --name-only -z <commit>` plus untracked files from `git ls-files --others --exclude-standard -z` (deduplicated, in that order). |
+
+- Accepts **only** `--base` (`argparse` with `allow_abbrev=False`); any other
+  argument or a missing/invalid ref exits 2 with a message on stderr.
+- Resolves the effective routing model for the current project directory
+  (`.meta-config/project.yaml` is loaded when present) and evaluates only the
+  `review` selection with `select_specialists`.
+- Output: one line per selected role as `<role> [<rule-id>]: <matching files>`
+  (framework rules keep their ID, fragment rules appear as `<source>:<id>`),
+  then one `(inactive)` line per matched inactive role, then
+  `open rules: <id>, ...` when rules with a `when` condition matched. Exit 0
+  on success, 2 on input errors.
+- Writes nothing; it never takes a task or request text.

@@ -168,8 +168,8 @@ flowchart TD
 **Review-Findings:** —
 **Verification:** `python3 scripts/measure_context_repin.py --profile full` → eine Zahl je Provider; `python3 -m pytest -p no:homeassistant tests/test_context_budgets.py` → grün
 
-- [ ] Step 1: Auf dem Startstand messen. Frei ist die Grenze aus `_ceiling(_IST_FULL[…])` minus Messwert. Notieren: `gemessen: <provider> ist=<n> grenze=<n> frei=<n>` für alle Provider. Der kleinste Wert zählt.
-- [ ] Step 2: Entscheiden:
+- [x] Step 1: Auf dem Startstand messen. Frei ist die Grenze aus `_ceiling(_IST_FULL[…])` minus Messwert. Notieren: `gemessen: <provider> ist=<n> grenze=<n> frei=<n>` für alle Provider. Der kleinste Wert zählt.
+- [x] Step 2: Entscheiden:
 
 | Frei beim engsten Provider | Folge |
 |---|---|
@@ -177,7 +177,7 @@ flowchart TD
 | 250 bis 399 | 6a starten; Nutzer informieren, dass 6b nach OE-8 zuerst bei Etappe 7 spart |
 | unter 250 | stoppen; Nutzerentscheidung OE-8 |
 
-- [ ] Step 3: Reicht es in Task 7 nicht, gilt die Reihenfolge aus IC-10: (1) Satz kürzen, (2) keine Marken je Stage, `_selections.md` listet die Stages auf, (3) Einsparung E aus 1b zulasten von Etappe 7, (4) Nutzer über einen neuen Pin entscheiden lassen. Jeder Schritt wird gemessen und im PR genannt.
+- [x] Step 3: Reicht es in Task 7 nicht, gilt die Reihenfolge aus IC-10: (1) Satz kürzen, (2) keine Marken je Stage, `_selections.md` listet die Stages auf, (3) Einsparung E aus 1b zulasten von Etappe 7, (4) Nutzer über einen neuen Pin entscheiden lassen. Jeder Schritt wird gemessen und im PR genannt.
 
 ### Task 2: Glob-Modul
 
@@ -192,10 +192,10 @@ flowchart TD
 **Conflicts with:** —
 **Phase:** P6a
 **PR:** PR-S6a
-**Review-Findings:** —
+**Review-Findings:** RVW-09
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_path_glob.py tests/test_import_acyclicity.py` und die vorhandenen Tests des Secret-Scans (`git grep -l secret_scan_allow -- tests`) → vorher `ModuleNotFoundError`, danach grün
 
-- [ ] Step 1: Tests schreiben (rot)
+- [x] Step 1: Tests schreiben (rot)
 
 ```python
 # tests/test_path_glob.py
@@ -241,7 +241,7 @@ def test_secret_scan_still_reads_braces_literally():
     assert matches_glob("tests/{a,b}.py", "tests/{a,b}.py") is True
 ```
 
-- [ ] Step 2: `_has_literal`, `_glob_error`, `_match_segments`, `_matches_glob`, `_normalize_rel_path` unverändert umziehen. `secret_scan_allow.py` importiert sie unter den alten Namen, damit Aufrufer und Tests gleich bleiben. Der Secret-Scan behandelt `{` heute als normales Zeichen; das bleibt so.
+- [x] Step 2: `_has_literal`, `_glob_error`, `_match_segments`, `_matches_glob`, `_normalize_rel_path` unverändert umziehen. `secret_scan_allow.py` importiert sie unter den alten Namen, damit Aufrufer und Tests gleich bleiben. Der Secret-Scan behandelt `{` heute als normales Zeichen; das bleibt so.
 
 ```python
 _GROUP = re.compile(r"\{([^{}/]*)\}")
@@ -264,8 +264,8 @@ def matches_glob(pattern: str, rel_path: str, *, groups: bool = False) -> bool:
 
 `glob_error(..., groups=True)` prüft zuerst Zeichensatz (die Klassen `[A-Z]` und `[A-Z.]` vorher entfernen), Klammerpaare, höchstens drei Gruppen und leere Teile. Danach läuft die vorhandene Prüfung über jedes Ergebnis von `expand_groups`; der erste Grund gilt.
 
-- [ ] Step 3: Das größte Muster ergibt rund 180 Einzelmuster. 500 Pfade gegen alle Gruppen einmal messen und notieren. Ist es spürbar langsam, den Cache von `_match_segments` vergrößern, nicht das Muster ändern.
-- [ ] Step 4: Tests grün, commit
+- [x] Step 3: Das größte Muster ergibt rund 180 Einzelmuster. 500 Pfade gegen alle Gruppen einmal messen und notieren. Ist es spürbar langsam, den Cache von `_match_segments` vergrößern, nicht das Muster ändern.
+- [x] Step 4: Tests grün, commit
 
 ### Task 3: Auswahl-Daten und Prüfung
 
@@ -287,7 +287,7 @@ def matches_glob(pattern: str, rel_path: str, *, groups: bool = False) -> bool:
 **Review-Findings:** —
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_routing_selection.py tests/test_review_fleet.py tests/test_artifact_locations_templates.py tests/test_routing_manifest.py tests/test_import_acyclicity.py` → vorher `ModuleNotFoundError`, danach grün
 
-- [ ] Step 1: Tests schreiben (rot)
+- [x] Step 1: Tests schreiben (rot)
 
 ```python
 # tests/test_routing_selection.py
@@ -386,10 +386,10 @@ def test_old_reviewer_matrix_is_gone():
 
 `PATTERN_CASES` ordnet jedem Muster aus IC-12 ein Paar (Treffer, Nicht-Treffer) zu, etwa `"**/*.{proto,graphql}": ("api/user.proto", "api/user.py")`.
 
-- [ ] Step 2: `selection_findings` liefert `"<code>: <quelle>: <pfad>: <text>"` mit `routing.invalid-entry`, `routing.unknown-role`, `routing.field-not-allowed`. Grenzen aus IC-12: höchstens 20 Regeln je Auswahl und Quelle, 1–10 Muster, 1–5 Rollen, 2–60 Zeichen in `when`, Framework-Gruppen höchstens 25 Muster. Namen von Auswahlen und Gruppen folgen der Regel für `id`.
-- [ ] Step 3: `framework_routing_model` prüft und füllt die drei Felder. Im Modell trägt jede Regel zusätzlich `source: framework`. Der Hinweis auf lange Reports mit `{{ARTIFACT_REVIEWS_DIR}}` aus `reviewers.yaml` zieht in den Kopfkommentar des Abschnitts und in die Nutzungsregeln (Task 4).
-- [ ] Step 4: Die zwei vorhandenen Testdateien auf das Manifest umstellen; dieselben Rollen bleiben geprüft.
-- [ ] Step 5: Tests grün, commit
+- [x] Step 2: `selection_findings` liefert `"<code>: <quelle>: <pfad>: <text>"` mit `routing.invalid-entry`, `routing.unknown-role`, `routing.field-not-allowed`. Grenzen aus IC-12: höchstens 20 Regeln je Auswahl und Quelle, 1–10 Muster, 1–5 Rollen, 2–60 Zeichen in `when`, Framework-Gruppen höchstens 25 Muster. Namen von Auswahlen und Gruppen folgen der Regel für `id`.
+- [x] Step 3: `framework_routing_model` prüft und füllt die drei Felder. Im Modell trägt jede Regel zusätzlich `source: framework`. Der Hinweis auf lange Reports mit `{{ARTIFACT_REVIEWS_DIR}}` aus `reviewers.yaml` zieht in den Kopfkommentar des Abschnitts und in die Nutzungsregeln (Task 4).
+- [x] Step 4: Die zwei vorhandenen Testdateien auf das Manifest umstellen; dieselben Rollen bleiben geprüft.
+- [x] Step 5: Tests grün, commit
 
 ### Task 4: Auswertung und `_selections.md`
 
@@ -406,7 +406,7 @@ def test_old_reviewer_matrix_is_gone():
 **Review-Findings:** —
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_routing_selection.py` → vorher `AttributeError: select_specialists`, danach grün
 
-- [ ] Step 1: Tests schreiben (rot)
+- [x] Step 1: Tests schreiben (rot)
 
 ```python
 def _model(*inactive):
@@ -474,7 +474,7 @@ def test_review_request_without_paths():                                        
         "frontend-reviewer", "ui-reviewer")
 ```
 
-- [ ] Step 2: Umsetzen
+- [x] Step 2: Umsetzen
 
 ```python
 def _matches(model, rule, files, *, every: bool) -> bool:
@@ -509,8 +509,8 @@ def select_specialists(model, selection, *, files, size=None, complexity=None):
 
 Regeln aus Fragmenten bekommen beim Mischen (Task 5) die ID `<quelle>:<id>`, passend zu `disable-rules`. Diese Funktion gibt die ID unverändert weiter.
 
-- [ ] Step 3: `render_selections` schreibt Nutzungsregeln, Pfadgruppen und je Auswahl eine Tabelle. Die Nutzungsregeln sind kurze Sätze zu: Spezialisten zuerst, danach Stage-Rolle mit Gesamturteil; Wellen mit `max-parallel-agents`, Sicherheitsrollen zuerst; wer ab Runde 2 läuft; Dateien aus `ARTIFACTS`; `MISSING_SPECIALISTS` ergibt ein vorläufiges Urteil und höchstens einmal einen Nachlauf mit abschließendem `code-reviewer`; weiter fehlende Sicherheitsrolle ergibt `BLOCKED`; Bedeutung von `rework_from`; Review-Auftrag ohne Pfade (der Satz enthält wörtlich „ohne Pfade“: erst `code-reviewer`, dann fehlende Spezialisten, dann abschließend `code-reviewer`; AC-37 Fall 13); inaktive Rollen und ungeprüfte Gebiete im Bericht nennen; Ablage langer Reports.
-- [ ] Step 4: Tests grün, commit
+- [x] Step 3: `render_selections` schreibt Nutzungsregeln, Pfadgruppen und je Auswahl eine Tabelle. Die Nutzungsregeln sind kurze Sätze zu: Spezialisten zuerst, danach Stage-Rolle mit Gesamturteil; Wellen mit `max-parallel-agents`, Sicherheitsrollen zuerst; wer ab Runde 2 läuft; Dateien aus `ARTIFACTS`; `MISSING_SPECIALISTS` ergibt ein vorläufiges Urteil und höchstens einmal einen Nachlauf mit abschließendem `code-reviewer`; weiter fehlende Sicherheitsrolle ergibt `BLOCKED`; Bedeutung von `rework_from`; Review-Auftrag ohne Pfade (der Satz enthält wörtlich „ohne Pfade“: erst `code-reviewer`, dann fehlende Spezialisten, dann abschließend `code-reviewer`; AC-37 Fall 13); inaktive Rollen und ungeprüfte Gebiete im Bericht nennen; Ablage langer Reports.
+- [x] Step 4: Tests grün, commit
 
 ### Task 5: Fragmente und Abschalten
 
@@ -526,10 +526,10 @@ Regeln aus Fragmenten bekommen beim Mischen (Task 5) die ID `<quelle>:<id>`, pas
 **Conflicts with:** —
 **Phase:** P6a
 **PR:** PR-S6a
-**Review-Findings:** —
+**Review-Findings:** RVW-03, RVW-04, RVW-05
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_routing_fragments.py tests/test_routing_manifest.py` → vorher `routing.field-not-allowed` für `selections`, danach grün
 
-- [ ] Step 1: Tests schreiben (rot). Die Testdatei stammt aus Etappe 3; Namen ihrer Helfer vor dem Schreiben nachsehen. Je Zeile ein gültiger und ein abgewiesener Fall:
+- [x] Step 1: Tests schreiben (rot). Die Testdatei stammt aus Etappe 3; Namen ihrer Helfer vor dem Schreiben nachsehen. Je Zeile ein gültiger und ein abgewiesener Fall:
 
 | Quelle | Gültig | Abgewiesen |
 |---|---|---|
@@ -570,10 +570,10 @@ def test_nine_active_roles_warn():
 
 `_resolve` ruft `resolve_routing_model` mit einer Aktivmenge auf, die alle fünf Spezialisten und die vier Zusatzrollen enthält.
 
-- [ ] Step 2: `_ENVELOPE` um `selections` und `path-groups` erweitern. `_envelope_problem` verlangt ein nicht leeres `roles`; künftig genügt einer der drei Schlüssel. Ein Umschlag nur mit `schema` bleibt ein Fehler.
-- [ ] Step 3: Mischen: Regeln anhängen, Muster anhängen, `disable-rules` zuletzt. Eine neue Auswahl aus `routing-extensions` braucht `pick`; `pick: one` weist die Prüfung bis 6b ab.
-- [ ] Step 4: Ein inaktiver Spezialist ergibt eine INFO-Zeile. Ist `security-auditor` inaktiv und nutzt eine aktive Pipeline `review`, ist es eine WARNING; diese Bedingung wertet Task 7 aus, wo die Pipelines bekannt sind.
-- [ ] Step 5: Tests grün, commit
+- [x] Step 2: `_ENVELOPE` um `selections` und `path-groups` erweitern. `_envelope_problem` verlangt ein nicht leeres `roles`; künftig genügt einer der drei Schlüssel. Ein Umschlag nur mit `schema` bleibt ein Fehler.
+- [x] Step 3: Mischen: Regeln anhängen, Muster anhängen, `disable-rules` zuletzt. Eine neue Auswahl aus `routing-extensions` braucht `pick`; `pick: one` weist die Prüfung bis 6b ab.
+- [x] Step 4: Ein inaktiver Spezialist ergibt eine INFO-Zeile. Ist `security-auditor` inaktiv und nutzt eine aktive Pipeline `review`, ist es eine WARNING; diese Bedingung wertet Task 7 aus, wo die Pipelines bekannt sind.
+- [x] Step 5: Tests grün, commit
 
 ### Task 6: Pipeline-Felder und Mischregeln
 
@@ -589,10 +589,10 @@ def test_nine_active_roles_warn():
 **Conflicts with:** —
 **Phase:** P6a
 **PR:** PR-S6a
-**Review-Findings:** —
+**Review-Findings:** RVW-07
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_pipelines.py tests/test_pipeline_editing.py` → vorher rot (Felder unbekannt), danach grün
 
-- [ ] Step 1: Tests schreiben (rot)
+- [x] Step 1: Tests schreiben (rot)
 
 ```python
 _LOOP = {"generator": "developer", "critic": "code-reviewer", "max_iterations": 2}
@@ -651,7 +651,7 @@ def test_lost_security_review_is_reported(section):
     assert lost_security_selections(base, base, model) == []
 ```
 
-- [ ] Step 2: `_merge_stage` bekommt die Paare und wendet nach dem vorhandenen Mischen an:
+- [x] Step 2: `_merge_stage` bekommt die Paare und wendet nach dem vorhandenen Mischen an:
 
 ```python
 def _loop_role(stage: Mapping, pairs: list, key: str) -> object:
@@ -665,12 +665,12 @@ def _stage_role(stage: Mapping, pairs: list) -> object:
 
 Weicht `_stage_role` vom Framework-Wert ab und fehlt `select` im Override, entfällt das geerbte `select`. Für `rework_from` gilt dasselbe mit `_loop_role(..., "generator")`. Ohne Paare und mit nicht auflösbarem `loop_ref` darf kein Absturz entstehen; eigener Fall.
 
-- [ ] Step 3: `_STAGE_SHAPE` um `"select": str, "rework_from": str` erweitern. `check_pipeline_config` meldet: `select` in `parallel_group`, `fanout`, `run_pipeline`; unbekannte Auswahl; `rework_from` außerhalb von `loop`, auf eine fehlende oder die eigene Stage. Eine unbekannte Auswahl in einer wirksamen Pipeline bricht den Sync mit Pipeline und Stage ab, ohne Übergangsfrist: Vor 6a konnte niemand `select` nutzen. `_stage_roles` bleibt unverändert, damit ein fehlender Spezialist keine Pipeline entfernt (AC-35); ein Test hält das fest.
-- [ ] Step 4: Renderer: Nach der Stage-Zeile steht „Auswahl: `review`“, bei `rework_from` zusätzlich „Nachbesserung: Rolle aus `fix`“. Nur wenn `_selections.md` für den Provider entsteht.
-- [ ] Step 5: Daten nach IC-13, Tabelle „Änderungen an den Pipelines“, Spalte 6a. `refactor/review` behält `agent: developer`. Die Beschreibung von `feature-lifecycle` verliert das Wort „Review“.
-- [ ] Step 6: Alle genannten Aufrufer anpassen; die wirksamen Paare liegen in `config.py` (`_effective_pairs`) und `admin-server.py:4548` schon vor. `lost_security_selections` vergleicht Framework-Stand und wirksamen Stand je Pipeline gleichen Namens; abgeschaltete Pipelines zählen nicht. Der Sync ruft sie nur auf, wenn `security-auditor` aktiv ist.
-- [ ] Step 7: Der Wächter für Stage-Felder in `tests/test_pipeline_editing.py:1318` verlangt für beide Felder je einen Fall; ergänzen.
-- [ ] Step 8: Tests grün, commit
+- [x] Step 3: `_STAGE_SHAPE` um `"select": str, "rework_from": str` erweitern. `check_pipeline_config` meldet: `select` in `parallel_group`, `fanout`, `run_pipeline`; unbekannte Auswahl; `rework_from` außerhalb von `loop`, auf eine fehlende oder die eigene Stage. Eine unbekannte Auswahl in einer wirksamen Pipeline bricht den Sync mit Pipeline und Stage ab, ohne Übergangsfrist: Vor 6a konnte niemand `select` nutzen. `_stage_roles` bleibt unverändert, damit ein fehlender Spezialist keine Pipeline entfernt (AC-35); ein Test hält das fest.
+- [x] Step 4: Renderer: Nach der Stage-Zeile steht „Auswahl: `review`“, bei `rework_from` zusätzlich „Nachbesserung: Rolle aus `fix`“. Nur wenn `_selections.md` für den Provider entsteht.
+- [x] Step 5: Daten nach IC-13, Tabelle „Änderungen an den Pipelines“, Spalte 6a. `refactor/review` behält `agent: developer`. Die Beschreibung von `feature-lifecycle` verliert das Wort „Review“.
+- [x] Step 6: Alle genannten Aufrufer anpassen; die wirksamen Paare liegen in `config.py` (`_effective_pairs`) und `admin-server.py:4548` schon vor. `lost_security_selections` vergleicht Framework-Stand und wirksamen Stand je Pipeline gleichen Namens; abgeschaltete Pipelines zählen nicht. Der Sync ruft sie nur auf, wenn `security-auditor` aktiv ist.
+- [x] Step 7: Der Wächter für Stage-Felder in `tests/test_pipeline_editing.py:1318` verlangt für beide Felder je einen Fall; ergänzen.
+- [x] Step 8: Tests grün, commit
 
 ### Task 7: Ausgabe, Templates, Kontrollskript
 
@@ -688,10 +688,10 @@ Weicht `_stage_role` vom Framework-Wert ab und fehlt `select` im Override, entf�
 **Conflicts with:** —
 **Phase:** P6a
 **PR:** PR-S6a
-**Review-Findings:** —
+**Review-Findings:** RVW-01, RVW-02, RVW-03, RVW-06, RVW-09
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_select_specialists_cli.py tests/test_pipelines.py tests/test_context_budgets.py tests/test_review_fleet.py` und `python3 scripts/sync.py --validate` → vorher rot, danach grün; Zuwachs höchstens 250 Bytes
 
-- [ ] Step 1: Tests schreiben (rot)
+- [x] Step 1: Tests schreiben (rot)
 
 ```python
 # tests/test_select_specialists_cli.py
@@ -754,17 +754,17 @@ def test_code_reviewer_contract():
 
 `rendered_orchestrators` ist ein Probe-Sync je Provider nach dem Muster der Fixture `measured` in `tests/test_context_budgets.py:192`.
 
-- [ ] Step 2: `sync_pipeline_detail_files` schreibt `extra_files` über `safe_path` und `write_checked` und trägt sie in `now_managed` ein. Aufrufer übergeben `_selections.md`, auch ohne aktive Pipeline mit `select`. Über 6.000 Bytes meldet der Sync `routing.budget` (WARNING); ein Fall mit künstlich vielen Regeln prüft das.
-- [ ] Step 3: Orchestrator, ein Satz in §3 nach der Match-Reihenfolge, nur bei gesetzter Variable:
+- [x] Step 2: `sync_pipeline_detail_files` schreibt `extra_files` über `safe_path` und `write_checked` und trägt sie in `now_managed` ein. Aufrufer übergeben `_selections.md`, auch ohne aktive Pipeline mit `select`. Über 6.000 Bytes meldet der Sync `routing.budget` (WARNING); ein Fall mit künstlich vielen Regeln prüft das.
+- [x] Step 3: Orchestrator, ein Satz in §3 nach der Match-Reihenfolge, nur bei gesetzter Variable:
 
 ```markdown
 Direkte Reviews und Stages mit `Auswahl:` → Rollen nach `{{SELECTIONS_PATH}}`.
 ```
 
-- [ ] Step 4: `code-reviewer.md`: Tabelle und Bedingung im Block `<constraints>` durch zwei Sätze ersetzen: Spezialisten laufen vorher, du fasst zusammen und verantwortest das Urteil; Regeln in `{{SELECTIONS_PATH}}`. Im `<output_contract>` kommt `MISSING_SPECIALISTS: <rolle — grund> | none`. Nur bei gesetztem `subagent-shell` ruft er das Skript mit `--base <ref>` auf, sonst vergleicht er die Dateien selbst. Vorher nachsehen, ob es dafür schon eine Template-Variable gibt; sonst aus der Provider-Fähigkeit ableiten, nie aus dem Namen. `database-reviewer.md:46` verweist auf dieselbe Datei.
-- [ ] Step 5: Skript, rund 40 Zeilen: nur `--base` (Pflicht, `allow_abbrev=False`); Ref per `git rev-parse --verify --quiet --end-of-options` auf einen Commit auflösen; Dateien aus `git diff --name-only -z <commit>` und `git ls-files --others --exclude-standard -z`; Modell für das aktuelle Verzeichnis. Ausgabe je Rolle mit Regel und Dateien, danach inaktive Rollen und offene Regeln. Exit 0, bei Eingabefehlern 2.
-- [ ] Step 6: Messen wie in Task 1. Zuwachs und genutzten Ausweichschritt notieren.
-- [ ] Step 7: `python3 scripts/sync.py`; Golden-Dateien nur erneuern, wo der Unterschied gelesen und gewollt ist; Tests grün, commit
+- [x] Step 4: `code-reviewer.md`: Tabelle und Bedingung im Block `<constraints>` durch zwei Sätze ersetzen: Spezialisten laufen vorher, du fasst zusammen und verantwortest das Urteil; Regeln in `{{SELECTIONS_PATH}}`. Im `<output_contract>` kommt `MISSING_SPECIALISTS: <rolle — grund> | none`. Nur bei gesetztem `subagent-shell` ruft er das Skript mit `--base <ref>` auf, sonst vergleicht er die Dateien selbst. Vorher nachsehen, ob es dafür schon eine Template-Variable gibt; sonst aus der Provider-Fähigkeit ableiten, nie aus dem Namen. `database-reviewer.md:46` verweist auf dieselbe Datei.
+- [x] Step 5: Skript, rund 40 Zeilen: nur `--base` (Pflicht, `allow_abbrev=False`); Ref per `git rev-parse --verify --quiet --end-of-options` auf einen Commit auflösen; Dateien aus `git diff --name-only -z <commit>` und `git ls-files --others --exclude-standard -z`; Modell für das aktuelle Verzeichnis. Ausgabe je Rolle mit Regel und Dateien, danach inaktive Rollen und offene Regeln. Exit 0, bei Eingabefehlern 2.
+- [x] Step 6: Messen wie in Task 1. Zuwachs und genutzten Ausweichschritt notieren.
+- [x] Step 7: `python3 scripts/sync.py`; Golden-Dateien nur erneuern, wo der Unterschied gelesen und gewollt ist; Tests grün, commit
 
 ### Task 8: Selection-Fälle
 
@@ -783,7 +783,7 @@ Direkte Reviews und Stages mit `Auswahl:` → Rollen nach `{{SELECTIONS_PATH}}`.
 **Review-Findings:** —
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_routing_scenarios.py tests/test_role_routing_eval_catalog.py` und `python3 scripts/run_role_routing_eval.py --check` → vorher rot, danach grün und Exit 0
 
-- [ ] Step 1: Tests schreiben (rot)
+- [x] Step 1: Tests schreiben (rot)
 
 ```python
 def _selection(**changes):
@@ -808,8 +808,8 @@ def test_invalid_selection_cases(change, text):
     assert text in rs.scenario_problems([_selection(**change)])[0]
 ```
 
-- [ ] Step 2: Selection-Fälle brauchen `files` und `expected.specialists`, kein `task`. Sie zählen nicht zur Trigger-Lage. `active_roles` ersetzt für diesen Fall die aktiven Ziele.
-- [ ] Step 3: Zehn Fälle eintragen:
+- [x] Step 2: Selection-Fälle brauchen `files` und `expected.specialists`, kein `task`. Sie zählen nicht zur Trigger-Lage. `active_roles` ersetzt für diesen Fall die aktiven Ziele.
+- [x] Step 3: Zehn Fälle eintragen:
 
 | ID | Dateien | Erwartet |
 |---|---|---|
@@ -824,8 +824,8 @@ def test_invalid_selection_cases(change, text):
 | s-review-alembic | `alembic/versions/ab12_add.py` | security-auditor, database-reviewer |
 | s-review-mixed | `src/ui/Form.tsx`, `app/api/x.py` | frontend-reviewer, ui-reviewer, backend-reviewer |
 
-- [ ] Step 4: Präfix `s-` erlauben; Obergrenze gepflegter Fälle von 160 auf 170. Ein Test belegt, dass der Runner keinen Selection-Fall in Schätzung oder Modelllauf nimmt.
-- [ ] Step 5: Tests grün, commit
+- [x] Step 4: Präfix `s-` erlauben; Obergrenze gepflegter Fälle von 160 auf 170. Ein Test belegt, dass der Runner keinen Selection-Fall in Schätzung oder Modelllauf nimmt.
+- [x] Step 5: Tests grün, commit
 
 ### Task 9: Admin-API und UI
 
@@ -840,10 +840,10 @@ def test_invalid_selection_cases(change, text):
 **Conflicts with:** —
 **Phase:** P6a
 **PR:** PR-S6a
-**Review-Findings:** —
+**Review-Findings:** RVW-08
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_pipeline_editing.py tests/test_admin_routing_api.py tests/test_ui_batch_4_1593_1594.py` → vorher rot, danach grün; Browserprüfung nach Step 6
 
-- [ ] Step 1: Tests schreiben (rot)
+- [x] Step 1: Tests schreiben (rot)
 
 ```python
 def test_removing_a_used_project_selection_is_409_with_users(api):
@@ -873,12 +873,12 @@ def test_select_endpoint_answers_like_the_function(api):
 
 Das Fixture `api` muss zusätzlich `config/routing/manifest.yaml` kopieren, falls Etappe 2 das nicht schon getan hat.
 
-- [ ] Step 2: `_stage_users(..., "select", name)` wiederverwenden. Die Prüfung läuft im gesperrten Abschnitt vor dem Schreiben.
-- [ ] Step 3: Die Route heißt `/api/routing/select`. Etappe 8a ersetzt sie durch `POST /api/routing/explain` aus IC-14 und löscht sie.
-- [ ] Step 4: Pipeline-Editor: `select` als `choiceSelect` mit allen Auswahlen und „none“, nur bei erlaubten Modi; `rework_from` als Auswahl früherer Stages, nur bei `loop`. „none“ schreibt im Projekt `null`. `mergeStage` und `applyPipelineOverride` übernehmen die Regeln aus Task 6; der vorhandene Abgleich JS gegen Python (`tests/test_pipeline_editing.py:648`) bekommt die neun Fälle aus Task 6.
-- [ ] Step 5: Lesende Ansicht in `viewProjectRouting`: je Auswahl eine Tabelle mit Regel, Quelle, Bedingung, Rollen (inaktive markiert) und Nutzern; darunter ein Feld „Files, one per line“ und der Knopf „Check selection“. Beschriftungen verknüpft, Ergebnis in `role="status"`, kein `innerHTML`.
-- [ ] Step 6: Browserprüfung mit eigenem Server: `python3 scripts/admin-server.py --root <probe-projekt> --port <freier-port> --no-viz`, Probe-Projekt unter `.tmp/`. Nur Tastatur: Auswahl setzen, speichern, zurücksetzen, Dateiprüfung auslösen. Die vier verbotenen Browser-Werkzeuge aus `mcp-guardrails` bleiben ungenutzt. Nur den eigenen Server über seine Prozess-ID beenden.
-- [ ] Step 7: Tests grün, commit
+- [x] Step 2: `_stage_users(..., "select", name)` wiederverwenden. Die Prüfung läuft im gesperrten Abschnitt vor dem Schreiben.
+- [x] Step 3: Die Route heißt `/api/routing/select`. Etappe 8a ersetzt sie durch `POST /api/routing/explain` aus IC-14 und löscht sie.
+- [x] Step 4: Pipeline-Editor: `select` als `choiceSelect` mit allen Auswahlen und „none“, nur bei erlaubten Modi; `rework_from` als Auswahl früherer Stages, nur bei `loop`. „none“ schreibt im Projekt `null`. `mergeStage` und `applyPipelineOverride` übernehmen die Regeln aus Task 6; der vorhandene Abgleich JS gegen Python (`tests/test_pipeline_editing.py:648`) bekommt die neun Fälle aus Task 6.
+- [x] Step 5: Lesende Ansicht in `viewProjectRouting`: je Auswahl eine Tabelle mit Regel, Quelle, Bedingung, Rollen (inaktive markiert) und Nutzern; darunter ein Feld „Files, one per line“ und der Knopf „Check selection“. Beschriftungen verknüpft, Ergebnis in `role="status"`, kein `innerHTML`.
+- [x] Step 6: Browserprüfung mit eigenem Server: `python3 scripts/admin-server.py --root <probe-projekt> --port <freier-port> --no-viz`, Probe-Projekt unter `.tmp/`. Nur Tastatur: Auswahl setzen, speichern, zurücksetzen, Dateiprüfung auslösen. Die vier verbotenen Browser-Werkzeuge aus `mcp-guardrails` bleiben ungenutzt. Nur den eigenen Server über seine Prozess-ID beenden.
+- [x] Step 7: Tests grün, commit
 
 ### Task 10: Doku
 
@@ -898,8 +898,8 @@ Das Fixture `api` muss zusätzlich `config/routing/manifest.yaml` kopieren, fall
 **Review-Findings:** —
 **Verification:** `git grep -n "reviewers.yaml" -- agents config scripts docs/guides tests` → nur die Prüfung auf Abwesenheit; `python3 scripts/consistency-check.py` → 0 ERROR; `python3 scripts/sync.py --validate` → Exit 0
 
-- [ ] Step 1: je Ausweg ein fertiges YAML-Beispiel; Rechenbeispiel der Läufe aus IC-13 übernehmen
-- [ ] Step 2: Befehle ausführen, Ergebnisse notieren, commit
+- [x] Step 1: je Ausweg ein fertiges YAML-Beispiel; Rechenbeispiel der Läufe aus IC-13 übernehmen
+- [x] Step 2: Befehle ausführen, Ergebnisse notieren, commit
 
 ### Task 11: Push und PR
 
@@ -919,7 +919,69 @@ Das Fixture `api` muss zusätzlich `config/routing/manifest.yaml` kopieren, fall
 
 ## Messung
 
-Trägt Task 1 und Task 7 ein. Beim Schreiben des Plans wurde nichts gemessen.
+### Task 1 — Startstand `ab30d9af`, Profil `full`, Orchestrator
+
+Quelle: `python3 scripts/measure_context_repin.py --profile full` (Fixture `measured` aus `tests/test_context_budgets.py`, Pin `_IST_FULL`). Format `gemessen: <provider> ist=<n> grenze=<n> frei=<n>`.
+
+Grenze je Provider = `_ceiling(pin)` mit `pin = _IST_FULL[provider]["orchestrator"]`. Die tatsächliche Formel im Skript (`scripts/measure_context_repin.py:35-45`) ist `_ceiling(ist) = ist + min(4096, max(256, int(ist * 0.02)))` mit `TOLERANCE_MAX_BYTES = 4096`, `TOLERANCE_MIN_BYTES = 256`, `TOLERANCE_RATIO = 0.02`; in `tests/test_context_budgets.py:676-679` wird sie auf den Pin angewandt (`FULL_BUDGET_CEILINGS = {provider: {artifact: _ceiling(size) ...}}`), nicht auf den aktuellen Messwert.
+
+```text
+gemessen: Claude ist=64316 grenze=65276 frei=960
+gemessen: Codex ist=62944 grenze=64148 frei=1204
+gemessen: Continue ist=69204 grenze=70065 frei=861
+gemessen: Copilot ist=69098 grenze=70425 frei=1327
+gemessen: Gemini ist=71021 grenze=73141 frei=2120
+gemessen: Hermes ist=70007 grenze=71353 frei=1346
+gemessen: KimiCode ist=63593 grenze=64810 frei=1217
+gemessen: Mammouth ist=61940 grenze=63124 frei=1184
+gemessen: Opencode ist=66448 grenze=67292 frei=844
+gemessen: ZCode ist=62201 grenze=63390 frei=1189
+```
+
+- Engster Provider: **Opencode** mit `frei=844`.
+- Kategorie Step 2: mindestens 400 → **weiter**. 6a-Rahmen: höchstens 250 Bytes.
+- `verified: python3 -m pytest -p no:homeassistant tests/test_context_budgets.py → 18 passed, Exit 0`.
+
+### Task 7 — nach Task 7, Profil `full`, Orchestrator
+
+Quelle: `python3 scripts/measure_context_repin.py --profile full`; je Provider vorher → nachher mit Zuwachs:
+
+```text
+Claude   64369 → 64470 (+101)
+Codex    62997 → 63097 (+100)
+Continue 69257 → 69360 (+103)
+Copilot  69151 → 69252 (+101)
+Gemini   71074 → 71175 (+101)
+Hermes   70060 → 70161 (+101)
+KimiCode 63646 → 63750 (+104)
+Mammouth 61993 → 62096 (+103)
+Opencode 66501 → 66604 (+103)
+ZCode    62254 → 62354 (+100)
+```
+
+- Maximum der Task-7-Änderung: **+104** ≤ 250 → kein Ausweichschritt aus IC-10 nötig.
+- `tests/test_context_budgets.py` grün ohne neuen Pin (`verified: python3 -m pytest -p no:homeassistant tests/test_context_budgets.py → grün`).
+
+### Finaler Stand nach der Review-Fix-Runde (`4fd7e256`, Rebaseline `42d8a9d3`)
+
+Die Review-Fixes änderten nach `tests/test_ac01_render_identity.py` (20 von 1425 Hashes) nur das `code-reviewer`-Artefakt und `pipeline-details/_selections.md`; der Orchestrator war nicht betroffen. Die Task-7-Messwerte gelten für den finalen Orchestrator fort; der Lauf in Task 10 hat sie mit `python3 scripts/measure_context_repin.py --profile full` bestätigt (alle zehn Provider unverändert).
+
+| Provider | final `ist` | Zuwachs gegen Task 1 | frei gegen `grenze` (`_ceiling(pin)`) |
+|---|---:|---:|---:|
+| Claude | 64470 | +154 | 806 |
+| Codex | 63097 | +153 | 1051 |
+| Continue | 69360 | +156 | 705 |
+| Copilot | 69252 | +154 | 1173 |
+| Gemini | 71175 | +154 | 1966 |
+| Hermes | 70161 | +154 | 1192 |
+| KimiCode | 63750 | +157 | 1060 |
+| Mammouth | 62096 | +156 | 1028 |
+| Opencode | 66604 | +156 | 688 |
+| ZCode | 62354 | +153 | 1036 |
+
+- Gesamtzuwachs gegen Task 1: Maximum **+157** (KimiCode), am engsten Provider Opencode **+156**.
+- Rahmen ≤ 250 Bytes: **eingehalten** (ja); kein Provider über 250, kein neuer Pin.
+- Alle Werte bleiben außerdem unter ihrer `_ceiling`-Grenze (`frei` ≥ 0).
 
 ## Review Focus
 
@@ -933,6 +995,20 @@ Trägt Task 1 und Task 7 ein. Beim Schreiben des Plans wurde nichts gemessen.
 
 - Task notiert nach dem Lauf `verified: <befehl> → <ergebnis>`; „grün angenommen" ist kein Beleg.
 - Probe-Projekt mit aktivem `security-auditor` und `ui-reviewer` synchronisieren, `_selections.md` lesen, `scripts/select_specialists.py --base HEAD` auf einer geänderten Datei ausführen.
+
+```text
+Task 1: verified: python3 scripts/measure_context_repin.py --profile full → engster Provider Opencode frei=844 (weiter); python3 -m pytest -p no:homeassistant tests/test_context_budgets.py → 18 passed, Exit 0.
+Task 2: verified: python3 -m pytest -p no:homeassistant tests/test_path_glob.py tests/test_import_acyclicity.py und Secret-Scan-Tests → 27 passed + 71 passed.
+Task 3: verified: python3 -m pytest -p no:homeassistant tests/test_routing_selection.py tests/test_review_fleet.py tests/test_artifact_locations_templates.py tests/test_routing_manifest.py tests/test_import_acyclicity.py → 403 passed.
+Task 4: verified: python3 -m pytest -p no:homeassistant tests/test_routing_selection.py → 74 passed; Begleitlauf → 299 passed; _selections.md im Framework 4193 Bytes.
+Task 5: verified: python3 -m pytest -p no:homeassistant tests/test_routing_fragments.py tests/test_routing_manifest.py → 353 passed + 77 passed; python3 scripts/sync.py --validate → Exit 0.
+Task 6: verified: python3 -m pytest -p no:homeassistant tests/test_pipelines.py tests/test_pipeline_editing.py → 435 passed + 430 passed; python3 scripts/sync.py --dry-run → 12 Aktionen.
+Task 7: verified: python3 -m pytest -p no:homeassistant tests/test_select_specialists_cli.py tests/test_pipelines.py tests/test_context_budgets.py tests/test_review_fleet.py → 254 passed; python3 scripts/select_specialists.py --base HEAD → Exit 0.
+Task 8: verified: python3 -m pytest -p no:homeassistant tests/test_routing_scenarios.py tests/test_role_routing_eval_catalog.py → 65 passed; python3 scripts/run_role_routing_eval.py --check → Exit 0.
+Task 9: verified: python3 -m pytest -p no:homeassistant tests/test_pipeline_editing.py tests/test_admin_routing_api.py tests/test_ui_batch_4_1593_1594.py → 441 passed + 277 passed; CSP-Hash aktualisiert.
+Review-Fix-Runde: verified: python3 -m pytest -p no:homeassistant <betroffene Testdateien> → 1036 passed + 166 passed; python3 scripts/sync.py --validate → Exit 0 mit neuer WARNUNG routing.security-role-inactive.
+Task 10: verified: git grep -n "reviewers.yaml" -- agents config scripts docs/guides tests → nur die Abwesenheitsprüfung in tests/test_routing_selection.py:181; python3 scripts/consistency-check.py → 0 ERROR, 43 WARN, Exit 0; python3 scripts/sync.py --validate → Exit 0, 4 WARN inkl. routing.security-role-inactive; python3 scripts/measure_context_repin.py --profile full → Exit 1 (Re-pin-Block), alle zehn Orchestrator-Werte wie in der Tabelle oben, Maximum +157 Bytes (KimiCode), engster Provider Opencode +156 ≤ 250.
+```
 
 ## Self-Review
 

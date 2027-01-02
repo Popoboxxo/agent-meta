@@ -383,10 +383,10 @@ schreibt die Trigger in `routing-extensions`. Externe Skill-Repos werden nie gel
 Beschreibung im Register sind die einzige Skill-Quelle. Gesammelt und geprüft wird in `scripts/lib/routing_fragments.py`
 (`collect_sources`), gemischt in `scripts/lib/routing_manifest.py`.
 
-**Hülle (Skill, Plugin, Projekt-Erweiterung).** Pflicht sind `schema: 1` und ein nicht leeres `roles`-Mapping; jeder weitere
-Schlüssel ist `routing.field-not-allowed`. `selections` und `path-groups` (ab Stufe 6a) sowie `complexity` (ab 6c) sind bis
-dahin nicht erlaubt und melden ebenfalls `routing.field-not-allowed`. Eine fehlende, höhere oder ungültige Version meldet
-`routing.unsupported-schema`.
+**Hülle (Skill, Plugin, Projekt-Erweiterung).** Pflicht ist `schema: 1`; mindestens einer der drei Schlüssel `roles`,
+`selections` oder `path-groups` muss vorhanden sein, jeder weitere Schlüssel ist `routing.field-not-allowed`.
+`complexity` ist bis Etappe 6c nicht erlaubt und meldet ebenfalls `routing.field-not-allowed`. Eine fehlende, höhere oder
+ungültige Version meldet `routing.unsupported-schema`.
 
 #### Skill-Fragment (`config/skills-registry.yaml`)
 
@@ -523,7 +523,132 @@ routing-extensions:
 - Textregeln (IC-7) für alle Textfelder: kein führender oder folgender Leerraum, kein leerer Text, keine Überlänge; verboten
   sind `|`, `` ` ``, `<`, `>`, `{`, `}` und `;` (ausgenommen `name_only_reason`) sowie Steuer- und Formatzeichen (Unicode
   `Cc`, `Cf`, `Zl`, `Zp`). Verstoß: `routing.invalid-entry`.
-- `selections`, `path-groups` und `complexity` sind bis 6a/6c nicht erlaubt (`routing.field-not-allowed`).
+- `complexity` ist bis Etappe 6c nicht erlaubt (`routing.field-not-allowed`); `selections` und `path-groups` folgen den
+  Regeln im Abschnitt „Auswahlen, Pfadgruppen und Abschalten“ (Skill/Plugin ohne `path-groups`, Plugin nur `pick: all`,
+  neue Pfadgruppen nur im Framework).
+- `selections`: höchstens 20 Regeln je Auswahl und Quelle; je Regel `id`, `paths` 1–10 Muster, `path-groups` (nur vorhandene
+  Gruppen), `sizes` aus `S`/`M`/`L`/`XL`, `when` 2–60 Zeichen, `roles` 1–5 bekannte Rollen ohne `orchestrator`; mindestens
+  eine Bedingung. Regeln aus Fragmenten tragen nach dem Mischen `<quelle>:<id>`.
+- `path-groups`: Framework-Gruppen höchstens 25 Muster je Gruppe; `routing-extensions` hängt höchstens 10 Muster je
+  Fragment und Gruppe an (gesamt höchstens 25); neue Gruppen oder Entfernen sind in dieser Etappe nicht erlaubt.
+
+#### Auswahlen, Pfadgruppen und Abschalten
+
+Quelle: `config/routing/manifest.yaml` (`selections`, `path-groups`), `scripts/lib/routing_selection.py` (`selection_findings`,
+`select_specialists`, `render_selections`), `scripts/lib/routing_manifest.py` (Mischen, `disable-rules`) und
+`scripts/lib/routing_fragments.py` (`collect_sources`). Regeln der Spec: `SPEC-intent-routing-manifest` IC-12 und IC-13.
+
+Eine **Auswahl** ist eine benannte Regelliste, die Spezialisten nach geänderten Dateien wählt. Framework-Auswahlen stehen im
+Manifest; `review` ist die Auswahl der Review-Spezialisten, ihre Regeln heißen `ui`, `database`, `backend` und `security`.
+In dieser Etappe ist nur `pick: all` erlaubt; `pick: one`, `matrix`, `fallback` und `complexity` weisen die Prüfung bis
+Etappe 6b ab. Die erzeugte Datei `_selections.md` steht neben den Pipeline-Detaildateien und enthält die Nutzungsregeln,
+die Pfadgruppen und je Auswahl eine Tabelle (`SELECTIONS_PATH`).
+
+**Grenzen je Auswahl und Quelle:** höchstens 20 Regeln; je Regel `id` (Pflicht, `[a-z0-9][a-z0-9-]*`, eindeutig),
+`paths` 1–10 Muster, `path-groups` eine Liste vorhandener Gruppennamen, `sizes` aus `S`, `M`, `L`, `XL`, `when`
+2–60 Zeichen (Textregeln aus IC-7), `roles` 1–5 bekannte Rollen (nicht `orchestrator`). Mindestens eine Bedingung aus
+`paths`, `path-groups`, `sizes` oder `when` ist Pflicht; alle genannten Bedingungen gelten gemeinsam. Muster sind relative
+Pfade mit `/`, erlaubt sind Buchstaben, Ziffern, `_`, `-`, `.`, `/`, `,`, `*`, `?`, bis zu drei nicht verschachtelte
+Gruppen `{a,b}` und die Klassen `[A-Z]` und `[A-Z.]`; `..`, führendes `/` und `{{` sind verboten. Nach dem Mischen tragen
+Regeln aus Skill-, Plugin- und Projektfragmenten die ID `<quelle>:<id>` (`extension:billing`, `skill:<skill-id>:<regel>`,
+`plugin:<plugin-id>:<regel>`); Framework-Regeln behalten ihre ID.
+
+**Wer was darf:**
+
+| Quelle | Darf |
+|---|---|
+| Skill-Fragment | Regeln an eine bestehende Auswahl anhängen, nur mit der eigenen Rolle; kein `path-groups` im Fragment (`routing.field-not-allowed`). Neue Auswahl: Fehler (`routing.invalid-entry`). |
+| Plugin-Fragment | Regeln an eine bestehende Auswahl mit `pick: all` anhängen, nur mit Framework-Rollen; kein `path-groups`. Neue Auswahl: Fehler. |
+| `routing-extensions` | Regeln an bestehende Auswahlen anhängen, neue Auswahlen anlegen (mit `pick: all` und Projektrollen), Muster an bestehende Pfadgruppen anhängen. Keine neuen Pfadgruppen (`routing.invalid-entry`). |
+| `routing-overrides.selections.<name>.disable-rules` | Regeln abschalten: Framework-ID oder `<quelle>:<id>` für Fragmentregeln. Nur `disable-rules` ist erlaubt; unbekannte ID ist `routing.invalid-entry`. Regeln ändern oder ersetzen kann niemand. |
+
+```yaml
+# .meta-config/project.yaml — Auswahl und Regeln ergänzen
+routing-extensions:
+  schema: 1
+  selections:
+    review:                      # bestehende Auswahl: nur rules erlaubt
+      rules:
+        - id: billing
+          paths: ["src/billing/**"]
+          roles: [billing-expert]
+    papers:                      # neue Auswahl braucht pick
+      pick: all
+      rules:
+        - id: x-docs
+          paths: ["docs/**"]
+          roles: [documenter]
+```
+
+```yaml
+# .meta-config/project.yaml — Muster an eine bestehende Pfadgruppe anhängen
+routing-extensions:
+  schema: 1
+  path-groups:
+    sensitive:
+      - "**/billing/keys/**"
+```
+
+- **Pfadgruppen:** Framework-Gruppen sind `sensitive`, `delivery` und `contract` (höchstens 25 Muster je Gruppe).
+  `routing-extensions` hängt je Fragment und Gruppe höchstens 10 Muster an; die Gruppe bleibt zusammen höchstens 25 Muster
+  groß. Entfernen oder Ersetzen kann kein Fragment; neue Gruppen lehnt die Prüfung in dieser Etappe ab.
+- **Skill-Fragment mit Auswahl:**
+
+```yaml
+# config/skills-registry.yaml
+skills:
+  home-organization:
+    approved: true
+    role: home-organization-specialist
+    routing:
+      schema: 1
+      selections:
+        review:
+          rules:
+            - id: home-org
+              paths: ["**/*.scad"]
+              roles: [home-organization-specialist]
+```
+
+- **Plugin-Fragment mit Auswahl (nur Framework-Rollen):**
+
+```yaml
+# config/plugin-catalog.yaml
+plugins:
+  playwright:
+    routing:
+      schema: 1
+      selections:
+        review:
+          rules:
+            - id: e2e
+              paths: ["tests/e2e/**"]
+              roles: [e2e-tester]
+```
+
+- **Abschalten:** `routing-overrides.selections.<name>.disable-rules` nimmt eine Liste von IDs; Framework-Regeln mit ihrer
+  ID, Fragmentregeln mit `<quelle>:<id>`. Unbekannte Auswahl oder ID ist `routing.invalid-entry`. Das Abschalten einer Regel,
+  die eine Sicherheitsrolle aus `security-critical-roles` nennt, ist erlaubt und meldet bei jedem Sync WARNING
+  `routing.security-rule-disabled`; dieselbe Warnung erscheint, wenn eine Framework-Stage eine solche Auswahl in der
+  wirksamen aktiven Pipeline verliert (`select: null`, andere Rolle, Listenform oder eigene Pipeline als Ersatz). Ist die
+  Sicherheitsrolle inaktiv, gilt stattdessen `routing.security-role-inactive`.
+
+```yaml
+# .meta-config/project.yaml — Regeln abschalten
+routing-overrides:
+  selections:
+    review:
+      disable-rules:
+        - ui                                # Framework-Regel
+        - extension:billing                 # Regel aus routing-extensions
+        - skill:home-organization:home-org  # Regel aus einem Skill-Fragment
+        - plugin:playwright:e2e             # Regel aus einem Plugin-Fragment
+```
+
+- **Weitere Warnungen:** `routing.selection-size` (WARNING), wenn eine Auswahl mit `pick: all` nach dem Mischen mehr als
+  acht verschiedene aktive Rollen nennt; `routing.security-role-inactive` (WARNING), wenn eine aktive Pipeline eine Auswahl
+  nutzt, die eine inaktive Sicherheitsrolle nennt (die Stage-Rolle übernimmt; inaktive Spezialisten erscheinen sonst als
+  INFO `routing.inactive-role`); `routing.budget` (WARNING), wenn die erzeugte `_selections.md` größer als 6.000 Bytes ist.
 
 #### Geschützte Trigger
 
@@ -548,7 +673,8 @@ die geschützte Rolle im Projekt inaktiv ist.
   `routing.invalid-entry`, `routing.field-not-allowed`, `routing.unsupported-schema`, `routing.unknown-role`,
   `routing.protected-trigger` (Skill/Plugin), `routing.owner-conflict`.
 - **Warnungen:** `routing.skill-not-approved`, `routing.protected-trigger` (Projektquellen), `config.deprecated-key`,
-  `routing.inactive-role`.
+  `routing.inactive-role`, `routing.selection-size`, `routing.security-rule-disabled`, `routing.security-role-inactive`,
+  `routing.budget` (für `_selections.md` über 6.000 Bytes).
 - Format jeder Meldung: `<code>: <quelle>: <pfad>: <text>`.
 - `check_routing_fragments` (`scripts/lib/consistency/routing_fragments_check.py`, eingehängt in
   `scripts/consistency-check.py`) prüft im Framework-Repo **alle** ausgelieferten Fragmente, auch die inaktiver Skills und
