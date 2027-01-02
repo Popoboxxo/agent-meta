@@ -1841,3 +1841,18 @@ def test_id_mismatch_ignores_an_override_without_effect(api: Api, data):
     assert not [w for w in _sync_warnings(data) if w.startswith("pipeline.id-mismatch")]
     status, reply = api.save_section(data)
     assert status == 200, reply
+
+
+def test_finding_belongs_to_the_longest_matching_pipeline_name(api: Api):      # #1875
+    document = _framework_doc(api)
+    good = {"stages": [STAGE]}
+    for name in ("a", "a: b", "a:b", "a.b"):
+        document["quality_pipelines"][name] = copy.deepcopy(good)
+    api.framework.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+    status, reply = api("PUT", "/api/pipelines/a", {**good, "description": "changed"})
+    assert status == 200, reply
+    before = api.snapshot()
+    status, reply = api("PUT", "/api/pipelines/a.b", {**good, "description": "changed"})
+    assert status == 400, reply
+    assert reply["errors"] and all(".a.b: " in error for error in reply["errors"]), reply
+    assert api.snapshot() == before

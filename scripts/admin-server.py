@@ -4547,16 +4547,18 @@ def _changed_entries(prefix: str, old: Any, new: Any) -> set[str]:
             if path not in old or repr(old[path]) != repr(entry)}
 
 
-def _new_findings(old: list, new: list, changed: set[str]) -> list[str]:
+def _new_findings(old: list, new: list, changed: set[str], entries: set[str]) -> list[str]:
     """Findings of ``new`` that block a save.
 
-    A finding that is already stored blocks only when its pipeline is changed,
+    A finding that is already stored blocks only when its entry is changed,
     so one grace-period value does not lock every other pipeline.
     """
     def _touched(finding: str) -> bool:
         # "<path>: <text>"; no split of the path, a pipeline name may contain ": ".
         rest = finding.split(": ", 2)[2]
-        return any(rest.startswith((entry + ":", entry + ".")) for entry in changed)
+        owners = [e for e in entries if rest.startswith((e + ":", e + "."))]
+        # "a" also prefixes "a.b" and "a: b": the longest name owns the finding.
+        return max(owners, key=len, default=None) in changed
 
     return [finding for finding in new if finding not in old or _touched(finding)]
 
@@ -4588,8 +4590,10 @@ def _framework_save_errors(old: dict, new: dict, project: Any, root: Path) -> li
                               known_roles={str(role) for role in _as_dict(doc.get("roles"))},
                               reflection_pairs=_pair_list(doc))
         for doc in (old, new))
+    entries = {*_by_path("quality_pipelines", old_pipelines),
+               *_by_path("quality_pipelines", pipelines)}
     return _new_findings(
-        before, after, _changed_entries("quality_pipelines", old_pipelines, pipelines))
+        before, after, _changed_entries("quality_pipelines", old_pipelines, pipelines), entries)
 
 
 def _effective_pairs(framework: dict, project_doc: dict) -> list[dict]:
@@ -4629,9 +4633,14 @@ def _project_save_errors(framework: dict, old: dict, new: dict, root: Path) -> l
     before, after = (
         check_pipeline_config(base, state, known_roles=known_roles, reflection_pairs=pairs)
         for state in (old_section, section))
-    changed = {entry for part in ("overrides", "custom-pipelines") for entry in _changed_entries(
-        f"quality-pipelines.{part}", _as_dict(old_section).get(part), _as_dict(section).get(part))}
-    return _new_findings(before, after, changed)
+    changed: set[str] = set()
+    entries: set[str] = set()
+    for part in ("overrides", "custom-pipelines"):
+        prefix = f"quality-pipelines.{part}"
+        old_part, new_part = _as_dict(old_section).get(part), _as_dict(section).get(part)
+        changed |= _changed_entries(prefix, old_part, new_part)
+        entries |= {*_by_path(prefix, old_part), *_by_path(prefix, new_part)}
+    return _new_findings(before, after, changed, entries)
 
 
 class PipelineService:
