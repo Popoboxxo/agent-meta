@@ -3852,7 +3852,9 @@ def _parses_to(text: str, key: str, expected: dict) -> bool:
     invisible in the parsed document.
     """
     try:
-        if yaml_safe_load(text) != expected:
+        loaded = yaml_safe_load(text)
+        # != alone misses True == 1 and a changed key order.
+        if loaded != expected or repr(loaded.get(key)) != repr(expected.get(key)):
             return False
         root = yaml.compose(text, Loader=yaml.SafeLoader)
     except yaml.YAMLError:
@@ -4182,6 +4184,12 @@ class RoleDefaultsEditor:
                 indices.update(range(child["start"], child["end"]))
             return indices
 
+        def _with_comment(child: dict) -> range:
+            start = child["start"]
+            while start and body_lines[start - 1].lstrip().startswith("#"):
+                start -= 1
+            return range(start, child["end"])
+
         if isinstance(value, dict):
             children = self._split_dict_children(body_lines, base_indent)
             old_by_key = {c["key"]: c for c in children if c["type"] == "dict"}
@@ -4190,7 +4198,7 @@ class RoleDefaultsEditor:
             deleted_indices: set[int] = set()
             for old_key, old_child in old_by_key.items():
                 if old_key not in value:
-                    deleted_indices.update(range(old_child["start"], old_child["end"]))
+                    deleted_indices.update(_with_comment(old_child))
             new_lines: list[str] = []
             pos = 0
             appended_new: list[str] = []
@@ -4209,7 +4217,7 @@ class RoleDefaultsEditor:
                         old_value = parsed.get(k) if isinstance(parsed, dict) else None
                     except Exception:  # noqa: BLE001
                         old_value = None
-                    if old_value == v:
+                    if repr(old_value) == repr(v):
                         new_lines.extend(old_block)
                     else:
                         new_lines.extend(_build_dict_child(k, v, child))
@@ -4247,7 +4255,7 @@ class RoleDefaultsEditor:
             deleted_indices: set[int] = set()
             for old_id, old_child in old_by_id.items():
                 if old_id not in new_ids:
-                    deleted_indices.update(range(old_child["start"], old_child["end"]))
+                    deleted_indices.update(_with_comment(old_child))
 
             new_lines: list[str] = []
             pos = 0
@@ -4270,7 +4278,7 @@ class RoleDefaultsEditor:
                         old_value = parsed[0] if isinstance(parsed, list) and parsed else None
                     except Exception:  # noqa: BLE001
                         old_value = None
-                    if old_value == item:
+                    if repr(old_value) == repr(item):
                         new_lines.extend(old_block)
                     else:
                         new_lines.extend(_build_list_child(item, child))
@@ -4311,7 +4319,7 @@ class RoleDefaultsEditor:
             parsed_original = yaml_safe_load(original_text) or {}
         except Exception:  # noqa: BLE001
             parsed_original = {}
-        if isinstance(parsed_original, dict) and parsed_original.get(key) == value:
+        if isinstance(parsed_original, dict) and repr(parsed_original.get(key)) == repr(value):
             return text, text
 
         match = _section_header_re(key).search(text)
@@ -6798,7 +6806,8 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
                 ("/api/pipelines", "/api/reflection-pairs")):
             return
         # Outside super_admin the write is refused anyway: keep that HTTP 403.
-        if (path == "/api/config/role-defaults"
+        key = path.removeprefix("/api/config/")
+        if (key != path and key in SUPER_ADMIN_FILES and key not in PROJECT_FILES
                 and self.__class__.config_manager.mode != "super_admin"):
             return
         self._reject_dry_run()
@@ -6955,25 +6964,21 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
 
     def _dispatch_post(self) -> None:
         path = urlparse(self.path).path.rstrip("/") or "/"
-        self._guard_dry_run(path)
         handler = self._resolve_route(path, self._POST_EXACT_ROUTES, ())
-        if handler is not None:
-            return handler()
-
-        # Individual subserver control: /api/subserver/{name}/{action}
-        # name in {viz, mcp}, action in {start, stop, restart}. This is a
-        # parametric route with its own whitelist validation, kept as an
-        # explicit matcher rather than a table entry.
-        subserver = self._match_subserver_route(path)
-        if subserver is not None:
-            name, action = subserver
-            return self._handle_subserver_action(name, action)
-
-        plugin_id = self._match_plugin_test_route(path)
-        if plugin_id is not None:
-            return self._send_json(self._audit_service().test_plugin(plugin_id))
-
-        raise FileNotFoundError(path)
+        if handler is None:
+            # /api/subserver/{name}/{action}: parametric, with its own whitelist.
+            subserver = self._match_subserver_route(path)
+            plugin_id = self._match_plugin_test_route(path) if subserver is None else None
+            if subserver is not None:
+                def handler():
+                    return self._handle_subserver_action(*subserver)
+            elif plugin_id is not None:
+                def handler():
+                    return self._send_json(self._audit_service().test_plugin(plugin_id))
+            else:
+                raise FileNotFoundError(path)
+        self._guard_dry_run(path)
+        return handler()
 
     # ------------------------------------------------------------------ #
     # Setup mode (first-time project.yaml creation)                       #

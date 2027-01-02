@@ -1868,3 +1868,40 @@ def test_saving_next_to_a_non_string_pipeline_key(api: Api, key):              #
         status, reply = api(method, path, body)
         assert status == 200, reply
         assert key in _framework_doc(api)["quality_pipelines"]
+
+
+def test_reversed_pipeline_order_is_stored(api: Api):                          # #1857
+    reordered = dict(reversed(list(api.pipelines().items())))
+    status, reply = api("PUT", "/api/pipelines?allow_lossy=1", {"pipelines": reordered})
+    assert status == 200, reply
+    assert list(_framework_doc(api)["quality_pipelines"]) == list(reordered)
+
+
+def test_type_change_from_one_to_true_is_stored(api: Api):                     # #1857
+    for value in (1, True):
+        pipeline = {**api.pipelines()["docs-update"], "x-flag": value}
+        status, reply = api("PUT", "/api/pipelines/docs-update?allow_lossy=1", pipeline)
+        assert status == 200, reply
+    assert _framework_doc(api)["quality_pipelines"]["docs-update"]["x-flag"] is True
+
+
+def test_missing_route_and_forbidden_write_win_over_dry_run(                   # #1857
+        api: Api, tmp_path, monkeypatch):
+    assert api("POST", "/api/nope?dry_run=1", {})[0] == 404
+    _set_mode(monkeypatch, tmp_path, "project_admin")
+    before = api.snapshot()
+    assert api("PUT", "/api/config/export?dry_run=1", {})[0] == 403
+    assert api.snapshot() == before
+
+
+def test_deleting_a_pipeline_takes_its_comment_along(api: Api):                # #1857
+    text = api.framework.read_text(encoding="utf-8")
+    marked = text.replace("\n  docs-update:\n", "\n  # about docs-update\n  docs-update:\n", 1)
+    assert marked != text
+    api.framework.write_text(marked, encoding="utf-8")
+    status, reply = api("DELETE", "/api/pipelines/docs-update")
+    assert (status, reply["error"]) == (409, "lossy"), reply
+    assert api.framework.read_text(encoding="utf-8") == marked
+    status, reply = api("DELETE", "/api/pipelines/docs-update?allow_lossy=1")
+    assert status == 200, reply
+    assert "about docs-update" not in api.framework.read_text(encoding="utf-8")

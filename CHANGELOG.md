@@ -57,6 +57,7 @@
 
 ### Fixed
 
+- Saving keeps order and type changes, removes the comment of a deleted entry (reported as lossy) and answers 404/403 before `dry_run` (#1857).
 - Saving pipelines no longer fails with HTTP 500 next to a non-text key (#1876).
 - Saving a pipeline is no longer blocked by findings of a pipeline with a longer name (#1875).
 - Misspelled pipeline keys produce a `pipeline.unknown-key` notice.
