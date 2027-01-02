@@ -1856,3 +1856,15 @@ def test_finding_belongs_to_the_longest_matching_pipeline_name(api: Api):      #
     assert status == 400, reply
     assert reply["errors"] and all(".a.b: " in error for error in reply["errors"]), reply
     assert api.snapshot() == before
+
+
+@pytest.mark.parametrize("key", [None, 123, True, 1.5])
+def test_saving_next_to_a_non_string_pipeline_key(api: Api, key):              # #1876
+    document = _framework_doc(api)
+    document["quality_pipelines"][key] = {"stages": [STAGE]}
+    api.framework.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+    for method, path, body in (("PUT", "/api/pipelines/c", {"stages": [STAGE]}),
+                               ("DELETE", "/api/pipelines/docs-update", None)):
+        status, reply = api(method, path, body)
+        assert status == 200, reply
+        assert key in _framework_doc(api)["quality_pipelines"]

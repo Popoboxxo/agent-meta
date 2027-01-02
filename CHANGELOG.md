@@ -57,6 +57,7 @@
 
 ### Fixed
 
+- Saving pipelines no longer fails with HTTP 500 next to a non-text key (#1876).
 - Saving a pipeline is no longer blocked by findings of a pipeline with a longer name (#1875).
 - Misspelled pipeline keys produce a `pipeline.unknown-key` notice.
 - Multi-line pipeline stage texts are rendered on one line.

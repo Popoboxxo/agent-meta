@@ -4137,6 +4137,8 @@ class RoleDefaultsEditor:
             return yaml.dump(v, default_flow_style=True, allow_unicode=True).strip()
 
         def _build_dict_child(k: str, v: Any, child: dict | None) -> list[str]:
+            if not isinstance(k, str):  # YAML keys such as null or 123
+                return self._indent_yaml_dump({k: v}, base_indent) + ["\n"]
             if child:
                 trailing = self._trailing_blank_lines(
                     body_lines[child["start"] : child["end"]]
