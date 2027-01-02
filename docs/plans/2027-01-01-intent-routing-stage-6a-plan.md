@@ -915,7 +915,7 @@ Das Fixture `api` muss zusätzlich `config/routing/manifest.yaml` kopieren, fall
 **Review-Findings:** —
 **Verification:** `gh pr checks` → alle Pflichtprüfungen grün
 
-- [ ] Step 1: Branch aktualisieren, nach dem Rebase `sync.py` und Messung wiederholen, pushen, PR mit Budgettabelle öffnen; kein Merge ohne Freigabe
+- [x] Step 1: Branch aktualisieren, nach dem Rebase `sync.py` und Messung wiederholen, pushen, PR mit Budgettabelle öffnen; kein Merge ohne Freigabe
 
 ## Messung
 
