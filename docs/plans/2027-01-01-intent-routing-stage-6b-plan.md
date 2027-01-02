@@ -1446,7 +1446,7 @@ verified: git grep --no-index -n "^model:" -- .claude/agents (vorher/nachher) �
 **Review-Findings:** —
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_routing_scenarios.py tests/test_role_routing_eval_catalog.py` und `python3 scripts/run_role_routing_eval.py --check` → vorher rot, danach grün und Exit 0
 
-- [ ] Step 1: Tests schreiben (rot)
+- [x] Step 1: Tests schreiben (rot)
 
 ```python
 # tests/test_routing_scenarios.py
@@ -1521,7 +1521,7 @@ def test_every_grid_criterion_is_expected_at_least_once(manual_cases):
 
 `REPO_ROOT` und der Import über `scripts` stehen in dieser Testdatei schon bereit; weicht der Importweg ab, den vorhandenen übernehmen.
 
-- [ ] Step 2: Prüfung
+- [x] Step 2: Prüfung
 
 ```python
 _RATING_KEYS = {"size", "complexity", "criterion", "accept_complexity"}
@@ -1580,7 +1580,7 @@ def rating_coverage_gaps(cases, model) -> list[str]:
 
 `check_scenarios` ruft `_rating_problem` auf und lässt `rating` aus der Trigger-Lage heraus. `--check` ohne `--project` meldet Lücken aus `rating_coverage_gaps` als Fehler. In Projekten zählen die Klassen der wirksamen Skala. Der Runner nimmt `rating` wie `selection` in keine Schätzung und keinen Modelllauf; der vorhandene Test aus 6a dafür bekommt einen zweiten Parameter. Etappe 9 öffnet das.
 
-- [ ] Step 3: Kernfälle eintragen. Jede Zeile ergibt zwei Fälle `g-<group>-de` und `g-<group>-en` mit gleichen Dateien und gleichem `expected`; `accept_complexity` ist leer, `reason` nennt die Grenze. „Dateien“ leer heißt: kein Feld `files`. Erstes Beispiel vollständig:
+- [x] Step 3: Kernfälle eintragen. Jede Zeile ergibt zwei Fälle `g-<group>-de` und `g-<group>-en` mit gleichen Dateien und gleichem `expected`; `accept_complexity` ist leer, `reason` nennt die Grenze. „Dateien“ leer heißt: kein Feld `files`. Erstes Beispiel vollständig:
 
 ```yaml
   - id: g-mail-lost-de
@@ -1623,7 +1623,7 @@ def rating_coverage_gaps(cases, model) -> list[str]:
 | — | maintenance-window | Wartungsfenster im Kalender anlegen können, aber nur als Teamleitung. | Allow creating maintenance windows in the calendar, but only for team leads. | `src/calendar/windows.py` | S, C4, access |
 | — | webhook-key | Für Webhooks je Kunde einen Signaturschlüssel erzeugen und speichern. | Generate and store a signing key per customer for webhooks. | `src/webhooks/sign.py` | S, C4, secrets |
 
-- [ ] Step 4: Zurückgehaltene Fälle, `heldout: true`, ID `g-held-<group>`; `files` und `expected` wie in der Gruppe:
+- [x] Step 4: Zurückgehaltene Fälle, `heldout: true`, ID `g-held-<group>`; `files` und `expected` wie in der Gruppe:
 
 | group | lang | Auftrag |
 |---|---|---|
@@ -1636,7 +1636,7 @@ def rating_coverage_gaps(cases, model) -> list[str]:
 | tidy-quotes | de | Einheitlich doppelte Anführungszeichen in diesen fünf Dateien, sonst nichts. |
 | help-contact | en | The contact section reads badly, write it nicer. |
 
-- [ ] Step 5: Auswahl-Fälle für `implement`:
+- [x] Step 5: Auswahl-Fälle für `implement`:
 
 | ID | Dateien | Größe, Klasse | Erwartet |
 |---|---|---|---|
@@ -1651,9 +1651,19 @@ def rating_coverage_gaps(cases, model) -> list[str]:
 | s-impl-no-junior | `src/core/m01.py`, `active_roles: [developer, senior-developer]` | S, C2 | developer |
 | s-impl-unclear | `src/import/reader.py` | S, C3 | senior-developer |
 
-- [ ] Step 6: Präfix `g-` erlauben; Obergrenze gepflegter Fälle von 170 auf 240. Das Sprachgleichgewicht in `test_ac62_language_pairs_share_target_and_are_balanced` zählt nur `m-` und bleibt unberührt.
-- [ ] Step 7: Review-Auftrag notieren: Ein Mensch oder Reviewer liest die 26 Gruppen gegen Raster und Gegenprobe aus IC-17. Das Skript findet nur wörtliche Übernahmen.
-- [ ] Step 8: Tests grün, commit
+- [x] Step 6: Präfix `g-` erlauben; Obergrenze gepflegter Fälle von 170 auf 240. Das Sprachgleichgewicht in `test_ac62_language_pairs_share_target_and_are_balanced` zählt nur `m-` und bleibt unberührt.
+- [x] Step 7: Review-Auftrag notieren: Ein Mensch oder Reviewer liest die 26 Gruppen gegen Raster und Gegenprobe aus IC-17. Das Skript findet nur wörtliche Übernahmen.
+  - Review-Auftrag (offen, nicht durch Skript ersetzbar): Mensch oder Reviewer liest die 26 Gruppen gegen Raster und Gegenprobe aus IC-17; `--check` findet nur wörtliche Übernahmen.
+- [x] Step 8: Tests grün, commit
+
+```
+verified (vorher rot): python3 -m pytest -p no:homeassistant tests/test_routing_scenarios.py tests/test_role_routing_eval_catalog.py --basetemp=/var/tmp/pytest-6b-task7-pre -q → 16 failed, 66 passed, Exit 1
+verified: python3 -m pytest -p no:homeassistant tests/test_routing_scenarios.py tests/test_role_routing_eval_catalog.py --basetemp=/var/tmp/pytest-6b-task7 -q → 82 passed, Exit 0
+verified: python3 scripts/run_role_routing_eval.py --check → 486 eindeutig, 122 mehrdeutig, 32 irreführend, 119 kein Treffer, übersprungen 0, Exit 0
+verified: python3 scripts/sync.py --validate → Exit 0 (4 WARN)
+verified: python3 scripts/sync.py --dry-run → Exit 0, 0 action(s), 512 unchanged, 67 skipped, 11 warning(s)
+verified: python3 -m pytest -p no:homeassistant tests/test_routing_complexity.py -k code_and_schema_do_not_know_class_names --basetemp=/var/tmp/pytest-6b-task7-classnames -q → 1 passed, 32 deselected, Exit 0
+```
 
 ### Task 8: Doku
 

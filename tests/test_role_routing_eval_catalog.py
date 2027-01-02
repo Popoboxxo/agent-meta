@@ -104,8 +104,10 @@ def all_cases(generated_cases, manual_cases) -> list:
 def test_ac03_case_schema_target_and_tier_escalation(all_cases):
     """[AC-03] every model case carries expected {target, tier_escalation};
 
-    selection cases (IC-15) stay on the rule level and carry files plus
-    ``expected.specialists`` instead of a task and a target.
+    selection and rating cases (IC-15) stay on the rule level: selection cases
+    carry files plus ``expected.specialists``, rating cases carry ``group`` plus
+    ``expected {size, complexity, criterion, accept_complexity}`` or
+    ``{action: look}`` instead of a target.
     """
     ids = [c["id"] for c in all_cases]
     assert len(ids) == len(set(ids)), "duplicate case ids"
@@ -119,6 +121,23 @@ def test_ac03_case_schema_target_and_tier_escalation(all_cases):
             assert isinstance(case["files"], list) and case["files"], case["id"]
             assert all(isinstance(p, str) and p.strip() for p in case["files"]), case["id"]
             assert "task" not in case, case["id"]
+            continue
+        if case.get("category") == "rating":
+            assert isinstance(case.get("group"), str) and case["group"], case["id"]
+            if "action" in exp:
+                assert exp == {"action": "look"}, case["id"]
+            else:
+                assert set(exp) == {
+                    "size", "complexity", "criterion", "accept_complexity"}, case["id"]
+                assert exp["size"] in {"S", "M", "L", "XL"}, case["id"]
+                assert isinstance(exp["complexity"], str) and exp["complexity"], case["id"]
+                assert isinstance(exp["criterion"], list) and exp["criterion"], case["id"]
+                assert isinstance(exp["accept_complexity"], list), case["id"]
+            assert case["lang"] in {"de", "en"}, case["id"]
+            assert case["task"].strip(), case["id"]
+            if "files" in case:
+                assert isinstance(case["files"], list) and case["files"], case["id"]
+                assert all(isinstance(p, str) and p.strip() for p in case["files"]), case["id"]
             continue
         assert {"target", "tier_escalation"} <= set(exp) <= {
             "target", "tier_escalation", "accept", "not"}, case["id"]
@@ -194,7 +213,7 @@ def test_ac62_all_pattern_roles_have_de_and_en_cases(roles, all_cases):
     """[AC-62] every keyword-routable pattern role has DE and EN-framed (en/mixed) cases."""
     langs = defaultdict(set)
     for case in all_cases:
-        if case.get("category") == "selection":
+        if case.get("category") in {"selection", "rating"}:
             continue
         langs[case["role"]].add(case["lang"])
     gaps = [
@@ -243,7 +262,8 @@ def test_ac62_excluded_roles_are_never_targets(roles, all_cases):
     excluded = {n for n, i in roles.items() if (i.get("routing") or {}).get("addressability") == "excluded"}
     assert excluded
     assert not [c["id"] for c in all_cases
-                if c.get("category") != "selection" and c["expected"]["target"] in excluded]
+                if c.get("category") not in {"selection", "rating"}
+                and c["expected"]["target"] in excluded]
 
 
 def test_ac62_tier_escalation_matches_orchestrator_only(roles, generated_cases):
@@ -266,6 +286,8 @@ def test_ac62_targets_are_known_roles_pipelines_or_ask(roles, all_cases):
             for specialist in exp["specialists"]:
                 assert specialist in roles, (case["id"], specialist)
             continue
+        if case.get("category") == "rating":
+            continue
         assert known(exp["target"]), case["id"]
         for key in ("accept", "not"):
             for other in exp.get(key, []):
@@ -274,11 +296,13 @@ def test_ac62_targets_are_known_roles_pipelines_or_ask(roles, all_cases):
 
 def test_ac62_manual_catalog_is_short_and_justified(manual_cases):
     """[AC-62] manual cases are hand-written extras, each with a reason."""
-    assert 0 < len(manual_cases) <= 170
+    assert 0 < len(manual_cases) <= 240
     for case in manual_cases:
         assert case.get("reason", "").strip(), case["id"]
         if case.get("category") == "selection":
             assert case["id"].startswith("s-"), case["id"]
+        elif case.get("category") == "rating":
+            assert case["id"].startswith("g-"), case["id"]
         else:
             assert case["id"].startswith(("m-", "mp-")), case["id"]
         assert "source_keyword" not in case and "source_example" not in case, case["id"]
@@ -290,14 +314,49 @@ SELECTION_IDS = {
     "s-review-alembic", "s-review-mixed",
 }
 
+IMPLEMENT_IDS = {
+    "s-impl-tsx", "s-impl-mixed", "s-impl-large", "s-impl-rename", "s-impl-auth",
+    "s-impl-login-form", "s-impl-schema", "s-impl-package", "s-impl-no-junior",
+    "s-impl-unclear",
+}
+
 
 def test_manual_catalog_has_the_ten_selection_cases(manual_cases):
-    """[IC-15] ten rule-level selection cases; they compare specialists exactly."""
-    selected = [c for c in manual_cases if c.get("category") == "selection"]
+    """[IC-15] ten rule-level review selection cases; they compare specialists exactly."""
+    selected = [c for c in manual_cases if c.get("category") == "selection"
+                and c["id"].startswith("s-review-")]
     assert {c["id"] for c in selected} == SELECTION_IDS
     model = framework_routing_model(REPO_ROOT)
     report = rs.check_scenarios(selected, model, {}, known=set(model.roles))
     assert report.errors == ()
+
+
+def test_manual_catalog_has_the_ten_implement_cases(manual_cases):
+    """[IC-15] ten rule-level implement selection cases for sizes and classes."""
+    selected = [c for c in manual_cases if c.get("category") == "selection"
+                and c["id"].startswith("s-impl-")]
+    assert {c["id"] for c in selected} == IMPLEMENT_IDS
+    model = framework_routing_model(REPO_ROOT)
+    report = rs.check_scenarios(selected, model, {}, known=set(model.roles))
+    assert report.errors == ()
+
+
+def test_rating_catalog_has_its_agreed_shape(manual_cases):
+    cases = [c for c in manual_cases if c["category"] == "rating"]
+    held = [c for c in cases if c.get("heldout")]
+    assert (len(cases), len(held)) == (60, 8)
+    core = [c for c in cases if not c.get("heldout")]
+    groups = {c["group"]: {d["lang"] for d in core if d["group"] == c["group"]} for c in core}
+    assert len(groups) == 26 and all(langs == {"de", "en"} for langs in groups.values())
+    pairs = {c["pair"]: {d["group"] for d in core if d.get("pair") == c["pair"]} for c in core if "pair" in c}
+    assert len(pairs) == 12 and all(len(members) == 2 for members in pairs.values())
+    assert {c["group"] for c in held} <= set(groups)
+
+
+def test_every_grid_criterion_is_expected_at_least_once(manual_cases):
+    model = framework_routing_model(REPO_ROOT)
+    assert rs.rating_coverage_gaps(manual_cases, model) == []
+    assert "access" in rs.rating_coverage_gaps([], model)
 
 
 def test_core_cases_cover_twelve_requests_in_two_languages():
@@ -307,13 +366,13 @@ def test_core_cases_cover_twelve_requests_in_two_languages():
     for case in core:
         groups.setdefault(case["group"], set()).add(case["lang"])
     assert len(groups) == 12 and all(langs == {"de", "en"} for langs in groups.values())
-    assert {c["group"] for c in _manual_cases() if c.get("heldout")} == set(groups)
+    held = [c for c in _manual_cases() if c.get("heldout") and c.get("category") == "core"]
+    assert {c["group"] for c in held} == set(groups)
 
 
 def test_heldout_wording_is_not_copied_into_the_routes():
-    from scripts.lib.routing_manifest import framework_routing_model
-
-    texts = {c["task"].casefold() for c in _manual_cases() if c.get("heldout")}
+    held = [c for c in _manual_cases() if c.get("heldout") and c.get("category") == "core"]
+    texts = {c["task"].casefold() for c in held}
     assert len(texts) == 12
     for info in framework_routing_model(REPO_ROOT).roles.values():
         for text in (info.get("routing") or {}).get("examples") or []:
@@ -344,16 +403,17 @@ def test_ac62_generate_catalog_is_pure_and_matches_file(generated_cases):
 def test_ac62_manual_catalog_is_merged_unchanged_into_promptfoo():
     """[AC-62] promptfoo config references every model-bound manual case verbatim.
 
-    Selection cases (IC-15) are rule-level only: they never enter promptfoo.
+    Selection and rating cases (IC-15) are rule-level only: they never enter
+    promptfoo.
     """
     manual = yaml.safe_load(MANUAL.read_text(encoding="utf-8"))["cases"]
-    model_manual = [c for c in manual if c.get("category") != "selection"]
+    model_manual = [c for c in manual if c.get("category") not in {"selection", "rating"}]
     config = yaml.safe_load(PROMPTFOO.read_text(encoding="utf-8"))
     by_desc = {t["description"]: t for t in config["tests"]}
     for case in model_manual:
         test = by_desc[f"{case['id']} [{case['role']}]"]
         assert test["vars"]["prompt"] == case["task"]
-    assert not [desc for desc in by_desc if desc.startswith("s-")]
+    assert not [desc for desc in by_desc if desc.startswith(("s-", "g-"))]
     generated = yaml.safe_load(GENERATED.read_text(encoding="utf-8"))["cases"]
     assert len(config["tests"]) == len(generated) + len(model_manual)
 

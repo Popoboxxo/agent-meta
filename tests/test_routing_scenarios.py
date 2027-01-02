@@ -119,7 +119,55 @@ def test_unknown_selection_is_reported_with_the_case_id():
     assert len(errors) == 1 and "s-x" in errors[0] and "nope" in errors[0]
 
 
-def test_selection_cases_never_reach_the_model_run(monkeypatch):
+def _rating(**changes):
+    expected = {"size": "S", "complexity": "C2", "criterion": ["behaviour"], "accept_complexity": []}
+    return {"id": "g-x-de", "category": "rating", "lang": "de", "group": "x",
+            "task": "Leere Listen beim Versand überspringen.", "files": ["src/mail/send.py"],
+            "expected": expected, **changes}
+
+
+def _errors(case):
+    model = framework_routing_model(_ROOT)
+    return rs.check_scenarios([case], model, {}, known=set(model.roles)).errors
+
+
+def _expect(**changes):
+    return {"expected": {**_rating()["expected"], **changes}}
+
+
+def test_valid_rating_cases():
+    assert _errors(_rating()) == ()
+    assert _errors(_rating(expected={"action": "look"})) == ()
+    assert _errors(_rating(files=["src/auth/a.py"],
+                           **_expect(complexity="C4", criterion=["path-floor"]))) == ()
+
+
+@pytest.mark.parametrize("change,text", [
+    (_expect(criterion=["access"]), "access"),
+    (_expect(criterion=[]), "criterion"),
+    (_expect(complexity="C9"), "C9"),
+    (_expect(size="XS"), "size"),
+    (_expect(accept_complexity=["C9"]), "C9"),
+    ({"files": ["src/auth/a.py"]}, "floor"),
+    ({"task": "Jetzt: Nicht mehr benutzte Importe entfernen."}, "example of the grid"),
+    ({"expected": {"target": "developer"}}, "expected"),
+    ({"expected": {"action": "guess"}}, "action"),
+    ({"group": None}, "group"),
+])
+def test_invalid_rating_cases(change, text):
+    found = [*rs.scenario_problems([_rating(**change)]), *_errors(_rating(**change))]
+    assert any(text in message for message in found), found
+
+
+def test_selection_case_with_a_class():
+    case = {"id": "s-x", "category": "selection", "selection": "implement", "size": "S",
+            "complexity": "C3", "files": ["src/a.py"], "expected": {"specialists": ["senior-developer"]}}
+    assert _errors(case) == ()
+    assert _errors({**case, "expected": {"specialists": ["junior-developer"]}})
+
+
+@pytest.mark.parametrize("rule_case", [_selection(), _rating()])
+def test_selection_cases_never_reach_the_model_run(monkeypatch, rule_case):
     import run_role_routing_eval as runner
 
     normal = {"id": "m-y", "role": "developer", "category": "paraphrase",
@@ -136,13 +184,14 @@ def test_selection_cases_never_reach_the_model_run(monkeypatch):
     monkeypatch.setattr(runner, "_tmp_sink_env", lambda base=None, *, root=None: {})
     result = runner.run_class(
         model_class={"name": "selftest", "provider": "p", "model_id": "m"},
-        cases=[_selection(), normal], repeat=1,
+        cases=[rule_case, normal], repeat=1,
         contract=_ROOT / "contract.md", timeout=1, active_targets={"developer"})
     assert seen == ["Baue die Exportfunktion ein."]
     assert list(result["runs"][0]["case_outcomes"]) == ["m-y"]
 
 
-def test_selection_cases_never_enter_the_cost_estimate():
+@pytest.mark.parametrize("rule_case", [_selection(), _rating()])
+def test_selection_cases_never_enter_the_cost_estimate(rule_case):
     import run_role_routing_eval as runner
 
     normal = {"id": "m-y", "role": "developer", "category": "paraphrase",
@@ -151,7 +200,7 @@ def test_selection_cases_never_enter_the_cost_estimate():
     options = dict(model_classes=[{"model_id": "synthetic-model"}], repeat=2,
                    report={"tokens_est": 1000}, price_file=_ROOT / "missing-price.yaml",
                    price_date=None, price_source=None, today="2027-01-01")
-    mixed = runner.estimate_for(cases=[_selection(), normal], **options)
+    mixed = runner.estimate_for(cases=[rule_case, normal], **options)
     plain = runner.estimate_for(cases=[normal], **options)
     assert mixed == plain
     assert mixed["cases"] == 1 and mixed["calls"] == 2

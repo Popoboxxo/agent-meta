@@ -20,12 +20,12 @@ if __package__ in (None, ""):  # pragma: no cover - direct script invocation
         sys.path.insert(0, str(_SCRIPTS_DIR))
     from lib.consistency.routing_collisions import Collision, _owned_triggers, is_resolved
     from lib.io import yaml_safe_load
-    from lib.routing_selection import select_specialists
+    from lib.routing_selection import cell_role, effective_level, select_specialists
     from lib.routing_text import match_triggers, text_problem, trigger_hits
 else:
     from .consistency.routing_collisions import Collision, _owned_triggers, is_resolved
     from .io import yaml_safe_load
-    from .routing_selection import select_specialists
+    from .routing_selection import cell_role, effective_level, select_specialists
     from .routing_text import match_triggers, text_problem, trigger_hits
 
 SCENARIO_SCHEMA = 1
@@ -34,7 +34,9 @@ SITUATIONS = ("eindeutig", "mehrdeutig", "irreführend", "kein Treffer")
 
 _ASK = "ASK"
 _SELECTION_CATEGORY = "selection"
+_RATING_CATEGORY = "rating"
 _SELECTION_SIZES = ("S", "M", "L", "XL")
+_RATING_KEYS = {"size", "complexity", "criterion", "accept_complexity"}
 
 
 @dataclass(frozen=True)
@@ -82,6 +84,62 @@ def is_selection_case(case: object) -> bool:
     return isinstance(case, Mapping) and case.get("category") == _SELECTION_CATEGORY
 
 
+def is_rating_case(case: object) -> bool:
+    """Whether *case* stays on the rule level (IC-15, category rating)."""
+    return isinstance(case, Mapping) and case.get("category") == _RATING_CATEGORY
+
+
+def _rating_form(case) -> str | None:
+    """Form of a ``rating`` case; class names are checked against the model."""
+    expected = case.get("expected")
+    if not case.get("group"):
+        return "group is required"
+    if not isinstance(expected, Mapping):
+        return "expected must be a mapping"
+    if "action" in expected:
+        return None if dict(expected) == {"action": "look"} else "action must be 'look' and stand alone"
+    if set(expected) != _RATING_KEYS:
+        return f"expected needs exactly {', '.join(sorted(_RATING_KEYS))}"
+    if expected["size"] not in _SELECTION_SIZES:
+        return "size must be S, M, L or XL"
+    return None if expected["criterion"] else "criterion must name at least one id"
+
+
+def _rating_problem(case, model) -> str | None:
+    """Data check of a ``rating`` case; says nothing about what an LLM would answer."""
+    scale, expected = model.complexity, case["expected"]
+    examples = [text for level in scale["levels"].values() for c in level["criteria"]
+                for text in (c["yes"], (c.get("no") or {}).get("task")) if text]
+    copied = next((text for text in examples if text.casefold() in case["task"].casefold()), None)
+    if copied:
+        return f"copies an example of the grid: {copied}"
+    if "action" in expected:
+        return None
+    unknown = {expected["complexity"], *expected["accept_complexity"]} - set(scale["order"])
+    if unknown:
+        return f"unknown class {', '.join(sorted(unknown))}"
+    level, files = expected["complexity"], case.get("files", ())
+    if effective_level(model, level, files) != level:
+        return f"class {level} is below the path floor of its files"
+    allowed = {c["id"] for c in scale["levels"][level]["criteria"]}
+    allowed |= {"path-floor"} if level == scale["floor"] else set()
+    allowed |= {"none", "unknown"} if level == scale["default"] else set()
+    foreign = sorted(set(expected["criterion"]) - allowed)
+    if foreign:
+        return f"criterion {', '.join(foreign)} does not belong to {level}"
+    if cell_role(model, model.selections["implement"], expected["size"], level) is None:
+        return f"cell {expected['size']}/{level} has no active role"
+    return None
+
+
+def rating_coverage_gaps(cases, model) -> list[str]:
+    """Grid criteria no ``rating`` case expects."""
+    expected = {name for case in cases if case.get("category") == _RATING_CATEGORY
+                for name in case["expected"].get("criterion", ())}
+    return sorted({c["id"] for level in model.complexity["levels"].values()
+                   for c in level["criteria"]} - expected)
+
+
 def _selection_problems(cid: str, case: Mapping) -> list[str]:
     """Validation of one rule-level selection case (IC-15)."""
     problems: list[str] = []
@@ -117,6 +175,22 @@ def _case_problems(case: object, project: bool) -> list[str]:
         problems.append(f"{cid}: id: project case ids must start with 'x-'")
     if is_selection_case(case):
         problems.extend(_selection_problems(cid, case))
+        return problems
+    if is_rating_case(case):
+        problem = _rating_form(case)
+        if problem:
+            problems.append(f"{cid}: {problem}")
+        task = case.get("task")
+        if not isinstance(task, str):
+            problems.append(f"{cid}: task: expected text")
+        elif task.lstrip().startswith("-"):
+            problems.append(f"{cid}: task: must not start with '-'")
+        else:
+            text = text_problem(task, allow_semicolon=True)
+            if text is not None:
+                problems.append(f"{cid}: task: {text}")
+        if "files" in case and _target_list(case["files"]) is None:
+            problems.append(f"{cid}: files: expected a list of paths")
         return problems
     task = case.get("task")
     if not isinstance(task, str):
@@ -293,6 +367,12 @@ def check_scenarios(cases, model, pipelines, *, known: Collection[str],
             continue
         if is_selection_case(case):
             errors.extend(_check_selection_case(cid, case, model, known_targets))
+            continue
+        if is_rating_case(case):
+            if _rating_form(case) is None:
+                problem = _rating_problem(case, model)
+                if problem:
+                    errors.append(f"{cid}: {problem}")
             continue
         task = case.get("task")
         expected = case.get("expected")

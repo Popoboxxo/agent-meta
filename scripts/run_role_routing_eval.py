@@ -157,10 +157,14 @@ def load_catalog(out_dir: Path = ROLES_DIR) -> Tuple[list, str]:
 def model_run_cases(cases: Sequence[dict]) -> List[dict]:
     """Cases sent to a model or counted in a cost estimate (IC-15).
 
-    Selection cases stay on the rule level; ``--check`` evaluates them
-    without a model call.
+    Selection and rating cases stay on the rule level; ``--check`` evaluates
+    them without a model call.
     """
-    return [case for case in cases if not routing_scenarios.is_selection_case(case)]
+    return [
+        case for case in cases
+        if not routing_scenarios.is_selection_case(case)
+        and not routing_scenarios.is_rating_case(case)
+    ]
 
 
 def normalize_target(value: Any) -> Optional[str]:
@@ -1165,7 +1169,9 @@ def _check_scenarios_cli(*, root: Path, out_dir: Path,
         report = routing_scenarios.check_scenarios(
             cases, model, pipelines, known=known, entries=entries,
             baseline=_trigger_baseline(out_dir))
-        return _print_check_report(report, model.violations)
+        gaps = routing_scenarios.rating_coverage_gaps(cases, model)
+        coverage = [f"rating coverage: no case expects criterion {gap}" for gap in gaps]
+        return _print_check_report(report, [*model.violations, *coverage])
 
     project_path = Path(project)
     config_path = project_path / ".meta-config" / "project.yaml"

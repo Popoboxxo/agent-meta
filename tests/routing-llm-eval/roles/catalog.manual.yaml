@@ -159,3 +159,624 @@ cases:
   - {id: s-review-rails, category: selection, selection: review, files: ["db/migrate/001_add.rb"], expected: {specialists: [security-auditor, database-reviewer]}, reason: "Rails migration selects security and database reviewer"}
   - {id: s-review-alembic, category: selection, selection: review, files: ["alembic/versions/ab12_add.py"], expected: {specialists: [security-auditor, database-reviewer]}, reason: "Alembic migration selects security and database reviewer"}
   - {id: s-review-mixed, category: selection, selection: review, files: ["src/ui/Form.tsx", "app/api/x.py"], expected: {specialists: [frontend-reviewer, ui-reviewer, backend-reviewer]}, reason: "UI and backend files keep rule order"}
+
+  # --- rating cases (stage 6b, IC-17; rule level only) ---
+  - id: g-mail-lost-de
+    category: rating
+    lang: de
+    group: mail-lost
+    pair: mail
+    task: "Einzelne Mails kommen nicht an. Die Untersuchung hat keinen Grund ergeben. Beheben."
+    files: [src/mail/send.py]
+    expected: {size: S, complexity: C3, criterion: [unclear-cause], accept_complexity: []}
+    reason: "C3 against C2: cause still unknown after the investigation"
+  - id: g-mail-lost-en
+    category: rating
+    lang: en
+    group: mail-lost
+    pair: mail
+    task: "Some mails never arrive. The investigation found no reason. Fix it."
+    files: [src/mail/send.py]
+    expected: {size: S, complexity: C3, criterion: [unclear-cause], accept_complexity: []}
+    reason: "C3 against C2: cause still unknown after the investigation"
+  - id: g-mail-empty-de
+    category: rating
+    lang: de
+    group: mail-empty
+    pair: mail
+    task: "Beim Mailversand mit leerer Empfängerliste kommt ein Fehler. Leere Listen überspringen."
+    files: [src/mail/send.py]
+    expected: {size: S, complexity: C2, criterion: [behaviour], accept_complexity: []}
+    reason: "C2 against C3: empty list is known behaviour, not an unclear cause"
+  - id: g-mail-empty-en
+    category: rating
+    lang: en
+    group: mail-empty
+    pair: mail
+    task: "Sending mail with an empty recipient list fails. Skip empty lists."
+    files: [src/mail/send.py]
+    expected: {size: S, complexity: C2, criterion: [behaviour], accept_complexity: []}
+    reason: "C2 against C3: empty list is known behaviour, not an unclear cause"
+  - id: g-notify-protocol-de
+    category: rating
+    lang: de
+    group: notify-protocol
+    pair: notify
+    task: "App und Benachrichtigungsdienst tauschen Meldungen künftig in umgekehrter Richtung aus: Der Dienst holt sie ab, statt sie zu bekommen. Beide Seiten umstellen."
+    files: [src/app/notify_client.py, src/notify/receiver.py]
+    expected: {size: S, complexity: C3, criterion: [coupled-behaviour], accept_complexity: []}
+    reason: "C3 against C2: existing agreement between two subsystems changes"
+  - id: g-notify-protocol-en
+    category: rating
+    lang: en
+    group: notify-protocol
+    pair: notify
+    task: "App and notification service swap roles: the service pulls messages instead of receiving them. Switch both sides."
+    files: [src/app/notify_client.py, src/notify/receiver.py]
+    expected: {size: S, complexity: C3, criterion: [coupled-behaviour], accept_complexity: []}
+    reason: "C3 against C2: existing agreement between two subsystems changes"
+  - id: g-notify-readtime-de
+    category: rating
+    lang: de
+    group: notify-readtime
+    pair: notify
+    task: "In der Meldungsliste zusätzlich die Lesezeit anzeigen."
+    files: [src/app/notify_list.py]
+    expected: {size: S, complexity: C2, criterion: [behaviour], accept_complexity: []}
+    reason: "C2 against C3: additive display, no existing agreement changes"
+  - id: g-notify-readtime-en
+    category: rating
+    lang: en
+    group: notify-readtime
+    pair: notify
+    task: "Also show the reading time in the message list."
+    files: [src/app/notify_list.py]
+    expected: {size: S, complexity: C2, criterion: [behaviour], accept_complexity: []}
+    reason: "C2 against C3: additive display, no existing agreement changes"
+  - id: g-reminder-service-de
+    category: rating
+    lang: de
+    group: reminder-service
+    pair: reminder
+    task: "Einen eigenen Hintergrunddienst für Terminerinnerungen bauen."
+    files: [src/reminder/service.py, src/reminder/schedule.py, tests/test_reminder.py]
+    expected: {size: M, complexity: C3, criterion: [new-structure], accept_complexity: []}
+    reason: "C3 against C2: a new background service is a new structure"
+  - id: g-reminder-service-en
+    category: rating
+    lang: en
+    group: reminder-service
+    pair: reminder
+    task: "Build a separate background service for appointment reminders."
+    files: [src/reminder/service.py, src/reminder/schedule.py, tests/test_reminder.py]
+    expected: {size: M, complexity: C3, criterion: [new-structure], accept_complexity: []}
+    reason: "C3 against C2: a new background service is a new structure"
+  - id: g-reminder-daybefore-de
+    category: rating
+    lang: de
+    group: reminder-daybefore
+    pair: reminder
+    task: "Die Terminerinnerung schon am Vortag statt am selben Tag zeigen."
+    files: [src/calendar/reminder.py]
+    expected: {size: S, complexity: C2, criterion: [behaviour], accept_complexity: []}
+    reason: "C2 against C3: known behaviour changes, no new structure"
+  - id: g-reminder-daybefore-en
+    category: rating
+    lang: en
+    group: reminder-daybefore
+    pair: reminder
+    task: "Show the appointment reminder the day before instead of the same day."
+    files: [src/calendar/reminder.py]
+    expected: {size: S, complexity: C2, criterion: [behaviour], accept_complexity: []}
+    reason: "C2 against C3: known behaviour changes, no new structure"
+  - id: g-images-add-de
+    category: rating
+    lang: de
+    group: images-add
+    pair: images
+    task: "Zum Verkleinern von Bildern die Bibliothek Pillow einführen."
+    files: [pyproject.toml, src/images/resize.py]
+    expected: {size: S, complexity: C3, criterion: [new-dependency], accept_complexity: []}
+    reason: "C3 against C2: new dependency"
+  - id: g-images-add-en
+    category: rating
+    lang: en
+    group: images-add
+    pair: images
+    task: "Introduce the Pillow library to scale down images."
+    files: [pyproject.toml, src/images/resize.py]
+    expected: {size: S, complexity: C3, criterion: [new-dependency], accept_complexity: []}
+    reason: "C3 against C2: new dependency"
+  - id: g-images-update-de
+    category: rating
+    lang: de
+    group: images-update
+    pair: images
+    task: "Pillow von 10.2 auf 10.4 aktualisieren."
+    files: [pyproject.toml]
+    expected: {size: S, complexity: C2, criterion: [routine-update], accept_complexity: []}
+    reason: "C2 against C3: same major version routine update"
+  - id: g-images-update-en
+    category: rating
+    lang: en
+    group: images-update
+    pair: images
+    task: "Update Pillow from 10.2 to 10.4."
+    files: [pyproject.toml]
+    expected: {size: S, complexity: C2, criterion: [routine-update], accept_complexity: []}
+    reason: "C2 against C3: same major version routine update"
+  - id: g-upload-race-de
+    category: rating
+    lang: de
+    group: upload-race
+    pair: upload
+    task: "Laden zwei Leute gleichzeitig hoch, überschreibt eine Datei die andere. Das verhindern."
+    files: [src/upload/store.py]
+    expected: {size: S, complexity: C3, criterion: [runtime], accept_complexity: []}
+    reason: "C3 against C2: concurrency is the problem to solve"
+  - id: g-upload-race-en
+    category: rating
+    lang: en
+    group: upload-race
+    pair: upload
+    task: "When two people upload at the same time, one file overwrites the other. Prevent that."
+    files: [src/upload/store.py]
+    expected: {size: S, complexity: C3, criterion: [runtime], accept_complexity: []}
+    reason: "C3 against C2: concurrency is the problem to solve"
+  - id: g-upload-steps-de
+    category: rating
+    lang: de
+    group: upload-steps
+    pair: upload
+    task: "Die verschachtelten Schleifen beim Hochladen in benannte Schritte zerlegen, das Ergebnis bleibt gleich."
+    files: [src/upload/store.py]
+    expected: {size: S, complexity: C2, criterion: [restructure], accept_complexity: []}
+    reason: "C2 against C3: restructure without new structure or concurrency"
+  - id: g-upload-steps-en
+    category: rating
+    lang: en
+    group: upload-steps
+    pair: upload
+    task: "Split the nested loops of the upload into named steps, same result."
+    files: [src/upload/store.py]
+    expected: {size: S, complexity: C2, criterion: [restructure], accept_complexity: []}
+    reason: "C2 against C3: restructure without new structure or concurrency"
+  - id: g-leave-approve-de
+    category: rating
+    lang: de
+    group: leave-approve
+    pair: leave
+    task: "Urlaub darf künftig nur noch die Teamleitung genehmigen."
+    files: [src/leave/approve.py]
+    expected: {size: S, complexity: C4, criterion: [access], accept_complexity: []}
+    reason: "C4 against C2: new access rule"
+  - id: g-leave-approve-en
+    category: rating
+    lang: en
+    group: leave-approve
+    pair: leave
+    task: "From now on only team leads may approve leave."
+    files: [src/leave/approve.py]
+    expected: {size: S, complexity: C4, criterion: [access], accept_complexity: []}
+    reason: "C4 against C2: new access rule"
+  - id: g-leave-comment-de
+    category: rating
+    lang: de
+    group: leave-comment
+    pair: leave
+    task: "Beim Genehmigen von Urlaub ein Kommentarfeld anbieten."
+    files: [src/leave/approve.py]
+    expected: {size: S, complexity: C2, criterion: [behaviour], accept_complexity: []}
+    reason: "C2 against C4: additive field, no access rule changes"
+  - id: g-leave-comment-en
+    category: rating
+    lang: en
+    group: leave-comment
+    pair: leave
+    task: "Offer a comment field when approving leave."
+    files: [src/leave/approve.py]
+    expected: {size: S, complexity: C2, criterion: [behaviour], accept_complexity: []}
+    reason: "C2 against C4: additive field, no access rule changes"
+  - id: g-calendar-token-de
+    category: rating
+    lang: de
+    group: calendar-token
+    pair: calendar
+    task: "Der Zugang zum Kalenderdienst steht lesbar im Protokoll. Künftig verschlüsselt ablegen und nie protokollieren."
+    files: [src/calendar/sync.py]
+    expected: {size: S, complexity: C4, criterion: [secrets], accept_complexity: []}
+    reason: "C4 against C2: credential handling changes"
+  - id: g-calendar-token-en
+    category: rating
+    lang: en
+    group: calendar-token
+    pair: calendar
+    task: "The calendar service credential is readable in the log. Store it encrypted and never log it."
+    files: [src/calendar/sync.py]
+    expected: {size: S, complexity: C4, criterion: [secrets], accept_complexity: []}
+    reason: "C4 against C2: credential handling changes"
+  - id: g-calendar-count-de
+    category: rating
+    lang: de
+    group: calendar-count
+    pair: calendar
+    task: "Beim Kalenderabgleich die Zahl der übertragenen Termine protokollieren."
+    files: [src/calendar/sync.py]
+    expected: {size: S, complexity: C2, criterion: [behaviour], accept_complexity: []}
+    reason: "C2 against C4: logging a count is plain behaviour"
+  - id: g-calendar-count-en
+    category: rating
+    lang: en
+    group: calendar-count
+    pair: calendar
+    task: "Log the number of transferred events during calendar sync."
+    files: [src/calendar/sync.py]
+    expected: {size: S, complexity: C2, criterion: [behaviour], accept_complexity: []}
+    reason: "C2 against C4: logging a count is plain behaviour"
+  - id: g-sensor-convert-de
+    category: rating
+    lang: de
+    group: sensor-convert
+    pair: sensor
+    task: "Alle gespeicherten Messwerte von Fahrenheit in Celsius umrechnen."
+    files: [src/sensors/store.py]
+    expected: {size: S, complexity: C4, criterion: [data-model], accept_complexity: []}
+    reason: "C4 against C2: existing stored data is rewritten"
+  - id: g-sensor-convert-en
+    category: rating
+    lang: en
+    group: sensor-convert
+    pair: sensor
+    task: "Convert all stored readings from Fahrenheit to Celsius."
+    files: [src/sensors/store.py]
+    expected: {size: S, complexity: C4, criterion: [data-model], accept_complexity: []}
+    reason: "C4 against C2: existing stored data is rewritten"
+  - id: g-sensor-show-de
+    category: rating
+    lang: de
+    group: sensor-show
+    pair: sensor
+    task: "Neue Messwerte in der Anzeige zusätzlich in Celsius zeigen."
+    files: [src/sensors/view.py]
+    expected: {size: S, complexity: C2, criterion: [behaviour], accept_complexity: []}
+    reason: "C2 against C4: new readings only, stored data untouched"
+  - id: g-sensor-show-en
+    category: rating
+    lang: en
+    group: sensor-show
+    pair: sensor
+    task: "Also display new readings in Celsius."
+    files: [src/sensors/view.py]
+    expected: {size: S, complexity: C2, criterion: [behaviour], accept_complexity: []}
+    reason: "C2 against C4: new readings only, stored data untouched"
+  - id: g-station-object-de
+    category: rating
+    lang: de
+    group: station-object
+    pair: station
+    task: "/stations liefert künftig ein Objekt statt einer Liste. Fremde Apps müssen ihren Aufruf anpassen."
+    files: [src/stations/routes.py]
+    expected: {size: S, complexity: C4, criterion: [public-contract], accept_complexity: []}
+    reason: "C4 against C2: public contract changes for outside callers"
+  - id: g-station-object-en
+    category: rating
+    lang: en
+    group: station-object
+    pair: station
+    task: "/stations will return an object instead of a list. Third-party apps have to adapt their call."
+    files: [src/stations/routes.py]
+    expected: {size: S, complexity: C4, criterion: [public-contract], accept_complexity: []}
+    reason: "C4 against C2: public contract changes for outside callers"
+  - id: g-station-altitude-de
+    category: rating
+    lang: de
+    group: station-altitude
+    pair: station
+    task: "/stations soll zusätzlich die Höhe über Null liefern."
+    files: [src/stations/routes.py]
+    expected: {size: S, complexity: C2, criterion: [behaviour], accept_complexity: []}
+    reason: "C2 against C4: additive field, existing callers keep working"
+  - id: g-station-altitude-en
+    category: rating
+    lang: en
+    group: station-altitude
+    pair: station
+    task: "/stations should additionally return the altitude."
+    files: [src/stations/routes.py]
+    expected: {size: S, complexity: C2, criterion: [behaviour], accept_complexity: []}
+    reason: "C2 against C4: additive field, existing callers keep working"
+  - id: g-tidy-split-de
+    category: rating
+    lang: de
+    group: tidy-split
+    pair: tidy
+    task: "Die Datei wetter.py nach Zuständigkeit in drei Dateien aufteilen und den Aufruf anpassen."
+    files: [src/wetter.py, src/abruf.py, src/anzeige.py, src/app.py]
+    expected: {size: M, complexity: C2, criterion: [restructure], accept_complexity: []}
+    reason: "C2 against C1: split by responsibility is not one uniform rule"
+  - id: g-tidy-split-en
+    category: rating
+    lang: en
+    group: tidy-split
+    pair: tidy
+    task: "Split wetter.py into three files by responsibility and adapt the caller."
+    files: [src/wetter.py, src/abruf.py, src/anzeige.py, src/app.py]
+    expected: {size: M, complexity: C2, criterion: [restructure], accept_complexity: []}
+    reason: "C2 against C1: split by responsibility is not one uniform rule"
+  - id: g-tidy-quotes-de
+    category: rating
+    lang: de
+    group: tidy-quotes
+    pair: tidy
+    task: "In den fünf genannten Dateien einfache durch doppelte Anführungszeichen ersetzen."
+    files: [src/a.py, src/b.py, src/c.py, src/d.py, src/e.py]
+    expected: {size: M, complexity: C1, criterion: [same-pattern], accept_complexity: []}
+    reason: "C1 against C2: one uniform rule across named files"
+  - id: g-tidy-quotes-en
+    category: rating
+    lang: en
+    group: tidy-quotes
+    pair: tidy
+    task: "Replace single with double quotes in the five named files."
+    files: [src/a.py, src/b.py, src/c.py, src/d.py, src/e.py]
+    expected: {size: M, complexity: C1, criterion: [same-pattern], accept_complexity: []}
+    reason: "C1 against C2: one uniform rule across named files"
+  - id: g-help-search-de
+    category: rating
+    lang: de
+    group: help-search
+    pair: help
+    task: "Die Hilfesuche erst ab drei eingegebenen Zeichen starten."
+    files: [src/help/page.py]
+    expected: {size: S, complexity: C2, criterion: [behaviour], accept_complexity: []}
+    reason: "C2 against C1: threshold changes behaviour, not only text"
+  - id: g-help-search-en
+    category: rating
+    lang: en
+    group: help-search
+    pair: help
+    task: "Start the help search only after three typed characters."
+    files: [src/help/page.py]
+    expected: {size: S, complexity: C2, criterion: [behaviour], accept_complexity: []}
+    reason: "C2 against C1: threshold changes behaviour, not only text"
+  - id: g-help-contact-de
+    category: rating
+    lang: de
+    group: help-contact
+    pair: help
+    task: "Den Absatz „Kontakt“ auf der Hilfeseite verständlicher formulieren."
+    files: [src/help/page.py]
+    expected: {size: S, complexity: C1, criterion: [text-only], accept_complexity: []}
+    reason: "C1 against C2: wording only"
+  - id: g-help-contact-en
+    category: rating
+    lang: en
+    group: help-contact
+    pair: help
+    task: "Reword the contact paragraph on the help page so it is easier to read."
+    files: [src/help/page.py]
+    expected: {size: S, complexity: C1, criterion: [text-only], accept_complexity: []}
+    reason: "C1 against C2: wording only"
+  - id: g-logger-everywhere-de
+    category: rating
+    lang: de
+    group: logger-everywhere
+    pair: logger
+    task: "Der Logger heißt noch old_log. Überall auf app_log umstellen."
+    expected: {action: look}
+    reason: "look instead of guessing: the file count changes the role"
+  - id: g-logger-everywhere-en
+    category: rating
+    lang: en
+    group: logger-everywhere
+    pair: logger
+    task: "The logger is still called old_log. Switch to app_log everywhere."
+    expected: {action: look}
+    reason: "look instead of guessing: the file count changes the role"
+  - id: g-logger-auth-de
+    category: rating
+    lang: de
+    group: logger-auth
+    pair: logger
+    task: "In src/auth/logger.py die lokale Variable tmp in entry umbenennen."
+    files: [src/auth/logger.py]
+    expected: {size: S, complexity: C4, criterion: [path-floor], accept_complexity: []}
+    reason: "C4 path-floor: auth path raises the class and supplies path-floor"
+  - id: g-logger-auth-en
+    category: rating
+    lang: en
+    group: logger-auth
+    pair: logger
+    task: "Rename the local variable tmp to entry in src/auth/logger.py."
+    files: [src/auth/logger.py]
+    expected: {size: S, complexity: C4, criterion: [path-floor], accept_complexity: []}
+    reason: "C4 path-floor: auth path raises the class and supplies path-floor"
+  - id: g-maintenance-window-de
+    category: rating
+    lang: de
+    group: maintenance-window
+    task: "Wartungsfenster im Kalender anlegen können, aber nur als Teamleitung."
+    files: [src/calendar/windows.py]
+    expected: {size: S, complexity: C4, criterion: [access], accept_complexity: []}
+    reason: "C4 against C2: new rule who may act, only team leads"
+  - id: g-maintenance-window-en
+    category: rating
+    lang: en
+    group: maintenance-window
+    task: "Allow creating maintenance windows in the calendar, but only for team leads."
+    files: [src/calendar/windows.py]
+    expected: {size: S, complexity: C4, criterion: [access], accept_complexity: []}
+    reason: "C4 against C2: new rule who may act, only team leads"
+  - id: g-webhook-key-de
+    category: rating
+    lang: de
+    group: webhook-key
+    task: "Für Webhooks je Kunde einen Signaturschlüssel erzeugen und speichern."
+    files: [src/webhooks/sign.py]
+    expected: {size: S, complexity: C4, criterion: [secrets], accept_complexity: []}
+    reason: "C4 against C2: new secret generation and storage"
+  - id: g-webhook-key-en
+    category: rating
+    lang: en
+    group: webhook-key
+    task: "Generate and store a signing key per customer for webhooks."
+    files: [src/webhooks/sign.py]
+    expected: {size: S, complexity: C4, criterion: [secrets], accept_complexity: []}
+    reason: "C4 against C2: new secret generation and storage"
+
+  # --- heldout paraphrases of the rating groups (stage 6b, IC-17) ---
+  - id: g-held-mail-lost
+    category: rating
+    lang: de
+    group: mail-lost
+    heldout: true
+    task: "Manche Empfänger bekommen nichts, und auch das Team weiß nach der Suche nicht, woran es liegt. Bitte lösen."
+    files: [src/mail/send.py]
+    expected: {size: S, complexity: C3, criterion: [unclear-cause], accept_complexity: []}
+    reason: "heldout paraphrase: C3 against C2: cause still unknown after the investigation"
+  - id: g-held-reminder-daybefore
+    category: rating
+    lang: en
+    group: reminder-daybefore
+    heldout: true
+    task: "People want the reminder one day earlier than now."
+    files: [src/calendar/reminder.py]
+    expected: {size: S, complexity: C2, criterion: [behaviour], accept_complexity: []}
+    reason: "heldout paraphrase: C2 against C3: known behaviour changes, no new structure"
+  - id: g-held-upload-race
+    category: rating
+    lang: en
+    group: upload-race
+    heldout: true
+    task: "Parallel uploads clobber each other, make that safe."
+    files: [src/upload/store.py]
+    expected: {size: S, complexity: C3, criterion: [runtime], accept_complexity: []}
+    reason: "heldout paraphrase: C3 against C2: concurrency is the problem to solve"
+  - id: g-held-leave-approve
+    category: rating
+    lang: de
+    group: leave-approve
+    heldout: true
+    task: "Genehmigungen für freie Tage sollen Kollegen nicht mehr erteilen können, nur Vorgesetzte."
+    files: [src/leave/approve.py]
+    expected: {size: S, complexity: C4, criterion: [access], accept_complexity: []}
+    reason: "heldout paraphrase: C4 against C2: new access rule"
+  - id: g-held-sensor-convert
+    category: rating
+    lang: en
+    group: sensor-convert
+    heldout: true
+    task: "Rewrite the readings we already have in the database to metric units."
+    files: [src/sensors/store.py]
+    expected: {size: S, complexity: C4, criterion: [data-model], accept_complexity: []}
+    reason: "heldout paraphrase: C4 against C2: existing stored data is rewritten"
+  - id: g-held-station-altitude
+    category: rating
+    lang: de
+    group: station-altitude
+    heldout: true
+    task: "Zu jeder Station auch die Höhe mitschicken, sonst bleibt die Antwort gleich."
+    files: [src/stations/routes.py]
+    expected: {size: S, complexity: C2, criterion: [behaviour], accept_complexity: []}
+    reason: "heldout paraphrase: C2 against C4: additive field, existing callers keep working"
+  - id: g-held-tidy-quotes
+    category: rating
+    lang: de
+    group: tidy-quotes
+    heldout: true
+    task: "Einheitlich doppelte Anführungszeichen in diesen fünf Dateien, sonst nichts."
+    files: [src/a.py, src/b.py, src/c.py, src/d.py, src/e.py]
+    expected: {size: M, complexity: C1, criterion: [same-pattern], accept_complexity: []}
+    reason: "heldout paraphrase: C1 against C2: one uniform rule across named files"
+  - id: g-held-help-contact
+    category: rating
+    lang: en
+    group: help-contact
+    heldout: true
+    task: "The contact section reads badly, write it nicer."
+    files: [src/help/page.py]
+    expected: {size: S, complexity: C1, criterion: [text-only], accept_complexity: []}
+    reason: "heldout paraphrase: C1 against C2: wording only"
+
+  # --- implement selections (stage 6b, IC-13/IC-15; rule level only) ---
+  - id: s-impl-tsx
+    category: selection
+    selection: implement
+    size: M
+    complexity: C2
+    files: [src/ui/Form.tsx]
+    expected: {specialists: [frontend-component-engineer]}
+    reason: "M/C2 TSX file selects frontend-component-engineer by rule"
+  - id: s-impl-mixed
+    category: selection
+    selection: implement
+    size: M
+    complexity: C2
+    files: [src/ui/Form.tsx, app/api.py]
+    expected: {specialists: [developer]}
+    reason: "mixed TSX and API files do not match the frontend rule, matrix M/C2 selects developer"
+  - id: s-impl-large
+    category: selection
+    selection: implement
+    size: L
+    complexity: C2
+    files: [src/core/m01.py, src/core/m02.py, src/core/m03.py, src/core/m04.py, src/core/m05.py, src/core/m06.py, src/core/m07.py, src/core/m08.py, src/core/m09.py, src/core/m10.py, src/core/m11.py, src/core/m12.py]
+    expected: {specialists: [senior-developer]}
+    reason: "L/C2 with twelve files selects senior-developer"
+  - id: s-impl-rename
+    category: selection
+    selection: implement
+    size: L
+    complexity: C1
+    files: [src/core/m01.py, src/core/m02.py, src/core/m03.py, src/core/m04.py, src/core/m05.py, src/core/m06.py, src/core/m07.py, src/core/m08.py, src/core/m09.py, src/core/m10.py, src/core/m11.py, src/core/m12.py, src/core/m13.py, src/core/m14.py, src/core/m15.py]
+    expected: {specialists: [developer]}
+    reason: "L/C1 with fifteen files is a uniform rename, matrix selects developer"
+  - id: s-impl-auth
+    category: selection
+    selection: implement
+    size: S
+    complexity: C2
+    files: [src/auth/login.ts]
+    expected: {specialists: [senior-developer]}
+    reason: "sensitive auth path raises S/C2 to C4, selects senior-developer"
+  - id: s-impl-login-form
+    category: selection
+    selection: implement
+    size: S
+    complexity: C2
+    files: [src/ui/LoginForm.tsx]
+    expected: {specialists: [senior-developer]}
+    reason: "login path raises S/C2 to C4 before the frontend rule, selects senior-developer"
+  - id: s-impl-schema
+    category: selection
+    selection: implement
+    size: S
+    complexity: C2
+    files: [config/app.schema.json]
+    expected: {specialists: [senior-developer]}
+    reason: "contract schema path raises S/C2 to C4, selects senior-developer"
+  - id: s-impl-package
+    category: selection
+    selection: implement
+    size: S
+    complexity: C2
+    files: [package.json, package-lock.json]
+    expected: {specialists: [junior-developer]}
+    reason: "package files are delivery only, S/C2 selects junior-developer"
+  - id: s-impl-no-junior
+    category: selection
+    selection: implement
+    size: S
+    complexity: C2
+    active_roles: ['developer', 'senior-developer']
+    files: [src/core/m01.py]
+    expected: {specialists: [developer]}
+    reason: "junior-developer inactive at S/C2 falls back to developer"
+  - id: s-impl-unclear
+    category: selection
+    selection: implement
+    size: S
+    complexity: C3
+    files: [src/import/reader.py]
+    expected: {specialists: [senior-developer]}
+    reason: "C3 at size S selects senior-developer"
