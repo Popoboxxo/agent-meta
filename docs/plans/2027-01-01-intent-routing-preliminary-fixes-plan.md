@@ -1085,8 +1085,9 @@ def test_pipeline_and_stage_are_labelled_groups():              # #1881
 **PR:** V3
 **Review-Findings:** R-14 fixed
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_ui_batch_4_1593_1594.py tests/test_pipeline_editing.py tests/test_ui_security_csp_1593_1594.py` → vor Schritt 3 vier neue Fälle rot, danach grün
+- **Verified:** `python3 -m pytest -p no:homeassistant --basetemp=/var/tmp/opencode/pytest-v3-13 tests/test_ui_batch_4_1593_1594.py tests/test_pipeline_editing.py tests/test_ui_security_csp_1593_1594.py` → vor Schritt 3: `4 failed, 355 passed` (alle vier `test_invalid_max_iterations_is_rejected_at_the_field[...]` mit `TypeError: Cannot read properties of undefined (reading 'textContent')`); nach Schritt 3 + CSP `--fix`: `359 passed` (0 skipped).
 
-- [ ] Step 1: Test anhängen
+- [x] Step 1: Test anhängen
 
 ```python
 # tests/test_ui_batch_4_1593_1594.py
@@ -1108,8 +1109,8 @@ def test_invalid_max_iterations_is_rejected_at_the_field(entry):               #
     assert out["cleared"] == "" and out["accepted"] == 25
 ```
 
-- [ ] Step 2: Rot beobachten.
-- [ ] Step 3: `rounds` in `loopControls` ersetzen und den Aufrufer ohne Rückfall auf 1 schreiben. `max="20"` entfällt (VE-4)
+- [x] Step 2: Rot beobachten.
+- [x] Step 3: `rounds` in `loopControls` ersetzen und den Aufrufer ohne Rückfall auf 1 schreiben. `max="20"` entfällt (VE-4)
 
 ```javascript
     const rounds = (value, onInput) => {
@@ -1137,9 +1138,9 @@ def test_invalid_max_iterations_is_rejected_at_the_field(entry):               #
       rounds(loop.max_iterations ?? 3, (v) => { loop.max_iterations = v; });
 ```
 
-- [ ] Step 4: `python3 tests/test_ui_security_csp_1593_1594.py --fix`, Grün beobachten.
+- [x] Step 4: `python3 tests/test_ui_security_csp_1593_1594.py --fix`, Grün beobachten.
 - [ ] Step 5: Browser 1280x900: `-3`, `0`, leer, je `Tab` → alter Wert und Meldung; `5` → Meldung weg, Diff zeigt 5.
-- [ ] Step 6: CHANGELOG `- Admin UI: an invalid round count is rejected at the field instead of becoming 1 (#1880).` und Commit `fix(admin-ui): reject invalid max iterations at the field`
+- [x] Step 6: CHANGELOG `- Admin UI: an invalid round count is rejected at the field instead of becoming 1 (#1880).` und Commit `fix(admin-ui): reject invalid max iterations at the field`
 
 ## Live-Verifikation
 

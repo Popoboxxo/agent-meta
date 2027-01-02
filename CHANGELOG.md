@@ -57,6 +57,7 @@
 
 ### Fixed
 
+- Admin UI: an invalid round count is rejected at the field instead of becoming 1 (#1880).
 - Admin UI: pipeline and stage fields are grouped and named for screen readers (#1881).
 - Admin UI: stage and pipeline actions keep the keyboard focus (#1879).
 - The routing preview accepts the same pipeline values as saving.

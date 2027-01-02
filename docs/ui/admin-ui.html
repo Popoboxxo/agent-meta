@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-3ThRs7MvefrIE8Vm7sVMa5hvENvSGXZHH8LMwHgBHxo=' 'sha256-AVnipv0f3JUCzK5KKh8jjKCPpcV5oVxl7r85YMRupt4='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'self' http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-c78z/RIwBr/1a4G1L31oEPWzWI7WD+IlW68Rplu7RKg=' 'sha256-AVnipv0f3JUCzK5KKh8jjKCPpcV5oVxl7r85YMRupt4='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'self' http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>agent-meta Admin UI</title>
 <link rel="icon" type="image/png" href="/favicon.png">
 <style>
@@ -6252,10 +6252,23 @@ async function viewPipelines() {
         + "the sum of both stages is limited by task-review.max-rounds (default 4).");
     }
     const rounds = (value, onInput) => {
-      const inp = el("input", { type: "number", min: "1", max: "20", disabled: locked });
+      const inp = el("input", { type: "number", min: "1", disabled: locked });
       inp.value = value;
-      if (onInput) inp.addEventListener("input", () => onInput(Number(inp.value)));
       field("max", "Max iterations", inp);
+      if (!onInput) return;
+      const error = note("max-error", "");
+      error.setAttribute("class", "field-error");
+      error.setAttribute("role", "alert");
+      inp.setAttribute("aria-describedby", `${uid}-max-error`);
+      let kept = value;
+      inp.addEventListener("change", () => {
+        const next = Number(inp.value);
+        const ok = Number.isInteger(next) && next >= 1;
+        if (ok) onInput(kept = next);
+        else inp.value = kept;
+        inp.setAttribute("aria-invalid", String(!ok));
+        error.textContent = ok ? "" : "Not applied: max iterations is a whole number from 1.";
+      });
     };
     if (stage.loop_ref) {
       const pair = pairOf(stage.loop_ref);
@@ -6272,7 +6285,7 @@ async function viewPipelines() {
     } else if (loop) {
       field("generator", "Generator", agentDropdown(loop.generator, (v) => { loop.generator = v; }));
       field("critic", "Critic", agentDropdown(loop.critic, (v) => { loop.critic = v; }));
-      rounds(loop.max_iterations ?? 3, (v) => { loop.max_iterations = Number.isFinite(v) && v > 0 ? v : 1; });
+      rounds(loop.max_iterations ?? 3, (v) => { loop.max_iterations = v; });
     }
   }
 

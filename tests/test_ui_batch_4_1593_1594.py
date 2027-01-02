@@ -1532,3 +1532,21 @@ def test_pipeline_and_stage_are_labelled_groups():              # #1881
     out.inside = !!(stage && byId(stage, "pl-0-0-id"));
     """, _ONE)
     assert out == {"roles": ["group", "group"], "inside": True}
+
+
+@pytest.mark.parametrize("entry", ["-3", "0", "", "1.5"])
+def test_invalid_max_iterations_is_rejected_at_the_field(entry):               # #1880
+    out = _run_editor(f"""
+    await pick($("pl-0-0-max"), {json.dumps(entry)});
+    out.shown = $("pl-0-0-max").value;
+    out.invalid = $("pl-0-0-max").attrs["aria-invalid"];
+    out.message = $("pl-0-0-max-error").textContent;
+    await save(); out.sent = puts.at(-1).body.pipelines.p.stages[0].loop.max_iterations;
+    await pick($("pl-0-0-max"), "25");
+    out.cleared = $("pl-0-0-max-error").textContent;
+    await save(); out.accepted = puts.at(-1).body.pipelines.p.stages[0].loop.max_iterations;
+    """, _one(mode="loop",
+              loop={"generator": "developer", "critic": "validator", "max_iterations": 3}))
+    assert out["shown"] == "3" and out["sent"] == 3
+    assert out["invalid"] == "true" and "whole number" in out["message"]
+    assert out["cleared"] == "" and out["accepted"] == 25
