@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-KfY8GCti/Z0lRAg+BPTK7l573WnNuAl54eMl96j1Ijk=' 'sha256-AVnipv0f3JUCzK5KKh8jjKCPpcV5oVxl7r85YMRupt4='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'self' http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-I4qDGymDyk13XFmb97JFuMMN+iDst2KX0w8fjhn9mSo=' 'sha256-AVnipv0f3JUCzK5KKh8jjKCPpcV5oVxl7r85YMRupt4='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'self' http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>agent-meta Admin UI</title>
 <link rel="icon" type="image/png" href="/favicon.png">
 <style>
@@ -5435,8 +5435,11 @@ const STAGE_MODES = [
   "plan-driven",
   "run_pipeline",
 ];
+// Same modes as _SELECT_MODES in scripts/lib/pipelines.py (IC-13).
+const STAGE_SELECT_MODES = ["sequential", "loop", "plan-driven", "conditional"];
 // Stage fields the form shows; every other one is only in "All fields (JSON)".
-const FORM_STAGE_KEYS = ["id", "mode", "agent", "task", "loop", "loop_ref", "requires_approval", "optional"];
+const FORM_STAGE_KEYS = ["id", "mode", "agent", "task", "loop", "loop_ref", "select",
+  "rework_from", "requires_approval", "optional"];
 const FORM_LOOP_KEYS = ["generator", "critic", "max_iterations"];
 const TASK_REVIEW_STAGE_IDS = ["review-req", "review-quality"];
 
@@ -5451,23 +5454,54 @@ const deepEqual = (a, b) => a === b || (Array.isArray(a)
 
 /* Project overrides (IC-13/IC-16). The two merge functions mirror
  * apply_overrides() in scripts/lib/pipelines.py. */
-function mergeStage(id, stage, override) {
+function stageLoop(stage, pairs) {
+  if (!isMapping(stage)) return {};
+  if (stage.loop_ref) {
+    const pair = Array.isArray(pairs)
+      ? pairs.find((p) => isMapping(p) && p.id === stage.loop_ref) : null;
+    return isMapping(pair) ? {
+      generator: pair.generator, critic: pair.critic,
+      max_iterations: pair.max_iterations === undefined ? 3 : pair.max_iterations,
+    } : {};
+  }
+  return isMapping(stage.loop) ? stage.loop : {};
+}
+function loopRole(stage, pairs, key) {
+  if (!isMapping(stage) || stage.mode !== "loop") return null;
+  const value = stageLoop(stage, pairs)[key];
+  return value === undefined ? null : value;
+}
+function stageRole(stage, pairs) {
+  if (!isMapping(stage)) return null;
+  const critic = loopRole(stage, pairs, "critic");
+  if (critic) return critic;
+  return stage.agent === undefined ? null : stage.agent;
+}
+function mergeStage(id, stage, override, pairs = []) {
   const merged = { ...stage, ...override };
   for (const [field, other] of [["loop", "loop_ref"], ["loop_ref", "loop"]]) {
     if (override[field] != null && !hasKey(override, other)) delete merged[other];
+  }
+  if (!hasKey(override, "select") && merged.select != null
+      && stageRole(merged, pairs) !== stageRole(stage, pairs)) {
+    delete merged.select;
+  }
+  if (!hasKey(override, "rework_from") && merged.rework_from != null
+      && loopRole(merged, pairs, "generator") !== loopRole(stage, pairs, "generator")) {
+    delete merged.rework_from;
   }
   return { id, ...Object.fromEntries(Object.entries(merged).filter(([, v]) => v !== null)) };
 }
 
 /** Effective pipeline of one override; ``enabled: false`` does not drop it here. */
-function applyPipelineOverride(framework, override) {
+function applyPipelineOverride(framework, override, pairs = []) {
   const merged = { ...framework, ...override };
   const base = framework.stages || [];
   const stages = override.stages;
   if (isMapping(stages) && Array.isArray(base)) {
     const byId = new Map(base.map((s, i) => [isMapping(s) && typeof s.id === "string" ? s.id : i, s]));
     for (const [id, stage] of Object.entries(stages)) {
-      if (isMapping(stage)) byId.set(id, mergeStage(id, byId.get(id) || {}, stage));
+      if (isMapping(stage)) byId.set(id, mergeStage(id, byId.get(id) || {}, stage, pairs));
     }
     merged.stages = [...byId.values()];
   }
@@ -5475,7 +5509,7 @@ function applyPipelineOverride(framework, override) {
 }
 
 /** Id-keyed stage overrides, or null when only the list form can express ``edited``. */
-function buildStageOverrides(base, edited, existing) {
+function buildStageOverrides(base, edited, existing, pairs = []) {
   const ids = edited.map((stage) => stage && stage.id);
   const inPlace = base.every((s, i) => isMapping(s) && typeof s.id === "string" && s.id === ids[i])
     // Digit-only keys would be reordered by the object that carries them.
@@ -5486,7 +5520,7 @@ function buildStageOverrides(base, edited, existing) {
   edited.forEach((stage, i) => {
     const from = base[i] || {};
     const old = isMapping(existing) && isMapping(existing[stage.id]) ? existing[stage.id] : null;
-    const current = old ? mergeStage(stage.id, from, old) : from;
+    const current = old ? mergeStage(stage.id, from, old, pairs) : from;
     const entry = { ...old };
     for (const key of new Set([...Object.keys(current), ...Object.keys(stage)])) {
       if (key === "id" || deepEqual(current[key], stage[key])) continue;
@@ -5515,9 +5549,9 @@ function buildStageOverrides(base, edited, existing) {
  * The ``overrides.<pipeline>`` entry that turns ``framework`` into ``edited``, or
  * null. Keys of ``existingOverride`` that the edit does not touch are kept.
  */
-function buildPipelineOverride(framework, edited, existingOverride) {
+function buildPipelineOverride(framework, edited, existingOverride, pairs = []) {
   const existing = existingOverride || {};
-  const current = applyPipelineOverride(framework, existing);
+  const current = applyPipelineOverride(framework, existing, pairs);
   const result = jsonCopy(existing);
   const enabled = (pipeline) => pipeline.enabled !== false;
   if (enabled(edited) !== enabled(current)) {
@@ -5535,7 +5569,7 @@ function buildPipelineOverride(framework, edited, existingOverride) {
   if (!deepEqual(current.stages || [], stages)) {
     // An existing list form stays a list, so no stage or order gets lost.
     const byId = Array.isArray(existing.stages) ? null
-      : buildStageOverrides(framework.stages || [], stages, existing.stages);
+      : buildStageOverrides(framework.stages || [], stages, existing.stages, pairs);
     if (!byId) result.stages = jsonCopy(stages);
     else if (Object.keys(byId).length) result.stages = byId;
     else delete result.stages;
@@ -5547,7 +5581,7 @@ function buildPipelineOverride(framework, edited, existingOverride) {
  * The complete ``quality-pipelines`` section to save: ``project`` plus every
  * pipeline that differs between ``loaded`` and ``edited``.
  */
-function buildPipelineSection(framework, project, loaded, edited) {
+function buildPipelineSection(framework, project, loaded, edited, pairs = []) {
   const section = jsonCopy(project);
   const custom = { ...(isMapping(section["custom-pipelines"]) ? section["custom-pipelines"] : {}) };
   const overrides = { ...(isMapping(section.overrides) ? section.overrides : {}) };
@@ -5558,7 +5592,8 @@ function buildPipelineSection(framework, project, loaded, edited) {
     if (isMapping(custom[name]) || (!hasKey(framework, name) && !isMapping(overrides[name]))) custom[name] = next;
     else if (!hasKey(framework, name)) overrides[name] = next;
     else {
-      const override = buildPipelineOverride(framework[name], next, isMapping(overrides[name]) ? overrides[name] : {});
+      const override = buildPipelineOverride(
+        framework[name], next, isMapping(overrides[name]) ? overrides[name] : {}, pairs);
       if (override) overrides[name] = override;
       else delete overrides[name];
     }
@@ -5651,11 +5686,13 @@ async function viewPipelines() {
   // /api/pipelines) and the agent hierarchy (used to populate agent dropdowns).
   let envelope;
   let hierarchy;
+  let routingModel = {};
   let frameworkPairs = [];
   try {
-    [envelope, hierarchy] = await Promise.all([
+    [envelope, hierarchy, routingModel] = await Promise.all([
       api.get("/api/pipelines"),
       api.get("/api/agents/hierarchy"),
+      api.get("/api/routing/model").catch(() => ({})),
     ]);
     frameworkPairs = (await api.get("/api/reflection-pairs")).reflection_pairs || [];
   } catch (err) {
@@ -5665,6 +5702,8 @@ async function viewPipelines() {
   const agentNames = (hierarchy && Array.isArray(hierarchy.roles))
     ? hierarchy.roles.map(r => r.name).sort()
     : [];
+  const selectionNames = Object.keys(isMapping(routingModel && routingModel.selections)
+    ? routingModel.selections : {}).sort();
 
   const status = el("div", { class: "muted" });
   const mode = (typeof state !== "undefined" && state && state.state && state.state.mode) || "super_admin";
@@ -5681,7 +5720,7 @@ async function viewPipelines() {
   // Resets made while a save is in flight; the saved override must not come back.
   let resetWhileSaving = new Set();
   const overrideOf = (name) => (project.overrides && isMapping(project.overrides[name]) ? project.overrides[name] : {});
-  const frameworkState = (name) => applyPipelineOverride(framework[name], overrideOf(name));
+  const frameworkState = (name) => applyPipelineOverride(framework[name], overrideOf(name), pairs);
   // A pair disabled in the project is still found here, for a stage that already references it.
   const pairOf = (id) => pairs.find((p) => p && p.id === id) || frameworkPairs.find((p) => p && p.id === id);
   const showEnvelope = () => {
@@ -5718,7 +5757,7 @@ async function viewPipelines() {
     for (const [name, pipeline] of Object.entries(edited)) {
       if (!deepEqual(loaded[name], pipeline)) dropEmptyLoop(pipeline);
     }
-    return buildPipelineSection(framework, project, loaded, edited);
+    return buildPipelineSection(framework, project, loaded, edited, pairs);
   };
   const originOf = (name, current) => (isMapping((current["custom-pipelines"] || {})[name]) ? "custom"
     : isMapping((current.overrides || {})[name]) ? "override" : "framework");
@@ -6161,7 +6200,12 @@ async function viewPipelines() {
     field("id", "Stage ID", idInp);
 
     field("mode", "Mode", choiceSelect(STAGE_MODES.map((m) => [m, m]), stage.mode || "sequential",
-      (v) => { stage.mode = v; refresh(); }));
+      (v) => {
+        stage.mode = v;
+        if (!STAGE_SELECT_MODES.includes(v)) delete stage.select;
+        if (v !== "loop") delete stage.rework_from;
+        refresh();
+      }));
     field("agent", "Agent", agentDropdown(stage.agent, (v) => {
       if (v) stage.agent = v; else delete stage.agent;
     }));
@@ -6171,18 +6215,35 @@ async function viewPipelines() {
     taskTa.addEventListener("input", () => { stage.task = taskTa.value; });
     field("task", "Task", taskTa);
 
+    const stageMode = stage.mode || "sequential";
+    if (STAGE_SELECT_MODES.includes(stageMode)) {
+      const options = [["", "none"], ...selectionNames.map((n) => [n, n])];
+      field("select", "Selection", choiceSelect(options, stage.select || "",
+        (v) => { if (v) stage.select = v; else delete stage.select; }));
+    }
+
     for (const [key, label] of [["requires_approval", "Requires approval"], ["optional", "Optional"]]) {
       field(key, label, choiceSelect([["", "— not set —"], ["true", "yes"], ["false", "no"]],
         stage[key] === undefined ? "" : String(stage[key]),
         (v) => { if (v === "") delete stage[key]; else stage[key] = v === "true"; }));
     }
 
-    if (stage.mode === "loop") loopControls(stage, field, note, refresh, uid);
+    if (stageMode === "loop") {
+      loopControls(stage, field, note, refresh, uid);
+      const earlier = list.slice(0, idx).map((s) => s && s.id)
+        .filter((id) => typeof id === "string" && id);
+      field("rework_from", "Rework from", choiceSelect(
+        [["", "none"], ...earlier.map((id) => [id, id])], stage.rework_from || "",
+        (v) => { if (v) stage.rework_from = v; else delete stage.rework_from; }));
+    }
 
-    const formKeys = stage.mode === "loop" ? FORM_STAGE_KEYS
-      : FORM_STAGE_KEYS.filter((k) => k !== "loop" && k !== "loop_ref");
+    const formKeys = FORM_STAGE_KEYS.filter((k) => {
+      if (k === "loop" || k === "loop_ref" || k === "rework_from") return stageMode === "loop";
+      if (k === "select") return STAGE_SELECT_MODES.includes(stageMode);
+      return true;
+    });
     const jsonOnly = Object.keys(stage).filter((k) => !formKeys.includes(k) && !(k === "name" && stage.name === stage.id));
-    if (stage.mode === "loop" && isMapping(stage.loop)) {
+    if (stageMode === "loop" && isMapping(stage.loop)) {
       jsonOnly.push(...Object.keys(stage.loop).filter((k) => !FORM_LOOP_KEYS.includes(k)).map((k) => `loop.${k}`));
     }
     if (jsonOnly.length) note("json-only", `Only in All fields (JSON): ${jsonOnly.join(", ")}`);
@@ -10972,6 +11033,88 @@ async function viewProjectRouting() {
   right.appendChild(lintOut);
   grid.appendChild(right);
   wrap.appendChild(grid);
+
+  // ── Selections (read-only, IC-11 stage 6a) ──────────────────────────────
+  const isRecord = (value) => !!value && typeof value === "object" && !Array.isArray(value);
+  const selectionCondition = (rule) => {
+    if (!isRecord(rule)) return "always";
+    const parts = [];
+    if (Array.isArray(rule.paths) && rule.paths.length) parts.push(rule.paths.join(", "));
+    if (Array.isArray(rule["path-groups"]) && rule["path-groups"].length) {
+      parts.push("groups: " + rule["path-groups"].join(", "));
+    }
+    if (Array.isArray(rule.sizes) && rule.sizes.length) parts.push("sizes: " + rule.sizes.join(", "));
+    if (rule.when) parts.push(`when: "${rule.when}"`);
+    return parts.join("; ") || "always";
+  };
+  const selectionsPanel = el("div", { class: "panel" });
+  selectionsPanel.appendChild(el("h2", {}, ["Selections"]));
+  const selections = isRecord(model.selections) ? model.selections : {};
+  const selectionUsers = isRecord(model.selection_users) ? model.selection_users : {};
+  const activeRoles = Array.isArray(model.active_roles) ? new Set(model.active_roles) : null;
+  const selectionNames = Object.keys(selections).sort();
+  if (!selectionNames.length) {
+    selectionsPanel.appendChild(el("p", { class: "muted" }, ["No selections defined."]));
+  }
+  selectionNames.forEach((name, index) => {
+    const entry = isRecord(selections[name]) ? selections[name] : {};
+    const rules = Array.isArray(entry.rules) ? entry.rules : [];
+    const block = el("div", { role: "group", "aria-label": `Selection ${name}` });
+    block.appendChild(el("h3", {}, [name]));
+    const table = el("table", { class: "table", style: "width:100%; border-collapse:collapse;" });
+    const thead = el("thead");
+    const hrow = el("tr");
+    for (const heading of ["Rule", "Source", "Condition", "Roles", "Users"]) {
+      hrow.appendChild(el("th", { scope: "col" }, [heading]));
+    }
+    thead.appendChild(hrow);
+    table.appendChild(thead);
+    const tbody = el("tbody");
+    for (const rule of rules) {
+      if (!isRecord(rule)) continue;
+      const row = el("tr");
+      row.appendChild(el("td", {}, [String(rule.id || "")]));
+      row.appendChild(el("td", {}, [String(rule.source || "framework")]));
+      row.appendChild(el("td", {}, [selectionCondition(rule)]));
+      const rolesText = (Array.isArray(rule.roles) ? rule.roles : []).map((role) =>
+        activeRoles !== null && !activeRoles.has(role) ? `${role} (inactive)` : String(role)).join(", ");
+      row.appendChild(el("td", {}, [rolesText || "—"]));
+      const users = Array.isArray(selectionUsers[name]) ? selectionUsers[name] : [];
+      row.appendChild(el("td", {}, [users.join(", ") || "—"]));
+      tbody.appendChild(row);
+    }
+    table.appendChild(tbody);
+    block.appendChild(table);
+
+    const filesId = `routing-selection-${index}-files`;
+    const filesInput = el("textarea", { id: filesId, rows: 3, placeholder: "src/ui/Form.tsx" });
+    const result = el("div", { id: `${filesId}-result`, class: "muted",
+      role: "status", "aria-live": "polite" }, [""]);
+    const checkBtn = el("button", { type: "button", class: "btn" }, ["Check selection"]);
+    checkBtn.addEventListener("click", async () => {
+      const files = filesInput.value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+      try {
+        const answer = await api.post("/api/routing/select", { selection: name, files });
+        const parts = [`Roles: ${(answer.roles || []).join(", ") || "none"}`];
+        if ((answer.inactive || []).length) parts.push(`Inactive: ${answer.inactive.join(", ")}`);
+        if ((answer.undecided || []).length) parts.push(`Undecided: ${answer.undecided.join(", ")}`);
+        const reasons = Object.entries(answer.reasons || {})
+          .map(([role, rule]) => `${role} by ${rule}`);
+        if (reasons.length) parts.push(`Reasons: ${reasons.join("; ")}`);
+        if (answer.complexity) parts.push(`Complexity: ${answer.complexity}`);
+        result.textContent = parts.join("\n");
+      } catch (err) {
+        result.textContent = `Check failed: ${err.message}`;
+      }
+    });
+    block.appendChild(a11yField({
+      id: filesId, label: "Files, one per line", control: filesInput,
+    }));
+    block.appendChild(el("div", { class: "btn-row" }, [checkBtn]));
+    block.appendChild(result);
+    selectionsPanel.appendChild(block);
+  });
+  wrap.appendChild(selectionsPanel);
   paintFindings();
   if (availableProviders.length) schedulePreview();
   showSyncHint();

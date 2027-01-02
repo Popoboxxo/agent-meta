@@ -1334,7 +1334,7 @@ _FIELD_CASES = {
     "parallel_group": [{"agent": "developer", "task": "t"}], "fanout_items": [{"agent": "developer"}],
     "plan-driven": {"fallback_agent": "developer"}, "condition": {"dod_flag": "x"},
     "loop": {"generator": "developer"}, "loop_ref": "pair-a", "requires_approval": True,
-    "optional": True, "allow_orchestrator": True,
+    "optional": True, "allow_orchestrator": True, "select": "review", "rework_from": "s",
 }
 _PIPELINE_FIELDS = set(_PIPELINE_SHAPE) | {"approval_default", "accepts_plan_ref", "stages"}
 

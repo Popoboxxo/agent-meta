@@ -386,6 +386,66 @@ def _stage_users(name: str, pipelines: Mapping[str, Mapping]) -> list[str]:
     return sorted(users)
 
 
+def _pipeline_select_users(pipelines: object, prefix: str, name: str) -> list[str]:
+    """Paths ``<prefix>.<pipeline>.stages.<stage-id>`` of stages selecting *name*."""
+    users: set[str] = set()
+    if not isinstance(pipelines, Mapping):
+        return []
+    for pipeline_name, pipeline in pipelines.items():
+        stages = pipeline.get("stages") if isinstance(pipeline, Mapping) else None
+        if isinstance(stages, Mapping):
+            staged = list(stages.items())
+        elif isinstance(stages, list):
+            staged = [((stage.get("id") or index) if isinstance(stage, Mapping) else index, stage)
+                      for index, stage in enumerate(stages)]
+        else:
+            continue
+        for stage_id, stage in staged:
+            if isinstance(stage, Mapping) and stage.get("select") == name:
+                users.add(f"{prefix}.{pipeline_name}.stages.{stage_id}")
+    return sorted(users)
+
+
+def selection_users(name: str, framework_pipelines: Mapping, project: Mapping) -> list[str]:
+    """Stages that select *name* in the framework and the project (IC-16, AC-61/62).
+
+    ``framework_pipelines`` maps pipeline names to the framework definitions;
+    ``project`` is the project document. Covers framework pipelines plus the
+    project's ``overrides`` and ``custom-pipelines``, stages as list or
+    keyed by id.
+    """
+    own = project.get("quality-pipelines") if isinstance(project, Mapping) else None
+    own = own if isinstance(own, Mapping) else {}
+    return sorted({
+        *_pipeline_select_users(framework_pipelines, "quality_pipelines", name),
+        *_pipeline_select_users(own.get("overrides"), "quality-pipelines.overrides", name),
+        *_pipeline_select_users(own.get("custom-pipelines"),
+                                "quality-pipelines.custom-pipelines", name),
+    })
+
+
+def path_group_users(name: str, selections: Mapping) -> list[str]:
+    """Selection rule paths that reference path group *name* (IC-16)."""
+    users: set[str] = set()
+    if not isinstance(selections, Mapping):
+        return []
+    for selection_name, entry in selections.items():
+        rules = entry.get("rules") if isinstance(entry, Mapping) else None
+        if not isinstance(rules, list):
+            continue
+        for index, rule in enumerate(rules):
+            if not isinstance(rule, Mapping):
+                continue
+            groups = rule.get("path-groups")
+            if not isinstance(groups, list) or name not in groups:
+                continue
+            rule_id = rule.get("id")
+            suffix = str(rule_id) if isinstance(rule_id, (str, int)) and rule_id != "" \
+                else f"[{index}]"
+            users.add(f"selections.{selection_name}.rules.{suffix}")
+    return sorted(users)
+
+
 def _inactive_in(rules: Sequence[Any], active: Collection[str]) -> list[str]:
     seen: list[str] = []
     for rule in rules:

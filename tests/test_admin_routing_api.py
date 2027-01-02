@@ -85,6 +85,7 @@ def test_get_routes_registered_without_post_alias():
     assert "/api/config/project/section" not in posts
     assert "/api/routing/model" not in posts
     assert posts.get("/api/routing/preview") == "_route_post_routing_preview"
+    assert posts.get("/api/routing/select") == "_route_post_routing_select"
     put = admin_server.AdminRequestHandler._PUT_EXACT_ROUTES
     assert put.get("/api/config/project/section") == "_write_project_section"
 
@@ -136,6 +137,78 @@ def test_get_routing_model_returns_effective_default_top_fields(tmp_path: Path):
     assert isinstance(dev["size_class"], str) and dev["size_class"]
     assert payload["source"]["roles.developer.addressability"] == "default"
     assert payload["source"]["roles.developer.size_class"] == "default"
+
+
+def test_get_routing_model_exposes_selections_path_groups_and_users(tmp_path: Path):
+    handler, captured = _make_handler(tmp_path)
+    handler.config_manager.write("project", {"quality-pipelines": {
+        "overrides": {"bugfix": {"stages": {"review": {"select": "review"}}}},
+        "custom-pipelines": {"own": {"stages": [
+            {"id": "s", "agent": "developer", "task": "t", "mode": "sequential",
+             "select": "review"}]}}}})
+    handler._route_get_routing_model()
+    payload = captured["payload"]
+    review = payload["selections"]["review"]
+    assert review["pick"] == "all"
+    assert {rule["id"] for rule in review["rules"]} >= {"ui", "security"}
+    assert all(rule["source"] == "framework" for rule in review["rules"])
+    assert "sensitive" in payload["path_groups"]
+    assert isinstance(payload["path_groups"]["sensitive"], list)
+    users = payload["selection_users"]["review"]
+    assert "quality-pipelines.overrides.bugfix.stages.review" in users
+    assert "quality-pipelines.custom-pipelines.own.stages.s" in users
+    assert any(user.startswith("quality_pipelines.") and user.endswith(".stages.review")
+               for user in users)
+    assert isinstance(payload["active_roles"], list)
+
+
+def test_selection_helpers_name_every_user():
+    from scripts.lib.routing_selection import path_group_users, selection_users
+
+    framework = {"p": {"stages": [
+        {"id": "a", "mode": "sequential", "select": "review"},
+        {"id": "b", "mode": "sequential"}]}}
+    project = {"quality-pipelines": {
+        "overrides": {"bugfix": {"stages": {"review": {"select": "review"}}}},
+        "custom-pipelines": {"own": {"stages": [
+            {"id": "s", "select": "review"}, {"id": "t", "select": "other"}]}}}}
+    assert selection_users("review", framework, project) == [
+        "quality-pipelines.custom-pipelines.own.stages.s",
+        "quality-pipelines.overrides.bugfix.stages.review",
+        "quality_pipelines.p.stages.a"]
+    assert selection_users("other", framework, project) == [
+        "quality-pipelines.custom-pipelines.own.stages.t"]
+    assert selection_users("nope", framework, project) == []
+    assert selection_users("review", framework, {}) == ["quality_pipelines.p.stages.a"]
+    selections = {
+        "review": {"pick": "all", "rules": [
+            {"id": "security", "path-groups": ["sensitive", "delivery"],
+             "roles": ["security-auditor"]},
+            {"id": "ui", "paths": ["**/*.tsx"], "roles": ["ui-reviewer"]}]},
+        "other": {"pick": "all", "rules": [{"id": "x", "path-groups": ["delivery"]}]},
+    }
+    assert path_group_users("sensitive", selections) == [
+        "selections.review.rules.security"]
+    assert path_group_users("delivery", selections) == [
+        "selections.other.rules.x", "selections.review.rules.security"]
+    assert path_group_users("nope", selections) == []
+
+
+def test_select_service_is_read_only_and_validates_input(tmp_path: Path):
+    handler, _captured = _make_handler(tmp_path)
+    handler.config_manager.write("project", {})
+    service = handler._routing_service()
+    result = service.select({"selection": "review", "files": ["src/auth/login.ts"]})
+    assert set(result) == {"roles", "inactive", "undecided", "reasons", "complexity"}
+    assert "security-auditor" in result["roles"] + result["inactive"]
+    for body in ({"task": "Prüfe das"}, {"selection": "review", "files": "x"},
+                 {"selection": "review", "files": [], "size": 1}, [], "x"):
+        with pytest.raises(ValueError):
+            service.select(body)
+    before = _project_file(tmp_path).read_bytes()
+    service.select({"selection": "review", "files": ["src/ui/Form.tsx"],
+                    "size": "M", "complexity": "C2"})
+    assert _project_file(tmp_path).read_bytes() == before
 
 
 def test_get_routing_model_reports_non_mapping_pipeline_entries(tmp_path: Path):
@@ -1113,19 +1186,72 @@ def test_guard_accepts_valid_project_role_routing(tmp_path):
 
 
 def test_routing_extensions_schema_and_validator_agree():
+    from scripts.lib import routing_fragments as rf
     from scripts.lib import routing_manifest as rm
 
     schema = json.loads((_PROJECT_ROOT / "config/project-config.schema.json")
                         .read_text(encoding="utf-8"))
     extension = schema["properties"]["routing-extensions"]
     assert extension["additionalProperties"] is False
-    assert set(extension["properties"]) == {"schema", "roles"}
-    assert set(extension.get("required", [])) == {"schema", "roles"}
+    assert set(extension["properties"]) == set(rf._ENVELOPE)
+    assert set(extension.get("required", [])) == {"schema"}
+    assert {item["required"][0] for item in extension.get("anyOf", [])} == {
+        "roles", "selections", "path-groups"}
     assert extension["properties"]["schema"]["enum"] == [rm.SCHEMA_VERSION]
     contribution = extension["properties"]["roles"]["additionalProperties"]
     assert contribution["additionalProperties"] is False
     assert set(contribution["properties"]) == set(rm._FIELDS["contribution"])
     assert contribution.get("required") == ["triggers"]
+
+
+def test_stage_selection_fields_in_schema_match_the_validator():
+    from scripts.lib.pipelines import _STAGE_SHAPE, check_pipeline_config
+
+    schema = json.loads((_PROJECT_ROOT / "config/project-config.schema.json")
+                        .read_text(encoding="utf-8"))
+    stage_item = schema["$defs"]["stageItem"]
+    stage_override = schema["$defs"]["stageOverride"]
+    for field in ("select", "rework_from"):
+        assert field in stage_item["properties"]
+        assert stage_item["properties"][field] == {"type": "string"}
+        assert _STAGE_SHAPE[field] is str
+        assert stage_override["properties"][field] == {
+            "anyOf": [{"type": "null"},
+                      {"$ref": f"#/$defs/stageItem/properties/{field}"}]}
+        assert field not in stage_item.get("required", [])
+        assert field not in stage_override.get("required", [])
+    jsonschema = pytest.importorskip("jsonschema")
+    item_validator = jsonschema.Draft7Validator(
+        {"$ref": "#/$defs/stageItem", **schema})
+    override_validator = jsonschema.Draft7Validator(
+        {"$ref": "#/$defs/stageOverride", **schema})
+    cases = [
+        {"id": "s", "agent": "developer", "task": "t", "mode": "sequential",
+         "select": "review"},
+        {"id": "u", "agent": "developer", "task": "t", "mode": "loop",
+         "loop": {"generator": "developer", "critic": "code-reviewer",
+                  "max_iterations": 2},
+         "rework_from": "s"},
+    ]
+    for stage in cases:
+        fields = {key: stage[key] for key in ("select", "rework_from") if key in stage}
+        valid = item_validator.is_valid(stage)
+        findings = check_pipeline_config(
+            {"p": {"stages": [stage] if "rework_from" not in stage
+                   else [{"id": "s", "agent": "developer", "task": "t"}, stage]}},
+            {}, known_roles={"developer", "code-reviewer"}, reflection_pairs=[],
+            selections={"review"})
+        assert valid and not findings
+        bad = {**stage,
+               **{key: 1 for key in fields}}
+        assert not item_validator.is_valid(bad)
+        assert any(".select" in f or ".rework_from" in f for f in check_pipeline_config(
+            {"p": {"stages": [bad] if "rework_from" not in bad else [
+                {"id": "s", "agent": "developer", "task": "t"}, bad]}},
+            {}, known_roles={"developer", "code-reviewer"}, reflection_pairs=[],
+            selections={"review"}))
+    assert override_validator.is_valid({"select": "review", "rework_from": None})
+    assert not override_validator.is_valid({"select": 1})
 
 
 @pytest.mark.parametrize("kind,node_path", [

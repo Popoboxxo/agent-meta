@@ -27,7 +27,9 @@ sys.path.insert(0, str(REPO_ROOT / "tests"))
 from lib.pipelines import (  # noqa: E402
     PIPELINE_MODES, _PIPELINE_SHAPE, _REQUIRED_STAGE_FIELDS, _STAGE_SHAPE, apply_overrides,
     is_valid_pipeline_name)
-from test_ui_batch_4_1593_1594 import _html, _run_editor, _run_node, _slice  # noqa: E402
+from test_ui_batch_4_1593_1594 import (  # noqa: E402
+    _JS_ROUTING_DOM, _ROUTING_STUBS, _html, _routing_js, _run_editor, _run_node, _slice,
+)
 
 
 def _load_admin_server():
@@ -222,6 +224,77 @@ def test_delegate_users_names_every_entry():
     assert admin_server.delegate_users(roles, "routing-overrides.roles", "bugfix") == [
         "routing-overrides.roles.planner.not_for"]
     assert admin_server.delegate_users(None, "x", "bugfix") == []
+
+
+def test_removing_a_used_project_selection_is_409_with_users(api: Api):
+    """AC-61; names stages of overrides and own pipelines too (AC-62)."""
+    rule = {"id": "x-docs", "paths": ["docs/**"], "roles": ["documenter"]}
+    api.write_project(yaml.safe_dump({
+        "project": {"name": "demo"},
+        "routing-extensions": {"schema": 1, "selections": {
+            "papers": {"pick": "all", "rules": [rule]}}},
+        "quality-pipelines": {
+            "overrides": {"bugfix": {"stages": {"review": {"select": "papers"}}}},
+            "custom-pipelines": {"own": {"stages": [
+                {**STAGE, "mode": "sequential", "select": "papers"}]}}}}, sort_keys=False))
+    before = api.project.read_bytes()
+    status, reply = api.save_section(
+        {"schema": 1, "roles": {"tester": {"triggers": ["X1"]}}},
+        section="routing-extensions")
+    assert (status, reply["error"]) == (409, "in_use")
+    assert reply["used_by"] == [
+        "quality-pipelines.custom-pipelines.own.stages.s",
+        "quality-pipelines.overrides.bugfix.stages.review"]
+    assert api.project.read_bytes() == before
+
+
+def test_dropping_a_framework_selection_extension_is_not_a_removal(api: Api):
+    api.write_project(yaml.safe_dump({
+        "project": {"name": "demo"},
+        "routing-extensions": {"schema": 1, "selections": {
+            "review": {"rules": [
+                {"id": "x-docs", "paths": ["docs/**"], "roles": ["documenter"]}]}}}},
+        sort_keys=False))
+    status, reply = api.save_section(
+        {"schema": 1, "roles": {"tester": {"triggers": ["X1"]}}},
+        section="routing-extensions")
+    assert status == 200, reply
+
+
+def test_select_endpoint_answers_like_the_function(api: Api):
+    status, body = api("POST", "/api/routing/select",
+                       {"selection": "review", "files": ["src/auth/login.ts"]})
+    assert status == 200 and "security-auditor" in body["roles"] + body["inactive"]
+    assert api("POST", "/api/routing/select", {"task": "Prüfe das"})[0] == 400
+
+
+def test_select_endpoint_rejects_bad_input_and_accepts_optional_fields(api: Api):
+    for body in ({"selection": "review", "files": "x"},
+                 {"selection": "review", "files": [1]},
+                 {"selection": "", "files": []},
+                 {"selection": "nope", "files": []},
+                 {"selection": "review", "files": [], "size": 1}):
+        assert api("POST", "/api/routing/select", body)[0] == 400, body
+    status, body = api("POST", "/api/routing/select",
+                       {"selection": "review", "files": [], "size": "S", "complexity": "C2"})
+    assert status == 200 and set(body) == {
+        "roles", "inactive", "undecided", "reasons", "complexity"}
+
+
+def test_pipeline_uses_a_project_selection_and_rejects_a_missing_one(api: Api):
+    rule = {"id": "x-docs", "paths": ["docs/**"], "roles": ["documenter"]}
+    api.write_project(yaml.safe_dump({
+        "project": {"name": "demo"},
+        "routing-extensions": {"schema": 1, "selections": {
+            "papers": {"pick": "all", "rules": [rule]}}}}, sort_keys=False))
+    status, reply = api.save_section({"custom-pipelines": {"own": {"stages": [
+        {**STAGE, "mode": "sequential", "select": "papers"}]}}})
+    assert status == 200, reply
+    status, reply = api.save_section({"custom-pipelines": {"own": {"stages": [
+        {**STAGE, "mode": "sequential", "select": "gone"}]}}})
+    assert (status, reply["error"]) == (400, "bad_request")
+    assert any("unknown selection" in error and "gone" in error
+               for error in reply["errors"]), reply
 
 
 def test_delegated_custom_pipeline_cannot_be_removed(api: Api):
@@ -698,6 +771,46 @@ def _edit(**changes) -> dict:
     return edited
 
 
+_LOOP = {"generator": "developer", "critic": "code-reviewer", "max_iterations": 2}
+_MERGE_BASE = {"stages": [
+    {"id": "fix", "agent": "developer", "task": "t", "mode": "sequential",
+     "select": "review"},
+    {"id": "review", "agent": "developer", "task": "t", "mode": "loop",
+     "select": "review", "rework_from": "fix", "loop": _LOOP}]}
+_MERGE_PAIRS = [{"id": "own", "generator": "my-dev", "critic": "code-reviewer"}]
+
+
+def _js_effective(framework: dict, override: dict, pairs: list) -> dict:
+    call = (f"applyPipelineOverride({json.dumps(framework)}, {json.dumps(override)}, "
+            f"{json.dumps(pairs)})")
+    return _override_js(call)
+
+
+@pytest.mark.parametrize("stage,override,select,rework", [
+    ("fix", {"agent": "my-dev"}, None, None),
+    ("fix", {"agent": "developer"}, "review", None),
+    ("fix", {"agent": "my-dev", "select": "review"}, "review", None),
+    ("review", {"agent": "code-reviewer"}, "review", "fix"),               # only the critic counts
+    ("review", {"loop": {**_LOOP, "max_iterations": 5}}, "review", "fix"),
+    ("review", {"loop": {**_LOOP, "critic": "validator"}}, None, "fix"),
+    ("review", {"loop": {**_LOOP, "generator": "my-dev"}}, "review", None),
+    ("review", {"loop_ref": "own"}, "review", None),
+    ("review", {"select": None}, None, "fix"),
+])
+def test_js_merge_matches_python_for_select_and_rework_from(
+        stage, override, select, rework):
+    """The nine Task 6 merge cases hold in the shipped JS and in Python (IC-13)."""
+    js = _js_effective(_MERGE_BASE, {"stages": {stage: override}}, _MERGE_PAIRS)
+    py = apply_overrides(
+        {"p": copy.deepcopy(_MERGE_BASE)},
+        {"overrides": {"p": {"stages": {stage: override}}}},
+        reflection_pairs=_MERGE_PAIRS)["p"]
+    merged_js = next(s for s in js["stages"] if s["id"] == stage)
+    merged_py = next(s for s in py["stages"] if s["id"] == stage)
+    assert (merged_js.get("select"), merged_js.get("rework_from")) == (select, rework)
+    assert merged_js == merged_py
+
+
 def test_only_changed_stage_field_lands_in_override():
     edited = _edit()
     edited["stages"][0]["task"] = "new"
@@ -806,6 +919,121 @@ def test_reset_restores_framework_state():
     assert (out["before"], out["after"], out["origin"]) == ("own", "d", "framework")
     assert out["sent"] == {"extra": 1}
     assert apply_overrides({"p": _FRAMEWORK}, out["sent"]) == {"p": _FRAMEWORK}
+
+
+_SELECT_MODEL_SETUP = """
+const baseGet = api.get;
+api.get = async (p) => p === "/api/routing/model"
+  ? { selections: { review: { pick: "all", rules: [] } } } : baseGet(p);
+"""
+
+_TWO_STAGES = {"p": {"description": "d", "stages": [
+    {"id": "fix", "agent": "developer", "task": "t", "mode": "sequential",
+     "select": "review"},
+    {"id": "review", "agent": "developer", "task": "t", "mode": "loop",
+     "select": "review", "rework_from": "fix",
+     "loop": {"generator": "developer", "critic": "code-reviewer", "max_iterations": 2}},
+]}}
+
+
+def test_selection_fields_are_offered_only_for_their_modes():
+    pipelines = {"p": {"description": "d", "stages": [
+        {"id": "s", "agent": "developer", "task": "t", "mode": "sequential"},
+        {"id": "f", "agent": "developer", "task": "t", "mode": "fanout",
+         "fanout_items": [{"agent": "developer", "task": "t"}], "select": "review"},
+    ]}}
+    out = _run_editor("""
+    out.select0 = !!$("pl-0-0-select");
+    out.rework0 = !!$("pl-0-0-rework_from");
+    out.select1 = !!$("pl-0-1-select");
+    out.hint1 = $("pl-0-1-json-only").textContent;
+    out.options = $("pl-0-0-select").children.map(o => o.attrs.value);
+    """, pipelines, setup=_SELECT_MODEL_SETUP)
+    assert out["select0"] is True and out["rework0"] is False
+    assert out["select1"] is False and "select" in out["hint1"]
+    assert out["options"] == ["", "review"]
+
+
+def test_rework_from_offers_earlier_stages_only_for_loops():
+    out = _run_editor("""
+    out.rework0 = !!$("pl-0-0-rework_from");
+    out.options = $("pl-0-1-rework_from").children.map(o => o.attrs.value);
+    """, _TWO_STAGES, setup=_SELECT_MODEL_SETUP)
+    assert out["rework0"] is False
+    assert out["options"] == ["", "fix"]
+
+
+def test_none_writes_null_in_the_project_override():
+    out = _run_editor("""
+    await pick($("pl-0-0-select"), "");
+    await pick($("pl-0-1-rework_from"), "");
+    out.jsonFix = JSON.parse($("pl-0-json").value).stages[0];
+    await save(); out.sent = puts.at(-1).body.data;
+    """, _TWO_STAGES, setup=_SELECT_MODEL_SETUP, target=None)
+    assert "select" not in out["jsonFix"]
+    assert out["sent"]["overrides"]["p"]["stages"] == {
+        "fix": {"select": None}, "review": {"rework_from": None}}
+
+
+def test_mode_switch_drops_selection_fields_that_become_invalid():
+    out = _run_editor("""
+    await pick($("pl-0-0-mode"), "fanout");
+    await pick($("pl-0-1-mode"), "sequential");
+    out.stages = JSON.parse($("pl-0-json").value).stages;
+    """, _TWO_STAGES, setup=_SELECT_MODEL_SETUP)
+    assert "select" not in out["stages"][0]
+    assert out["stages"][1]["select"] == "review"
+    assert "rework_from" not in out["stages"][1]
+
+
+def test_routing_view_lists_selections_and_checks_files():
+    setup = """
+    MODEL.roles = { developer: role({}), "ui-reviewer": role({}),
+                    "security-auditor": role({}) };
+    MODEL.active_roles = ["developer", "ui-reviewer"];
+    MODEL.selections = { review: { pick: "all", rules: [
+      { id: "ui", source: "framework", paths: ["**/*.tsx"], roles: ["ui-reviewer"] },
+      { id: "sec", source: "project", "path-groups": ["sensitive"],
+        roles: ["security-auditor"] } ] } };
+    MODEL.path_groups = { sensitive: ["**/*secret*"] };
+    MODEL.selection_users = { review: ["quality_pipelines.bugfix.stages.review"] };
+    const posted = [];
+    api.post = async (p, body) => {
+      posted.push([p, clone(body)]);
+      return { roles: ["ui-reviewer"], inactive: ["security-auditor"], undecided: ["x-law"],
+               reasons: { "ui-reviewer": "ui" }, complexity: null };
+    };
+    """
+    script = "\n".join([
+        _JS_ROUTING_DOM, _routing_js(), _ROUTING_STUBS, setup,
+        "(async () => {",
+        "const view = await viewProjectRouting(); document.root = view;",
+        "const out = {};",
+        "out.text = view.textContent;",
+        """const labels = all(view, n => n.tag === "label"
+            && n.textContent === "Files, one per line");""",
+        "out.fields = labels.map(l => l.attrs.for);",
+        "out.linked = labels.every(l => !!byId(view, l.attrs.for));",
+        "const ta = byId(view, out.fields[0]);",
+        "ta.value = 'src/ui/Form.tsx\\n\\n src/auth/login.ts ';",
+        "await fire(button(view, 'Check selection'), 'click'); await tick();",
+        "out.posted = posted;",
+        "const result = byId(view, out.fields[0] + '-result');",
+        "out.role = result.attrs.role; out.resultText = result.textContent;",
+        "console.log(JSON.stringify(out));",
+        "})();",
+    ])
+    out = json.loads(_run_node(script))
+    assert "ui-reviewer" in out["text"] and "security-auditor (inactive)" in out["text"]
+    assert "quality_pipelines.bugfix.stages.review" in out["text"]
+    assert "groups: sensitive" in out["text"]
+    assert out["fields"] == ["routing-selection-0-files"]
+    assert out["linked"] is True
+    assert out["posted"] == [["/api/routing/select",
+        {"selection": "review", "files": ["src/ui/Form.tsx", "src/auth/login.ts"]}]]
+    assert out["role"] == "status"
+    assert "ui-reviewer" in out["resultText"] and "security-auditor" in out["resultText"]
+    assert "x-law" in out["resultText"]
 
 
 def test_new_pipeline_goes_to_custom_pipelines():

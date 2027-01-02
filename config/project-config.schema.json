@@ -5409,6 +5409,12 @@
         "run_pipeline": {
           "type": "string"
         },
+        "select": {
+          "type": "string"
+        },
+        "rework_from": {
+          "type": "string"
+        },
         "plan-driven": {
           "type": "object",
           "properties": {
@@ -5510,6 +5516,8 @@
         "loop": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/stageItem/properties/loop"}]},
         "loop_ref": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/stageItem/properties/loop_ref"}]},
         "run_pipeline": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/stageItem/properties/run_pipeline"}]},
+        "select": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/stageItem/properties/select"}]},
+        "rework_from": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/stageItem/properties/rework_from"}]},
         "plan-driven": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/stageItem/properties/plan-driven"}]},
         "parallel_group": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/stageItem/properties/parallel_group"}]},
         "fanout_items": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/stageItem/properties/fanout_items"}]},

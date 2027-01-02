@@ -3447,7 +3447,8 @@ class RoutingService:
                     "override" if model.sources.get(f"{name}.{field}") == "override"
                     else "default")
 
-        pipelines = load_quality_pipelines(str(root))
+        framework_pipelines = load_quality_pipelines(str(root))
+        pipelines = framework_pipelines
         project_pipelines = config.get("quality-pipelines") or {}
         try:
             pipelines = apply_overrides(
@@ -3463,6 +3464,11 @@ class RoutingService:
         except (AttributeError, KeyError, TypeError):
             problems.append("quality-pipelines: invalid structure, showing framework pipelines")
 
+        from lib.routing_selection import selection_users
+        selection_user_map = {
+            str(name): selection_users(name, framework_pipelines, config)
+            for name in sorted(model.selections, key=str)}
+
         return {
             "format": overrides.get("format", "auto"),
             "detail-file": model.detail_file,
@@ -3475,6 +3481,51 @@ class RoutingService:
             "warnings": list(model.warnings),
             "notes": list(model.notes),
             "collisions": _project_collision_hints(root, config, model, active),
+            "selections": copy.deepcopy(dict(model.selections)),
+            "path_groups": {str(name): list(patterns)
+                            for name, patterns in model.path_groups.items()},
+            "selection_users": selection_user_map,
+            "active_roles": sorted(model.targets),
+        }
+
+    SELECT_INPUT_KEYS = frozenset({"selection", "files", "size", "complexity"})
+
+    def select(self, body: object) -> dict:
+        """Evaluate a specialist selection over file paths; reads only (IC-11/12)."""
+        from lib.io import SyncError
+        from lib.routing_selection import select_specialists
+
+        if not isinstance(body, Mapping):
+            raise ValueError("expected a JSON object with 'selection' and 'files'")
+        unknown = sorted(str(key) for key in body if key not in self.SELECT_INPUT_KEYS)
+        if unknown:
+            raise ValueError("unknown field(s): " + ", ".join(unknown)
+                             + "; allowed: " + ", ".join(sorted(self.SELECT_INPUT_KEYS)))
+        selection = body.get("selection")
+        if not isinstance(selection, str) or not selection:
+            raise ValueError("'selection' must be a non-empty string")
+        files = body.get("files", [])
+        if not isinstance(files, list) or not all(isinstance(item, str) for item in files):
+            raise ValueError("'files' must be a list of file paths")
+        size, complexity = body.get("size"), body.get("complexity")
+        for label, value in (("size", size), ("complexity", complexity)):
+            if value is not None and not isinstance(value, str):
+                raise ValueError(f"'{label}' must be a string")
+        try:
+            config, _problems = self._effective_config({})
+            _active, model = self._resolve(config)
+            result = select_specialists(
+                model, selection, files=files, size=size, complexity=complexity)
+        except SyncError as exc:
+            raise ValueError(str(exc)) from exc
+        except SystemExit as exc:
+            raise ValueError("config: project configuration is invalid") from exc
+        return {
+            "roles": list(result.roles),
+            "inactive": list(result.inactive),
+            "undecided": list(result.undecided),
+            "reasons": dict(result.reasons),
+            "complexity": result.complexity,
         }
 
     def get_preview(self, provider: str, sections: dict | None = None) -> dict:
@@ -4493,6 +4544,16 @@ def _entry_users(framework: dict, project: Any, field: str, value: str, section:
     if value in _as_dict(_as_dict(project.get(section)).get("overrides")):
         users.append(f"{section}.overrides.{value}")
     return users
+
+
+def _project_selection_users(framework_pipelines: Mapping, project: Any, name: str) -> list[str]:
+    """Stages that select ``name``, also in overrides and own pipelines (AC-62)."""
+    own = _as_dict(_as_dict(project).get("quality-pipelines"))
+    return sorted(set(_stage_users({
+        **_by_path("quality_pipelines", _as_dict(framework_pipelines)),
+        **_by_path("quality-pipelines.overrides", own.get("overrides")),
+        **_by_path("quality-pipelines.custom-pipelines", own.get("custom-pipelines")),
+    }, "select", name)))
 
 
 def delegate_users(roles: Any, prefix: str, pipeline: str) -> list[str]:
@@ -6531,6 +6592,7 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
 
     _POST_EXACT_ROUTES: ClassVar[dict[str, str]] = {
         "/api/routing/preview": "_route_post_routing_preview",
+        "/api/routing/select": "_route_post_routing_select",
         "/api/sync/dry-run": "_route_post_sync_dry_run",
         "/api/sync/run": "_route_post_sync_run",
         "/api/setup/config": "_route_post_setup_config",
@@ -6752,6 +6814,11 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
                 existing, {**existing, "quality-pipelines": sections["quality-pipelines"]}))
         return self._send_json(
             self._routing_service().get_preview(provider.strip(), sections))
+
+    def _route_post_routing_select(self) -> None:
+        """Evaluate a selection over file paths; reads only (IC-11)."""
+        body = self._read_body()
+        return self._send_json(self._routing_service().select(body))
 
     def _route_get_status_artifacts(self) -> None:
         """Artifact status report (same payload as ``sync.py --status-artifacts --json``)."""
@@ -8881,6 +8948,7 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
                 self._guard_routing_overrides_write(
                     existing, self._deep_merge(existing, body))
             merged = self._deep_merge(existing, body)
+            self._guard_routing_selection_removal(existing, merged)
             for section in self._PLUGIN_ROUTING_SECTIONS:
                 if section in body:
                     self._guard_plugin_routing_write(
@@ -9038,6 +9106,7 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
             # Issue #1681: schema-validate the final candidate section before
             # any backup or disk write (runs after guards that normalize data).
             self._validate_project_section_schema(section, data)
+            self._guard_routing_selection_removal(existing, {**existing, section: data})
             existing[section] = data
             result = manager.write("project", existing, allow_lossy=allow_lossy)
         return self._send_json(result)
@@ -9143,6 +9212,37 @@ class AdminRequestHandler(BaseHTTPRequestHandler):
         "routing-overrides", "routing-extensions", "project-roles",
     )
     _PLUGIN_ROUTING_SECTIONS = ("plugins", "plugin-catalog")
+
+    def _guard_routing_selection_removal(self, existing: dict, candidate: dict) -> None:
+        """Reject removing a used project selection (HTTP 409, AC-61/62).
+
+        Only selections that exist solely in the project's ``routing-extensions``
+        count as removed; dropping an extension block of a framework selection
+        keeps that selection. Runs inside the project write lock before writing.
+        """
+        old_ext = _as_dict(existing.get("routing-extensions"))
+        new_ext = _as_dict(candidate.get("routing-extensions"))
+        old_names = {str(name) for name in _as_dict(old_ext.get("selections"))}
+        new_names = {str(name) for name in _as_dict(new_ext.get("selections"))}
+        gone = old_names - new_names
+        if not gone:
+            return
+        _ensure_scripts_on_path(self.__class__.root)
+        from lib.pipelines import load_quality_pipelines
+        from lib.routing_source import load_routing_manifest
+
+        try:
+            manifest = load_routing_manifest(self._agent_meta_root())
+        except Exception:  # noqa: BLE001 - reported by the routing resolver
+            manifest = {}
+        framework_names = set(_as_dict(manifest.get("selections")))
+        removed = sorted(name for name in gone if name not in framework_names)
+        if not removed:
+            return
+        framework = load_quality_pipelines(str(self._agent_meta_root()))
+        _assert_unused({
+            f"selection '{name}'": _project_selection_users(framework, candidate, name)
+            for name in removed})
 
     def _guard_routing_overrides_write(self, existing: dict, candidate: dict) -> None:
         """Write check for the project routing sections, shared by both writers.
