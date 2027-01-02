@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-16hc1NgD9oTiPiBlh60v92pM/PufgxuFZzxwNLM0/GY=' 'sha256-AVnipv0f3JUCzK5KKh8jjKCPpcV5oVxl7r85YMRupt4='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'self' http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-3ThRs7MvefrIE8Vm7sVMa5hvENvSGXZHH8LMwHgBHxo=' 'sha256-AVnipv0f3JUCzK5KKh8jjKCPpcV5oVxl7r85YMRupt4='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'self' http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>agent-meta Admin UI</title>
 <link rel="icon" type="image/png" href="/favicon.png">
 <style>
@@ -5943,7 +5943,7 @@ async function viewPipelines() {
 
   function pipelineBlock(name, uid) {
     if (!isMapping(pipelines[name])) return el("div");
-    const block = el("div", { class: "pipeline-block panel" });
+    const block = el("div", { class: "pipeline-block panel", role: "group", "aria-label": `Pipeline ${name}` });
     const enabledLabel = el("span", { style: "font-size:10px; color: var(--text-muted); font-family: var(--font-mono);" }, [""]);
     const toggleWrap = el("label", { class: "toggle", style: "margin-right:var(--space-2);" });
     const toggleCb = el("input", { type: "checkbox", "aria-label": `Enable pipeline ${name}` });
@@ -6039,7 +6039,7 @@ async function viewPipelines() {
       };
       const swim = el("div", { class: "swimlane" });
       stages.forEach((stage, idx) => {
-        swim.appendChild(stageCard(stage, idx, stages, refresh, `${uid}-${idx}`));
+        swim.appendChild(stageCard(stage, idx, stages, refresh, `${uid}-${idx}`, name));
       });
       swim.appendChild(el("button", {
         type: "button",
@@ -6116,7 +6116,7 @@ async function viewPipelines() {
     return (isReq(aId) && isArch(bId)) || (isArch(aId) && isReq(bId));
   }
 
-  function stageCard(stage, idx, list, refresh, uid) {
+  function stageCard(stage, idx, list, refresh, uid, pipelineName) {
     // Detect SE level from stage id for visual indicators
     const stageId = String(stage.id || "").toLowerCase();
     let levelClass = "";
@@ -6138,7 +6138,7 @@ async function viewPipelines() {
 
     const classes = ["stage", zigzagClass];
     if (isZigzag) classes.push("zigzag");
-    const node = el("div", { class: classes.join(" ") });
+    const node = el("div", { class: classes.join(" "), role: "group", "aria-label": `${pipelineName}, stage ${idx + 1}` });
 
     // Add level label if detected
     if (levelText) {

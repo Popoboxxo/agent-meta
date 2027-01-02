@@ -57,6 +57,7 @@
 
 ### Fixed
 
+- Admin UI: pipeline and stage fields are grouped and named for screen readers (#1881).
 - Admin UI: stage and pipeline actions keep the keyboard focus (#1879).
 - The routing preview accepts the same pipeline values as saving.
 - Reflection pairs are validated on save (id, type, at least one round).

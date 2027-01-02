@@ -1523,3 +1523,12 @@ def test_reset_pipeline_focuses_its_description():              # #1879
     out.reset = await press_(byLabel(view, "Reset pipeline p"));
     """, _ONE, target=None)
     assert out["reset"] == "pl-0-desc"
+
+
+def test_pipeline_and_stage_are_labelled_groups():              # #1881
+    out = _run_editor("""
+    const block = byLabel(view, "Pipeline p"), stage = byLabel(view, "p, stage 1");
+    out.roles = [block && block.attrs.role, stage && stage.attrs.role];
+    out.inside = !!(stage && byId(stage, "pl-0-0-id"));
+    """, _ONE)
+    assert out == {"roles": ["group", "group"], "inside": True}

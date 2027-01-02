@@ -1033,8 +1033,9 @@ Vor `resetPipeline` der Helfer, dann am Ende beider Callbacks aufrufen
 **PR:** V3
 **Review-Findings:** R-17 fixed
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_ui_batch_4_1593_1594.py tests/test_ui_security_csp_1593_1594.py` → vor Schritt 3 der neue Test rot, danach grün
+- **Verified:** `python3 -m pytest -p no:homeassistant --basetemp=/var/tmp/opencode/pytest-v3-14 tests/test_ui_batch_4_1593_1594.py tests/test_ui_security_csp_1593_1594.py` → vor Schritt 3 rot (1 failed, 137 passed; `test_pipeline_and_stage_are_labelled_groups`: `roles [None, None]` statt `['group', 'group']`, `inside False` statt `True`), nach Schritt 3/4 grün (138 passed, 0 skipped).
 
-- [ ] Step 1: Test anhängen
+- [x] Step 1: Test anhängen
 
 ```python
 # tests/test_ui_batch_4_1593_1594.py
@@ -1047,8 +1048,8 @@ def test_pipeline_and_stage_are_labelled_groups():              # #1881
     assert out == {"roles": ["group", "group"], "inside": True}
 ```
 
-- [ ] Step 2: Rot beobachten.
-- [ ] Step 3: Umsetzen
+- [x] Step 2: Rot beobachten.
+- [x] Step 3: Umsetzen
 
 ```javascript
   // pipelineBlock
@@ -1064,9 +1065,9 @@ def test_pipeline_and_stage_are_labelled_groups():              # #1881
       "aria-label": `${pipelineName}, stage ${idx + 1}` });
 ```
 
-- [ ] Step 4: `python3 tests/test_ui_security_csp_1593_1594.py --fix`, Grün beobachten.
+- [x] Step 4: `python3 tests/test_ui_security_csp_1593_1594.py --fix`, Grün beobachten.
 - [ ] Step 5: Browser 1280x900: `browser_snapshot` zeigt beide Gruppenarten; `Tab`-Reihenfolge unverändert.
-- [ ] Step 6: CHANGELOG `- Admin UI: pipeline and stage fields are grouped and named for screen readers (#1881).` und Commit `fix(admin-ui): label pipeline and stage groups`
+- [x] Step 6: CHANGELOG `- Admin UI: pipeline and stage fields are grouped and named for screen readers (#1881).` und Commit `fix(admin-ui): label pipeline and stage groups`
 
 ### Task 13: #1880 (R-14), ungültige Rundenzahl ablehnen (VE-4, entschieden: A)
 
