@@ -13,16 +13,20 @@ from dataclasses import dataclass
 from typing import Any
 
 from .path_glob import glob_error, matches_glob
+from .routing_complexity import is_raised
 from .routing_text import _bounded_text_problem, _join, _message, _shown
+from .tier_mapping import clamp_tier_to_range, resolve_bracket, tier_rank
 
 _INVALID = "routing.invalid-entry"
 _NOT_ALLOWED = "routing.field-not-allowed"
 _UNKNOWN_ROLE = "routing.unknown-role"
 
 _ID_RE = re.compile(r"[a-z0-9][a-z0-9-]*\Z")
+IMPLEMENT = "implement"
 _SELECTION_FIELDS = ("pick", "rules", "matrix", "fallback")
 _RULE_FIELDS = ("id", "paths", "path-groups", "sizes", "complexity", "when", "roles")
 _CONDITIONS = ("paths", "path-groups", "sizes", "when")
+_SINGLE_CONDITIONS = ("paths", "path-groups", "when")
 _SIZES = ("S", "M", "L", "XL")
 _MAX_RULES = 20
 _MAX_PATTERNS = 10
@@ -108,8 +112,78 @@ def _roles_findings(value: object, rule_path: str, known_roles: Collection[str],
     return findings
 
 
+def _has_literal(pattern: str) -> bool:
+    return any(char.isalnum() for char in re.sub(r"\[[^\]]*\]", "", pattern))
+
+
+def _role_name_problem(role: object, known_roles: Collection[str]) -> str | None:
+    if not isinstance(role, str):
+        return f"expected a role name, got {_shown(role)}"
+    if role == "orchestrator":
+        return "the orchestrator is never a selection role"
+    if role not in known_roles:
+        nearest = difflib.get_close_matches(role, sorted(str(r) for r in known_roles),
+                                            n=1, cutoff=0.6)
+        hint = f", did you mean '{nearest[0]}'?" if nearest else ""
+        return f"unknown role {_shown(role)}{hint}"
+    return None
+
+
+def _role_finding(problem: str, source: str, path: str) -> str:
+    code = _INVALID if problem.startswith("expected") else _UNKNOWN_ROLE
+    return _message(code, source, path, problem)
+
+
+def _matrix_findings(matrix: object, sel_path: str, known_roles: Collection[str],
+                     levels: Collection[str], source: str) -> list[str]:
+    path = _join(sel_path, "matrix")
+    if not isinstance(matrix, Mapping):
+        return [_message(_INVALID, source, path,
+                         f"expected a mapping of sizes to classes, got {_shown(matrix)}")]
+    findings = []
+    if set(matrix) != set(_SIZES) or len(matrix) != len(_SIZES):
+        findings.append(_message(
+            _INVALID, source, path,
+            f"expected exactly the sizes {', '.join(_SIZES)}, got {_shown(sorted(matrix, key=str))}"))
+    expected = set(levels)
+    for size in sorted(matrix, key=str):
+        row_path = _join(path, str(size))
+        row = matrix[size]
+        if not isinstance(row, Mapping):
+            findings.append(_message(_INVALID, source, row_path,
+                                     f"expected a mapping of classes to roles, got {_shown(row)}"))
+            continue
+        if set(row) != expected or len(row) != len(expected):
+            findings.append(_message(
+                _INVALID, source, row_path,
+                f"expected exactly the classes {', '.join(map(str, levels))}, "
+                f"got {_shown(sorted(row, key=str))}"))
+        for level in sorted(row, key=str):
+            problem = _role_name_problem(row[level], known_roles)
+            if problem:
+                findings.append(_role_finding(problem, source, _join(row_path, str(level))))
+    return findings
+
+
+def _fallback_findings(fallback: object, sel_path: str, known_roles: Collection[str],
+                       source: str) -> list[str]:
+    path = _join(sel_path, "fallback")
+    if not isinstance(fallback, Mapping):
+        return [_message(_INVALID, source, path,
+                         f"expected a mapping of roles, got {_shown(fallback)}")]
+    findings = []
+    for role in sorted(fallback, key=str):
+        role_path = _join(path, str(role))
+        for value in (role, fallback[role]):
+            problem = _role_name_problem(value, known_roles)
+            if problem:
+                findings.append(_role_finding(problem, source, role_path))
+    return findings
+
+
 def _rule_findings(rule: object, rule_path: str, pick: object, known_roles: Collection[str],
-                   groups: Mapping, seen: set, source: str) -> list[str]:
+                   groups: Mapping, seen: set, source: str,
+                   levels: Collection[str] = ()) -> list[str]:
     if not isinstance(rule, Mapping):
         return [_message(_INVALID, source, rule_path,
                          f"expected a mapping, got {_shown(rule)}")]
@@ -131,10 +205,31 @@ def _rule_findings(rule: object, rule_path: str, pick: object, known_roles: Coll
     else:
         seen.add(rule_id)
 
+    skill_single = pick == "one" and source.startswith("skill:")
+    if skill_single:
+        if "paths" not in rule:
+            findings.append(_message(
+                _INVALID, source, _join(rule_path, "paths"),
+                "a skill rule with pick: one needs paths"))
+        for field in ("path-groups", "when"):
+            if field in rule:
+                findings.append(_message(
+                    _NOT_ALLOWED, source, _join(rule_path, field),
+                    "a skill rule with pick: one may only use paths as condition"))
+    if pick == "one" and source.startswith("plugin"):
+        findings.append(_message(
+            _NOT_ALLOWED, source, rule_path,
+            "a plugin may only add rules to a selection with pick: all"))
     if "paths" in rule:
         problem = _paths_problem(rule["paths"])
         if problem:
             findings.append(_message(_INVALID, source, _join(rule_path, "paths"), problem))
+        elif skill_single:
+            for pattern in rule["paths"]:
+                if isinstance(pattern, str) and not _has_literal(pattern):
+                    findings.append(_message(
+                        _INVALID, source, _join(rule_path, "paths"),
+                        f"pattern {_shown(pattern)} needs a letter or digit outside *?[]"))
     if "path-groups" in rule:
         problem = _path_groups_problem(rule["path-groups"], groups)
         if problem:
@@ -155,6 +250,13 @@ def _rule_findings(rule: object, rule_path: str, pick: object, known_roles: Coll
                 findings.append(_message(
                     _INVALID, source, _join(rule_path, "complexity"),
                     f"expected a list of complexity classes, got {_shown(classes)}"))
+            else:
+                unknown = [item for item in classes if item not in levels]
+                if unknown:
+                    findings.append(_message(
+                        _INVALID, source, _join(rule_path, "complexity"),
+                        f"unknown complexity class(es) {_shown(unknown)}; "
+                        f"known: {', '.join(map(str, levels))}"))
     if "when" in rule:
         problem = _bounded_text_problem(rule["when"], 2, 60)
         if problem:
@@ -164,15 +266,17 @@ def _rule_findings(rule: object, rule_path: str, pick: object, known_roles: Coll
     else:
         findings.append(_message(_INVALID, source, _join(rule_path, "roles"),
                                  "is required, expected 1-5 roles"))
-    if not any(key in rule for key in _CONDITIONS):
+    conditions = _SINGLE_CONDITIONS if pick == "one" else _CONDITIONS
+    if not any(key in rule for key in conditions):
         findings.append(_message(
             _INVALID, source, rule_path,
-            "needs at least one condition: paths, path-groups, sizes or when"))
+            f"needs at least one condition: {', '.join(conditions[:-1])} or {conditions[-1]}"))
     return findings
 
 
 def _selection_findings(entry: object, sel_path: str, known_roles: Collection[str],
-                        groups: Mapping, source: str) -> list[str]:
+                        groups: Mapping, source: str, levels: Collection[str] = (),
+                        pick_hint: str | None = None) -> list[str]:
     if not isinstance(entry, Mapping):
         return [_message(_INVALID, source, sel_path, f"expected a mapping, got {_shown(entry)}")]
     findings = []
@@ -183,25 +287,33 @@ def _selection_findings(entry: object, sel_path: str, known_roles: Collection[st
                 f"field is unknown or not allowed here; allowed: {', '.join(_SELECTION_FIELDS)}"))
     pick = entry.get("pick")
     if pick is None:
+        pick = pick_hint
+    if pick is None:
         findings.append(_message(_INVALID, source, _join(sel_path, "pick"),
                                  "is required, expected 'all' or 'one'"))
-    elif pick == "one":
-        findings.append(_message(_INVALID, source, _join(sel_path, "pick"),
-                                 "pick: one is not supported until stage 6b"))
-    elif pick != "all":
+    elif pick not in ("all", "one"):
         findings.append(_message(_INVALID, source, _join(sel_path, "pick"),
                                  f"expected 'all' or 'one', got {_shown(pick)}"))
+    disallowed = set()
     for key in ("matrix", "fallback"):
         if key not in entry:
             continue
         if source != "framework":
+            disallowed.add(key)
             findings.append(_message(
                 _NOT_ALLOWED, source, _join(sel_path, key),
                 "only allowed in the framework manifest"))
         elif pick != "one":
+            disallowed.add(key)
             findings.append(_message(
                 _INVALID, source, _join(sel_path, key),
                 "only allowed with pick: one"))
+    if pick == "one" and source == "framework":
+        if "matrix" in entry and "matrix" not in disallowed:
+            findings.extend(_matrix_findings(entry["matrix"], sel_path, known_roles,
+                                             levels, source))
+        if "fallback" in entry and "fallback" not in disallowed:
+            findings.extend(_fallback_findings(entry["fallback"], sel_path, known_roles, source))
     rules = entry.get("rules")
     if not isinstance(rules, list):
         findings.append(_message(_INVALID, source, _join(sel_path, "rules"),
@@ -214,15 +326,19 @@ def _selection_findings(entry: object, sel_path: str, known_roles: Collection[st
     seen: set = set()
     for index, rule in enumerate(rules):
         rule_path = f"{_join(sel_path, 'rules')}[{index}]"
-        findings.extend(_rule_findings(rule, rule_path, pick, known_roles, groups, seen, source))
+        findings.extend(_rule_findings(rule, rule_path, pick, known_roles, groups, seen, source,
+                                       levels))
     return findings
 
 
 def selection_findings(selections: object, path_groups: object, *, known_roles: Collection[str],
-                       source: str, path: str) -> list[str]:
+                       source: str, path: str, levels: Collection[str] = (),
+                       picks: Mapping[str, str] | None = None) -> list[str]:
     """Validate selections and path groups (IC-12) for one source.
 
-    Returns formatted findings (empty list = valid).
+    Returns formatted findings (empty list = valid). ``levels`` names the
+    classes of the scale; ``picks`` supplies the existing selection kind for
+    fragments that do not repeat ``pick``.
     """
     findings = _path_group_findings(path_groups, source)
     groups = path_groups if isinstance(path_groups, Mapping) else {}
@@ -230,6 +346,7 @@ def selection_findings(selections: object, path_groups: object, *, known_roles: 
         findings.append(_message(_INVALID, source, path,
                                  f"expected a mapping, got {_shown(selections)}"))
         return findings
+    hints = picks if isinstance(picks, Mapping) else {}
     for name in sorted(selections, key=str):
         sel_path = _join(path, str(name))
         if not _valid_id(name):
@@ -238,7 +355,7 @@ def selection_findings(selections: object, path_groups: object, *, known_roles: 
                 f"name must use lowercase letters, digits and '-', got {_shown(name)}"))
             continue
         findings.extend(_selection_findings(
-            selections[name], sel_path, known_roles, groups, source))
+            selections[name], sel_path, known_roles, groups, source, levels, hints.get(name)))
     return findings
 
 
@@ -297,6 +414,77 @@ def _matches(model: Any, rule: Mapping[str, Any], files: Sequence[str], *,
     return bool(hits) and (all(hits) if every else any(hits))
 
 
+_RULE_ORDER = {"extension": 0, "framework": 1}          # skills last (IC-12)
+
+
+def _touches(model: Any, groups: Sequence[str], files: Sequence[str]) -> bool:
+    return _matches(model, {"path-groups": groups}, files, every=False)
+
+
+def effective_level(model: Any, complexity: str | None, files: Sequence[str]) -> str:
+    """The given class or the default, raised to the floor by sensitive paths."""
+    scale = model.complexity
+    order, level = scale["order"], complexity or scale["default"]
+    if level not in order:
+        raise ValueError(f"unknown complexity class '{level}'")
+    if order.index(level) < order.index(scale["floor"]) and _touches(
+            model, scale["floor-for"], files):
+        return scale["floor"]
+    return level
+
+
+def _rule_fits(model: Any, rule: Mapping[str, Any], size: str, level: str) -> bool:
+    """Size and class conditions of a rule; a class also counts as its base."""
+    levels = rule.get("complexity")
+    if size not in rule.get("sizes", (size,)):
+        return False
+    if is_raised(model.complexity, level) and str(
+            rule.get("source", "")).startswith("skill:"):
+        return False
+    return levels is None or level in levels or (
+        model.complexity["levels"][level].get("base") in levels)
+
+
+def cell_chain(entry: Mapping[str, Any], size: str, level: str) -> tuple[str, ...]:
+    """Role of a cell followed by its fallbacks; stops before the first repeat."""
+    role, chain = entry["matrix"][size][level], []
+    fallback = entry.get("fallback") if isinstance(entry.get("fallback"), Mapping) else {}
+    while role is not None and role not in chain:
+        chain.append(role)
+        role = fallback.get(role)
+    return tuple(chain)
+
+
+def cell_role(model: Any, entry: Mapping[str, Any], size: str, level: str) -> str | None:
+    return next((role for role in cell_chain(entry, size, level) if role in model.targets), None)
+
+
+def _pick_one(model: Any, entry: Mapping[str, Any], files: Sequence[str], size: str,
+              complexity: str | None) -> SelectionResult:
+    level, active = effective_level(model, complexity, files), set(model.targets)
+    undecided, inactive, reason = [], [], f"matrix:{size}/{level}"
+    chosen = None
+    for rule in sorted(entry["rules"],
+                       key=lambda r: _RULE_ORDER.get(r.get("source", "framework"), 2)):
+        if not _rule_fits(model, rule, size, level) or not _matches(model, rule, files, every=True):
+            continue
+        if rule.get("when"):
+            undecided.append(rule["id"])
+            continue
+        chosen = next((role for role in rule["roles"] if role in active), None)
+        inactive += [role for role in rule["roles"] if role not in active]
+        if chosen:
+            reason = rule["id"]
+            break
+    if chosen is None and entry.get("matrix"):
+        chain = cell_chain(entry, size, level)
+        chosen = next((role for role in chain if role in active), None)
+        inactive += chain[:chain.index(chosen)] if chosen else chain
+    roles = (chosen,) if chosen else ()
+    return SelectionResult(roles, tuple(dict.fromkeys(inactive)), tuple(undecided),
+                           {role: reason for role in roles}, level)
+
+
 def select_specialists(model: Any, selection: str, *, files: Sequence[str],
                        size: str | None = None,
                        complexity: str | None = None) -> SelectionResult:
@@ -304,6 +492,8 @@ def select_specialists(model: Any, selection: str, *, files: Sequence[str],
     entry = model.selections.get(selection)
     if entry is None:
         raise ValueError(f"unknown selection '{selection}'")
+    if entry.get("pick") == "one":
+        return _pick_one(model, entry, files, size or "M", complexity)
     if entry.get("pick") != "all":
         raise ValueError(f"unsupported pick '{entry.get('pick')}' in selection '{selection}'")
     active, size = set(model.targets), size or "M"
@@ -328,6 +518,32 @@ def select_specialists(model: Any, selection: str, *, files: Sequence[str],
         reasons={role: found[role] for role in roles},
         complexity=None,
     )
+
+
+def matrix_clamp_warnings(model: Any, config: Mapping[str, Any]) -> list[str]:
+    """Matrix roles whose tier ``model_range`` lowers below the role's own tier."""
+    entry = model.selections.get(IMPLEMENT) or {}
+    matrix = entry.get("matrix") if isinstance(entry, Mapping) else None
+    if not isinstance(matrix, Mapping):
+        return []
+    pinned = (config.get("tier-overrides") or {}) if isinstance(config, Mapping) else {}
+    roles = {role for row in matrix.values() if isinstance(row, Mapping)
+             for role in row.values() if isinstance(role, str)}
+    found = []
+    for role in sorted(roles & set(model.targets)):
+        info = model.roles.get(role, {})
+        routing = info.get("routing") if isinstance(info, Mapping) else None
+        size_class = ((routing.get("size_class") if isinstance(routing, Mapping) else None)
+                      or (info.get("size_class") if isinstance(info, Mapping) else None))
+        bracket = resolve_bracket(dict(config) if isinstance(config, Mapping) else {}, size_class)
+        tier = info.get("model") if isinstance(info, Mapping) else None
+        if bracket is None or role in pinned or tier_rank(tier) is None:
+            continue
+        clamped = clamp_tier_to_range(tier, *bracket)
+        if tier_rank(clamped) < tier_rank(tier):
+            found.append(f"routing.matrix-clamped: project: model_range.{size_class}: "
+                         f"lowers {role} from {tier} to {clamped}")
+    return found
 
 
 # ---------------------------------------------------------------------------

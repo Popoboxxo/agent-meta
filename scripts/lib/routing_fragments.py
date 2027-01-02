@@ -314,7 +314,7 @@ class _Collector:
         self.path_group_contributions: list[PathGroupContribution] = []
         self.protected, self.framework_triggers = self._load_framework()
         (self.intents, self.framework_selections,
-         self.framework_path_groups) = self._load_manifest_parts()
+         self.framework_path_groups, self.complexity_levels) = self._load_manifest_parts()
         self.skills = self._load_skills()
         self.known_roles = frozenset(
             cfg["role"] for cfg in self.skills.values()
@@ -345,13 +345,15 @@ class _Collector:
                     if isinstance(info, Mapping)}
         return protected, triggers
 
-    def _load_manifest_parts(self) -> tuple[Mapping, Mapping, Mapping]:
+    def _load_manifest_parts(self) -> tuple[Mapping, Mapping, Mapping, tuple[str, ...]]:
         try:
             manifest = load_routing_manifest(self.root)
         except Exception:  # noqa: BLE001 - manifest errors are reported by the resolver
-            return {}, {}, {}
+            return {}, {}, {}, ()
+        order = _mapping(manifest.get("complexity")).get("order")
+        levels = tuple(str(item) for item in order) if isinstance(order, list) else ()
         return (_mapping(manifest.get("intents")), _mapping(manifest.get("selections")),
-                _mapping(manifest.get("path-groups")))
+                _mapping(manifest.get("path-groups")), levels)
 
     def _load_skills(self) -> Mapping[str, Any]:
         try:
@@ -497,9 +499,10 @@ class _Collector:
                     "only 'rules' may be added to an existing selection"))
         pick = target.get("pick", "all")
         findings.extend(selection_findings(
-            {name: {"pick": pick, "rules": entry.get("rules")}},
+            {name: {"rules": entry.get("rules")}},
             self.framework_path_groups,
-            known_roles=self.targets, source=source, path=base_path))
+            known_roles=self.targets, source=source, path=base_path,
+            levels=self.complexity_levels, picks={name: pick}))
         return findings
 
     def _fragment_role_findings(self, name: str, entry: object, kind: str, own_role: str,
@@ -544,14 +547,11 @@ class _Collector:
             if existing:
                 findings = self._existing_selection_findings(
                     str(name), entry, target, source, base_path)
-                if kind == "plugin" and target.get("pick") != "all":
-                    findings.append(_message(
-                        _NOT_ALLOWED, source, sel_path,
-                        "a plugin may only add rules to a selection with pick: all"))
             elif kind == "extension":
                 findings = selection_findings(
                     {name: entry}, self.framework_path_groups,
-                    known_roles=self.targets, source=source, path=base_path)
+                    known_roles=self.targets, source=source, path=base_path,
+                    levels=self.complexity_levels)
             else:
                 self._error(_INVALID, source, sel_path,
                             f"unknown selection {_shown(name)}")

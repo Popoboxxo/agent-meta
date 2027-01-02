@@ -543,7 +543,7 @@ verified: python3 scripts/sync.py --dry-run → Exit 0, 0 action(s), 509 unchang
 **Review-Findings:** —
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_routing_selection.py tests/test_routing_fragments.py tests/test_routing_manifest.py tests/test_import_acyclicity.py` → vorher rot (`implement` unbekannt), danach grün
 
-- [ ] Step 1: Tests schreiben (rot), Auswertung
+- [x] Step 1: Tests schreiben (rot), Auswertung
 
 ```python
 # tests/test_routing_selection.py
@@ -619,7 +619,7 @@ def test_review_ignores_size_and_class_of_the_matrix():
     assert rs.select_specialists(_model(), "review", files=["a.css"], size="S").complexity is None
 ```
 
-- [ ] Step 2: Tests schreiben (rot), Prüfung
+- [x] Step 2: Tests schreiben (rot), Prüfung
 
 ```python
 LEVELS = ("Low", "High")
@@ -719,7 +719,7 @@ def test_clamped_matrix_role_warns_only_when_configured():
 
 `_resolve` und `collect` stammen aus Etappe 3 und 6a. Die Aktivmenge von `_resolve` muss zusätzlich die vier Entwickler-Stufen, `frontend-component-engineer` und `refactoring-specialist` enthalten.
 
-- [ ] Step 3: Auswertung. `select_specialists` verzweigt nach dem Nachschlagen der Auswahl bei `pick: one`:
+- [x] Step 3: Auswertung. `select_specialists` verzweigt nach dem Nachschlagen der Auswahl bei `pick: one`:
 
 ```python
 _RULE_ORDER = {"extension": 0, "framework": 1}          # skills last (IC-12)
@@ -790,7 +790,7 @@ def _pick_one(model, entry, files, size, complexity) -> SelectionResult:
 
 `_matches` liefert bei leerer Dateiliste für Pfadregeln `False`. Eine eigene Auswahl eines Projekts mit `pick: one` hat keine Matrix; ohne passende Regel übernimmt die Stage-Rolle.
 
-- [ ] Step 4: Prüfung. `selection_findings` erlaubt `pick: one`. `picks` nennt für Fragmente die Art der vorhandenen Auswahl, weil ein Fragment `pick` dort nicht wiederholt; fehlt sie in beiden, ist das ein Fehler wie in 6a. Regeln:
+- [x] Step 4: Prüfung. `selection_findings` erlaubt `pick: one`. `picks` nennt für Fragmente die Art der vorhandenen Auswahl, weil ein Fragment `pick` dort nicht wiederholt; fehlt sie in beiden, ist das ein Fehler wie in 6a. Regeln:
 
 | Feld | Prüfung bei `pick: one` |
 |---|---|
@@ -806,7 +806,7 @@ def _has_literal(pattern: str) -> bool:
     return any(char.isalnum() for char in re.sub(r"\[[^\]]*\]", "", pattern))
 ```
 
-- [ ] Step 5: Warnung. Der Resolver ruft sie nach dem Mischen auf und übernimmt die Meldungen in `warnings`.
+- [x] Step 5: Warnung. Der Resolver ruft sie nach dem Mischen auf und übernimmt die Meldungen in `warnings`.
 
 ```python
 def matrix_clamp_warnings(model, config) -> list[str]:
@@ -828,7 +828,15 @@ def matrix_clamp_warnings(model, config) -> list[str]:
 
 `IMPLEMENT = "implement"` ist die einzige Auswahl mit Matrix. `tier-overrides` ist ausgenommen, weil `model_resolution.py:1349-1359` die Klammer dort auslässt.
 
-- [ ] Step 6: Tests grün, commit
+- [x] Step 6: Tests grün, commit
+
+```
+verified: python3 -m pytest -p no:homeassistant tests/test_routing_selection.py tests/test_routing_fragments.py --basetemp=/var/tmp/pytest-6b-task3-pre -q → 33 failed, 144 passed, Exit 1 (unknown selection 'implement', matrix_clamp_warnings fehlt)
+verified: python3 -m pytest -p no:homeassistant tests/test_routing_selection.py tests/test_routing_fragments.py tests/test_routing_manifest.py tests/test_import_acyclicity.py --basetemp=/var/tmp/pytest-6b-task3 → 477 passed, Exit 0
+verified: python3 -m pytest -p no:homeassistant tests/test_routing_complexity.py --basetemp=/var/tmp/pytest-6b-task3-complexity -q → 31 passed, Exit 0 (test_code_and_schema_do_not_know_class_names grün)
+verified: python3 scripts/sync.py --validate → Exit 0 (4 vorbestehende WARN)
+verified: python3 scripts/sync.py --dry-run → Exit 0, 3 action(s) (drei _selections.md), 506 unchanged, 67 skipped, 11 warning(s)
+```
 
 ### Task 4: Bewertungszeile und `_rating.md`
 

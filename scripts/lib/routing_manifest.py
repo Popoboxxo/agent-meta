@@ -18,7 +18,7 @@ from __future__ import annotations
 import copy
 import difflib
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -36,7 +36,9 @@ from .routing_fragments import (  # noqa: F401 - entries and codes live in the f
 )
 from .routing_complexity import build_scale, complexity_findings
 from .routing_fragments import RoutingSource as _RoutingSource
-from .routing_selection import model_path_groups, model_selections, selection_findings
+from .routing_selection import (
+    IMPLEMENT, matrix_clamp_warnings, model_path_groups, model_selections, selection_findings,
+)
 from .routing_source import (
     load_routed_roles,
     load_routing_manifest,
@@ -207,9 +209,10 @@ class _Resolver:
         groups = raw_groups if isinstance(raw_groups, Mapping) else {}
         self.selections = model_selections(selections)
         self.path_groups = model_path_groups(groups)
+        levels = tuple(self.complexity.get("order", ()))
         for finding in selection_findings(
                 selections, groups, known_roles=frozenset(roles),
-                source="framework", path="selections"):
+                source="framework", path="selections", levels=levels):
             self.violations.add(finding)
         return roles, {r: _triggers(roles[r]) for r in critical if isinstance(r, str) and r in roles}
 
@@ -697,7 +700,7 @@ def resolve_routing_model(
     resolver.check_not_for_cycles()
     resolver.check_unreachable_keyword_roles()
     skill_targets = tuple(sorted(resolver.skill_roles))
-    return RoutingModel(
+    model = RoutingModel(
         roles=resolver.roles,
         targets=tuple(sorted(
             (set(active_set.roles) | set(skill_targets)) - {"orchestrator"})),
@@ -713,6 +716,10 @@ def resolve_routing_model(
         complexity=resolver.complexity,
         size_limits=resolver.size_limits,
     )
+    clamp = matrix_clamp_warnings(model, resolver.config)
+    if clamp:
+        model = replace(model, warnings=tuple(sorted({*model.warnings, *clamp})))
+    return model
 
 
 def framework_active_set(agent_meta_root: Path) -> ActiveSet:

@@ -863,6 +863,29 @@ selections:
       - id: security          # Nutzerentscheidungen 13 und 17
         path-groups: [sensitive, delivery]
         roles: [security-auditor]
+  implement:                  # wer umsetzt
+    pick: one                 # erste passende Regel, sonst die Matrix
+    rules:
+      - id: frontend
+        paths: ["**/*.{tsx,jsx,vue,svelte,css,scss}"]
+        sizes: [S, M]
+        complexity: [C1, C2]
+        roles: [frontend-component-engineer]
+      - id: refactoring
+        when: Umbau ohne Verhaltensänderung
+        sizes: [L, XL]
+        complexity: [C2]          # C1 ist gleichförmig und geht an developer
+        roles: [refactoring-specialist]
+    matrix:                   # Größe x Klassen aus complexity, jede Zelle Pflicht
+      S:  {C1: junior-developer, C2: junior-developer, C3: senior-developer, C4: senior-developer}
+      M:  {C1: developer, C2: developer, C3: senior-developer, C4: senior-developer}
+      L:  {C1: developer, C2: senior-developer, C3: senior-developer, C4: senior-developer}
+      XL: {C1: developer, C2: senior-developer, C3: principal-developer, C4: principal-developer}
+    fallback:                 # wenn die Rolle einer Zelle inaktiv oder nicht erlaubt ist
+      junior-developer: developer
+      developer: senior-developer
+      senior-developer: developer
+      principal-developer: senior-developer
 
 path-groups:                  # eine Quelle für Security-Review und Komplexität
   sensitive:                  # Zugriffsrechte, Geheimnisse, Kryptografie, Migrationen

@@ -254,3 +254,126 @@ def test_review_request_without_paths():                                        
     # With named paths row 13 equals row 1.
     assert rs.select_specialists(_model(), "review", files=["src/ui/Form.tsx"]).roles == (
         "frontend-reviewer", "ui-reviewer")
+
+
+# --- Stage 6b Task 3: pick: one evaluation (IC-12) ---------------------------
+
+PYTHON = [f"src/core/m{n}.py" for n in range(15)]
+
+
+@pytest.mark.parametrize("files,size,level,role,reason", [
+    (["src/ui/Form.tsx"], "M", "C2", "frontend-component-engineer", "frontend"),            # rows 6, 12
+    (["src/ui/Form.tsx", "app/api.py"], "M", "C2", "developer", "matrix:M/C2"),             # row 7
+    (PYTHON[:12], "L", "C2", "senior-developer", "matrix:L/C2"),                            # rows 8, 9
+    ([], "M", "C2", "developer", "matrix:M/C2"),                                            # row 11
+    (["src/auth/login.ts"], "S", "C2", "senior-developer", "matrix:S/C4"),                  # row 15
+    (PYTHON, "L", "C1", "developer", "matrix:L/C1"),                                        # row 16
+    (["src/ui/LoginForm.tsx"], "S", "C2", "senior-developer", "matrix:S/C4"),               # row 19
+    (["config/app.schema.json"], "S", "C1", "senior-developer", "matrix:S/C4"),             # row 20
+    (["package.json", "package-lock.json"], "S", "C2", "junior-developer", "matrix:S/C2"),  # row 23
+    (["src/import/reader.py"], "S", "C2", "junior-developer", "matrix:S/C2"),               # row 24
+    (["src/import/reader.py"], "S", "C3", "senior-developer", "matrix:S/C3"),               # row 25
+    ([".gitmodules"], "S", "C1", "junior-developer", "matrix:S/C1"),                        # AC-65
+    ([], None, None, "developer", "matrix:M/C2"),                                           # AC-64
+])
+def test_implement_rows(files, size, level, role, reason):
+    result = rs.select_specialists(_model(), "implement", files=files, size=size, complexity=level)
+    assert (result.roles, dict(result.reasons)) == ((role,), {role: reason})
+
+
+def test_large_rebuild_reports_the_open_refactoring_rule():                                  # row 9
+    result = rs.select_specialists(_model(), "implement", files=PYTHON[:12], size="L", complexity="C2")
+    assert result.undecided == ("refactoring",)
+    for level in ("C1", "C3"):
+        assert rs.select_specialists(
+            _model(), "implement", files=PYTHON[:12], size="L", complexity=level).undecided == ()
+
+
+def test_inactive_roles_follow_the_fallback():                                               # row 10
+    model = _model("junior-developer")
+    result = rs.select_specialists(model, "implement", files=[], size="S")
+    assert (result.roles, result.inactive) == (("developer",), ("junior-developer",))
+    nobody = _model("junior-developer", "developer", "senior-developer", "principal-developer")
+    assert rs.select_specialists(nobody, "implement", files=[], size="XL").roles == ()
+    no_ui = rs.select_specialists(_model("frontend-component-engineer"), "implement",
+                                  files=["src/ui/Form.tsx"], size="M")
+    assert (no_ui.roles, no_ui.inactive) == (("developer",), ("frontend-component-engineer",))
+
+
+def _with_rule(rule):
+    model = _model()
+    entry = model.selections["implement"]
+    return replace(model, selections={**model.selections, "implement": {
+        **entry, "rules": [*entry["rules"], rule]}})
+
+
+def test_rule_order_is_project_framework_skill_matrix():
+    files = ["src/ui/Form.tsx"]
+    skill = {"id": "skill:x:own", "source": "skill:x", "paths": ["src/**"], "roles": ["tester"]}
+    project = {"id": "extension:x-own", "source": "extension", "paths": ["src/**"], "roles": ["tester"]}
+
+    def role(rule, files, level):
+        return rs.select_specialists(_with_rule(rule), "implement", files=files, size="M",
+                                     complexity=level).roles[0]
+    assert role(skill, files, "C2") == "frontend-component-engineer"
+    assert role(skill, ["src/a.py"], "C1") == role(skill, ["src/a.py"], "C2") == "tester"
+    assert role(skill, ["src/a.py"], "C3") == role(skill, ["src/a.py"], "C4") == "senior-developer"
+    assert {role(project, files, level) for level in ("C1", "C2", "C3", "C4")} == {"tester"}
+
+
+def test_unknown_class_is_a_value_error():
+    with pytest.raises(ValueError, match="C9"):
+        rs.select_specialists(_model(), "implement", files=[], complexity="C9")
+
+
+def test_review_ignores_size_and_class_of_the_matrix():
+    assert rs.select_specialists(_model(), "review", files=["a.css"], size="S").complexity is None
+
+
+# --- Stage 6b Task 3: pick: one validation (IC-12) ---------------------------
+
+LEVELS = ("Low", "High")
+ROW = {"Low": "ui-reviewer", "High": "code-reviewer"}
+MATRIX = {size: dict(ROW) for size in ("S", "M", "L", "XL")}
+ONE = {"id": "ui", "paths": ["**/*.css"], "roles": ["ui-reviewer"]}
+
+
+def _one(source="framework", rule=ONE, **entry):
+    if source == "framework":
+        entry = {"matrix": MATRIX, "fallback": {"ui-reviewer": "code-reviewer"}, **entry}
+    return rs.selection_findings({"implement": {"pick": "one", "rules": [rule], **entry}}, {},
+                                 known_roles=KNOWN, source=source, path="selections", levels=LEVELS)
+
+
+def test_valid_single_choice_selection():
+    assert _one() == []
+    assert _one(rule={**ONE, "complexity": ["Low"], "sizes": ["S"]}) == []
+    assert _one(rule={"id": "w", "when": "Umbau", "roles": ["ui-reviewer"]}) == []
+
+
+def _matrix(**rows):
+    return {"matrix": {**MATRIX, **rows}}
+
+
+@pytest.mark.parametrize("call,text", [
+    (dict(rule={"id": "s", "sizes": ["S"], "complexity": ["Low"], "roles": ["ui-reviewer"]}), "condition"),
+    (dict(rule={**ONE, "complexity": ["Mid"]}), "Mid"),
+    (_matrix(S={"Low": "ui-reviewer"}), "matrix.S"),
+    (_matrix(S={**ROW, "Mid": "ui-reviewer"}), "matrix.S"),
+    (_matrix(S={**ROW, "Low": "nobody"}), "nobody"),
+    (_matrix(S={**ROW, "Low": "orchestrator"}), "orchestrator"),
+    (_matrix(XS=ROW), "matrix"),
+    (dict(matrix=None), "matrix"),
+    (dict(fallback={"nobody": "ui-reviewer"}), "nobody"),
+    (dict(source="extension", matrix=MATRIX), "matrix"),
+    (dict(source="extension", fallback={}), "fallback"),
+])
+def test_invalid_single_choice_selection(call, text):
+    found = _one(**call)
+    assert found and text in found[0], found
+
+
+def test_framework_ids_never_use_the_project_prefix():
+    model = _model()
+    ids = [c["id"] for level in model.complexity["levels"].values() for c in level["criteria"]]
+    assert not [name for name in [*ids, *model.complexity["order"]] if name.startswith("x-")]

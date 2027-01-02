@@ -19,6 +19,8 @@ _ROLES = ("developer", "tester", "e2e-tester", "security-auditor")
 _SPECIALISTS = ("frontend-reviewer", "ui-reviewer", "database-reviewer",
                 "backend-reviewer", "security-auditor")
 _EXTRA_ROLES = ("tester", "validator", "documenter", "explorer")
+_IMPLEMENTERS = ("junior-developer", "developer", "senior-developer", "principal-developer",
+                 "frontend-component-engineer", "refactoring-specialist")
 _SKILL = {"triggers": ["Gridfinity"], "examples": {"de": ["Plane ein Raster."]}}
 _PROJECT_ROLE = {"short_desc": "Abrechnung", "routing": {
     "addressability": "keyword", "triggers": ["SEPA"]}}
@@ -26,7 +28,7 @@ _PY_RULE = {"id": "x-all", "paths": ["**/*.py"], "roles": ["tester"]}
 
 
 def _resolve(config=None):
-    roles = frozenset(_SPECIALISTS + _EXTRA_ROLES)
+    roles = frozenset(_SPECIALISTS + _EXTRA_ROLES + _IMPLEMENTERS)
     active = ActiveSet(roles=roles, routable=roles, known_roles=roles, sources={}, gates={},
                        gate_dropped=(), missing_template=(), producers={}, raw_roles=None)
     return resolve_routing_model(_ROOT, _ROOT / ".tmp" / "no-project", config or {}, active)
@@ -449,3 +451,51 @@ def test_nine_active_roles_warn():
                                  "roles": ["tester", "validator", "documenter", "explorer"]}))
     assert any(w.startswith("routing.selection-size:") for w in model.warnings)
     assert not any(w.startswith("routing.selection-size:") for w in _resolve({}).warnings)
+
+
+# --- Stage 6b Task 3: fragments on pick: one (IC-12) -------------------------
+
+def _implement(rule, **extra):
+    return {"routing-extensions": {"schema": 1, "selections": {"implement": {"rules": [rule], **extra}}}}
+
+
+@pytest.mark.parametrize("paths,valid", [
+    (["src/grid/**"], True), (["**/*.scad"], True),
+    (["**"], False), (["**/*"], False), (["**/*.*"], False), (["src/**", "**/*"], False),
+    (["**/[A-Z]*"], False), (None, False),
+])
+def test_skill_needs_a_real_path_to_take_over_an_implementation(collect, paths, valid):
+    rule = {"id": "own", "roles": ["grid"],
+            **({"paths": paths} if paths else {"when": "Rasterteile"})}
+    skill = _skill()
+    skill["routing"]["selections"] = {"implement": {"rules": [rule]}}
+    assert (collect(skills={"s": skill}).errors == ()) is valid
+
+
+def test_plugin_cannot_join_a_single_choice_selection(collect):
+    fragment = {"schema": 1, "selections": {"implement": {
+        "rules": [{"id": "x", "paths": ["src/**"], "roles": ["tester"]}]}}}
+    found = collect({"plugins": {"p": {"enabled": True}}},
+                    plugins={"p": {"kind": "cli-tool", "routing": fragment}})
+    assert len(found.errors) == 1 and "implement" in found.errors[0]
+
+
+def test_project_rule_wins_and_matrix_stays_framework_only():
+    rule = {"id": "x-own", "paths": ["src/core/**"], "roles": ["tester"]}
+    model = _resolve(_implement(rule))
+    assert rs.select_specialists(model, "implement", files=["src/core/a.py"], size="XL",
+                                 complexity="C4").roles == ("tester",)
+    assert _resolve(_implement(rule, matrix={})).violations
+
+
+def test_clamped_matrix_role_warns_only_when_configured():
+    from lib.tier_mapping import MODEL_RANGE_DEFAULT
+    config = {"model_range": MODEL_RANGE_DEFAULT,
+              "routing-overrides": {"roles": {"senior-developer": {"size_class": "S"}}}}
+
+    def clamped(config):
+        return [w for w in _resolve(config).warnings if w.startswith("routing.matrix-clamped:")]
+    assert clamped({}) == clamped({"model_range": MODEL_RANGE_DEFAULT}) == []
+    assert len(clamped(config)) == 1
+    assert all(word in clamped(config)[0] for word in ("senior-developer", "powerful", "balanced"))
+    assert clamped({**config, "tier-overrides": {"senior-developer": "powerful"}}) == []
