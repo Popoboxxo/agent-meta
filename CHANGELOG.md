@@ -57,6 +57,7 @@
 
 ### Fixed
 
+- Multi-line pipeline stage texts are rendered on one line.
 - Pipeline warnings escape control characters from the config (#1877).
 - A stage with `condition: null` no longer disables every quality pipeline (#1851).
 - **Routing table no longer slides under the preview (#1878, stage 3 on this branch):** `.grid-routing` in `docs/ui/admin-ui.html` keeps its two columns (`minmax(0, 3fr) minmax(280px, 2fr)`) and gives each child `min-width: 0; overflow-x: auto`, so the role table scrolls inside its own column instead of running under the preview panel; the layout collapses to one column at 900 px and below. Verified in the browser at 375, 1280, 1440 and 1920 px with zero overlapping interactive pairs.

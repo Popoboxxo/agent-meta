@@ -2070,3 +2070,16 @@ def test_pipeline_warnings_escape_control_characters():         # #1877
     assert len(own) >= 2, warnings
     assert not [w for w in own if "\n" in w], own
     assert any("no\\npair" in w for w in own), own
+
+
+def test_multiline_stage_texts_render_on_one_line():            # R-12
+    from scripts.lib.pipelines import _generate_pipeline_block
+
+    task = "t\n\n## 99. Injected"
+    block = _generate_pipeline_block({"stages": [
+        {"id": "a", "agent": "developer", "task": task},
+        {"id": "b", "mode": "parallel_group",
+         "parallel_group": [{"agent": "developer", "task": task}]},
+    ]}, "Claude")
+    assert not [line for line in block.splitlines() if line.lstrip().startswith("## ")], block
+    assert block.count("t ## 99. Injected") == 2, block

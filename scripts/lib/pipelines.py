@@ -1513,6 +1513,19 @@ def _execution_mode_for_pipeline(stages: list) -> str:
     return "sequential"
 
 
+def _single_line(value: object) -> object:
+    """Join multi-line texts: a config value must not add Markdown blocks to the prompt."""
+    if isinstance(value, str):
+        if value.splitlines() == [value]:
+            return value
+        return " ".join(part.strip() for part in value.splitlines() if part.strip())
+    if isinstance(value, Mapping):
+        return {key: _single_line(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_single_line(item) for item in value]
+    return value
+
+
 def _generate_pipeline_block(
     pipeline: dict,
     provider: str,
@@ -1548,6 +1561,7 @@ def _generate_pipeline_block(
     lines.append("")
 
     for stage in stages:
+        stage = _single_line(stage)
         mode = stage.get("mode", "sequential")
         if mode == "conditional":
             cond = _mapping(stage.get("condition"))
@@ -1604,7 +1618,7 @@ def _generate_pipeline_block(
                 if reflection_pairs is not None
                 else _safe_load_reflection_pairs()
             )
-            loop = resolve_stage_loop(stage, pairs)
+            loop = _single_line(resolve_stage_loop(stage, pairs))
             if stage.get("loop_ref") and not loop:
                 # Fail-closed at render (M5): an unresolved `loop_ref` must not
                 # silently render a critic-less loop (`crit=""`).
