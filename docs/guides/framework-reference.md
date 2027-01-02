@@ -574,7 +574,7 @@ Nutzungsregeln, die Pfadgruppen und je Auswahl eine Tabelle (`SELECTIONS_PATH`) 
 | `path-groups` | Namen aus `path-groups`; zählt wie `paths`, beide zusammen als „oder“. |
 | `sizes` | `S`, `M`, `L`, `XL`; Grenzen aus `orchestrator.delegation.task-sizes`. |
 | `complexity` | Klassen der wirksamen Skala, nur bei `pick: one`; eine Klasse mit `base` passt auch, wenn die Regel ihre Basisklasse nennt. |
-| `matrix`, `fallback` | nur im Framework und nur bei `pick: one`; jede Zelle aus Größe und Klasse genau einmal mit bekannter Rolle; `fallback` bildet Rollen auf Rollen ab (Kette ohne Kreis). Projekte ändern einzelne Zellen erst ab Etappe 6c über `cells`. |
+| `matrix`, `fallback` | nur im Framework und nur bei `pick: one`; jede Zelle aus Größe und Klasse genau einmal mit bekannter Rolle; `fallback` bildet Rollen auf Rollen ab (Kette endet vor der ersten Wiederholung; Kreise sind erlaubt). Projekte ändern einzelne Zellen erst ab Etappe 6c über `cells`. |
 | `when` | Fachgebiet als kurzer Text (2–60 Zeichen, Textregeln aus IC-7); darüber entscheidet das LLM. |
 | `roles` | 1–5 bekannte Rollen, nicht `orchestrator`. |
 

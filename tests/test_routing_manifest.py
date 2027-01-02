@@ -348,6 +348,20 @@ def test_invalid_project_collision_entry_is_an_error(value):
     assert "routing-overrides.resolved-collisions" in " ".join(model.violations)
 
 
+def test_routing_extensions_pick_schema_matches_the_validator():
+    jsonschema = pytest.importorskip("jsonschema")
+    validator = jsonschema.Draft7Validator(_SCHEMA["properties"]["routing-extensions"])
+    for pick in ("all", "one", "some"):
+        fragment = {"schema": 1, "selections": {"papers": {"pick": pick, "rules": [
+            {"id": "docs", "paths": ["docs/**"], "roles": ["tester"]}]}}}
+        model = resolve_config({"ai-providers": ["Claude"],
+                                "routing-extensions": fragment})
+        assert validator.is_valid(fragment) == (not model.violations), pick
+    assert validator.is_valid({"schema": 1, "selections": {"papers": {
+        "pick": "one", "rules": [
+            {"id": "docs", "paths": ["docs/**"], "roles": ["tester"]}]}}})
+
+
 def test_resolved_collisions_schema_matches_the_validator():
     jsonschema = pytest.importorskip("jsonschema")
     node = _OVERRIDES_SCHEMA["properties"]["resolved-collisions"]

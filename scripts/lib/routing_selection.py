@@ -616,8 +616,10 @@ def _plan_problem(model, entry, chain, level, role) -> str | None:
     """A plan may raise the developer tier, never lower it (IC-13)."""
     if role not in model.targets:
         return f"{role} is not active"
-    tiers = {r for row in entry["matrix"].values() for r in row.values()} | {
-        r for pair in entry.get("fallback", {}).items() for r in pair}
+    matrix = entry.get("matrix") if isinstance(entry.get("matrix"), Mapping) else {}
+    fallback = entry.get("fallback") if isinstance(entry.get("fallback"), Mapping) else {}
+    tiers = {r for row in matrix.values() if isinstance(row, Mapping)
+             for r in row.values()} | {r for pair in fallback.items() for r in pair}
     if role in tiers:
         # The gate of an escalation-only role is a judgement (OE-18): compare with the next one.
         floor = next((r for r in chain if r in model.targets

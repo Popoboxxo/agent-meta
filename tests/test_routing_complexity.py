@@ -92,8 +92,18 @@ def test_a_fifth_class_needs_no_code_change():
 
 def test_code_and_schema_do_not_know_class_names():
     for name in ("scripts/lib/routing_complexity.py", "scripts/lib/routing_selection.py",
-                 "scripts/lib/routing_scenarios.py", "config/project-config.schema.json"):
+                 "scripts/lib/routing_scenarios.py", "scripts/lib/standalone.py",
+                 "config/project-config.schema.json"):
         assert not re.search(r"\bC[1-4]\b", (ROOT / name).read_text(encoding="utf-8")), name
+
+
+def test_non_string_level_key_is_an_error_not_a_crash():
+    section = _section()
+    section["levels"] = {1: {"short": "x", "criteria": []}}
+    section["order"] = [1]
+    section["default"] = "1"
+    found = rc.complexity_findings(section)
+    assert found and all(message.startswith("routing.invalid-scale") for message in found)
 
 
 def test_yaml_booleans_become_names_again():

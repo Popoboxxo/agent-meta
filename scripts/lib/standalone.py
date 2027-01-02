@@ -111,11 +111,21 @@ _STANDALONE_CONTEXT_FALLBACKS: dict[str, str] = {
     "SELECTIONS_PATH": "pipeline-details/_selections.md",
     "SELECTIONS_ENABLED": "false",
     "RATING_PATH": "pipeline-details/_rating.md",
-    "DEVELOPER_MATRIX": "(no developer tier manifest available in standalone mode)",
-    "COMPLEXITY_DEFAULT": "C2",
-    "COMPLEXITY_FLOOR": "C4",
-    "COMPLEXITY_SHORT": "(no criteria available in standalone mode)",
-    "STRONGER_CRITERIA": "- (no complexity criteria available in standalone mode)",
+    "DEVELOPER_MATRIX": (
+        "no developer tier manifest is available in standalone mode; keep changes small "
+        "and clearly bounded and escalate anything beyond that"
+    ),
+    "COMPLEXITY_DEFAULT": "stay with the current role",
+    "COMPLEXITY_FLOOR": "escalate to the strongest role available",
+    "COMPLEXITY_SHORT": (
+        "In standalone mode there is no project manifest or complexity scale; keep "
+        "changes small and clearly bounded and escalate anything beyond that"
+    ),
+    "STRONGER_CRITERIA": (
+        "- In standalone mode no complexity scale is available; treat any change beyond "
+        "a small, clearly bounded scope as exceeding the limit "
+        "(metric `scope-exceeded`)."
+    ),
     "SUBAGENT_SHELL_ENABLED": "false",
     "GIT_SENTINEL_SCOPE_BLOCK": "",
     "GIT_SENTINEL_BASH_RULE": (

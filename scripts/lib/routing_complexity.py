@@ -94,7 +94,7 @@ def complexity_findings(section: object, *, path: str = "complexity") -> list[st
         return found
     default, seen, floors = order.index(section["default"]), set(), []
     for position, name in enumerate(order):
-        level, where = levels[name], f".levels.{name}"
+        level, where = levels.get(name), f".levels.{name}"
         problem = _keys_problem(level, ("short", "criteria"), ("floor-for", "base"))
         if not _LEVEL_NAME.fullmatch(name):
             problem = "a class name is an uppercase letter and up to seven letters or digits"

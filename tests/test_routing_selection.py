@@ -448,6 +448,22 @@ def test_size_limits_of_the_project_count():
     assert rs.check_rating(model, _line(size="S/3")) == []
 
 
+def test_fallback_cycle_ends_before_the_first_repeat():
+    entry = {"pick": "one", "rules": [], "matrix": {"S": {"C2": "ghost-a"}},
+             "fallback": {"ghost-a": "ghost-b", "ghost-b": "ghost-a"}}
+    assert rs.cell_chain(entry, "S", "C2") == ("ghost-a", "ghost-b")
+    model = replace(_model(), selections={"implement": entry})
+    assert rs.cell_role(model, entry, "S", "C2") is None
+    result = rs.select_specialists(model, "implement", files=[], size="S", complexity="C2")
+    assert (result.roles, result.reasons) == ((), {})
+
+
+def test_plan_problem_without_matrix_does_not_fail():
+    model = _model()
+    entry = {"rules": [{"roles": ["developer"]}], "fallback": {}}
+    assert rs._plan_problem(model, entry, (), "C2", "developer") is None
+
+
 def test_matrix_line_shows_every_effective_cell():
     assert rs.render_matrix(_model()) == (
         "S: C1–C2 `junior-developer`, C3–C4 `senior-developer`; "

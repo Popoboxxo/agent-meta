@@ -3635,13 +3635,13 @@
         },
         "selections": {
           "type": "object",
-          "description": "SPEC-intent-routing-manifest IC-12: rules appended to an existing selection (entry carries rules only) or a new selection with pick (required) and rules.",
+          "description": "SPEC-intent-routing-manifest IC-12: rules appended to an existing selection (entry carries rules only) or a new selection with pick (all or one) and rules.",
           "additionalProperties": {
             "type": "object",
             "additionalProperties": false,
             "required": ["rules"],
             "properties": {
-              "pick": { "enum": ["all"] },
+              "pick": { "enum": ["all", "one"] },
               "rules": {
                 "type": "array",
                 "maxItems": 20,

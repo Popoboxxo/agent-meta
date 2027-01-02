@@ -145,18 +145,46 @@ def test_valid_rating_cases():
 @pytest.mark.parametrize("change,text", [
     (_expect(criterion=["access"]), "access"),
     (_expect(criterion=[]), "criterion"),
+    (_expect(criterion="behaviour"), "criterion"),
+    (_expect(criterion=[1]), "criterion"),
+    (_expect(criterion=[""]), "criterion"),
     (_expect(complexity="C9"), "C9"),
+    (_expect(complexity=1), "complexity"),
+    (_expect(accept_complexity=1), "accept_complexity"),
+    (_expect(accept_complexity=["C3", 1]), "accept_complexity"),
     (_expect(size="XS"), "size"),
+    (_expect(size=["S"]), "size"),
     (_expect(accept_complexity=["C9"]), "C9"),
     ({"files": ["src/auth/a.py"]}, "floor"),
     ({"task": "Jetzt: Nicht mehr benutzte Importe entfernen."}, "example of the grid"),
     ({"expected": {"target": "developer"}}, "expected"),
+    ({"expected": None}, "expected"),
     ({"expected": {"action": "guess"}}, "action"),
     ({"group": None}, "group"),
+    ({"group": 1}, "group"),
 ])
 def test_invalid_rating_cases(change, text):
     found = [*rs.scenario_problems([_rating(**change)]), *_errors(_rating(**change))]
     assert any(text in message for message in found), found
+
+
+def test_rating_problem_rejects_malformed_types_instead_of_crashing():
+    model = framework_routing_model(_ROOT)
+    assert "expected" in rs._rating_problem({"task": "x", "expected": None}, model)
+    assert "criterion" in rs._rating_problem(
+        {"task": "x", "expected": {"complexity": "C2", "criterion": "behaviour"}}, model)
+
+
+def test_rating_coverage_gaps_skips_malformed_cases():
+    model = framework_routing_model(_ROOT)
+    cases = [
+        _rating(expected=None),
+        _rating(expected={"criterion": "behaviour"}),
+        _rating(expected={"criterion": [1]}),
+        "not a mapping",
+    ]
+    gaps = rs.rating_coverage_gaps(cases, model)
+    assert gaps and all(isinstance(name, str) for name in gaps)
 
 
 def test_selection_case_with_a_class():

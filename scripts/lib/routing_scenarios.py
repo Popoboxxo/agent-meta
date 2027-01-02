@@ -92,50 +92,82 @@ def is_rating_case(case: object) -> bool:
 def _rating_form(case) -> str | None:
     """Form of a ``rating`` case; class names are checked against the model."""
     expected = case.get("expected")
-    if not case.get("group"):
-        return "group is required"
+    group = case.get("group")
+    if not isinstance(group, str) or not group:
+        return "group is required and must be a non-empty string"
     if not isinstance(expected, Mapping):
         return "expected must be a mapping"
     if "action" in expected:
         return None if dict(expected) == {"action": "look"} else "action must be 'look' and stand alone"
     if set(expected) != _RATING_KEYS:
         return f"expected needs exactly {', '.join(sorted(_RATING_KEYS))}"
+    if not isinstance(expected["complexity"], str) or not expected["complexity"]:
+        return "complexity must be a class name"
     if expected["size"] not in _SELECTION_SIZES:
         return "size must be S, M, L or XL"
-    return None if expected["criterion"] else "criterion must name at least one id"
+    criterion = expected["criterion"]
+    if _target_list(criterion) is None or not criterion:
+        return "criterion must be a non-empty list of criterion ids"
+    if _target_list(expected["accept_complexity"]) is None:
+        return "accept_complexity must be a list of class names"
+    return None
 
 
 def _rating_problem(case, model) -> str | None:
     """Data check of a ``rating`` case; says nothing about what an LLM would answer."""
-    scale, expected = model.complexity, case["expected"]
+    scale, expected = model.complexity, case.get("expected")
+    if not isinstance(expected, Mapping):
+        return "expected must be a mapping"
+    task = case.get("task")
+    task_text = task.casefold() if isinstance(task, str) else ""
     examples = [text for level in scale["levels"].values() for c in level["criteria"]
                 for text in (c["yes"], (c.get("no") or {}).get("task")) if text]
-    copied = next((text for text in examples if text.casefold() in case["task"].casefold()), None)
+    copied = next((text for text in examples if text.casefold() in task_text), None)
     if copied:
         return f"copies an example of the grid: {copied}"
     if "action" in expected:
         return None
-    unknown = {expected["complexity"], *expected["accept_complexity"]} - set(scale["order"])
+    level = expected.get("complexity")
+    accepted = expected.get("accept_complexity", [])
+    if not isinstance(level, str) or not level:
+        return "complexity must be a class name"
+    if _target_list(accepted) is None:
+        return "accept_complexity must be a list of class names"
+    condition = expected.get("criterion")
+    if _target_list(condition) is None or not condition:
+        return "criterion must be a non-empty list of criterion ids"
+    unknown = {level, *accepted} - set(scale["order"])
     if unknown:
         return f"unknown class {', '.join(sorted(unknown))}"
-    level, files = expected["complexity"], case.get("files", ())
+    files = case.get("files", ())
     if effective_level(model, level, files) != level:
         return f"class {level} is below the path floor of its files"
     allowed = {c["id"] for c in scale["levels"][level]["criteria"]}
     allowed |= {"path-floor"} if level == scale["floor"] else set()
     allowed |= {"none", "unknown"} if level == scale["default"] else set()
-    foreign = sorted(set(expected["criterion"]) - allowed)
+    foreign = sorted(set(condition) - allowed)
     if foreign:
         return f"criterion {', '.join(foreign)} does not belong to {level}"
-    if cell_role(model, model.selections["implement"], expected["size"], level) is None:
-        return f"cell {expected['size']}/{level} has no active role"
+    size = expected.get("size")
+    if not isinstance(size, str) or size not in _SELECTION_SIZES:
+        return "size must be S, M, L or XL"
+    if cell_role(model, model.selections["implement"], size, level) is None:
+        return f"cell {size}/{level} has no active role"
     return None
 
 
 def rating_coverage_gaps(cases, model) -> list[str]:
-    """Grid criteria no ``rating`` case expects."""
-    expected = {name for case in cases if case.get("category") == _RATING_CATEGORY
-                for name in case["expected"].get("criterion", ())}
+    """Grid criteria no ``rating`` case expects; malformed cases are skipped."""
+    expected: set[str] = set()
+    for case in cases:
+        if not isinstance(case, Mapping) or case.get("category") != _RATING_CATEGORY:
+            continue
+        entry = case.get("expected")
+        if not isinstance(entry, Mapping):
+            continue
+        criterion = entry.get("criterion")
+        if _target_list(criterion):
+            expected.update(criterion)
     return sorted({c["id"] for level in model.complexity["levels"].values()
                    for c in level["criteria"]} - expected)
 

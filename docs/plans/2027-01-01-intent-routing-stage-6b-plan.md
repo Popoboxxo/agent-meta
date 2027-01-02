@@ -1794,6 +1794,16 @@ verified: git grep --no-index -n "^model:" -- .claude/agents → 58 Modellzeilen
 5. **Junior wird lockerer:** Routine-Updates und rein ergänzende Änderungen an Schnittstellen sind gewollt (IC-12).
 6. **Themen der `rating`-Fälle:** keine Wiederholung des Rasters.
 
+Review-Findings (code-reviewer, Stand `11eede54`) eingearbeitet:
+- F1: `standalone.py` ohne Klassennamen-Fallbacks; `test_code_and_schema_do_not_know_class_names` prüft `standalone.py` mit; `standalone/agents/*.md` per `--render-standalone` neu erzeugt.
+- F2: `routing-extensions.selections.*.pick` im Schema auf `all` und `one`; Paritätstest in `tests/test_routing_manifest.py`.
+- F3: `rating`-Fallprüfung prüft Feldtypen; `rating_coverage_gaps` überspringt unbrauchbare Fälle.
+- F5: nutzbare Standalone-Fallback-Sätze ohne Klassennamen.
+- F6: `docs/guides/framework-reference.md` nennt die Rückfallkette mit erlaubten Kreisen.
+- F7: Test für einen Rückfall-Kreis in `tests/test_routing_selection.py`.
+- F8: `levels.get`-Guard in `routing_complexity.py`, `matrix`/`fallback`-Guard in `_plan_problem`.
+- F4 bewusst nicht umgesetzt: Die 600-Zeilen-Regel gilt laut `.meta-config/project.yaml` nur für neue Module; `routing_selection.py` ist ein bestehendes Modul.
+
 ## Live-Verifikation
 
 - Task notiert nach dem Lauf `verified: <befehl> → <ergebnis>`; „grün angenommen" ist kein Beleg.
