@@ -1211,6 +1211,29 @@ def test_shadowing_pipeline_deleted_while_saving_leaves_no_copy():
     assert sent == {}
 
 
+_RESET = 'await fire(button(view, "Reset"), "click");'
+
+
+def test_reset_made_while_saving_is_sent_with_the_next_save():                 # #1862
+    assert _change_while_saving(_RESET, "") == {}
+
+
+def test_reset_made_while_saving_stays_dirty():                                # #1862
+    out = _run_editor(f"""
+    const normal = answer;
+    let release;
+    answer = (url) => url.includes("dry_run=1") ? normal(url)
+      : new Promise(r => {{ release = () => r(normal(url)); }});
+    await type($("pl-0-desc"), "new");
+    await openSave();
+    const saving = press("Save");
+    {_RESET}
+    release(); await saving; await tick();
+    out.dirty = router.dirty; out.desc = $("pl-0-desc").value;
+    """, {"p": _FRAMEWORK}, target=None)
+    assert out == {"dirty": True, "desc": "d"}
+
+
 def test_get_survives_framework_pair_with_unhashable_id(api: Api):              # m1
     doc = _framework_doc(api)
     good = [pair["id"] for pair in doc["reflection_pairs"]]

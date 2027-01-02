@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-oInTwF/7DMXYPur8iu5qecDUYbwfpAjpeeeKnGgWWNk=' 'sha256-AVnipv0f3JUCzK5KKh8jjKCPpcV5oVxl7r85YMRupt4='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'self' http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-nBhPSl2rhnT0rdjgKUTMcafB3GA4sJ08FqvqXHZftng=' 'sha256-AVnipv0f3JUCzK5KKh8jjKCPpcV5oVxl7r85YMRupt4='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'self' http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>agent-meta Admin UI</title>
 <link rel="icon" type="image/png" href="/favicon.png">
 <style>
@@ -5678,6 +5678,8 @@ async function viewPipelines() {
   let pairs = [];
   // Pipelines whose JSON text does not parse: name -> { text, message }.
   const drafts = new Map();
+  // Resets made while a save is in flight; the saved override must not come back.
+  let resetWhileSaving = new Set();
   const overrideOf = (name) => (project.overrides && isMapping(project.overrides[name]) ? project.overrides[name] : {});
   const frameworkState = (name) => applyPipelineOverride(framework[name], overrideOf(name));
   // A pair disabled in the project is still found here, for a stage that already references it.
@@ -5766,6 +5768,7 @@ async function viewPipelines() {
       }
     }
     const sent = jsonCopy(pipelines);
+    const reset = resetWhileSaving = new Set();
     // Reload follows a confirmed discard: clear the dirty flag, or navigate asks again.
     const common = { baseHash, reload: () => { router.setDirty(false); router.navigate("/pipelines"); },
       failed: saveFailed };
@@ -5796,8 +5799,13 @@ async function viewPipelines() {
               }
             }
           }
+          for (const name of reset) {
+            dropEntry("overrides", name);
+            loaded[name] = jsonCopy(frameworkState(name));
+          }
           render();
           saveDone("Pipelines saved to .meta-config/project.yaml");
+          if (reset.size) router.setDirty(true);
         },
       }, { section: "quality-pipelines", data });
       return;
@@ -5863,7 +5871,8 @@ async function viewPipelines() {
     render();
   };
   const resetPipeline = (name) => confirmDestructive(`Reset "${name}" to the framework pipeline?`,
-    () => { markDirty(); dropEntry("overrides", name); restoreFramework(name); }, { confirmLabel: "Reset" });
+    () => { markDirty(); resetWhileSaving.add(name); dropEntry("overrides", name); restoreFramework(name); },
+    { confirmLabel: "Reset" });
   const deletePipeline = (name) => confirmDestructive(`Delete pipeline "${name}"?`, () => {
     markDirty();
     if (target === "project") {
