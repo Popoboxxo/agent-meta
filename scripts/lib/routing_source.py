@@ -5,8 +5,11 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
+import yaml
+
 from .io import SyncError, load_yaml_file
 from .role_config import load_roles_config
+from .routing_complexity import plain_keys
 
 MANIFEST_FILE = "config/routing/manifest.yaml"
 SCHEMA_VERSION = 1
@@ -18,11 +21,35 @@ def _error(code: str, text: str) -> SyncError:
     return SyncError(f"{code}: framework: {MANIFEST_FILE}: {text}")
 
 
+def _duplicate_key(node: yaml.Node) -> str | None:
+    """First key that occurs twice in one mapping; PyYAML would keep the last one silently."""
+    if isinstance(node, yaml.MappingNode):
+        names = [key.value for key, _value in node.value]
+        twice = next((name for name in names if names.count(name) > 1), None)
+        return twice or next(filter(None, (_duplicate_key(value) for _key, value in node.value)), None)
+    if isinstance(node, yaml.SequenceNode):
+        return next(filter(None, map(_duplicate_key, node.value)), None)
+    return None
+
+
+def _manifest_duplicate_key(path: Path) -> str | None:
+    """First duplicate mapping key in the manifest; unreadable YAML falls through."""
+    try:
+        text = path.read_text(encoding="utf-8")
+        node = yaml.compose(text, Loader=yaml.SafeLoader)
+    except (OSError, yaml.YAMLError):
+        return None
+    return _duplicate_key(node)
+
+
 def load_routing_manifest(agent_meta_root: Path) -> dict:
     """Return the validated top level of the manifest; raises ``SyncError``."""
+    path = Path(agent_meta_root) / MANIFEST_FILE
+    duplicate = _manifest_duplicate_key(path)
+    if duplicate is not None:
+        raise _error("routing.invalid-entry", f"duplicate key '{duplicate}'")
     try:
-        data = load_yaml_file(
-            Path(agent_meta_root) / MANIFEST_FILE, default=None, on_error="raise")
+        data = load_yaml_file(path, default=None, on_error="raise")
     except Exception as error:  # noqa: BLE001 - one code for every unreadable file
         raise _error("routing.missing-entry", str(error)) from error
     if data is None:
@@ -37,9 +64,11 @@ def load_routing_manifest(agent_meta_root: Path) -> dict:
             raise _error("routing.invalid-entry", f"{key}: expected a mapping")
     if not all(isinstance(text, str) for text in data["intents"].values()):
         raise _error("routing.invalid-entry", "intents: every value must be a text")
-    for key in ("selections", "path-groups"):
+    for key in ("selections", "path-groups", "complexity"):
         if key in data and data[key] is not None and not isinstance(data[key], Mapping):
             raise _error("routing.invalid-entry", f"{key}: expected a mapping")
+    if data.get("complexity") is not None:
+        data["complexity"] = plain_keys(data["complexity"])
     return dict(data)
 
 

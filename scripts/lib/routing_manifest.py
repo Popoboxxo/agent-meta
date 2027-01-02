@@ -34,6 +34,7 @@ from .routing_fragments import (  # noqa: F401 - entries and codes live in the f
     _INVALID, _NO_EFFECT, _NOT_ALLOWED, _OVERRIDE_FIELDS, _UNKNOWN_INTENT,
     _entry_findings, _has_dispatch_texts, collect_sources, validate_routing_entry,
 )
+from .routing_complexity import build_scale, complexity_findings
 from .routing_fragments import RoutingSource as _RoutingSource
 from .routing_selection import model_path_groups, model_selections, selection_findings
 from .routing_source import (
@@ -47,6 +48,7 @@ from .routing_text import (
 )
 from .routing_text import find_not_for_cycles  # noqa: F401 - re-exported
 from .skills import load_external_skills_config
+from .tier_mapping import task_size_limits
 
 # Hidden build variable that carries the per-sync model to the render stages.
 ROUTING_MODEL_KEY = "_ROUTING_MODEL"
@@ -80,6 +82,8 @@ class RoutingModel:
     selections: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
     path_groups: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
     security_roles: tuple[str, ...] = ()  # tier-override-policy.security-critical-roles
+    complexity: Mapping[str, Any] = field(default_factory=dict)
+    size_limits: Mapping[str, int | None] = field(default_factory=dict)
 
 
 # Entry validation lives in routing_fragments.py (re-exported above).
@@ -140,6 +144,8 @@ class _Resolver:
         self.selections: dict[str, Mapping[str, Any]] = {}
         self.path_groups: dict[str, tuple[str, ...]] = {}
         self.security_roles: tuple[str, ...] = ()
+        self.complexity: Mapping[str, Any] = {}
+        self.size_limits = task_size_limits(self.config)
         if not isinstance(config, Mapping):
             self._violation(_INVALID, "config", f"expected a mapping, got {_shown(config)}")
         self.framework, self.protected = self._load_framework()
@@ -172,6 +178,12 @@ class _Resolver:
             # load_routing_manifest messages already carry code, source and path.
             self.violations.add(str(error))
             return {}, {}
+        raw_complexity = manifest.get("complexity")
+        if raw_complexity is not None:
+            scale_problems = complexity_findings(raw_complexity)
+            self.violations.update(scale_problems)
+            if not scale_problems:
+                self.complexity = build_scale(raw_complexity)
         try:
             roles = load_routed_roles(self.root)
         except SyncError as error:
@@ -698,6 +710,8 @@ def resolve_routing_model(
         selections=resolver.selections,
         path_groups=resolver.path_groups,
         security_roles=resolver.security_roles,
+        complexity=resolver.complexity,
+        size_limits=resolver.size_limits,
     )
 
 

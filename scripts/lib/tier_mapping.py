@@ -30,6 +30,23 @@ MODEL_RANGE_SIZES: tuple[str, ...] = ("S", "M", "L", "XL")
 # Rank table derived from the single tier ladder above (never a second table).
 TIER_RANK = {tier: i for i, tier in enumerate(_TIER_SEQUENCE)}
 
+# Default file limits per task size (XL ``None`` = unlimited); config.py
+# re-exports both names.
+DEFAULT_TASK_SIZE_LIMITS: dict = {"S": 2, "M": 8, "L": 20, "XL": None}
+
+
+def task_size_limits(config: object) -> dict:
+    """File limits per task size; a malformed value keeps its default. Never raises."""
+    block = config
+    for key in ("orchestrator", "delegation", "task-sizes"):
+        block = block.get(key) if isinstance(block, dict) else None
+    raw, sizes = block if isinstance(block, dict) else {}, dict(DEFAULT_TASK_SIZE_LIMITS)
+    for name in sizes:
+        value = raw.get(name, sizes[name])
+        if (value is None and name == "XL") or (type(value) is int and value >= 1):
+            sizes[name] = value
+    return sizes
+
 # Recommended S/M/L/XL -> tier bracket (plan decision P2). Calibrated so the
 # four developer roles are fixed points of their own size; portable across all
 # presets (nano..max, no ultra).

@@ -913,3 +913,77 @@ path-groups:                  # eine Quelle für Security-Review und Komplexitä
     - "**/*.{proto,graphql}"
     - "**/{contract,contracts}/**"
     - "**/contract*.*"
+
+# complexity: scale for rating tasks (IC-17, stage 6b). Levels are data;
+# `default` and the single `floor-for` level are the only special anchors.
+complexity:
+  default: C2
+  order: [C1, C2, C3, C4]          # von niedrig nach hoch
+  levels:
+    C4:
+      short: "Rechte, Geheimnisse, Daten, Schnittstelle nach außen"
+      floor-for: [sensitive, contract]   # Pfaduntergrenze; ergibt das Kriterium path-floor
+      criteria:
+        - id: access
+          ask: "Verlangt der Auftrag eine neue oder geänderte Regel, wer etwas sehen oder tun darf?"
+          yes: "Nutzer sollen nur noch eigene Rechnungen sehen."
+          no: {task: "Auf der Auftragsseite einen Knopf zum Kopieren ergänzen.", level: C2, why: "Neue Funktion, aber keine Regel, wer sie nutzen darf."}
+        - id: secrets
+          ask: "Ändert sich, wie Passwörter, Schlüssel oder Tokens gespeichert, übertragen, erzeugt oder verglichen werden, oder wie verschlüsselt wird?"
+          yes: "API-Schlüssel verschlüsselt statt im Klartext ablegen."
+          no: {task: "Im Passwortfeld auch Sonderzeichen verlangen.", level: C2, why: "Nur die Eingaberegel ändert sich."}
+        - id: data-model
+          ask: "Werden vorhandene Daten umgeschrieben, gelöscht oder anders gedeutet, oder ändert sich, was Einträge eindeutig macht oder wann sie gelöscht werden?"
+          yes: "Spalte email aufteilen und den Bestand umschreiben."
+          no: {task: "Kunden ein freiwilliges Feld Notiz geben.", level: C2, why: "Vorhandene Daten bleiben, wie sie sind."}
+        - id: public-contract
+          ask: "Müssen Nutzer außerhalb dieses Repos etwas anpassen, weil sich API, CLI, Config oder Dateiformat ändert?"
+          yes: "Config-Schlüssel timeout in timeout_ms umbenennen."
+          no: {task: "Such-API um einen freiwilligen Parameter page_size ergänzen.", level: C2, why: "Vorhandene Aufrufe laufen unverändert weiter."}
+    C3:
+      short: "Ursache unklar, Absprache zwischen Teilsystemen, neue Struktur, Leistung"
+      criteria:
+        - id: unclear-cause
+          ask: "Ist die Ursache eines Fehlers auch nach dem Nachsehen unbekannt?"
+          yes: "Der Import bricht manchmal ab, auch die Analyse fand keine Ursache."
+          no: {task: "Der Import bricht ab, weil rows None ist. Prüfung ergänzen.", level: C2, why: "Die Ursache ist benannt."}
+        - id: coupled-behaviour
+          ask: "Ändert sich eine vorhandene Absprache zwischen zwei Teilsystemen, sodass beide zugleich umgestellt werden müssen?"
+          yes: "Der Server schickt dem Worker Aufträge gebündelt statt einzeln."
+          no: {task: "Telefonnummer in API und Formular ergänzen.", level: C2, why: "Es kommt etwas hinzu, Vorhandenes läuft ohne Umstellung weiter."}
+        - id: new-structure
+          ask: "Entsteht ein neuer Dienst, ein neues Teilsystem oder eine Schnittstelle, die mehrere Teile selbst umsetzen sollen?"
+          yes: "Eine Plugin-Schnittstelle für Exportformate einführen."
+          no: {task: "Doppelte Prüfung aus drei Dateien in eine Hilfsfunktion ziehen.", level: C2, why: "Eine Hilfsfunktion oder Hilfsdatei zählt nicht, egal wer sie nutzt."}
+        - id: new-dependency
+          ask: "Kommt eine Abhängigkeit hinzu, oder wechselt eine ihre Hauptversion?"
+          yes: "requests durch httpx ersetzen."
+          no: {task: "requests von 2.31 auf 2.32 heben.", level: C2, why: "Die Hauptversion bleibt."}
+        - id: runtime
+          ask: "Ist Nebenläufigkeit, Speicherverbrauch oder Geschwindigkeit das Problem, das gelöst werden soll?"
+          yes: "Der Bericht braucht 40 Sekunden und soll unter 5 bleiben."
+          no: {task: "Einen Abruf fünfmal statt dreimal wiederholen.", level: C2, why: "Nur ein Wert ändert sich."}
+    C2:
+      short: "Verhalten oder Aufbau ändert sich an bekannter Stelle"
+      criteria:
+        - id: behaviour
+          ask: "Ändert sich Logik, ein Wert oder ein Verhalten, mehr als nur der Wortlaut eines Textes?"
+          yes: "In der Auftragsliste nach Datum filtern."
+          no: {task: "Eine Fehlermeldung freundlicher formulieren.", level: C1, why: "Nur der Wortlaut ändert sich."}
+        - id: restructure
+          ask: "Wird Code umgebaut, ohne dass jede Stelle derselben Regel folgt?"
+          yes: "Die Klasse Report in Laden und Darstellung trennen."
+          no: {task: "Funktion load_cfg überall in load_config umbenennen.", level: C1, why: "Jede Stelle folgt derselben Regel."}
+        - id: routine-update
+          ask: "Wird eine vorhandene Abhängigkeit innerhalb derselben Hauptversion aktualisiert?"
+          yes: "pyyaml von 6.0.1 auf 6.0.2 heben."
+    C1:
+      short: "gleichförmig oder nur Text"
+      criteria:
+        - id: same-pattern
+          ask: "Folgt jede Änderung einer Regel, die sich vorab in einem Satz nennen lässt, ohne Verhalten zu ändern?"
+          yes: "Nicht mehr benutzte Importe entfernen."
+          no: {task: "Funktion umbenennen und dabei ihren Standardwert ändern.", level: C2, why: "Der neue Standardwert ändert Verhalten."}
+        - id: text-only
+          ask: "Ändern sich nur Meldungstexte, Kommentare oder Doku?"
+          yes: "Drei Tippfehler in Fehlermeldungen beheben."

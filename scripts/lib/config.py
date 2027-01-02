@@ -134,6 +134,10 @@ from .routing_manifest import (
     resolve_routing_model,
 )
 from .routing_text import _shown
+from .tier_mapping import (  # noqa: F401 - DEFAULT_TASK_SIZE_LIMITS re-exported
+    DEFAULT_TASK_SIZE_LIMITS,
+    task_size_limits,
+)
 from .roles import (
     build_role_map,
     load_roles_config,
@@ -204,10 +208,10 @@ def resolve_a2a_t_size_limit(config: dict) -> int:
 
 #: Single source of truth for the ``orchestrator.delegation`` granularity
 #: defaults (D5/D9, SPEC-local-model-routing IC-2):
-#: ``task-sizes`` thresholds (XL ``None`` = unlimited), the optional per-dispatch
+#: ``task-sizes`` thresholds (XL ``None`` = unlimited; DEFAULT_TASK_SIZE_LIMITS
+#: lives in tier_mapping and is re-exported above), the optional per-dispatch
 #: file cap (``None`` = off) and the local file cap (default 1, one file per
 #: local dispatch).
-DEFAULT_TASK_SIZE_LIMITS: dict = {"S": 2, "M": 8, "L": 20, "XL": None}
 DEFAULT_MAX_FILES_PER_DISPATCH: int | None = None
 DEFAULT_LOCAL_MAX_FILES: int = 1
 #: D10: runtime local-delegation instructions are ON by default.
@@ -252,17 +256,7 @@ def resolve_delegation_limits(config: dict) -> dict:
     if not isinstance(delegation, dict):
         delegation = {}
 
-    sizes: dict = dict(DEFAULT_TASK_SIZE_LIMITS)
-    raw_sizes = delegation.get("task-sizes")
-    if isinstance(raw_sizes, dict):
-        for task_class in _TASK_SIZE_CLASSES:
-            if task_class not in raw_sizes:
-                continue
-            raw = raw_sizes[task_class]
-            if task_class == "XL" and raw is None:
-                sizes[task_class] = None
-            elif isinstance(raw, int) and not isinstance(raw, bool) and raw >= 1:
-                sizes[task_class] = raw
+    sizes: dict = task_size_limits(config)
 
     raw_cap = delegation.get("max-files-per-dispatch", DEFAULT_MAX_FILES_PER_DISPATCH)
     if raw_cap is None:

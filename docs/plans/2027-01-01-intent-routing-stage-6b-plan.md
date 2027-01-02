@@ -206,7 +206,7 @@ flowchart TD
 **Review-Findings:** —
 **Verification:** `python3 -m pytest -p no:homeassistant tests/test_routing_complexity.py tests/test_routing_manifest.py tests/test_local_model_routing_delegation_config.py tests/test_import_acyclicity.py` → vorher `ModuleNotFoundError`, danach grün
 
-- [ ] Step 1: Tests schreiben (rot)
+- [x] Step 1: Tests schreiben (rot)
 
 ```python
 # tests/test_routing_complexity.py
@@ -332,7 +332,7 @@ def test_size_limits_come_from_the_project(config, expected):
     assert task_size_limits(config) == expected
 ```
 
-- [ ] Step 2: Modul
+- [x] Step 2: Modul
 
 ```python
 """Complexity scale of the routing manifest: check, normalize, render (IC-17).
@@ -480,7 +480,7 @@ def is_raised(scale: Mapping, level: str) -> bool:
 
 `str.removeprefix` gibt es seit Python 3.9. Die Kennung `x-` ist für Projektkriterien aus 6c; das Framework vergibt sie nie, ein Test in Task 3 hält das fest.
 
-- [ ] Step 3: `load_routing_manifest` prüft vor dem Laden auf doppelte Schlüssel, weil PyYAML sonst still den letzten nimmt und eine doppelte Zelle unsichtbar bliebe:
+- [x] Step 3: `load_routing_manifest` prüft vor dem Laden auf doppelte Schlüssel, weil PyYAML sonst still den letzten nimmt und eine doppelte Zelle unsichtbar bliebe:
 
 ```python
 def _duplicate_key(node: yaml.Node) -> str | None:
@@ -496,7 +496,7 @@ def _duplicate_key(node: yaml.Node) -> str | None:
 
 Der Fehler ist ein `SyncError` mit dem Text `duplicate key '<name>'`. Danach läuft `plain_keys` nur über den Abschnitt `complexity`.
 
-- [ ] Step 4: `tier_mapping.py` bekommt Konstante und Leser; `config.py` importiert beide und ersetzt in `resolve_delegation_limits` den Block für `task-sizes` durch den Aufruf. `DEFAULT_TASK_SIZE_LIMITS` bleibt aus `config` importierbar (`tests/test_local_model_routing_delegation_config.py:59`).
+- [x] Step 4: `tier_mapping.py` bekommt Konstante und Leser; `config.py` importiert beide und ersetzt in `resolve_delegation_limits` den Block für `task-sizes` durch den Aufruf. `DEFAULT_TASK_SIZE_LIMITS` bleibt aus `config` importierbar (`tests/test_local_model_routing_delegation_config.py:59`).
 
 ```python
 DEFAULT_TASK_SIZE_LIMITS: dict = {"S": 2, "M": 8, "L": 20, "XL": None}
@@ -515,8 +515,15 @@ def task_size_limits(config: object) -> dict:
     return sizes
 ```
 
-- [ ] Step 5: Beide Resolver füllen die Felder: `complexity=build_scale(...)`, wenn es keine Befunde gibt, sonst `{}` plus Verstöße; `size_limits=task_size_limits(config)`. `routing_manifest.py` hatte vor Etappe 2 schon 557 Zeilen; die Logik bleibt deshalb in den neuen Modulen.
-- [ ] Step 6: Tests grün, commit
+- [x] Step 5: Beide Resolver füllen die Felder: `complexity=build_scale(...)`, wenn es keine Befunde gibt, sonst `{}` plus Verstöße; `size_limits=task_size_limits(config)`. `routing_manifest.py` hatte vor Etappe 2 schon 557 Zeilen; die Logik bleibt deshalb in den neuen Modulen.
+- [x] Step 6: Tests grün, commit
+
+```
+verified: python3 -m pytest -p no:homeassistant tests/test_routing_complexity.py --basetemp=/var/tmp/pytest-6b-task2-pre → vorher rot, ImportError: cannot import name 'routing_complexity' from 'lib'
+verified: python3 -m pytest -p no:homeassistant tests/test_routing_complexity.py tests/test_routing_manifest.py tests/test_local_model_routing_delegation_config.py tests/test_import_acyclicity.py --basetemp=/var/tmp/pytest-6b-task2 → 338 passed, Exit 0
+verified: python3 scripts/sync.py --validate → Exit 0 (nur vorbestehende WARN)
+verified: python3 scripts/sync.py --dry-run → Exit 0, 0 action(s), 509 unchanged, 67 skipped
+```
 
 ### Task 3: Auswahl `implement`
 
