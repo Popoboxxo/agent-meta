@@ -261,6 +261,36 @@ class _Resolver:
         for source in self.collected.sources:
             if source.kind in ("plugin", "extension"):
                 self._apply_contribution(source)
+        for contribution in self.collected.selection_contributions:
+            self._apply_selection_contribution(contribution)
+        for group in self.collected.path_group_contributions:
+            self.path_groups[group.name] = (
+                self.path_groups.get(group.name, ()) + group.patterns)
+
+    def _apply_selection_contribution(self, contribution: Any) -> None:
+        rules = self._prefixed_rules(contribution, contribution.entry.get("rules", []))
+        current = self.selections.get(contribution.name)
+        if current is None:
+            entry = copy.deepcopy(dict(contribution.entry))
+            entry["rules"] = rules
+            self.selections[contribution.name] = entry
+            return
+        existing = [r for r in current.get("rules", []) if isinstance(r, Mapping)]
+        self.selections[contribution.name] = {**current, "rules": [*existing, *rules]}
+
+    @staticmethod
+    def _prefixed_rules(contribution: Any, rules: object) -> list[dict]:
+        if not isinstance(rules, list):
+            return []
+        prepared = []
+        for rule in rules:
+            if not isinstance(rule, Mapping):
+                continue
+            copied = copy.deepcopy(dict(rule))
+            copied["id"] = f"{contribution.source}:{copied.get('id')}"
+            copied["source"] = contribution.source
+            prepared.append(copied)
+        return prepared
 
     def _add_project_role_bases(self) -> None:
         """Declared project roles without a routing block still take overrides."""
@@ -381,10 +411,93 @@ class _Resolver:
                 self._warning(_DEPRECATED, path, self._pipelines_replacement(value) + _GRACE_HINT)
             elif key == "resolved-collisions":
                 self._check_resolved_collisions(value)
+            elif key == "selections":
+                self._apply_selection_overrides(value)
             elif key != "roles":
                 self._violation(_NOT_ALLOWED, path, "key is unknown or not allowed here")
         if overrides.get("roles") is not None:
             self._apply_role_overrides(overrides["roles"])
+
+    def _apply_selection_overrides(self, entries: object) -> None:
+        base = "routing-overrides.selections"
+        if not isinstance(entries, Mapping):
+            self._violation(_INVALID, base, f"expected a mapping, got {_shown(entries)}")
+            return
+        for name in sorted(entries, key=str):
+            path = f"{base}.{name}"
+            entry = entries[name]
+            if not isinstance(name, str) or name not in self.selections:
+                self._violation(_INVALID, path, f"unknown selection {_shown(name)}")
+                continue
+            if not isinstance(entry, Mapping):
+                self._violation(_INVALID, path, f"expected a mapping, got {_shown(entry)}")
+                continue
+            for field in sorted(entry, key=str):
+                if field != "disable-rules":
+                    self._violation(_NOT_ALLOWED, _join(path, str(field)),
+                                    "only 'disable-rules' is allowed here")
+            if "disable-rules" not in entry:
+                if not entry:
+                    self._violation(_INVALID, path, "expected disable-rules")
+                continue
+            disabled = entry.get("disable-rules")
+            if not isinstance(disabled, list) or not all(isinstance(x, str) for x in disabled):
+                self._violation(_INVALID, _join(path, "disable-rules"),
+                                f"expected a list of rule ids, got {_shown(disabled)}")
+                continue
+            self._disable_selection_rules(name, disabled, _join(path, "disable-rules"))
+
+    def _disable_selection_rules(self, name: str, disabled: list, path: str) -> None:
+        current = self.selections.get(name)
+        if not isinstance(current, Mapping):
+            return
+        rules = [r for r in current.get("rules", []) if isinstance(r, Mapping)]
+        by_id = {r.get("id"): r for r in rules}
+        removed = set()
+        for rule_id in dict.fromkeys(disabled):
+            rule = by_id.get(rule_id)
+            if rule is None:
+                self._violation(_INVALID, path,
+                                f"unknown rule id {_shown(rule_id)} in selection "
+                                f"{_shown(name)}")
+                continue
+            removed.add(rule_id)
+            security = sorted({role for role in rule.get("roles", [])
+                               if isinstance(role, str) and role in self.security_roles})
+            if security:
+                self.warnings.add(_message(
+                    "routing.security-rule-disabled", "override", path,
+                    f"disables rule {_shown(rule_id)} of selection {_shown(name)} "
+                    f"that names security role(s) {', '.join(security)}"))
+        if removed:
+            self.selections[name] = {
+                **current, "rules": [r for r in rules if r.get("id") not in removed]}
+
+    def check_selections(self) -> None:
+        active = (set(self.active_set.roles) | self.skill_roles) - {"orchestrator"}
+        for name in sorted(self.selections, key=str):
+            entry = self.selections[name]
+            if not isinstance(entry, Mapping):
+                continue
+            rules = [r for r in entry.get("rules", []) if isinstance(r, Mapping)]
+            named: list[str] = []
+            for rule in rules:
+                for role in rule.get("roles", []):
+                    if isinstance(role, str) and role not in named:
+                        named.append(role)
+            active_named = [role for role in named if role in active]
+            if active_named:
+                for role in named:
+                    if role not in active:
+                        self.notes.add(_message(
+                            "routing.inactive-role", "selection", f"selections.{name}",
+                            f"role {_shown(role)} is not active in this project, the stage "
+                            "role takes over"))
+            if entry.get("pick") == "all" and len(active_named) > 8:
+                self.warnings.add(_message(
+                    "routing.selection-size", "selection", f"selections.{name}",
+                    f"names {len(active_named)} different active roles, at most 8 "
+                    "are recommended"))
 
     def _check_resolved_collisions(self, value: object) -> None:
         """Validate the project collision entries (IC-9, AC-26)."""
@@ -569,6 +682,7 @@ def resolve_routing_model(
     resolver.check_provider_overrides()
     resolver.apply_sources()
     resolver.apply_overrides()
+    resolver.check_selections()
     resolver.check_not_for_cycles()
     resolver.check_unreachable_keyword_roles()
     skill_targets = tuple(sorted(resolver.skill_roles))

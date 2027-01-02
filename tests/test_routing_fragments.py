@@ -9,11 +9,27 @@ _ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_ROOT / "scripts"))
 
 from lib import routing_fragments as rf  # noqa: E402
+from lib import routing_selection as rs  # noqa: E402
+from lib.active_set import ActiveSet  # noqa: E402
 from lib.consistency.routing_fragments_check import check_routing_targets  # noqa: E402
 from lib.role_config import load_roles_config  # noqa: E402
+from lib.routing_manifest import resolve_routing_model  # noqa: E402
 
 _ROLES = ("developer", "tester", "e2e-tester", "security-auditor")
+_SPECIALISTS = ("frontend-reviewer", "ui-reviewer", "database-reviewer",
+                "backend-reviewer", "security-auditor")
+_EXTRA_ROLES = ("tester", "validator", "documenter", "explorer")
 _SKILL = {"triggers": ["Gridfinity"], "examples": {"de": ["Plane ein Raster."]}}
+_PROJECT_ROLE = {"short_desc": "Abrechnung", "routing": {
+    "addressability": "keyword", "triggers": ["SEPA"]}}
+_PY_RULE = {"id": "x-all", "paths": ["**/*.py"], "roles": ["tester"]}
+
+
+def _resolve(config=None):
+    roles = frozenset(_SPECIALISTS + _EXTRA_ROLES)
+    active = ActiveSet(roles=roles, routable=roles, known_roles=roles, sources={}, gates={},
+                       gate_dropped=(), missing_template=(), producers={}, raw_roles=None)
+    return resolve_routing_model(_ROOT, _ROOT / ".tmp" / "no-project", config or {}, active)
 
 
 def _fragment(role, entry, **extra):
@@ -80,7 +96,7 @@ def test_plugins_come_sorted_and_before_the_extension(collect):
     ({"schema": 1}, "routing.invalid-entry"),
     (None, "routing.invalid-entry"),
     ({"schema": 1, "roles": {"tester": None}}, "routing.invalid-entry"),
-    ({"schema": 1, "roles": {"tester": {"triggers": ["X1"]}}, "selections": {}},
+    ({"schema": 1, "roles": {"tester": {"triggers": ["X1"]}}, "complexity": {}},
      "routing.field-not-allowed"),
     (_fragment("tester", {"triggers": ["X1"], "examples": ["y"]}), "routing.field-not-allowed"),
     (_fragment("tester", {"triggers": [f"T{n}" for n in range(5)]}), "routing.invalid-entry"),
@@ -263,3 +279,142 @@ def test_wrapper_file_is_role_md_for_any_agent_ext(tmp_path, ext):
     (tmp_path / "agents" / "grid.md").unlink()
     found = check_routing_targets(tmp_path, ["P"], capabilities, None, model=model)
     assert [(f.check, f.file) for f in found] == [("routing.target-missing", "agents/grid.md")]
+
+
+# --- Stage 6a Task 5: fragments extend selections (IC-12, AC-34) ------------
+
+def _fragment_skill(role="grid", selection=None, **fragment_extra):
+    routing = {"schema": 1, "roles": {role: _SKILL}, **fragment_extra}
+    if selection is not None:
+        routing["selections"] = selection
+    return {"role": role, "approved": True, "enabled-by-default": True,
+            "description": "Grid", "routing": routing}
+
+
+def _plugin_config(fragment, *, project_roles=None, enabled=True):
+    config = {"plugins": {"p": {"enabled": enabled}}}
+    if project_roles:
+        config["project-roles"] = project_roles
+    plugins = {"p": {"kind": "cli-tool", "routing": fragment}}
+    return config, plugins
+
+
+def test_skill_selection_rule_with_own_role_is_valid(collect):
+    rule = {"id": "grid", "paths": ["**/*.grid"], "roles": ["grid"]}
+    found = collect(skills={"s": _fragment_skill(
+        selection={"review": {"rules": [rule]}})})
+    assert found.errors == ()
+    assert [c.name for c in found.selection_contributions] == ["review"]
+
+
+def test_skill_selection_rejects_foreign_role_path_groups_and_new_selection(collect):
+    rule = {"id": "x-rule", "paths": ["**/*.py"], "roles": ["developer"]}
+    foreign = collect(skills={"s": _fragment_skill(
+        selection={"review": {"rules": [rule]}})})
+    assert _codes(foreign.errors) == ["routing.field-not-allowed"]
+    groups = collect(skills={"s": _fragment_skill(
+        path_groups={"sensitive": ["**/x/**"]})})
+    assert _codes(groups.errors) == ["routing.field-not-allowed"]
+    new_selection = collect(skills={"s": _fragment_skill(
+        selection={"papers": {"rules": [
+            {"id": "docs", "paths": ["docs/**"], "roles": ["grid"]}]}})})
+    assert _codes(new_selection.errors) == ["routing.invalid-entry"]
+
+
+def test_plugin_selection_rule_with_framework_role_is_valid(collect):
+    fragment = {"schema": 1, "selections": {"review": {"rules": [
+        {"id": "py", "paths": ["**/*.py"], "roles": ["tester"]}]}}}
+    config, plugins = _plugin_config(fragment)
+    found = collect(config, plugins=plugins)
+    assert found.errors == ()
+    assert [c.name for c in found.selection_contributions] == ["review"]
+
+
+def test_plugin_selection_rejects_project_role_path_groups_and_new_selection(collect):
+    project_rule = {"id": "billing", "paths": ["src/billing/**"], "roles": ["billing"]}
+    config, plugins = _plugin_config(
+        {"schema": 1, "selections": {"review": {"rules": [project_rule]}}},
+        project_roles={"billing": _PROJECT_ROLE})
+    assert _codes(collect(config, plugins=plugins).errors) == ["routing.field-not-allowed"]
+    config, plugins = _plugin_config(
+        {"schema": 1, "path-groups": {"sensitive": ["**/x/**"]}})
+    assert _codes(collect(config, plugins=plugins).errors) == ["routing.field-not-allowed"]
+    config, plugins = _plugin_config(
+        {"schema": 1, "selections": {"papers": {"pick": "all", "rules": [
+            {"id": "docs", "paths": ["docs/**"], "roles": ["tester"]}]}}})
+    assert _codes(collect(config, plugins=plugins).errors) == ["routing.invalid-entry"]
+
+
+def test_extension_selection_rule_new_selection_and_pattern_are_valid(collect):
+    billing_rule = {"id": "billing", "paths": ["src/billing/**"], "roles": ["billing"]}
+    config = {"project-roles": {"billing": _PROJECT_ROLE}, "routing-extensions": {
+        "schema": 1,
+        "selections": {
+            "review": {"rules": [billing_rule]},
+            "papers": {"pick": "all", "rules": [
+                {"id": "docs", "paths": ["docs/**"], "roles": ["tester"]}]}},
+        "path-groups": {"sensitive": ["**/secrets/**"]}}}
+    found = collect(config)
+    assert found.errors == ()
+    assert sorted(c.name for c in found.selection_contributions) == ["papers", "review"]
+    assert [c.name for c in found.path_group_contributions] == ["sensitive"]
+
+
+def test_extension_selection_rejects_tenth_pattern_new_group_and_orchestrator(collect):
+    too_many = {"schema": 1, "path-groups": {
+        "sensitive": [f"**/p{n}/**" for n in range(11)]}}
+    assert _codes(collect({"routing-extensions": too_many}).errors) == ["routing.invalid-entry"]
+    new_group = {"schema": 1, "path-groups": {"brand-new": ["**/x/**"]}}
+    assert _codes(collect({"routing-extensions": new_group}).errors) == ["routing.invalid-entry"]
+    orchestrator = {"schema": 1, "selections": {"review": {"rules": [
+        {"id": "bad", "paths": ["**/*.py"], "roles": ["orchestrator"]}]}}}
+    assert _codes(collect({"routing-extensions": orchestrator}).errors) == ["routing.invalid-entry"]
+
+
+def test_override_disable_rules_accepts_plain_and_fragment_ids_and_rejects_bad_input():
+    model = _resolve({"routing-overrides": {"selections": {
+        "review": {"disable-rules": ["ui"]}}}})
+    assert model.violations == ()
+    assert "ui" not in {r["id"] for r in model.selections["review"]["rules"]}
+    config = {
+        "routing-extensions": {"schema": 1, "selections": {"review": {"rules": [_PY_RULE]}}},
+        "routing-overrides": {"selections": {
+            "review": {"disable-rules": ["extension:x-all"]}}}}
+    model = _resolve(config)
+    assert model.violations == ()
+    assert "extension:x-all" not in {r["id"] for r in model.selections["review"]["rules"]}
+    unknown = _resolve({"routing-overrides": {"selections": {
+        "review": {"disable-rules": ["nope"]}}}})
+    assert _codes(unknown.violations) == ["routing.invalid-entry"]
+    rules_override = _resolve({"routing-overrides": {"selections": {
+        "review": {"rules": [_PY_RULE]}}}})
+    assert _codes(rules_override.violations) == ["routing.field-not-allowed"]
+
+
+def _extension(rule):
+    return {"routing-extensions": {"schema": 1, "selections": {"review": {"rules": [rule]}}}}
+
+
+def _roles(model, path):
+    return set(rs.select_specialists(model, "review", files=[path]).roles)
+
+
+def test_fragments_only_add_reviewers():
+    base = _resolve({})
+    more = _resolve(_extension({"id": "x-all", "paths": ["**/*.py"], "roles": ["tester"]}))
+    for path in ("src/ui/Form.tsx", "app/api/x.py", "src/auth/login.ts", "docs/guide.md"):
+        assert _roles(base, path) <= _roles(more, path)
+    assert "tester" in _roles(more, "app/api/x.py")
+
+
+def test_disabled_security_rule_warns():
+    model = _resolve({"routing-overrides": {"selections": {"review": {"disable-rules": ["security"]}}}})
+    assert _roles(model, "src/auth/login.ts") == set()
+    assert any(w.startswith("routing.security-rule-disabled:") for w in model.warnings)
+
+
+def test_nine_active_roles_warn():
+    model = _resolve(_extension({"id": "x-many", "paths": ["**/*.py"],
+                                 "roles": ["tester", "validator", "documenter", "explorer"]}))
+    assert any(w.startswith("routing.selection-size:") for w in model.warnings)
+    assert not any(w.startswith("routing.selection-size:") for w in _resolve({}).warnings)

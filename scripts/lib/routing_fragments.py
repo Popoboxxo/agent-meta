@@ -17,6 +17,7 @@ from typing import Any
 from .delegation_table import _normalize_language
 from .discovery import PROJECT_ROLE_KEY_RE
 from .io import _normalize_enabled_config
+from .path_glob import glob_error
 from .pipelines import pipeline_delegate_targets
 from .registry_query import (
     load_plugin_catalog,
@@ -24,6 +25,7 @@ from .registry_query import (
     resolve_active_mcp_servers,
 )
 from .role_config import _DEFAULT_SECURITY_CRITICAL_ROLES, load_roles_config
+from .routing_selection import selection_findings
 from .routing_source import load_routed_roles, load_routing_manifest
 from .routing_text import (
     _bounded_text_problem, _clean_key, _join, _message, _not_for_problem, _shown,
@@ -61,10 +63,12 @@ _FIELDS = {
 _BOOLEAN_FIELDS = ("orchestrator_only", "direct_dispatch", "parallel")
 # Routing fields that only a keyword-addressable role may carry.
 _DISPATCH_FIELDS = ("triggers", "examples", "not_for")
-# selections and path-groups come in stage 6a, complexity in stage 6c.
-_ENVELOPE = frozenset({"schema", "roles"})
+# complexity comes in stage 6c.
+_ENVELOPE = frozenset({"schema", "roles", "selections", "path-groups"})
 _SKILL_MAX_PRIORITY = 50
 _PLUGIN_MAX_TRIGGERS = 4
+_MAX_FRAGMENT_PATTERNS = 10
+_MAX_GROUP_PATTERNS = 25
 _INFO_KEYS = ("short_desc", "description", "workflow_tier", "handoff")
 
 
@@ -210,8 +214,12 @@ def _envelope_problem(fragment: object) -> tuple[str, str, str] | None:
     if type(fragment.get("schema")) is not int or fragment["schema"] != SCHEMA_VERSION:
         return ("schema", "routing.unsupported-schema",
                 f"unsupported version {_shown(fragment.get('schema'))}, supported: {SCHEMA_VERSION}")
-    if not isinstance(fragment.get("roles"), Mapping) or not fragment["roles"]:
-        return "roles", _INVALID, "expected at least one role entry"
+    for key in ("roles", "selections", "path-groups"):
+        if key in fragment and not isinstance(fragment[key], Mapping):
+            return key, _INVALID, f"expected a mapping, got {_shown(fragment[key])}"
+    parts = [fragment.get(key) for key in ("roles", "selections", "path-groups")]
+    if not any(isinstance(part, Mapping) and part for part in parts):
+        return "", _INVALID, "expected at least one of roles, selections or path-groups"
     return None
 
 
@@ -234,11 +242,30 @@ class RoutingSource:
 
 
 @dataclass(frozen=True)
+class SelectionContribution:
+    source: str
+    kind: str                 # "skill" | "plugin" | "extension"
+    path: str
+    name: str
+    entry: Mapping[str, Any]
+
+
+@dataclass(frozen=True)
+class PathGroupContribution:
+    source: str
+    path: str
+    name: str
+    patterns: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class CollectedSources:
     sources: tuple[RoutingSource, ...]   # owners, then plugins by id, then extension
     errors: tuple[str, ...]
     warnings: tuple[str, ...]
     known_roles: frozenset[str]          # all skill roles of the register, inactive too
+    selection_contributions: tuple[SelectionContribution, ...] = ()
+    path_group_contributions: tuple[PathGroupContribution, ...] = ()
 
 
 def _mapping(value: object) -> Mapping:
@@ -283,8 +310,11 @@ class _Collector:
         self.everything = everything
         self.errors: list[str] = []
         self.warnings: list[str] = []
+        self.selection_contributions: list[SelectionContribution] = []
+        self.path_group_contributions: list[PathGroupContribution] = []
         self.protected, self.framework_triggers = self._load_framework()
-        self.intents = self._load_intents()
+        (self.intents, self.framework_selections,
+         self.framework_path_groups) = self._load_manifest_parts()
         self.skills = self._load_skills()
         self.known_roles = frozenset(
             cfg["role"] for cfg in self.skills.values()
@@ -315,11 +345,13 @@ class _Collector:
                     if isinstance(info, Mapping)}
         return protected, triggers
 
-    def _load_intents(self) -> Mapping[str, Any]:
+    def _load_manifest_parts(self) -> tuple[Mapping, Mapping, Mapping]:
         try:
-            return _mapping(load_routing_manifest(self.root).get("intents"))
+            manifest = load_routing_manifest(self.root)
         except Exception:  # noqa: BLE001 - manifest errors are reported by the resolver
-            return {}
+            return {}, {}, {}
+        return (_mapping(manifest.get("intents")), _mapping(manifest.get("selections")),
+                _mapping(manifest.get("path-groups")))
 
     def _load_skills(self) -> Mapping[str, Any]:
         try:
@@ -451,6 +483,124 @@ class _Collector:
             return None
         return {key: val for key, val in value.items() if key != "schema"}
 
+    def _existing_selection_findings(self, name: str, entry: object, target: Mapping,
+                                     source: str, base_path: str) -> list[str]:
+        sel_path = _join(base_path, name)
+        if not isinstance(entry, Mapping):
+            return [_message(_INVALID, source, sel_path,
+                             f"expected a mapping, got {_shown(entry)}")]
+        findings = []
+        for key in sorted(entry, key=str):
+            if key != "rules":
+                findings.append(_message(
+                    _NOT_ALLOWED, source, _join(sel_path, str(key)),
+                    "only 'rules' may be added to an existing selection"))
+        pick = target.get("pick", "all")
+        findings.extend(selection_findings(
+            {name: {"pick": pick, "rules": entry.get("rules")}}, {},
+            known_roles=self.targets, source=source, path=base_path))
+        return findings
+
+    def _fragment_role_findings(self, name: str, entry: object, kind: str, own_role: str,
+                                source: str, base_path: str) -> list[str]:
+        if kind == "extension" or not isinstance(entry, Mapping):
+            return []
+        rules = entry.get("rules")
+        if not isinstance(rules, list):
+            return []
+        sel_path = _join(base_path, name)
+        findings: list[str] = []
+        for index, rule in enumerate(rules):
+            if not isinstance(rule, Mapping) or not isinstance(rule.get("roles"), list):
+                continue
+            rule_path = f"{sel_path}.rules[{index}].roles"
+            for role in rule["roles"]:
+                if not isinstance(role, str) or role not in self.targets:
+                    continue
+                if kind == "skill" and role != own_role:
+                    findings.append(_message(
+                        _NOT_ALLOWED, source, rule_path,
+                        f"a skill rule may only name its own role {own_role!r}"))
+                    break
+                if kind == "plugin" and role not in self.framework_roles:
+                    findings.append(_message(
+                        _NOT_ALLOWED, source, rule_path,
+                        "a plugin rule may only name a framework role"))
+                    break
+        return findings
+
+    def _collect_selections(self, fragment: Mapping[str, Any], source: str, kind: str,
+                            base: str, own_role: str = "") -> None:
+        if "selections" not in fragment:
+            return
+        selections = fragment["selections"]
+        base_path = f"{base}.selections"
+        for name in sorted(selections, key=str):
+            sel_path = _join(base_path, str(name))
+            entry = selections[name]
+            target = self.framework_selections.get(name) if isinstance(name, str) else None
+            existing = isinstance(target, Mapping)
+            if existing:
+                findings = self._existing_selection_findings(
+                    str(name), entry, target, source, base_path)
+                if kind == "plugin" and target.get("pick") != "all":
+                    findings.append(_message(
+                        _NOT_ALLOWED, source, sel_path,
+                        "a plugin may only add rules to a selection with pick: all"))
+            elif kind == "extension":
+                findings = selection_findings(
+                    {name: entry}, {}, known_roles=self.targets,
+                    source=source, path=base_path)
+            else:
+                self._error(_INVALID, source, sel_path,
+                            f"unknown selection {_shown(name)}")
+                continue
+            findings.extend(self._fragment_role_findings(
+                str(name), entry, kind, own_role, source, base_path))
+            if findings:
+                self.errors.extend(findings)
+                continue
+            if not isinstance(name, str):
+                continue
+            self.selection_contributions.append(SelectionContribution(
+                source=source, kind=kind, path=sel_path, name=name, entry=dict(entry)))
+
+    def _collect_path_groups(self, fragment: Mapping[str, Any], source: str,
+                             base: str) -> None:
+        groups = fragment["path-groups"]
+        base_path = f"{base}.path-groups"
+        for name in sorted(groups, key=str):
+            path = _join(base_path, str(name))
+            patterns = groups[name]
+            if not isinstance(name, str) or name not in self.framework_path_groups:
+                self._error(_INVALID, source, path,
+                            f"unknown path group {_shown(name)}; new path groups "
+                            "are not supported in this stage")
+                continue
+            if (not isinstance(patterns, list)
+                    or not 1 <= len(patterns) <= _MAX_FRAGMENT_PATTERNS):
+                self._error(_INVALID, source, path,
+                            f"expected 1-{_MAX_FRAGMENT_PATTERNS} patterns per group, "
+                            f"got {_shown(patterns)}")
+                continue
+            failed = False
+            for index, pattern in enumerate(patterns):
+                problem = glob_error(pattern, groups=True)
+                if problem:
+                    self._error(_INVALID, source, f"{path}[{index}]", problem)
+                    failed = True
+            existing = self.framework_path_groups.get(name)
+            total = len(patterns) + (len(existing) if isinstance(existing, list) else 0)
+            if total > _MAX_GROUP_PATTERNS:
+                self._error(_INVALID, source, path,
+                            f"a path group holds at most {_MAX_GROUP_PATTERNS} "
+                            f"patterns, got {total}")
+                failed = True
+            if failed:
+                continue
+            self.path_group_contributions.append(PathGroupContribution(
+                source=source, path=path, name=name, patterns=tuple(patterns)))
+
     def _skill_source(self, sid: str, cfg: object,
                       project_skills: Mapping[str, Any]) -> RoutingSource | None:
         if not isinstance(cfg, Mapping) or "routing" not in cfg:
@@ -464,27 +614,37 @@ class _Collector:
                 self._warning("routing.skill-not-approved", source, f"skills.{sid}.approved", "skill is not approved; the wrapper is still generated, but the skill gets no routing line")
             return None
         base = f"skills.{sid}.routing"
-        if self._reject_envelope(cfg["routing"], source, base):
+        fragment = cfg["routing"]
+        if self._reject_envelope(fragment, source, base):
+            return None
+        if "path-groups" in fragment:
+            self._error(_NOT_ALLOWED, source, f"{base}.path-groups",
+                        "a skill fragment may not carry path-groups")
             return None
         role = cfg.get("role")
         if not isinstance(role, str) or not role:
             self._error(_INVALID, source, f"skills.{sid}.role", "a skill with routing needs a role")
             return None
-        roles = cfg["routing"]["roles"]
-        if len(roles) != 1 or next(iter(roles)) != role:
-            bad = next((key for key in sorted(roles, key=str) if key != role), role)
-            self._error(_NOT_ALLOWED, source, f"{base}.roles.{bad}", f"a skill may only describe its own role {role!r}")
-            return None
-        path, entry = f"{base}.roles.{role}", roles[role]
-        findings = _entry_findings(entry, "skill", self.intents, self._known_targets(role))
-        if self._reject_findings(findings, source, path):
-            return None
-        hits = self._protected_hits(_entry_texts(entry), role)
-        if hits:
-            self._error("routing.protected-trigger", source, path, self._protected_text(hits))
-            return None
-        return RoutingSource(name=source, kind="skill", path=path, role=role,
-                             entry=entry, info=_role_info(cfg))
+        source_obj = None
+        roles = fragment.get("roles")
+        if roles is not None:
+            if len(roles) != 1 or next(iter(roles)) != role:
+                bad = next((key for key in sorted(roles, key=str) if key != role), role)
+                self._error(_NOT_ALLOWED, source, f"{base}.roles.{bad}",
+                            f"a skill may only describe its own role {role!r}")
+                return None
+            path, entry = f"{base}.roles.{role}", roles[role]
+            findings = _entry_findings(entry, "skill", self.intents, self._known_targets(role))
+            if self._reject_findings(findings, source, path):
+                return None
+            hits = self._protected_hits(_entry_texts(entry), role)
+            if hits:
+                self._error("routing.protected-trigger", source, path, self._protected_text(hits))
+                return None
+            source_obj = RoutingSource(name=source, kind="skill", path=path, role=role,
+                                       entry=entry, info=_role_info(cfg))
+        self._collect_selections(fragment, source, "skill", base, own_role=role)
+        return source_obj
 
     def plugin_sources(self) -> list[RoutingSource]:
         try:
@@ -524,8 +684,12 @@ class _Collector:
         source, base = f"plugin:{pid}", f"plugins.{pid}.routing"
         if self._reject_envelope(fragment, source, base):
             return []
+        if "path-groups" in fragment:
+            self._error(_NOT_ALLOWED, source, f"{base}.path-groups",
+                        "a plugin fragment may not carry path-groups")
+            return []
         sources: list[RoutingSource] = []
-        roles = fragment["roles"]
+        roles = fragment.get("roles") or {}
         for role in sorted(roles, key=str):
             path = f"{base}.roles.{role}"
             if not isinstance(role, str) or role not in self.targets:
@@ -551,6 +715,7 @@ class _Collector:
                 continue
             sources.append(RoutingSource(name=source, kind="plugin", path=path, role=role,
                                          entry=entry, info={}))
+        self._collect_selections(fragment, source, "plugin", base)
         return sources
 
     def extension_sources(self) -> list[RoutingSource]:
@@ -561,7 +726,7 @@ class _Collector:
         if self._reject_envelope(fragment, source, base):
             return []
         sources: list[RoutingSource] = []
-        roles = fragment["roles"]
+        roles = fragment.get("roles") or {}
         for role in sorted(roles, key=str):
             path = f"{base}.roles.{role}"
             if not isinstance(role, str) or role not in self.targets:
@@ -575,6 +740,9 @@ class _Collector:
             self._warn_protected(entry, role, source, path)
             sources.append(RoutingSource(name="extension", kind="extension", path=path,
                                          role=role, entry=entry, info={}))
+        self._collect_selections(fragment, source, "extension", base)
+        if "path-groups" in fragment:
+            self._collect_path_groups(fragment, source, base)
         return sources
 
 
@@ -595,4 +763,6 @@ def collect_sources(
     sources = (collector.owner_sources() + collector.plugin_sources()
                + collector.extension_sources())
     return CollectedSources(tuple(sources), tuple(collector.errors),
-                            tuple(collector.warnings), collector.known_roles)
+                            tuple(collector.warnings), collector.known_roles,
+                            tuple(collector.selection_contributions),
+                            tuple(collector.path_group_contributions))
