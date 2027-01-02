@@ -1,0 +1,10 @@
+# Measured with `python3 scripts/run_role_routing_eval.py --check` on 2027-01-02.
+# Do not invent these numbers: re-measure after any trigger or pipeline change.
+# Only `irreführend` is locked (it must not grow); the other counts are informational.
+schema: 1
+measured: "2027-01-02"
+counts:
+  eindeutig: 486
+  mehrdeutig: 122
+  irreführend: 32
+  kein Treffer: 119

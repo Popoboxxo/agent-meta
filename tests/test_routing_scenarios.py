@@ -3,6 +3,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+import yaml
 
 _ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_ROOT / "scripts"))
@@ -93,3 +94,73 @@ def test_clarify_cases_do_not_count_as_misleading():
     report = rs.check_scenarios([_case(task="Ein Bug?", expected={"target": "ASK"})], model, {},
                                 known={"developer"})
     assert (report.errors, report.counts["irreführend"], report.clarify["irreführend"]) == ((), 0, 1)
+
+
+def test_shipped_catalog_passes_without_net_or_provider(monkeypatch, capsys):
+    """AC-46: runs inside pytest."""
+    import socket
+
+    import run_role_routing_eval as runner
+
+    def forbidden(*_args, **_kwargs):
+        raise AssertionError("--check must not start anything")
+
+    monkeypatch.setattr(runner, "call_provider", forbidden)
+    monkeypatch.setattr(socket, "socket", forbidden)
+    assert runner.main(["--check"]) == 0
+    assert "irreführend" in capsys.readouterr().out
+
+
+def test_project_scenarios_are_checked(tmp_path, capsys):
+    import run_role_routing_eval as runner
+
+    meta = tmp_path / ".meta-config"
+    meta.mkdir()
+    (meta / "project.yaml").write_text("ai-providers: [Claude]\nroles: [tester]\n", encoding="utf-8")
+    scenarios = meta / "routing-scenarios.yaml"
+    scenarios.write_text(
+        'cases:\n  - {id: x-1, task: "Schreibe Tests.", expected: {target: tester}}\n'
+        '  - {id: x-2, task: "Baue es.", expected: {target: developer}}\n', encoding="utf-8")
+    assert runner.main(["--check", "--project", str(tmp_path)]) == 0
+    assert "x-2" in capsys.readouterr().out                      # inactive: skipped, counted
+    scenarios.write_text(
+        'cases:\n  - {id: x-1, task: "Schreibe Tests.", expected: {target: nobody}}\n',
+        encoding="utf-8")
+    assert runner.main(["--check", "--project", str(tmp_path)]) == 1
+
+
+def test_accept_and_not_decide_the_outcome():
+    import run_role_routing_eval as runner
+
+    case = {"id": "a", "task": "x", "expected": {
+        "target": "pipeline:bugfix", "accept": ["developer"], "not": ["feedback"]}}
+    for target, correct, forbidden in (("pipeline:bugfix", True, False),
+                                       ("developer", True, False), ("feedback", False, True)):
+        outcome = runner.compute_case_outcomes([case], {"a": {"target": target}})["a"]
+        assert (outcome["correct"], outcome["forbidden"]) == (correct, forbidden)
+
+
+def test_inactive_dispatch_uses_the_active_targets():
+    import run_role_routing_eval as runner
+
+    case = {"id": "a", "task": "x", "expected": {"target": "tester"}}
+    wrong = {"a": {"target": "developer"}}
+    assert runner.compute_metrics([case], wrong, active_targets={"tester", "developer"})[
+        "inactive_role_dispatch"] == 0.0
+    assert runner.compute_metrics([case], wrong, active_targets={"tester"})[
+        "inactive_role_dispatch"] == 100.0
+
+
+def test_framework_baseline_matches_measured_misleading_count(capsys):
+    import run_role_routing_eval as runner
+
+    path = _ROOT / "tests" / "routing-llm-eval" / "roles" / "trigger-baseline.yaml"
+    baseline = yaml.safe_load(path.read_text(encoding="utf-8"))
+    assert baseline["schema"] == 1
+    assert baseline["measured"]
+    assert runner.main(["--check"]) == 0
+    measured = next(
+        int(line.split(":", 1)[1].strip())
+        for line in capsys.readouterr().out.splitlines()
+        if line.startswith("irreführend:"))
+    assert baseline["counts"]["irreführend"] == measured
