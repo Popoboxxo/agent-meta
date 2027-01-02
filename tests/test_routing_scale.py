@@ -354,6 +354,21 @@ def test_active_project_class_cannot_be_after_or_base(entry):                   
     assert any("x-A" in message for message in result.errors), result.errors
 
 
+def test_mutual_project_class_reference_is_an_error_not_drift():                    # F2
+    extension = {"levels": {
+        "x-A": _class("x-B", "C2", 1),
+        "x-B": _class("x-A", "C2", 2),
+    }}
+    result = _merge(extension)
+    assert _codes(result.errors) == ["routing.invalid-scale"]
+    assert len(result.errors) == 2
+    assert all("cycle" in message for message in result.errors), result.errors
+    assert any("x-A" in message and "x-B" in message for message in result.errors)
+    assert result.warnings == ()
+    scale, matrix = _framework()
+    assert (result.scale, result.matrix) == (scale, matrix)
+
+
 @pytest.mark.parametrize("entry", [
     _class("x-A", "C3", 2),
     _class("C2", "x-A", 2),

@@ -540,9 +540,11 @@ class _Resolver:
         if not self.complexity or not entry or "matrix" not in entry:
             return                                      # a broken framework scale is reported already
         overrides = _mapping(self.config.get("routing-overrides"))
-        cells = _mapping(_mapping(overrides.get("selections")).get(IMPLEMENT)).get("cells")
-        if not isinstance(cells, list):
-            cells = None          # absent or already reported by _apply_selection_overrides
+        selection = _mapping(_mapping(overrides.get("selections")).get(IMPLEMENT))
+        cells = selection.get("cells")
+        cells_valid = "cells" not in selection or isinstance(cells, list)
+        if not cells_valid:
+            cells = None          # already reported by _apply_selection_overrides
         result = merge_scale(
             self.complexity, entry["matrix"],
             extension=_mapping(self.config.get("routing-extensions")).get("complexity"),
@@ -551,6 +553,8 @@ class _Resolver:
             known_roles=self.active_set.known_roles)
         self.violations.update(result.errors)
         self.warnings.update(result.warnings)
+        if not cells_valid:
+            return                # no partial effect: the framework scale stays in force
         self.complexity = result.scale
         self.selections[IMPLEMENT] = {**entry, "matrix": result.matrix}
         self.sources.update(dict.fromkeys(result.effective, "override"))

@@ -560,6 +560,18 @@ def test_null_cells_is_rejected():                                              
                and "expected a list" in v for v in model.violations), model.violations
 
 
+@pytest.mark.parametrize("cells", [None, {}, "x", 3])
+def test_invalid_cells_leave_the_framework_scale_in_force(cells):                   # F1
+    config = copy.deepcopy(_SCALE)
+    config["routing-overrides"]["selections"]["implement"]["cells"] = cells
+    model = _resolve(config)
+    framework = _resolve({})
+    assert model.violations
+    assert model.complexity == framework.complexity
+    assert model.selections["implement"]["matrix"] == framework.selections["implement"]["matrix"]
+    assert "x-C2b" not in model.complexity["order"]
+
+
 def test_project_rule_on_resting_project_class_warns_and_rests():                   # m1
     config = copy.deepcopy(_SCALE)
     config["routing-extensions"]["complexity"]["levels"]["x-C2b"]["takes"] = ["gone-criterion"]

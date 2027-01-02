@@ -103,10 +103,38 @@ class _Merger:
         return any(isinstance(entry.get(key), str) and entry.get(key) in self.own
                    for key in ("after", "base"))
 
+    def _own_refs(self, entry: Mapping) -> list[str]:
+        return [ref for key in ("after", "base")
+                if isinstance((ref := entry.get(key)), str) and ref in self.own]
+
+    def _cyclic(self) -> set[str]:
+        """Project classes whose ``after``/``base`` chain returns to themselves."""
+        cyclic = set()
+        for name in self.own:
+            pending = self._own_refs(self.own[name])
+            seen = set()
+            while pending:
+                current = pending.pop()
+                if current == name:
+                    cyclic.add(name)
+                    break
+                if current in seen:
+                    continue
+                seen.add(current)
+                pending += [ref for ref in self._own_refs(self.own[current])
+                            if ref not in seen]
+        return cyclic
+
     def add_classes(self) -> None:
         ordered = sorted(self.own.items(), key=lambda item: self._refers_to_own(item[1]))
+        cyclic = self._cyclic()
         for name, entry in ordered:
             path = f"{_LEVELS}.{name}"
+            if name in cyclic:
+                reference = self._own_refs(entry)[0]
+                self.bad(path, f"after/base refers to the project class "
+                               f"{_shown(reference)} in a cycle")
+                continue
             problem = self._own_problem(name, entry)
             if problem:
                 self.bad(path, problem)
